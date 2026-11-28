@@ -6,7 +6,7 @@
 //! (`/applications/register/*`); an unknown key here is `AuthCertificateNotFound`.
 
 use commons_errors::{AppError, Result};
-use database::devices::Device;
+use database::devices::{Device, DeviceKey};
 use diesel_async::AsyncPgConnection;
 use http::request::Parts;
 use tracing::warn;
@@ -83,10 +83,17 @@ pub async fn resolve(
 		return Ok(None);
 	};
 
-	match Device::from_key(db, &key).await? {
-		Some(existing) => Ok(Some(existing)),
-		None => Err(AppError::AuthCertificateNotFound),
+	let Some(device) = Device::from_key(db, &key).await? else {
+		return Err(AppError::AuthCertificateNotFound);
+	};
+	// Which key a box last authenticated with is what a sign-in token is
+	// encrypted to. Noting it is not a condition of the request, which has
+	// authenticated whatever becomes of the write.
+	// spec: TSI#encryption
+	if let Err(err) = DeviceKey::mark_authenticated(db, &key).await {
+		warn!(device_id = %device.id, "failed to note the key's authentication: {err}");
 	}
+	Ok(Some(device))
 }
 
 /// Extract the presented client certificate's `SubjectPublicKeyInfo` (DER)
