@@ -2,14 +2,24 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{audit::Audit, backup_jobs::BillingLabels, tailscale_auth::TailscaleAdmin};
+use commons_servers::{
+	audit::Audit,
+	backup_jobs::BillingLabels,
+	tailscale_auth::{TailscaleAdmin, TailscalePm},
+};
 use commons_types::{
 	Uuid,
-	server::{TagMap, rank::ServerRank},
+	server::{TagMap, app_type::ApplicationType, rank::ServerRank},
 	status::{HealthState, ShortStatus},
 };
+use database::access_lists::{AccessListEntry, ListLevel, normalise_login};
+use database::audit::{Action, Record};
 use database::notes_log::{self, Author, NotesRecord, NotesRevision, Via};
-use database::server_groups::{NewServerGroup, PartialServerGroup, ServerGroup};
+use database::server_groups::{
+	GroupMatch, NamedProjectDetails, NewServerGroup, PartialServerGroup, ProjectDetails,
+	ServerGroup,
+};
+use database::tailscale_users::TailscaleUser as KnownUser;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -24,6 +34,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
 		.routes(routes!(read_only, silent: get))
 		.routes(routes!(write, audit_optional(NotesChanged): create))
 		.routes(routes!(write, audit_optional(NotesChanged): update))
+		.routes(routes!(write, audit(GroupProjectDetailsChanged): update_project_details))
+		.routes(routes!(read_only, silent: pm_candidates))
+		.routes(routes!(read_only, silent: projects))
 		.routes(routes!(read_only, silent: notes_history))
 		.routes(routes!(write, silent: delete))
 		.routes(routes!(write, silent: restore))
@@ -155,6 +168,10 @@ pub(crate) async fn group_billing_labels(
 pub struct GroupDetail {
 	/// The group itself.
 	pub group: ServerGroup,
+	/// The group's project details, the PM in charge with the display name
+	/// Canopy knows for them.
+	// spec: GRP#project-details
+	pub project_details: NamedProjectDetails,
 	/// The group's member applications, sorted by name, with current status and
 	/// display host included.
 	pub applications: Vec<super::applications::ServerInfo>,
@@ -294,9 +311,11 @@ pub async fn get(
 		)
 		.await?
 		.is_none();
+	let project_details = named_project_details(&mut conn, &group).await?;
 
 	Ok(Json(GroupDetail {
 		group,
+		project_details,
 		applications,
 		machines,
 		maintained,
@@ -492,6 +511,433 @@ pub async fn update(
 	Ok(Json(group))
 }
 
+/// A group's project details, the PM in charge with the display name Canopy
+/// knows for their login.
+// spec: GRP#project-details
+pub(crate) async fn named_project_details(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	group: &ServerGroup,
+) -> Result<NamedProjectDetails> {
+	let logins: Vec<&str> = group.pm_in_charge.as_deref().into_iter().collect();
+	let names = KnownUser::names_ignoring_case(conn, &logins).await?;
+	Ok(group.project_details().named(&names))
+}
+
+/// Request to set a group's project details.
+#[derive(Deserialize, ToSchema)]
+pub struct UpdateProjectDetailsArgs {
+	/// Identifier of the group.
+	pub server_group_id: Uuid,
+	/// The group's project details. Each replaces what is held; an absent or
+	/// empty one clears it.
+	pub details: ProjectDetails,
+}
+
+/// Set a group's project details.
+///
+/// Replaces the group's project, PM in charge and contact on the ground,
+/// from the PM level up, on any group. An empty detail is cleared. Responds
+/// 400 when the PM in charge doesn't have text either side of an `@`, and 404
+/// when the group does not exist. A save that leaves the details as they were
+/// records nothing.
+// spec: GRP#project-details
+#[utoipa::path(
+	post,
+	path = "/update_project_details",
+	operation_id = "server_groups_update_project_details",
+	tag = "server_groups",
+	security(("tailscale-pm" = [])),
+	request_body = UpdateProjectDetailsArgs,
+	responses(
+		(status = 200, body = NamedProjectDetails),
+		(status = 400, body = ProblemDetailsSchema),
+		(status = 404, body = ProblemDetailsSchema),
+	),
+)]
+pub async fn update_project_details(
+	audit: Audit,
+	_pm: TailscalePm,
+	Json(args): Json<UpdateProjectDetailsArgs>,
+) -> Result<Json<NamedProjectDetails>> {
+	let mut conn = audit.begin().await?;
+	let change =
+		ServerGroup::update_project_details(&mut conn, args.server_group_id, args.details).await?;
+	if change.is_empty() {
+		audit.unchanged();
+	} else {
+		let group = Record::group(&mut conn, args.server_group_id).await?;
+		conn.record(Action::GroupProjectDetailsChanged {
+			group,
+			project: change.project,
+			pm_in_charge: change.pm_in_charge,
+			ground_contact: change.ground_contact,
+		})
+		.await?;
+	}
+	let group = ServerGroup::get_by_id(&mut conn, args.server_group_id).await?;
+	let details = named_project_details(&mut conn, &group).await?;
+	Ok(Json(details))
+}
+
+/// Someone the project details form suggests for the PM in charge.
+// spec: GRP#project-details
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PmCandidate {
+	/// Their login, which the PM in charge is set to.
+	pub login: String,
+	/// Their display name.
+	pub name: String,
+	/// Their profile picture's address, where one is known.
+	pub profile_pic: Option<String>,
+}
+
+/// List the people to suggest for a group's PM in charge.
+///
+/// The people who hold the PM level, through the PM list or a `pm` grant in the
+/// tailnet policy, each once by login ignoring case, in order of display name.
+/// An administrator is among them only where also on the PM list or granted
+/// `pm`. Each is named as the tailnet knows them, else as Canopy last saw them,
+/// else by their login. Without a tailnet API configured, or before the policy
+/// has been read, the PM list alone gives them.
+// spec: GRP#project-details
+#[utoipa::path(
+	post,
+	path = "/pm_candidates",
+	operation_id = "server_groups_pm_candidates",
+	tag = "server_groups",
+	security(("tailscale-pm" = [])),
+	responses(
+		(status = 200, body = Vec<PmCandidate>),
+	),
+)]
+pub async fn pm_candidates(
+	State(state): State<AppState>,
+	_pm: TailscalePm,
+) -> Result<Json<Vec<PmCandidate>>> {
+	let mut conn = state.db.get().await?;
+	let mut pms: std::collections::BTreeSet<String> = AccessListEntry::list(&mut conn)
+		.await?
+		.into_iter()
+		.filter(|entry| entry.level == ListLevel::Pm)
+		.map(|entry| normalise_login(&entry.login))
+		.collect();
+	let known = KnownUser::all(&mut conn).await?;
+	let members = match &state.tailnet_directory {
+		Some(directory) => {
+			let members = directory.users().await;
+			let granted = directory.grantees_by_policy(ListLevel::Pm).await;
+			pms.extend(granted.logins);
+			// A grant to everyone makes every member a PM.
+			if granted.everyone {
+				pms.extend(members.iter().map(|member| normalise_login(&member.login)));
+			}
+			members
+		}
+		None => Vec::new(),
+	};
+	Ok(Json(merge_candidates(&pms, known, members)))
+}
+
+/// The people to suggest for the PM in charge: each of `pms`, the lowercased
+/// logins holding the PM level, named from the tailnet's members and from
+/// those who have used Canopy (`known`, least recently updated first).
+///
+/// Each PM's login is spelled as the tailnet spells it, else as Canopy last
+/// saw it. Their name is the tailnet's, Canopy's where the tailnet gives none,
+/// and their login where neither does; their picture the tailnet's, Canopy's
+/// filling a gap. In order of name, then login, ignoring case.
+// spec: GRP#project-details
+fn merge_candidates(
+	pms: &std::collections::BTreeSet<String>,
+	known: Vec<KnownUser>,
+	members: Vec<commons_servers::tailnet_directory::TailnetUser>,
+) -> Vec<PmCandidate> {
+	let known: std::collections::HashMap<String, KnownUser> = known
+		.into_iter()
+		.map(|known| (normalise_login(&known.login), known))
+		.collect();
+	let members: std::collections::HashMap<
+		String,
+		commons_servers::tailnet_directory::TailnetUser,
+	> = members
+		.into_iter()
+		.map(|member| (normalise_login(&member.login), member))
+		.collect();
+
+	let named = |name: Option<&str>| {
+		name.filter(|name| !name.trim().is_empty())
+			.map(str::to_owned)
+	};
+	let mut candidates: Vec<PmCandidate> = pms
+		.iter()
+		.map(|pm| {
+			let member = members.get(pm);
+			let known = known.get(pm);
+			let login = member
+				.map(|member| member.login.clone())
+				.or_else(|| known.map(|known| known.login.clone()))
+				.unwrap_or_else(|| pm.clone());
+			let name = named(member.map(|member| member.name.as_str()))
+				.or_else(|| named(known.map(|known| known.name.as_str())))
+				.unwrap_or_else(|| login.clone());
+			let profile_pic = member
+				.and_then(|member| member.profile_pic.clone())
+				.or_else(|| known.and_then(|known| known.profile_pic.clone()));
+			PmCandidate {
+				login,
+				name,
+				profile_pic,
+			}
+		})
+		.collect();
+	candidates.sort_by_cached_key(|candidate| {
+		(
+			candidate.name.to_lowercase(),
+			candidate.login.to_lowercase(),
+		)
+	});
+	candidates
+}
+
+#[cfg(test)]
+mod merge_candidates_tests {
+	use super::{KnownUser, PmCandidate, merge_candidates};
+	use commons_servers::tailnet_directory::TailnetUser;
+	use std::collections::BTreeSet;
+
+	fn known(login: &str, name: &str, pic: Option<&str>) -> KnownUser {
+		KnownUser {
+			login: login.into(),
+			name: name.into(),
+			profile_pic: pic.map(Into::into),
+			created_at: jiff::Timestamp::UNIX_EPOCH,
+			updated_at: jiff::Timestamp::UNIX_EPOCH,
+		}
+	}
+
+	fn member(login: &str, name: &str, pic: Option<&str>) -> TailnetUser {
+		TailnetUser {
+			login: login.into(),
+			name: name.into(),
+			profile_pic: pic.map(Into::into),
+		}
+	}
+
+	fn pms(logins: &[&str]) -> BTreeSet<String> {
+		logins.iter().map(|login| login.to_string()).collect()
+	}
+
+	fn shown(candidates: &[PmCandidate]) -> Vec<(&str, &str, Option<&str>)> {
+		candidates
+			.iter()
+			.map(|c| (c.login.as_str(), c.name.as_str(), c.profile_pic.as_deref()))
+			.collect()
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn only_pms_are_suggested() {
+		let merged = merge_candidates(
+			&pms(&["pat@example.com"]),
+			vec![known("sam@example.com", "Sam Canopy", None)],
+			vec![
+				member("pat@example.com", "Pat Smith", None),
+				member("lee@example.com", "Lee Tailnet", None),
+			],
+		);
+		assert_eq!(shown(&merged), [("pat@example.com", "Pat Smith", None)]);
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn the_tailnet_names_a_pm_and_canopy_fills_its_gaps() {
+		let merged = merge_candidates(
+			&pms(&["pat@example.com", "sam@example.com"]),
+			vec![
+				known("Pat@Example.com", "Pat (old)", Some("canopy-pic")),
+				known("sam@example.com", "Sam Canopy", Some("sam-canopy-pic")),
+			],
+			vec![
+				member("pat@example.com", "Pat Smith", None),
+				member("SAM@example.com", "", Some("sam-tailnet-pic")),
+			],
+		);
+		assert_eq!(
+			shown(&merged),
+			[
+				("pat@example.com", "Pat Smith", Some("canopy-pic")),
+				("SAM@example.com", "Sam Canopy", Some("sam-tailnet-pic")),
+			]
+		);
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn a_pm_the_tailnet_does_not_list_is_named_as_canopy_last_saw_them() {
+		let merged = merge_candidates(
+			&pms(&["jo@example.com"]),
+			vec![
+				known("jo@example.com", "Jo Older", None),
+				known("Jo@Example.com", "Jo Newer", None),
+			],
+			vec![],
+		);
+		assert_eq!(shown(&merged), [("Jo@Example.com", "Jo Newer", None)]);
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn a_pm_no_one_names_reads_as_their_login_and_all_sort_by_name() {
+		let merged = merge_candidates(
+			&pms(&[
+				"zed@example.com",
+				"nameless@example.com",
+				"amy@example.com",
+				"new@example.com",
+			]),
+			vec![known("zed@example.com", "zed", None)],
+			vec![
+				member("nameless@example.com", " ", None),
+				member("amy@example.com", "Amy", None),
+			],
+		);
+		assert_eq!(
+			shown(&merged),
+			[
+				("amy@example.com", "Amy", None),
+				("nameless@example.com", "nameless@example.com", None),
+				("new@example.com", "new@example.com", None),
+				("zed@example.com", "zed", None),
+			]
+		);
+	}
+}
+
+/// A group the projects view lists: a live group with a live production
+/// environment.
+// spec: PRJ#what-each-group-shows
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProjectGroup {
+	/// Identifier of the group.
+	pub id: Uuid,
+	/// The group's name.
+	pub name: String,
+	/// The group's project details, the PM in charge with the display name
+	/// Canopy knows for them.
+	pub project_details: NamedProjectDetails,
+	/// Whether the caller is the group's PM in charge, matched on their tailnet
+	/// login ignoring case, so the view sets the caller's own groups apart.
+	// spec: PRJ#which-groups-it-lists
+	pub yours: bool,
+	/// The Tamanu in the group's production environment: its central first,
+	/// then each facility in order of name. Empty where the production
+	/// environment holds neither.
+	pub tamanu: Vec<ProjectTamanu>,
+}
+
+/// A production Tamanu central or facility, with the addresses it is reached
+/// at.
+// spec: PRJ#what-each-group-shows
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProjectTamanu {
+	/// Identifier of the application.
+	pub application_id: Uuid,
+	/// Whether it is a central or a facility.
+	pub r#type: ApplicationType,
+	/// The application's own name, where an operator gave it one. Without
+	/// one it presents as its type.
+	pub name: Option<String>,
+	/// The machine it runs on, which tells apart facilities sharing a name.
+	/// Absent for an application hosted on a cluster.
+	pub machine_id: Option<Uuid>,
+	/// The name of the machine it runs on. Absent for an application hosted
+	/// on a cluster.
+	pub machine_name: Option<String>,
+	/// Its public address: the application's configured URL, where it has
+	/// one.
+	pub url: Option<String>,
+	/// Its tailnet address: the tailnet name of the device bound to its
+	/// machine, to link over HTTPS at that MagicDNS name. Absent for an
+	/// application hosted on a cluster, or a machine with no bound device.
+	// spec: SVC
+	pub tailnet_name: Option<String>,
+}
+
+/// List the fleet's projects.
+///
+/// Every live group with a live production environment, in order of name,
+/// each with its project details, whether the caller is its PM in charge, and
+/// its production Tamanu central and facilities.
+// spec: PRJ
+#[utoipa::path(
+	post,
+	path = "/projects",
+	operation_id = "server_groups_projects",
+	tag = "server_groups",
+	security(("tailscale-user" = [])),
+	responses(
+		(status = 200, body = Vec<ProjectGroup>),
+	),
+)]
+pub async fn projects(
+	State(state): State<AppState>,
+	user: TailscaleUser,
+) -> Result<Json<Vec<ProjectGroup>>> {
+	let mut conn = state.db.get().await?;
+	let viewer = user.login.to_lowercase();
+	let groups = ServerGroup::with_production_environment(&mut conn).await?;
+	let ids: Vec<Uuid> = groups.iter().map(|group| group.id).collect();
+	let logins: Vec<&str> = groups
+		.iter()
+		.filter_map(|group| group.details.pm_in_charge.as_deref())
+		.collect();
+	let names = KnownUser::names_ignoring_case(&mut conn, &logins).await?;
+	let mut tamanu: std::collections::HashMap<Uuid, Vec<ProjectTamanu>> =
+		std::collections::HashMap::new();
+	let mut found = ServerGroup::production_tamanu(&mut conn, &ids).await?;
+	// Central first, then facilities by the name each presents, the machine
+	// telling apart two sharing one.
+	// spec: PRJ#what-each-group-shows
+	found.sort_by_cached_key(|app| {
+		(
+			app.r#type != ApplicationType::TamanuCentral,
+			app.name
+				.clone()
+				.unwrap_or_else(|| app.r#type.to_string().replace('-', " "))
+				.to_lowercase(),
+			app.machine_name.clone().unwrap_or_default().to_lowercase(),
+			app.application_id,
+		)
+	});
+	for app in found {
+		tamanu.entry(app.group_id).or_default().push(ProjectTamanu {
+			application_id: app.application_id,
+			r#type: app.r#type,
+			name: app.name,
+			machine_id: app.machine_id,
+			machine_name: app.machine_name,
+			url: app.url.map(|url| url.0.to_string()),
+			tailnet_name: app.tailnet_name,
+		});
+	}
+	Ok(Json(
+		groups
+			.into_iter()
+			.map(|group| ProjectGroup {
+				yours: group
+					.details
+					.pm_in_charge
+					.as_deref()
+					.is_some_and(|pm| pm.to_lowercase() == viewer),
+				project_details: group.details.named(&names),
+				tamanu: tamanu.remove(&group.id).unwrap_or_default(),
+				id: group.id,
+				name: group.name,
+			})
+			.collect(),
+	))
+}
+
 /// A group's notes revision log.
 ///
 /// Every change to the group's notes with who made it, how, and when, newest
@@ -626,6 +1072,9 @@ pub async fn search(
 	Json(args): Json<ServerGroupsSearchArgs>,
 ) -> Result<Json<Vec<ServerGroup>>> {
 	let mut conn = state.db.get().await?;
-	let groups = ServerGroup::search(&mut conn, &args.query).await?;
+	// The group picker shows a short list to choose from.
+	let groups = ServerGroup::search(&mut conn, &args.query, GroupMatch::Name, Some(50))
+		.await?
+		.groups;
 	Ok(Json(groups))
 }
