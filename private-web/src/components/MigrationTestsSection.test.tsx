@@ -90,3 +90,36 @@ it("gives a row only to servers set up for testing, and counts the rest", async 
 		screen.getByTestId("migration-tests-not-set-up").textContent,
 	).toContain("2 other servers are not set up for testing");
 });
+
+it("opens a run that had no migrations to apply", async () => {
+	serve([
+		{
+			server_id: "1",
+			target_version: "2.57.22",
+			verdict: "passed",
+			set_up: true,
+			latest: {
+				verdict: "passed",
+				total_elapsed: 4,
+				timings: [],
+				post_migration_timings: [],
+				reported_at: "2026-11-29T23:16:58Z",
+				snapshot_id: "9a17f60b",
+			},
+		},
+	]);
+
+	render(
+		<MemoryRouter>
+			<MigrationTestsSection
+				groupId={GROUP}
+				servers={[server("1", "kamaka", "production")]}
+			/>
+		</MemoryRouter>,
+	);
+
+	const open = await screen.findByRole("button", { name: "Show migrations" });
+	expect(open.textContent).toContain("no migrations");
+	open.click();
+	expect((await screen.findByTestId("no-migrations")).textContent).toBe("No migrations ran.");
+});

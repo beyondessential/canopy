@@ -350,8 +350,6 @@ function TestRow({
 				<TableCell sx={{ whiteSpace: "nowrap" }}>
 					{row.latest == null ? (
 						"—"
-					) : timings.length === 0 ? (
-						formatDuration(row.latest.total_elapsed)
 					) : (
 						<MuiLink
 							component="button"
@@ -364,7 +362,10 @@ function TestRow({
 						>
 							{formatDuration(row.latest.total_elapsed)}
 							<Box component="span" sx={{ color: "primary.main", ml: 0.5 }}>
-								· {timings.length} {timings.length === 1 ? "migration" : "migrations"}
+								·{" "}
+								{timings.length === 0
+									? "no migrations"
+									: `${timings.length} ${timings.length === 1 ? "migration" : "migrations"}`}
 							</Box>
 						</MuiLink>
 					)}
