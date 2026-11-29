@@ -23973,7 +23973,7 @@
     },
     "/api/fleet/groups/pm_candidates": {
       "post": {
-        "description": "The tailnet's members other than suspended ones, and everyone who has used\nCanopy, each once by login ignoring case, in order of display name. Where\nboth know someone, the tailnet's name and picture are taken. Without a\ntailnet API configured, or before its users have been read, the list is the\npeople who have used Canopy alone.",
+        "description": "The people who hold the PM level, through the PM list or a `pm` grant in the\ntailnet policy, each once by login ignoring case, in order of display name.\nAn administrator is among them only where also on the PM list or granted\n`pm`. Each is named as the tailnet knows them, else as Canopy last saw them,\nelse by their login. Without a tailnet API configured, or before the policy\nhas been read, the PM list alone gives them.",
         "operationId": "server_groups_pm_candidates",
         "responses": {
           "200": {

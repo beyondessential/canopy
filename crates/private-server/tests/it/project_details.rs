@@ -376,23 +376,38 @@ async fn the_groups_own_edit_does_not_carry_the_project_details() {
 	.await;
 }
 
-/// The people the form suggests for the PM in charge, read by the debug admin,
-/// leaving out the debug admin, whom the request itself makes known to Canopy.
+/// The people the form suggests for the PM in charge, read by the debug admin.
 async fn pm_candidates(private: &TestServer) -> Vec<Value> {
 	let response = private
 		.post("/api/fleet/groups/pm_candidates")
 		.json(&json!({}))
 		.await;
 	response.assert_status_ok();
-	let mut candidates: Vec<Value> = response.json();
-	candidates.retain(|candidate| candidate["login"] != "admin@localhost");
-	candidates
+	response.json()
 }
 
 // spec: GRP#project-details
 #[tokio::test(flavor = "multi_thread")]
-async fn the_pm_in_charge_is_suggested_from_the_tailnet_and_those_who_used_canopy_each_once() {
-	let directory = TailnetDirectory::for_test([]).with_users(json!({
+async fn the_pm_in_charge_is_suggested_from_the_pms_on_the_list_and_in_the_policy() {
+	let policy = json!({
+		"groups": {
+			"group:pm": ["Amy@Example.com", "nameless@example.com"],
+			"group:ops": ["ops@example.com"],
+		},
+		"grants": [
+			{
+				"app": { "bes.au/cap/canopy": [{ "pm": true }] },
+				"dst": ["tag:server-canopy"],
+				"src": ["group:pm"],
+			},
+			{
+				"app": { "bes.au/cap/canopy": [{ "admin": true }] },
+				"dst": ["tag:server-canopy"],
+				"src": ["group:ops"],
+			},
+		],
+	});
+	let directory = TailnetDirectory::for_test_with_policy([], policy).with_users(json!({
 		"users": [
 			{ "loginName": "pat@example.com", "displayName": "Pat Smith", "status": "active" },
 			{
@@ -401,11 +416,18 @@ async fn the_pm_in_charge_is_suggested_from_the_tailnet_and_those_who_used_canop
 				"profilePicUrl": "https://pic/amy",
 				"status": "idle",
 			},
-			{ "loginName": "gone@example.com", "displayName": "Gone Away", "status": "suspended" },
 			{ "loginName": "nameless@example.com", "status": "active" },
+			{ "loginName": "ops@example.com", "displayName": "Ops Admin", "status": "active" },
+			{ "loginName": "dev@example.com", "displayName": "Not A PM", "status": "active" },
 		],
 	}));
 	run_with_directory(Some(directory), async |mut conn, private, _| {
+		AccessListEntry::add(&mut conn, ListLevel::Pm, "Pat@Example.com")
+			.await
+			.unwrap();
+		AccessListEntry::add(&mut conn, ListLevel::Pm, "zed@example.com")
+			.await
+			.unwrap();
 		TailscaleUser::upsert(
 			&mut conn,
 			"Pat@Example.com",
@@ -417,6 +439,9 @@ async fn the_pm_in_charge_is_suggested_from_the_tailnet_and_those_who_used_canop
 		TailscaleUser::upsert(&mut conn, "zed@example.com", "Zed Used Canopy", None)
 			.await
 			.unwrap();
+		TailscaleUser::upsert(&mut conn, "visitor@example.com", "Just Visiting", None)
+			.await
+			.unwrap();
 
 		assert_eq!(
 			json!(pm_candidates(&private).await),
@@ -426,9 +451,9 @@ async fn the_pm_in_charge_is_suggested_from_the_tailnet_and_those_who_used_canop
 				{ "login": "pat@example.com", "name": "Pat Smith", "profile_pic": "https://pic/old" },
 				{ "login": "zed@example.com", "name": "Zed Used Canopy", "profile_pic": null },
 			]),
-			"each person once by login ignoring case, suspended members left out, the \
-			 tailnet's name taken and its missing picture filled from Canopy's, someone \
-			 nothing names read by their login, in order of name ignoring case"
+			"the PMs of the list and of the policy, each once by login ignoring case, \
+			 named by the tailnet with Canopy filling its gaps; no admin, member or \
+			 visitor who is not a PM"
 		);
 	})
 	.await;
@@ -436,9 +461,42 @@ async fn the_pm_in_charge_is_suggested_from_the_tailnet_and_those_who_used_canop
 
 // spec: GRP#project-details
 #[tokio::test(flavor = "multi_thread")]
-async fn without_a_tailnet_api_the_pm_in_charge_is_suggested_from_those_who_used_canopy() {
+async fn a_pm_grant_to_everyone_suggests_every_tailnet_member() {
+	let policy = json!({
+		"grants": [{
+			"app": { "bes.au/cap/canopy": [{ "pm": true }] },
+			"dst": ["tag:server-canopy"],
+			"src": ["*"],
+		}],
+	});
+	let directory = TailnetDirectory::for_test_with_policy([], policy).with_users(json!({
+		"users": [
+			{ "loginName": "pat@example.com", "displayName": "Pat Smith", "status": "active" },
+			{ "loginName": "lee@example.com", "displayName": "Lee Jones", "status": "active" },
+		],
+	}));
+	run_with_directory(Some(directory), async |_, private, _| {
+		let logins: Vec<Value> = pm_candidates(&private)
+			.await
+			.into_iter()
+			.map(|candidate| candidate["login"].clone())
+			.collect();
+		assert_eq!(logins, [json!("lee@example.com"), json!("pat@example.com")]);
+	})
+	.await;
+}
+
+// spec: GRP#project-details
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_tailnet_api_the_pm_in_charge_is_suggested_from_the_pm_list() {
 	run_with_directory(None, async |mut conn, private, _| {
+		AccessListEntry::add(&mut conn, ListLevel::Pm, "pat@example.com")
+			.await
+			.unwrap();
 		TailscaleUser::upsert(&mut conn, "pat@example.com", "Pat Smith", None)
+			.await
+			.unwrap();
+		TailscaleUser::upsert(&mut conn, "visitor@example.com", "Just Visiting", None)
 			.await
 			.unwrap();
 

@@ -2837,11 +2837,12 @@ export interface paths {
         put?: never;
         /**
          * List the people to suggest for a group's PM in charge.
-         * @description The tailnet's members other than suspended ones, and everyone who has used
-         *     Canopy, each once by login ignoring case, in order of display name. Where
-         *     both know someone, the tailnet's name and picture are taken. Without a
-         *     tailnet API configured, or before its users have been read, the list is the
-         *     people who have used Canopy alone.
+         * @description The people who hold the PM level, through the PM list or a `pm` grant in the
+         *     tailnet policy, each once by login ignoring case, in order of display name.
+         *     An administrator is among them only where also on the PM list or granted
+         *     `pm`. Each is named as the tailnet knows them, else as Canopy last saw them,
+         *     else by their login. Without a tailnet API configured, or before the policy
+         *     has been read, the PM list alone gives them.
          */
         post: operations["server_groups_pm_candidates"];
         delete?: never;

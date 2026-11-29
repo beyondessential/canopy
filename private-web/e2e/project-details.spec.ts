@@ -6,7 +6,13 @@
 
 import type { Page } from "@playwright/test";
 import { raiseTo } from "./safety";
-import { resetSeededTables, seedServerGroup, seedTailscaleUser } from "./seed";
+import {
+	resetAccessLists,
+	resetSeededTables,
+	seedAccessListEntry,
+	seedServerGroup,
+	seedTailscaleUser,
+} from "./seed";
 import { expect, test } from "./test-fixtures";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Project" });
@@ -58,12 +64,17 @@ test.describe("project details, in write mode", () => {
 		await expect(detail(page, "Contact on the ground")).toHaveText("Ana, IT lead");
 	});
 
-	test("a PM in charge is picked from the people suggested, by name and login", async ({
+	test("a PM in charge is picked from the PMs suggested, by name and login", async ({
 		page,
 		sql,
 	}) => {
+		await resetAccessLists(sql);
+		await seedAccessListEntry(sql, "pm", "sam@example.org");
+		await seedAccessListEntry(sql, "pm", "sal@example.org");
 		await seedTailscaleUser(sql, { login: "sam@example.org", name: "Sam Lee" });
-		await seedTailscaleUser(sql, { login: "jo@example.org", name: "Jo Park" });
+		await seedTailscaleUser(sql, { login: "sal@example.org", name: "Sal Ng" });
+		// Known to Canopy but not a PM, so never suggested.
+		await seedTailscaleUser(sql, { login: "samir@example.org", name: "Samir Visitor" });
 		const group = await seedServerGroup(sql, { name: "Picker Point" });
 		await asLevel(page, "pm");
 		await page.goto(`/fleet/groups/${group.id}`);
@@ -74,7 +85,8 @@ test.describe("project details, in write mode", () => {
 		await dialog.getByLabel("PM in charge").fill("sam");
 		const suggestion = page.getByRole("option", { name: /Sam Lee/ });
 		await expect(suggestion).toContainText("sam@example.org");
-		await expect(page.getByRole("option", { name: /Jo Park/ })).toHaveCount(0);
+		await expect(page.getByRole("option", { name: /Sal Ng/ })).toHaveCount(0);
+		await expect(page.getByRole("option", { name: /Samir/ })).toHaveCount(0);
 		await suggestion.click();
 		await expect(dialog.getByLabel("PM in charge")).toHaveValue("sam@example.org");
 		await dialog.getByRole("button", { name: "Save" }).click();

@@ -122,6 +122,16 @@ struct Cache {
 	users: Vec<TailnetUser>,
 }
 
+/// Whom the tailnet policy grants a level.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Grantees {
+	/// The lowercased logins the grants' sources name.
+	pub logins: Vec<String>,
+	/// Whether a source covers everyone on the tailnet (`*`,
+	/// `autogroup:member`).
+	pub everyone: bool,
+}
+
 /// A member of the tailnet, as the control plane lists them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TailnetUser {
@@ -324,6 +334,19 @@ impl TailnetDirectory {
 	/// successful read.
 	pub async fn users(&self) -> Vec<TailnetUser> {
 		self.inner.cache.read().await.users.clone()
+	}
+
+	/// Whom the tailnet policy grants `level`, as of the last successful read:
+	/// nobody before one.
+	pub async fn grantees_by_policy(&self, level: ListLevel) -> Grantees {
+		let cache = self.inner.cache.read().await;
+		match &cache.policy {
+			Some(read) => {
+				let (logins, everyone) = read.grants.grantees(level);
+				Grantees { logins, everyone }
+			}
+			None => Grantees::default(),
+		}
 	}
 
 	/// Lookup a tailnet IP. Returns `None` for unknown IPs. On a miss the

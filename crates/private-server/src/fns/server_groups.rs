@@ -12,7 +12,7 @@ use commons_types::{
 	server::{TagMap, app_type::ApplicationType, rank::ServerRank},
 	status::{HealthState, ShortStatus},
 };
-use database::access_lists::normalise_login;
+use database::access_lists::{AccessListEntry, ListLevel, normalise_login};
 use database::audit::{Action, Record};
 use database::notes_log::{self, Author, NotesRecord, NotesRevision, Via};
 use database::server_groups::{
@@ -593,11 +593,12 @@ pub struct PmCandidate {
 
 /// List the people to suggest for a group's PM in charge.
 ///
-/// The tailnet's members other than suspended ones, and everyone who has used
-/// Canopy, each once by login ignoring case, in order of display name. Where
-/// both know someone, the tailnet's name and picture are taken. Without a
-/// tailnet API configured, or before its users have been read, the list is the
-/// people who have used Canopy alone.
+/// The people who hold the PM level, through the PM list or a `pm` grant in the
+/// tailnet policy, each once by login ignoring case, in order of display name.
+/// An administrator is among them only where also on the PM list or granted
+/// `pm`. Each is named as the tailnet knows them, else as Canopy last saw them,
+/// else by their login. Without a tailnet API configured, or before the policy
+/// has been read, the PM list alone gives them.
 // spec: GRP#project-details
 #[utoipa::path(
 	post,
@@ -614,65 +615,81 @@ pub async fn pm_candidates(
 	_pm: TailscalePm,
 ) -> Result<Json<Vec<PmCandidate>>> {
 	let mut conn = state.db.get().await?;
+	let mut pms: std::collections::BTreeSet<String> = AccessListEntry::list(&mut conn)
+		.await?
+		.into_iter()
+		.filter(|entry| entry.level == ListLevel::Pm)
+		.map(|entry| normalise_login(&entry.login))
+		.collect();
 	let known = KnownUser::all(&mut conn).await?;
 	let members = match &state.tailnet_directory {
-		Some(directory) => directory.users().await,
+		Some(directory) => {
+			let members = directory.users().await;
+			let granted = directory.grantees_by_policy(ListLevel::Pm).await;
+			pms.extend(granted.logins);
+			// A grant to everyone makes every member a PM.
+			if granted.everyone {
+				pms.extend(members.iter().map(|member| normalise_login(&member.login)));
+			}
+			members
+		}
 		None => Vec::new(),
 	};
-	Ok(Json(merge_candidates(known, members)))
+	Ok(Json(merge_candidates(&pms, known, members)))
 }
 
-/// The people to suggest for the PM in charge, from those who have used
-/// Canopy (`known`, least recently updated first) and the tailnet's members.
+/// The people to suggest for the PM in charge: each of `pms`, the lowercased
+/// logins holding the PM level, named from the tailnet's members and from
+/// those who have used Canopy (`known`, least recently updated first).
 ///
-/// Each person appears once by login ignoring case, a newer spelling of a
-/// known login winning over an older one. Where both lists know someone, the
-/// tailnet's login and name are taken, Canopy's name only where the tailnet
-/// gives none, and the tailnet's picture with Canopy's filling a gap. Someone
-/// neither names is named by their login. In order of name, then login,
-/// ignoring case.
+/// Each PM's login is spelled as the tailnet spells it, else as Canopy last
+/// saw it. Their name is the tailnet's, Canopy's where the tailnet gives none,
+/// and their login where neither does; their picture the tailnet's, Canopy's
+/// filling a gap. In order of name, then login, ignoring case.
 // spec: GRP#project-details
 fn merge_candidates(
+	pms: &std::collections::BTreeSet<String>,
 	known: Vec<KnownUser>,
 	members: Vec<commons_servers::tailnet_directory::TailnetUser>,
 ) -> Vec<PmCandidate> {
-	let mut by_login: std::collections::HashMap<String, PmCandidate> =
-		std::collections::HashMap::new();
-	for known in known {
-		by_login.insert(
-			normalise_login(&known.login),
+	let known: std::collections::HashMap<String, KnownUser> = known
+		.into_iter()
+		.map(|known| (normalise_login(&known.login), known))
+		.collect();
+	let members: std::collections::HashMap<
+		String,
+		commons_servers::tailnet_directory::TailnetUser,
+	> = members
+		.into_iter()
+		.map(|member| (normalise_login(&member.login), member))
+		.collect();
+
+	let named = |name: Option<&str>| {
+		name.filter(|name| !name.trim().is_empty())
+			.map(str::to_owned)
+	};
+	let mut candidates: Vec<PmCandidate> = pms
+		.iter()
+		.map(|pm| {
+			let member = members.get(pm);
+			let known = known.get(pm);
+			let login = member
+				.map(|member| member.login.clone())
+				.or_else(|| known.map(|known| known.login.clone()))
+				.unwrap_or_else(|| pm.clone());
+			let name = named(member.map(|member| member.name.as_str()))
+				.or_else(|| named(known.map(|known| known.name.as_str())))
+				.unwrap_or_else(|| login.clone());
+			let profile_pic = member
+				.and_then(|member| member.profile_pic.clone())
+				.or_else(|| known.and_then(|known| known.profile_pic.clone()));
 			PmCandidate {
-				login: known.login,
-				name: known.name,
-				profile_pic: known.profile_pic,
-			},
-		);
-	}
-	for member in members {
-		let key = normalise_login(&member.login);
-		let (known_name, known_pic) = by_login
-			.remove(&key)
-			.map(|known| (Some(known.name), known.profile_pic))
-			.unwrap_or_default();
-		let name = match known_name {
-			Some(known_name) if member.name.trim().is_empty() => known_name,
-			_ => member.name,
-		};
-		by_login.insert(
-			key,
-			PmCandidate {
-				login: member.login,
+				login,
 				name,
-				profile_pic: member.profile_pic.or(known_pic),
-			},
-		);
-	}
-	let mut candidates: Vec<PmCandidate> = by_login.into_values().collect();
-	for candidate in &mut candidates {
-		if candidate.name.trim().is_empty() {
-			candidate.name = candidate.login.clone();
-		}
-	}
+				profile_pic,
+			}
+		})
+		.collect();
 	candidates.sort_by_cached_key(|candidate| {
 		(
 			candidate.name.to_lowercase(),
@@ -686,6 +703,7 @@ fn merge_candidates(
 mod merge_candidates_tests {
 	use super::{KnownUser, PmCandidate, merge_candidates};
 	use commons_servers::tailnet_directory::TailnetUser;
+	use std::collections::BTreeSet;
 
 	fn known(login: &str, name: &str, pic: Option<&str>) -> KnownUser {
 		KnownUser {
@@ -705,6 +723,10 @@ mod merge_candidates_tests {
 		}
 	}
 
+	fn pms(logins: &[&str]) -> BTreeSet<String> {
+		logins.iter().map(|login| login.to_string()).collect()
+	}
+
 	fn shown(candidates: &[PmCandidate]) -> Vec<(&str, &str, Option<&str>)> {
 		candidates
 			.iter()
@@ -714,8 +736,23 @@ mod merge_candidates_tests {
 
 	// spec: GRP#project-details
 	#[test]
-	fn the_tailnet_wins_where_both_know_someone_and_canopy_fills_its_gaps() {
+	fn only_pms_are_suggested() {
 		let merged = merge_candidates(
+			&pms(&["pat@example.com"]),
+			vec![known("sam@example.com", "Sam Canopy", None)],
+			vec![
+				member("pat@example.com", "Pat Smith", None),
+				member("lee@example.com", "Lee Tailnet", None),
+			],
+		);
+		assert_eq!(shown(&merged), [("pat@example.com", "Pat Smith", None)]);
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn the_tailnet_names_a_pm_and_canopy_fills_its_gaps() {
+		let merged = merge_candidates(
+			&pms(&["pat@example.com", "sam@example.com"]),
 			vec![
 				known("Pat@Example.com", "Pat (old)", Some("canopy-pic")),
 				known("sam@example.com", "Sam Canopy", Some("sam-canopy-pic")),
@@ -736,8 +773,9 @@ mod merge_candidates_tests {
 
 	// spec: GRP#project-details
 	#[test]
-	fn a_newer_spelling_of_a_known_login_wins() {
+	fn a_pm_the_tailnet_does_not_list_is_named_as_canopy_last_saw_them() {
 		let merged = merge_candidates(
+			&pms(&["jo@example.com"]),
 			vec![
 				known("jo@example.com", "Jo Older", None),
 				known("Jo@Example.com", "Jo Newer", None),
@@ -749,8 +787,14 @@ mod merge_candidates_tests {
 
 	// spec: GRP#project-details
 	#[test]
-	fn someone_named_by_neither_reads_as_their_login_and_all_sort_by_name() {
+	fn a_pm_no_one_names_reads_as_their_login_and_all_sort_by_name() {
 		let merged = merge_candidates(
+			&pms(&[
+				"zed@example.com",
+				"nameless@example.com",
+				"amy@example.com",
+				"new@example.com",
+			]),
 			vec![known("zed@example.com", "zed", None)],
 			vec![
 				member("nameless@example.com", " ", None),
@@ -762,6 +806,7 @@ mod merge_candidates_tests {
 			[
 				("amy@example.com", "Amy", None),
 				("nameless@example.com", "nameless@example.com", None),
+				("new@example.com", "new@example.com", None),
 				("zed@example.com", "zed", None),
 			]
 		);

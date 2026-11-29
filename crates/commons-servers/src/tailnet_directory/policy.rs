@@ -186,6 +186,15 @@ impl PolicyGrants {
 			.find(|level| self.level_grants(*level).coverage.covers(login))
 	}
 
+	/// Whom the policy grants a level: the lowercased logins its sources name,
+	/// and whether one of them covers everyone on the tailnet.
+	pub(super) fn grantees(&self, level: ListLevel) -> (Vec<String>, bool) {
+		let coverage = &self.level_grants(level).coverage;
+		let mut logins: Vec<String> = coverage.logins.iter().cloned().collect();
+		logins.sort();
+		(logins, coverage.everyone)
+	}
+
 	/// The sources conferring a level.
 	pub(super) fn sources(&self, level: ListLevel) -> Vec<ConferringSource> {
 		self.level_grants(level).sources.clone()
