@@ -29,7 +29,7 @@ import Permissions from "./routes/Permissions";
 import NotFound from "./routes/NotFound";
 import Projects from "./routes/Projects";
 import { HomepageProvider } from "./hooks/useHomepage";
-import { HomeFollowUp, HomeRedirect } from "./components/HomeToggle";
+import { HomeFollowUp, HomeRedirect } from "./routes/Home";
 import BackupConfig from "./routes/BackupConfig";
 import BackupDefaults from "./routes/BackupDefaults";
 import RecoveryVault from "./routes/RecoveryVault";
