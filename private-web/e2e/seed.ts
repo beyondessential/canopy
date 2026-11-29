@@ -327,6 +327,8 @@ export async function seedApplicationReport(
 		/** ISO 8601 timestamp or relative SQL like `NOW() - INTERVAL '90 days'`.
 		 * Defaults to NOW(). */
 		reportedAt?: string;
+		/** What the source declares the application accepts. */
+		capabilities?: string[];
 	},
 ): Promise<void> {
 	const useSqlExpr =
@@ -335,19 +337,21 @@ export async function seedApplicationReport(
 		? "NOW()"
 		: useSqlExpr
 			? opts.reportedAt
-			: "$5";
+			: "$6";
 	const params: unknown[] = [
 		opts.applicationId,
 		opts.source ?? "alertd",
 		JSON.stringify(opts.extra ?? {}),
 		opts.version ?? null,
+		opts.capabilities ?? [],
 	];
 	if (!useSqlExpr && opts.reportedAt !== undefined) params.push(opts.reportedAt);
 	await sql.query(
-		`INSERT INTO application_reported_detail (application_id, source, extra, version, reported_at)
-		 VALUES ($1, $2, $3::jsonb, $4, ${reportedAtClause})
+		`INSERT INTO application_reported_detail (application_id, source, extra, version, capabilities, reported_at)
+		 VALUES ($1, $2, $3::jsonb, $4, $5, ${reportedAtClause})
 		 ON CONFLICT (application_id, source) DO UPDATE
-		 SET extra = EXCLUDED.extra, version = EXCLUDED.version, reported_at = EXCLUDED.reported_at`,
+		 SET extra = EXCLUDED.extra, version = EXCLUDED.version,
+		     capabilities = EXCLUDED.capabilities, reported_at = EXCLUDED.reported_at`,
 		params,
 	);
 }
@@ -390,6 +394,8 @@ export async function seedServer(
 		/** Whether the application has reported, which is what makes a box
 		 * without a bound device one a run can reach. */
 		reported?: boolean;
+		/** The key its reporter names it by. */
+		reportedKey?: string;
 	} = {},
 ): Promise<SeededServer> {
 	const machineId = opts.machineId ?? randomUUID();
@@ -435,9 +441,9 @@ export async function seedServer(
 		);
 	}
 	await sql.query(
-		`INSERT INTO applications (id, name, host, type, rank, group_id, is_monitored, alert_when_down_for, notes, tags, may_manage_dns, may_manage_tls, machine_id, registered_at)
+		`INSERT INTO applications (id, name, host, type, rank, group_id, is_monitored, alert_when_down_for, notes, tags, may_manage_dns, may_manage_tls, machine_id, registered_at, reported_key)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13,
-		         CASE WHEN $14::boolean THEN NOW() ELSE NULL END)`,
+		         CASE WHEN $14::boolean THEN NOW() ELSE NULL END, $15)`,
 		[
 			id,
 			name,
@@ -453,6 +459,7 @@ export async function seedServer(
 			opts.mayManageTls ?? false,
 			machineId,
 			opts.reported ?? false,
+			opts.reportedKey ?? null,
 		],
 	);
 	return { id, name, host, type, rank, machineId };
@@ -484,18 +491,21 @@ export async function seedDeviceKey(
 		name?: string;
 		isActive?: boolean;
 		keyData?: Buffer;
+		/** Whether the box has authenticated with it over mutual TLS. */
+		authenticated?: boolean;
 	},
 ): Promise<{ id: string }> {
 	const id = randomUUID();
 	await sql.query(
-		`INSERT INTO device_keys (id, device_id, name, is_active, key_data)
-		 VALUES ($1, $2, $3, $4, $5)`,
+		`INSERT INTO device_keys (id, device_id, name, is_active, key_data, last_authenticated_at)
+		 VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NOW() ELSE NULL END)`,
 		[
 			id,
 			opts.deviceId,
 			opts.name ?? randomLabel("key"),
 			opts.isActive ?? true,
 			opts.keyData ?? randomBytes(32),
+			opts.authenticated ?? false,
 		],
 	);
 	return { id };

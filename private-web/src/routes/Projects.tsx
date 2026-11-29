@@ -27,6 +27,7 @@ import {
 	type ProjectGroup,
 	type ProjectTamanu,
 } from "../types";
+import { SignInButton } from "../components/TamanuSignIn";
 import { isWebAddress } from "../lib/webAddress";
 
 /// Whether `group` is one of those a search for `term` narrows to: its name,
@@ -223,9 +224,17 @@ function TamanuTable({ group }: { group: ProjectGroup }) {
 						</TableCell>
 						<TableCell>
 							<Address href={app.url} />
+							<SignInButton
+								applicationId={app.application_id}
+								offer={app.sign_in.find((offer) => offer.address === "public")}
+							/>
 						</TableCell>
 						<TableCell>
 							<Address href={app.tailnet_name ? `https://${app.tailnet_name}` : null} />
+							<SignInButton
+								applicationId={app.application_id}
+								offer={app.sign_in.find((offer) => offer.address === "tailnet")}
+							/>
 						</TableCell>
 					</TableRow>
 				))}

@@ -253,6 +253,7 @@ export const SAFETY_MODES = {
 	"statuses/group_ids": "read-only",
 	"statuses/snapshot": "read-only",
 	"statuses/summary": "read-only",
+	"tamanu_sign_in/issue": "read-only",
 	"upgrade_plans/amend": "write",
 	"upgrade_plans/fleet": "read-only",
 	"upgrade_plans/for_group": "read-only",

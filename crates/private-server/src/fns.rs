@@ -33,6 +33,7 @@ pub mod server_groups;
 pub mod silenced_refs;
 pub mod sql;
 pub mod statuses;
+pub mod tamanu_sign_in;
 pub mod upgrade_plans;
 pub mod versions;
 pub mod vulnerabilities;
@@ -202,6 +203,7 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 			.nest("/silenced_refs", silenced_refs::routes())
 			.nest("/sql", sql::routes())
 			.nest("/statuses", statuses::routes())
+			.nest("/tamanu_sign_in", tamanu_sign_in::routes())
 			.nest("/upgrade_plans", upgrade_plans::routes())
 			.nest("/versions", versions::routes())
 			.nest("/vulnerabilities", vulnerabilities::routes()),

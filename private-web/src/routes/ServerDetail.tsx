@@ -59,6 +59,7 @@ import {
 	type ServerLastStatusData,
 	type ShortStatus,
 } from "../types";
+import { SignInAction } from "../components/TamanuSignIn";
 import { isWebAddress } from "../lib/webAddress";
 
 export default function ServerDetail() {
@@ -308,6 +309,7 @@ function Header({
 						title={data.server.display_host}
 					/>
 				)}
+				<SignInAction applicationId={data.server.id} offer={data.sign_in} />
 				<IncidentsLink
 					applicationId={data.server.id}
 					groupId={data.group?.id ?? null}

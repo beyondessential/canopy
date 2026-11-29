@@ -5609,6 +5609,7 @@ dependencies = [
  "miette",
  "mime_guess",
  "oidc",
+ "p256",
  "public-server",
  "rcgen",
  "regex",
