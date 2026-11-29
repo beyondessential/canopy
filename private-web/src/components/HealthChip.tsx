@@ -1,13 +1,13 @@
 import { Box, Chip, Stack, Tooltip } from "@mui/material";
 import CancelIcon from "@mui/icons-material/Cancel";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
+import BuildIcon from "@mui/icons-material/Build";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOff";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import type { HealthState } from "../types";
 
 const UNMONITORED_TOOLTIP =
-	"This server is unmonitored — its checks are recorded and shown, but nothing alerts on them.";
+	"Unmonitored: checks are recorded and shown, but nothing alerts on them.";
 
 const MAINTAINED_TOOLTIP =
 	"Someone is working here. Checks are still recorded and shown, and raise nothing until the maintenance window ends.";
@@ -33,7 +33,7 @@ export function MaintenanceMarker({
 				size="small"
 				variant="outlined"
 				color="info"
-				icon={<BuildOutlinedIcon />}
+				icon={<BuildIcon />}
 				label={settling ? "Maintenance just ended" : "Under maintenance"}
 				{...(href && { component: "a", href, clickable: true })}
 				data-testid="maintenance-marker"
@@ -49,9 +49,9 @@ const LABEL: Record<HealthState, string> = {
 };
 
 const TOOLTIP: Record<HealthState, string> = {
-	healthy: "Server reports OK",
-	warning: "Some check is warning, failing, or broken while the server reports overall OK",
-	unhealthy: "Server reports problems",
+	healthy: "Reports OK",
+	warning: "Reports OK overall, but a check is warning, failing or broken",
+	unhealthy: "Reports problems",
 };
 
 const COLOR: Record<HealthState, "success" | "warning" | "error"> = {
@@ -96,7 +96,7 @@ export default function HealthChip({
 	maintenanceHref?: string;
 }) {
 	const chip = stale ? (
-		<Tooltip title="Server isn't currently reporting status; this reflects its most recent received report.">
+		<Tooltip title="Not reporting now. This is the last report received.">
 			<Chip
 				size="small"
 				variant="outlined"

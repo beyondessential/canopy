@@ -244,7 +244,7 @@ function View({ detail }: { detail: Detail }) {
 				fullWidth
 				maxWidth="sm"
 			>
-				<DialogTitle>Delete Snippet</DialogTitle>
+				<DialogTitle>Delete snippet</DialogTitle>
 				<DialogContent>
 					<Typography>
 						Are you sure you want to delete this snippet? This action cannot be

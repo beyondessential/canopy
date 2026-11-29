@@ -587,7 +587,7 @@ function CheckResultIcon({
 	if (silenced) {
 		return (
 			<Tooltip
-				title={`Silenced — reported ${observed ?? "?"}, not counted toward server health`}
+				title={`Silenced — reported ${observed ?? "?"}, not counted toward health`}
 				arrow
 			>
 				<NotificationsOffIcon fontSize="small" color="disabled" />

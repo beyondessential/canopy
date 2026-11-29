@@ -36,7 +36,7 @@ export default function GroupShorty({
 				<Chip
 					size="small"
 					variant="outlined"
-					label={`${memberCount} server${memberCount === 1 ? "" : "s"}`}
+					label={`${memberCount} application${memberCount === 1 ? "" : "s"}`}
 				/>
 			)}
 			{tagCount > 0 && (

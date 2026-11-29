@@ -589,7 +589,7 @@ function InfoSection({
 			{status && Object.keys((status.extra ?? {}) as Record<string, unknown>).length > 0 && (
 				<Box sx={{ mt: 2 }}>
 					<details>
-						<summary>Extra Data</summary>
+						<summary>Extra data</summary>
 						<Box
 							component="pre"
 							sx={{

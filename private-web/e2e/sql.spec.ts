@@ -4,7 +4,7 @@ test.describe("sql page", () => {
 	test("loads with the page chrome and a query box", async ({ page }) => {
 		await page.goto("/sql");
 		await expect(
-			page.getByRole("heading", { name: "SQL Playground" }),
+			page.getByRole("heading", { name: "SQL playground" }),
 		).toBeVisible();
 		await expect(page.locator(".cm-editor")).toBeVisible();
 		await expect(page.getByRole("button", { name: "Run" })).toBeDisabled();
