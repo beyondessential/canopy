@@ -168,6 +168,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": null,
 					"url": null,
 					"tailnet_name": null,
+					"sign_in": [],
 				},
 				{
 					"application_id": UNNAMED,
