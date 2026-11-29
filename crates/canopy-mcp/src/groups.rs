@@ -40,7 +40,7 @@ pub struct FindGroupsArgs {
 	/// details (project, PM in charge, contact on the ground). Omit to list
 	/// all.
 	pub query: Option<String>,
-	/// Max groups to return (default and most 200).
+	/// Max groups to return (default 200, at most 200).
 	pub limit: Option<i64>,
 }
 
