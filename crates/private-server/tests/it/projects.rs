@@ -28,6 +28,9 @@ const ZETA_BOX: &str = "a5b00000-0000-0000-0000-000000000000";
 const CLOUD: &str = "a6000000-0000-0000-0000-000000000000";
 const CLUSTER: &str = "a6c00000-0000-0000-0000-000000000000";
 const RELAY: &str = "a6d00000-0000-0000-0000-000000000000";
+const ARCHIVED_BOX: &str = "a9b00000-0000-0000-0000-000000000000";
+/// Restored onto a machine that stayed archived.
+const RESTORED: &str = "ab000000-0000-0000-0000-000000000000";
 
 async fn seed(conn: &mut AsyncPgConnection) {
 	conn.batch_execute(&format!(
@@ -51,7 +54,7 @@ async fn seed(conn: &mut AsyncPgConnection) {
 			('{ZETA_BOX}', 'zeta-box', '{ALPHA}', 'production', NULL, NULL), \
 			('a7b00000-0000-0000-0000-000000000000', 'alpha-test-box', '{ALPHA}', 'test', NULL, NULL), \
 			('a8b00000-0000-0000-0000-000000000000', 'alpha-pending-box', '{ALPHA}', NULL, NULL, NULL), \
-			('a9b00000-0000-0000-0000-000000000000', 'alpha-archived-box', '{ALPHA}', 'production', NULL, NOW()), \
+			('{ARCHIVED_BOX}', 'alpha-archived-box', '{ALPHA}', 'production', NULL, NOW()), \
 			('b1b00000-0000-0000-0000-000000000000', 'beta-lab', '{BETA}', 'production', NULL, NULL), \
 			('c1b00000-0000-0000-0000-000000000000', 'gamma-test', '{GAMMA}', 'test', NULL, NULL), \
 			('c2b00000-0000-0000-0000-000000000000', 'gamma-demo', '{GAMMA}', 'demo', NULL, NULL), \
@@ -66,8 +69,9 @@ async fn seed(conn: &mut AsyncPgConnection) {
 			('{CLOUD}', 'Cloud clinic', 'tamanu-facility', 'production', '{ALPHA}', NULL, '{CLUSTER}', 'https://cloud.example.com', NULL), \
 			('a7000000-0000-0000-0000-000000000000', 'Test central', 'tamanu-central', 'test', '{ALPHA}', 'a7b00000-0000-0000-0000-000000000000', NULL, NULL, NULL), \
 			('a8000000-0000-0000-0000-000000000000', 'Pending clinic', 'tamanu-facility', NULL, '{ALPHA}', 'a8b00000-0000-0000-0000-000000000000', NULL, NULL, NULL), \
-			('a9000000-0000-0000-0000-000000000000', 'Archived clinic', 'tamanu-facility', 'production', '{ALPHA}', 'a9b00000-0000-0000-0000-000000000000', NULL, NULL, NOW()), \
+			('a9000000-0000-0000-0000-000000000000', 'Archived clinic', 'tamanu-facility', 'production', '{ALPHA}', '{ARCHIVED_BOX}', NULL, NULL, NOW()), \
 			('aa000000-0000-0000-0000-000000000000', 'Retired clinic', 'tamanu-facility', 'production', '{ALPHA}', '{ZETA_BOX}', NULL, NULL, NOW()), \
+			('{RESTORED}', 'Restored clinic', 'tamanu-facility', 'production', '{ALPHA}', '{ARCHIVED_BOX}', NULL, NULL, NULL), \
 			('b1000000-0000-0000-0000-000000000000', 'Beta lab', 'senaite', 'production', '{BETA}', 'b1b00000-0000-0000-0000-000000000000', NULL, NULL, NULL), \
 			('c1000000-0000-0000-0000-000000000000', 'Gamma central', 'tamanu-central', 'test', '{GAMMA}', 'c1b00000-0000-0000-0000-000000000000', NULL, NULL, NULL), \
 			('c2000000-0000-0000-0000-000000000000', 'Gamma demo', 'tamanu-central', 'demo', '{GAMMA}', 'c2b00000-0000-0000-0000-000000000000', NULL, NULL, NULL), \
@@ -153,6 +157,15 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"tailnet_name": null,
 				},
 				{
+					"application_id": RESTORED,
+					"type": "tamanu-facility",
+					"name": "Restored clinic",
+					"machine_id": ARCHIVED_BOX,
+					"machine_name": null,
+					"url": null,
+					"tailnet_name": null,
+				},
+				{
 					"application_id": UNNAMED,
 					"type": "tamanu-facility",
 					"name": null,
@@ -172,7 +185,8 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 				},
 			]),
 			"the central, then facilities by name (an unnamed one by its type), told apart \
-			 by machine; no test, pending or archived Tamanu"
+			 by machine; no test, pending or archived Tamanu, and a live one on an \
+			 archived machine without that machine's name"
 		);
 
 		for group in &listed[1..] {

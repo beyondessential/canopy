@@ -487,6 +487,7 @@ impl ServerGroup {
 			Option<Uuid>,
 			Option<String>,
 			Option<String>,
+			bool,
 		)> = applications::table
 			.left_join(machines::table.left_join(devices::table))
 			.select((
@@ -498,12 +499,12 @@ impl ServerGroup {
 				applications::machine_id,
 				machines::name.nullable(),
 				devices::tailscale_node_name.nullable(),
+				machines::deleted_at.nullable().is_not_null(),
 			))
 			.filter(applications::group_id.eq_any(group_ids))
 			.filter(applications::deleted_at.is_null())
 			.filter(applications::rank.eq(ServerRank::Production))
 			.filter(applications::type_.eq_any(&types))
-			.filter(machines::deleted_at.is_null())
 			.load(db)
 			.await
 			.map_err(AppError::from)?;
@@ -519,7 +520,15 @@ impl ServerGroup {
 					machine_id,
 					machine_name,
 					tailnet,
+					machine_archived,
 				)| {
+					// A live application can sit on an archived machine, which
+					// names nothing to reach it by any more.
+					let (machine_name, tailnet) = if machine_archived {
+						(None, None)
+					} else {
+						(machine_name, tailnet)
+					};
 					Some(ProductionTamanu {
 						group_id,
 						application_id,
