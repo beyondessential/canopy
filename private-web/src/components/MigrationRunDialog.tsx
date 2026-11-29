@@ -106,7 +106,7 @@ export default function MigrationRunDialog({
 						label="Slowest"
 						value={slowest ? formatDuration(slowest.elapsed) : "—"}
 					>
-						{slowest?.name ?? (timings.length === 0 ? "no migrations" : "all under a second")}
+						{slowest?.name ?? (timings.length === 0 ? migrationCount(0) : "all under a second")}
 					</Stat>
 					<Stat
 						label="After migrations took"
@@ -129,7 +129,7 @@ export default function MigrationRunDialog({
 					</Stat>
 				</Box>
 
-				{(latest.failed_migration || (latest.verdict === "failed" && latest.error)) && (
+				{latest.verdict === "failed" && (
 					<Alert severity="warning" sx={{ mb: 2 }}>
 						{latest.failed_migration && (
 							<AlertTitle sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
