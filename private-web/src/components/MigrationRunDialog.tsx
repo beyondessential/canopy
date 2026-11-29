@@ -100,13 +100,15 @@ export default function MigrationRunDialog({
 					}}
 				>
 					<Stat label="Migrations took" value={formatDuration(latest.total_elapsed)}>
-						{timings.length} migration{timings.length === 1 ? "" : "s"}
+						{timings.length === 0
+							? "no migrations"
+							: `${timings.length} migration${timings.length === 1 ? "" : "s"}`}
 					</Stat>
 					<Stat
 						label="Slowest"
 						value={slowest ? formatDuration(slowest.elapsed) : "—"}
 					>
-						{slowest?.name ?? (timings.length === 0 ? "none ran" : "all under a second")}
+						{slowest?.name ?? (timings.length === 0 ? "no migrations" : "all under a second")}
 					</Stat>
 					<Stat
 						label="After migrations took"
@@ -155,10 +157,12 @@ export default function MigrationRunDialog({
 
 				{timings.length === 0 ? (
 					<Typography variant="body2" color="text.secondary" data-testid="no-migrations">
-						No migrations ran.
+						{latest.verdict === "failed" && !latest.failed_migration
+							? "The run failed before any migration ran."
+							: "No migrations ran."}
 					</Typography>
 				) : (
-									<TableContainer sx={{ maxHeight: "50vh" }}>
+					<TableContainer sx={{ maxHeight: "50vh" }}>
 						<Table size="small" stickyHeader sx={{ tableLayout: "fixed" }}>
 							<TableHead>
 								<TableRow>
