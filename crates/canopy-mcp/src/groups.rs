@@ -170,11 +170,13 @@ impl CanopyMcp {
 		let cfg_status: HashMap<Uuid, BackupConfigStatus> =
 			configs.iter().map(|c| (c.group_id, c.status)).collect();
 
+		let last_backups = BackupRun::latest_backup_at_for_groups(&mut conn, &ids)
+			.await
+			.map_err(mcp_err)?;
+
 		let mut out = Vec::with_capacity(groups.len());
 		for g in &groups {
-			let last_backup_at = BackupRun::latest_backup_at_for_group(&mut conn, g.id)
-				.await
-				.map_err(mcp_err)?;
+			let last_backup_at = last_backups.get(&g.id).copied();
 			out.push(GroupSummary {
 				id: g.id,
 				name: g.name.clone(),

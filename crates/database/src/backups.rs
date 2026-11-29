@@ -1590,6 +1590,34 @@ impl BackupRun {
 		Ok(row.map(|r| r.reported_at))
 	}
 
+	/// When each of `group_ids` last backed up successfully, by the rule of
+	/// [`Self::latest_backup_at_for_group`], read in one query. A group that
+	/// never has is absent.
+	pub async fn latest_backup_at_for_groups(
+		db: &mut AsyncPgConnection,
+		group_ids: &[Uuid],
+	) -> Result<std::collections::HashMap<Uuid, Timestamp>> {
+		use crate::schema::backup_runs::dsl;
+		use diesel::dsl::max;
+
+		if group_ids.is_empty() {
+			return Ok(std::collections::HashMap::new());
+		}
+		let rows: Vec<(Uuid, Option<jiff_diesel::Timestamp>)> = dsl::backup_runs
+			.filter(dsl::group_id.eq_any(group_ids))
+			.filter(dsl::purpose.eq(BackupPurpose::Backup))
+			.filter(dsl::outcome.eq(RunOutcome::Success))
+			.group_by(dsl::group_id)
+			.select((dsl::group_id, max(dsl::reported_at)))
+			.load(db)
+			.await
+			.map_err(AppError::from)?;
+		Ok(rows
+			.into_iter()
+			.filter_map(|(group_id, at)| Some((group_id, at?.to_jiff())))
+			.collect())
+	}
+
 	/// Recent runs for a group, newest-first (stats panel).
 	pub async fn list_for_group(
 		db: &mut AsyncPgConnection,

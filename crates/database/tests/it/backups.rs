@@ -1244,6 +1244,13 @@ async fn latest_backup_and_last_inspected_for_group() {
 				.is_none(),
 			"only successful backups count"
 		);
+		assert!(
+			BackupRun::latest_backup_at_for_groups(&mut conn, &[group_id])
+				.await
+				.unwrap()
+				.is_empty(),
+			"read together, only successful backups count too"
+		);
 
 		// A successful backup → its reported_at.
 		BackupRun::record(
@@ -1271,6 +1278,14 @@ async fn latest_backup_and_last_inspected_for_group() {
 				.await
 				.unwrap(),
 			Some(success.reported_at)
+		);
+		let other = insert_group(&mut conn, "never backed up").await;
+		assert_eq!(
+			BackupRun::latest_backup_at_for_groups(&mut conn, &[group_id, other])
+				.await
+				.unwrap(),
+			[(group_id, success.reported_at)].into(),
+			"read together, each group's latest, and none for a group that never backed up"
 		);
 
 		// last-inspected comes from the (inspection-only) snapshots table.
