@@ -1,19 +1,11 @@
-import {
-	type ReactNode,
-	createContext,
-	useContext,
-	useEffect,
-	useMemo,
-	useState,
-} from "react";
+import { type ReactNode, createContext, useContext, useMemo } from "react";
 import { useApi } from "../api";
 import type { AccessLevel } from "../types";
 import { useReloadInterval } from "./useReloadInterval";
+import { useRetriedAnswer } from "./useRetriedAnswer";
 
 /** How often to re-probe once we have an answer. */
 const REPROBE_MS = 5 * 60_000;
-/** How fast to retry while we have no answer at all. */
-const RETRY_MS = 3_000;
 
 export interface AdminStatus {
 	/** The caller's access level once the probe has answered: `null` for a
@@ -54,32 +46,12 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 	const tick = useReloadInterval(REPROBE_MS);
 	const probe = useApi("commons", "current_user_level", {}, [tick]);
 	const { reload } = probe;
-	// `null` is an answer (no tailnet identity), so "no answer" is `undefined`.
-	const answer = probe.status === "ok" ? probe.data : undefined;
-	const error = probe.status === "error" ? probe.error : null;
-
-	// Last confirmed answer. Kept sticky across background-refetch errors so a
-	// transient blip (e.g. the tailnet control plane momentarily unreachable)
-	// never yanks admin controls out from under an admin mid-session; only the
-	// first-ever load shows `undefined`.
-	const [known, setKnown] = useState<AccessLevel | null | undefined>(
-		undefined,
-	);
-	useEffect(() => {
-		if (answer !== undefined) setKnown(answer);
-	}, [answer]);
-
-	// Until we've learned the status at least once, retry a failed probe
-	// quickly so the session self-heals without a hard reload. The deps are all
-	// stable values, not the per-render `probe` object — keying off that would
-	// let any re-render of the tree above us clear the pending timer before it
-	// ever fires. Reloading flips the status to `loading` first, so this
-	// re-arms itself on each successive failure.
-	useEffect(() => {
-		if (!error || known !== undefined) return;
-		const id = window.setTimeout(reload, RETRY_MS);
-		return () => window.clearTimeout(id);
-	}, [error, known, reload]);
+	// A transient blip (the tailnet control plane momentarily unreachable,
+	// say) never yanks admin controls out from under an admin mid-session:
+	// only the first-ever load has no level. `null` is an answer (no tailnet
+	// identity), so "no answer" is `undefined`.
+	const { answer, error } = useRetriedAnswer(probe);
+	const known: AccessLevel | null | undefined = answer?.value;
 
 	const value = useMemo<AdminStatus>(
 		() => ({
