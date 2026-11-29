@@ -5,6 +5,11 @@ import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { FALLBACK_HOMEPAGE, useHomepage } from "../hooks/useHomepage";
 
+/** A path with any trailing `/` taken off, which names the same page. */
+function samePage(path: string | null | undefined): string | null | undefined {
+	return path == null ? path : path.replace(/\/+$/, "") || "/";
+}
+
 /**
  * The home toggle beside the Canopy mark: faint at rest, filled and stronger
  * on the person's homepage, full strength under the pointer. It chooses the
@@ -14,11 +19,6 @@ import { FALLBACK_HOMEPAGE, useHomepage } from "../hooks/useHomepage";
  * Choosing a homepage is the person's own preference, so it needs no raised
  * mode. spec: HOME
  */
-/** A path with any trailing `/` taken off, which names the same page. */
-function samePage(path: string | null | undefined): string | null | undefined {
-	return path == null ? path : path.replace(/\/+$/, "") || "/";
-}
-
 export function HomeToggle() {
 	const { pathname } = useLocation();
 	const homepage = useHomepage();
