@@ -850,7 +850,7 @@ function SilenceCheckButton({
 									? "this machine"
 									: target.kind === "cluster"
 										? "this cluster"
-										: "this server"
+										: "this application"
 							}
 							silence={ownSilence}
 							silenceCalls={ownSilenceCall}

@@ -226,7 +226,7 @@ function GroupCards({
 	if (ids.length === 0) {
 		return (
 			<Alert severity="info">
-				No server groups configured. Create one via the Servers page.
+				No groups configured. Create one on the Groups page.
 			</Alert>
 		);
 	}

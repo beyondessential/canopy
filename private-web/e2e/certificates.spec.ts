@@ -311,12 +311,12 @@ test.describe("an application's DNS names and certificates", () => {
 		await expect(
 			page.getByText(/This cannot be undone/),
 		).toBeVisible();
-		await expect(page.getByText(/pauses this server/)).toBeVisible();
+		await expect(page.getByText(/pauses this application/)).toBeVisible();
 
 		await page.getByLabel("Reason").click();
 		await page.getByRole("option", { name: "Key compromise" }).click();
 		await expect(
-			page.getByText(/never be certified again, for any name by any server/),
+			page.getByText(/never be certified again, for any name by any application/),
 		).toBeVisible();
 		await page
 			.getByRole("button", { name: "Revoke", exact: true })

@@ -316,7 +316,7 @@ function TailscaleIdentityField({
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
 				disabled={disabled}
-				helperText="Bind this server to a tailnet node up front. Leave empty to enroll it later."
+				helperText="Bind this machine to a tailnet node up front. Leave empty to enroll it later."
 			/>
 			{previewLoading && (
 				<Typography variant="caption" color="text.secondary">

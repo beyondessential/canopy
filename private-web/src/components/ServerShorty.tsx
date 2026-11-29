@@ -103,7 +103,7 @@ export default function ServerShorty({
 			{server.rank && <ServerRankChip rank={server.rank} />}
 			<ApplicationTypeChip type={server.type} />
 			{unmonitored && (
-				<Tooltip title="Status alerts are off for this server — canopy isn't watching it.">
+				<Tooltip title="Status alerts are off for this application — canopy isn't watching it.">
 					<Chip size="small" variant="outlined" label="unmonitored" />
 				</Tooltip>
 			)}

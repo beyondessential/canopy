@@ -136,7 +136,7 @@ test.describe("check detail page", () => {
 		).toBeVisible();
 		await expect(page.getByText("Goroka Facility")).toHaveCount(0);
 
-		await page.getByLabel(/show healthy servers/i).click();
+		await page.getByLabel(/show healthy applications/i).click();
 
 		await expect(
 			page.getByRole("link", { name: "Goroka Facility" }),
@@ -539,7 +539,7 @@ test.describe("fleet stability", () => {
 		).toBeVisible();
 		// Both servers contribute: the shared bucket blends to 6/20.
 		await expect(
-			page.getByText(/across 2 servers with a record/i),
+			page.getByText(/across 2 applications with a record/i),
 		).toBeVisible();
 		await expect(
 			page.getByText(/2 state changes in 24 h, 2 in 7 days, on 1 target/i),
@@ -555,13 +555,13 @@ test.describe("fleet stability", () => {
 		// the fleet's, since the fleet is one group — and expands to the
 		// group-scoped rollup (a second heatmap).
 		await expect(
-			page.getByText("2 flips/24h across 2 servers"),
+			page.getByText("2 flips/24h across 2 applications"),
 		).toBeVisible();
 		await expect(page.getByTestId("duty-cell")).toHaveCount(168);
 		await page.getByRole("button", { name: "Expand group" }).click();
 		await expect(page.getByTestId("duty-cell")).toHaveCount(336);
 		await expect(
-			page.getByText(/across 2 servers with a record/i),
+			page.getByText(/across 2 applications with a record/i),
 		).toHaveCount(2);
 	});
 });

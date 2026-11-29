@@ -142,7 +142,7 @@ test.describe("Silencing one instance", () => {
 		await expect(
 			page.getByText("The instance still records", { exact: false }),
 		).toBeVisible();
-		await page.getByRole("button", { name: "For this server" }).click();
+		await page.getByRole("button", { name: "For this application" }).click();
 
 		await expect(instanceRow(page, "Northgate Clinic")).toContainText(
 			"silenced (application)",
@@ -211,7 +211,7 @@ test.describe("Silencing one instance", () => {
 		await expect(options.nth(2)).toContainText("Ridge Health Centre");
 		await options.nth(1).click();
 		await expect(picker).toHaveText("Northgate Clinic");
-		await page.getByRole("button", { name: "For this server" }).click();
+		await page.getByRole("button", { name: "For this application" }).click();
 
 		await expect
 			.poll(async () =>
@@ -269,7 +269,7 @@ test.describe("Silencing one instance", () => {
 
 		// Closed by silencing.
 		await choose("Northgate Clinic");
-		await page.getByRole("button", { name: "For this server" }).click();
+		await page.getByRole("button", { name: "For this application" }).click();
 		await expect
 			.poll(async () =>
 				(await instanceSilences(sql)).map((s) => s.instance_key),
@@ -338,7 +338,7 @@ test.describe("Silencing one instance", () => {
 				name: `Manage silence for Eastbay Clinic in ${CHECK}`,
 			})
 			.click();
-		await expect(page.getByText("Silenced for this server")).toBeVisible();
+		await expect(page.getByText("Silenced for this application")).toBeVisible();
 		await page.getByRole("button", { name: "Un-silence" }).click();
 
 		// Back in trouble, it is graded as any other instance.

@@ -43,12 +43,12 @@ export function modeLabel(mode: SafetyMode): string {
 
 /**
  * What an operator is told about each reason a handler is danger. Each completes
- * "it …", so a blocked control's raise reads "it acts directly on servers and
+ * "it …", so a blocked control's raise reads "it acts directly on the fleet and
  * invalidates credentials".
  */
 const DANGER_REASON_WORDING: Record<DangerReason, string> = {
 	irreversible: "cannot be undone",
-	fleet: "acts directly on servers",
+	fleet: "acts directly on the fleet",
 	unprotects: "removes a protection",
 	issues: "issues credentials",
 	invalidates: "invalidates credentials",

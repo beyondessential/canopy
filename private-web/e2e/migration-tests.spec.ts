@@ -253,7 +253,7 @@ test.describe("pre-upgrade migration tests on the group page", () => {
 			"kamaka-central",
 		);
 		const rest = section.getByTestId("migration-tests-not-set-up");
-		await expect(rest).toContainText("1 other server is not set up for testing");
+		await expect(rest).toContainText("1 other application is not set up for testing");
 		await expect(rest.getByTestId("migration-test-not-set-up")).toBeHidden();
 		await rest.getByRole("button", { name: "Show" }).click();
 		const listed = rest.getByTestId("migration-test-not-set-up");

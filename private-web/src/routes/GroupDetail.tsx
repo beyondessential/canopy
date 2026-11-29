@@ -101,7 +101,7 @@ export default function GroupDetail() {
 	const onArchive = async () => {
 		const cascade =
 			applications.length > 0
-				? ` This also archives its ${applications.length} quiet server${applications.length === 1 ? "" : "s"}.`
+				? ` This also archives its ${applications.length} quiet application${applications.length === 1 ? "" : "s"}.`
 				: "";
 		if (
 			!confirm(

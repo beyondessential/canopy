@@ -481,9 +481,9 @@ function AssociatedServersSection({ deviceId }: { deviceId: string }) {
 	);
 	return (
 		<ServersListSection
-			title="Associated servers"
+			title="Associated applications"
 			result={result}
-			emptyText="No servers are associated with this device."
+			emptyText="No applications are associated with this device."
 			sort
 		/>
 	);

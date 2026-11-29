@@ -220,8 +220,8 @@ function HealthcheckRow({
 	const doDecommission = async () => {
 		if (
 			!window.confirm(
-				`Decommission ${row.source}/${row.qualified_name}? Its states across all ` +
-					`servers will be resolved and it will stop counting toward health ` +
+				`Decommission ${row.source}/${row.qualified_name}? Its states across the ` +
+					`fleet will be resolved and it will stop counting toward health ` +
 					`and staleness. It returns pending review if reported again.`,
 			)
 		)

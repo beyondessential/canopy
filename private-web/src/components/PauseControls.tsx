@@ -39,7 +39,7 @@ export function PauseBanner({
 	const onResume = async () => {
 		if (
 			!window.confirm(
-				"Resume this server? Canopy will start ordering and renewing its certificates again, and publishing its address records.",
+				"Resume this application? Canopy will start ordering and renewing its certificates again, and publishing its address records.",
 			)
 		)
 			return;
@@ -59,7 +59,7 @@ export function PauseBanner({
 				isAdmin && (
 					<GradedAction
 						calls="dns_names/resume"
-						action="Resume certificate management for this server"
+						action="Resume certificate management for this application"
 					>
 						<Button
 							size="small"
@@ -74,7 +74,7 @@ export function PauseBanner({
 			}
 		>
 			<AlertTitle>Paused</AlertTitle>
-			Canopy is making no new changes for this server: nothing is ordered,
+			Canopy is making no new changes for this application: nothing is ordered,
 			renewed, or republished. What is already in place stands and keeps working.
 			<Box sx={{ mt: 0.5 }}>
 				<Typography variant="caption" color="text.secondary">
@@ -122,7 +122,7 @@ export function PauseButton({
 		<>
 			<GradedAction
 				calls="dns_names/pause"
-				action="Pause certificate management for this server"
+				action="Pause certificate management for this application"
 			>
 				<Button
 					size="small"
@@ -133,10 +133,10 @@ export function PauseButton({
 				</Button>
 			</GradedAction>
 			<Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
-				<DialogTitle>Pause this server</DialogTitle>
+				<DialogTitle>Pause this application</DialogTitle>
 				<DialogContent>
 					<DialogContentText sx={{ mb: 2 }}>
-						Canopy will stop ordering and renewing certificates for this server,
+						Canopy will stop ordering and renewing certificates for this application,
 						and stop changing its address records. Nothing already in place is
 						withdrawn — the group keeps working exactly as it does now.
 						Canopy never lifts a pause itself.
@@ -149,7 +149,7 @@ export function PauseButton({
 						value={reason}
 						onChange={(e) => setReason(e.target.value)}
 						disabled={pause.pending}
-						helperText="Recorded on the server, so whoever finds the pause later knows what it was for."
+						helperText="Recorded on the application, so whoever finds the pause later knows what it was for."
 					/>
 					{pause.error && (
 						<Alert severity="error" sx={{ mt: 2 }}>
@@ -161,7 +161,7 @@ export function PauseButton({
 					<Button onClick={() => setOpen(false)}>Cancel</Button>
 					<GradedAction
 						calls="dns_names/pause"
-						action="Pause certificate management for this server"
+						action="Pause certificate management for this application"
 					>
 						<Button
 							variant="contained"

@@ -641,7 +641,7 @@ test.describe("machine detail", () => {
 			.getByRole("button", { name: "Silence tamanu_version" })
 			.click();
 		await expect(
-			page.getByRole("button", { name: "For this server" }),
+			page.getByRole("button", { name: "For this application" }),
 		).toBeVisible();
 		await expect(
 			page.getByRole("button", { name: "For this group" }),

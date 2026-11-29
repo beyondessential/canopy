@@ -642,7 +642,7 @@ function IssueActions({
 						{issue.application_id != null && (
 							<GradedAction
 								calls="silenced_refs/silence_server"
-								action={`Silence check ${subject} for this server`}
+								action={`Silence check ${subject} for this application`}
 							>
 								<Button
 									variant="outlined"
@@ -659,7 +659,7 @@ function IssueActions({
 										).then(closeSilence)
 									}
 								>
-									For this server
+									For this application
 								</Button>
 							</GradedAction>
 						)}

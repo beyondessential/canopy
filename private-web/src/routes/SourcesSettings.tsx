@@ -37,9 +37,9 @@ const INGEST_MODES: IngestMode[] = ["allow", "ignore", "deny"];
 // the confirmation dialog so a rarely-used, high-danger change is never
 // applied without spelling out the consequence.
 const REACHABILITY_CONSEQUENCE: Record<ReachabilityMode, string> = {
-	on: "Canopy will warn when this source goes quiet, and count it toward marking a server unreachable once all of that server's sources have gone stale.",
-	quiet: "This source going quiet will no longer raise a warning, but it still counts toward marking a server unreachable when it is the last source reporting.",
-	off: "This source is excluded from reachability entirely. Its silence will never raise a warning or mark any server unreachable.",
+	on: "Canopy will warn when this source goes quiet, and count it toward marking a machine unreachable once all of that machine's sources have gone stale.",
+	quiet: "This source going quiet will no longer raise a warning, but it still counts toward marking a machine unreachable when it is the last source reporting.",
+	off: "This source is excluded from reachability entirely. Its silence will never raise a warning or mark any machine unreachable.",
 };
 
 const INGEST_CONSEQUENCE: Record<IngestMode, string> = {
@@ -65,8 +65,8 @@ export default function SourcesSettings() {
 				</Typography>
 				<Typography variant="body2" color="text.secondary">
 					Reporters canopy expects to hear from. <strong>Reachability</strong>{" "}
-					controls how a source going quiet affects its servers: <em>on</em>{" "}
-					warns, <em>quiet</em> never warns but still marks a server unreachable
+					controls how a source going quiet affects its machines: <em>on</em>{" "}
+					warns, <em>quiet</em> never warns but still marks a machine unreachable
 					when it's the only source left, <em>off</em> ignores it.{" "}
 					<strong>Ingest</strong> controls the device API: <em>allow</em> accepts
 					reports, <em>ignore</em> discards them, <em>deny</em> rejects the push.

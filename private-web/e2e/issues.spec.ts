@@ -156,7 +156,7 @@ test.describe("group-scoped issue rendering", () => {
 		// The per-server silence action must not be present for a group-scoped
 		// issue; only the group-scope action (if any) is valid.
 		await expect(
-			page.getByRole("button", { name: /for this server/i }),
+			page.getByRole("button", { name: /for this application/i }),
 		).toHaveCount(0);
 	});
 });

@@ -113,7 +113,7 @@ export default function MigrationTestsSection({
 					<Table size="small" sx={{ tableLayout: "fixed", minWidth: 640 }}>
 						<TableHead>
 							<TableRow>
-								<TableCell sx={{ width: target ? "32%" : "18%" }}>Server</TableCell>
+								<TableCell sx={{ width: target ? "32%" : "18%" }}>Application</TableCell>
 								{!target && (
 									<TableCell sx={{ width: "14%", whiteSpace: "nowrap" }}>
 										Upgrading to
@@ -193,7 +193,7 @@ function NotSetUp({
 				)}
 				<Typography variant="body2" color="text.secondary">
 					{count} {others ? "other " : ""}
-					{count === 1 ? "server is" : "servers are"} not set up for testing
+					{count === 1 ? "application is" : "applications are"} not set up for testing
 				</Typography>
 				<MuiLink
 					component="button"
@@ -251,7 +251,7 @@ function SectionHeading({ target }: { target?: string | null }) {
 					to {target}
 				</Typography>
 			)}
-			<Tooltip title="Each server's upgrade migrations, run against a restore of its own data." arrow>
+			<Tooltip title="Each application's upgrade migrations, run against a restore of its own data." arrow>
 				<HelpIcon
 					tabIndex={0}
 					aria-label="About pre-upgrade migration tests"

@@ -254,7 +254,7 @@ function TypeDefaultEditor({
 							disabled={save.pending}
 						/>
 					}
-					label="Auto-enable this type when a server advertises it"
+					label="Auto-enable this type when a machine advertises it"
 				/>
 				{floorError.length > 0 && (
 					<Alert severity="warning">{floorError.join("; ")}</Alert>

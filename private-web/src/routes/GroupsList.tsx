@@ -8,7 +8,7 @@ import { usePageTitle } from "../hooks/usePageTitle";
 import { GradedAction } from "../components/GradedAction";
 
 export default function GroupsList() {
-	usePageTitle("Server groups");
+	usePageTitle("Groups");
 	const groups = useApi("fleet/groups", "list", {}, []);
 	const counts = useApi("fleet/groups", "server_counts", {}, []);
 	const admin = useIsAdmin() === true;
@@ -48,8 +48,8 @@ export default function GroupsList() {
 			)}
 			{groups.data.length === 0 ? (
 				<Alert severity="info">
-					No server groups yet. Create one above — adding a server starts from
-					its group.
+					No groups yet. Create one above; adding a machine starts from its
+					group.
 				</Alert>
 			) : (
 				<Stack spacing={1}>

@@ -189,8 +189,8 @@ function Running({ applications }: { applications: string[] }) {
 		<Tooltip title={applications.join(", ")}>
 			<Typography variant="body2" sx={{ textDecoration: "underline dotted" }}>
 				{applications.length === 1
-					? "1 server"
-					: `${applications.length} servers`}
+					? "1 application"
+					: `${applications.length} applications`}
 			</Typography>
 		</Tooltip>
 	);

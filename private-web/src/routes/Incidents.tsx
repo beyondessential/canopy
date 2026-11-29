@@ -211,7 +211,7 @@ function FilterBar({
 				<TextField
 					select
 					size="small"
-					label="Server group"
+					label="Group"
 					value={groupId}
 					onChange={(e) => setGroupId(e.target.value)}
 					sx={{ minWidth: 200 }}

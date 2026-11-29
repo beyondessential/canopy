@@ -148,7 +148,7 @@ function SectionHeading({
 				sx={{ ml: 1 }}
 			>
 				{scope === "server"
-					? "— issues with these refs on this server don't open incidents."
+					? "— issues with these refs on this application don't open incidents."
 					: scope === "machine"
 						? "— issues with these refs on this machine don't open incidents."
 						: scope === "cluster"

@@ -258,7 +258,7 @@ export default function HealthcheckSettings() {
 				<Stack spacing={2}>
 					<Typography variant="body2">
 						<RouterLink to={healthcheckPath(row.source, row.namespace, row.check_name)}>
-							See servers currently flagging this check
+							See everything currently flagging this check
 						</RouterLink>
 					</Typography>
 					<RowMetadata row={row} />
@@ -700,8 +700,8 @@ function RulesCard({
 				</Typography>
 			) : sampleResp.status === "ok" ? (
 				<Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: "block" }}>
-					No server has reported this check yet — the editor can't suggest fields
-					until one does.
+					Nothing has reported this check yet, so the editor can't suggest
+					fields.
 				</Typography>
 			) : null}
 			{parsed.error && (

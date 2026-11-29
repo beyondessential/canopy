@@ -92,7 +92,7 @@ function CreateForm() {
 					<Typography variant="subtitle1">Tags</Typography>
 					<TagsEditor value={tags} onChange={setTags} disabled={create.pending} />
 					<Typography variant="caption" color="text.secondary">
-						These tags are inherited by every server in the group.
+						These tags are inherited by every machine and application in the group.
 					</Typography>
 				</Stack>
 
@@ -179,7 +179,7 @@ function EditForm({
 	const onArchive = async () => {
 		if (memberCount > 0) {
 			alert(
-				`This group still has ${memberCount} server(s). Move them out before archiving.`,
+				`This group still has ${memberCount} application${memberCount === 1 ? "" : "s"}. Move them out before archiving.`,
 			);
 			return;
 		}
@@ -279,8 +279,8 @@ function EditForm({
 					<Typography variant="subtitle1">Tags</Typography>
 					<TagsEditor value={tags} onChange={setTags} disabled={pending} />
 					<Typography variant="caption" color="text.secondary">
-						These tags are inherited by every server in the group. A server's
-						own tags override the group's on the public tags endpoint.
+						These tags are inherited by every machine and application in the
+						group. Their own tags override the group's on the public tags endpoint.
 					</Typography>
 				</Stack>
 

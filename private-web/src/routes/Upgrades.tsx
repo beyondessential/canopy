@@ -1482,7 +1482,7 @@ function TestSummary({
 			<Tooltip
 				title={
 					rows.some((row) => row.testing)
-						? "What is declared to test this group has nothing to test against its plan (no Tamanu server, or the target is not a published version), so no test will run."
+						? "What is declared to test this group has nothing to test against its plan (no Tamanu application, or the target is not a published version), so no test will run."
 						: "Nothing is declared to test this group's data against its plan, so no test will run. Declare a restore replica for it on the group's page."
 				}
 			>
@@ -1712,7 +1712,7 @@ function RequestGroupTest({
 				>
 					<Tooltip
 						describeChild
-						title="Test the migrations against the latest backup of each server set up for testing"
+						title="Test the migrations against the latest backup of each application set up for testing"
 					>
 						<Button
 							size="small"

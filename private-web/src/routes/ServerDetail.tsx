@@ -101,7 +101,7 @@ export default function ServerDetail() {
 	usePageTitle(
 		detail.status === "ok"
 			? applicationName(detail.data.server)
-			: "Server",
+			: "Application",
 	);
 
 	if (detail.status === "loading" || detail.status === "idle") {
@@ -142,7 +142,7 @@ export default function ServerDetail() {
 			) : (
 				!registered && (
 					<Alert severity="info">
-						This server hasn't checked in yet.{" "}
+						This application hasn't checked in yet.{" "}
 						<MuiLink
 							component={RouterLink}
 							to={`/fleet/machines/${data.server.machine_id}`}
@@ -394,7 +394,7 @@ function DeleteServerButton({
 		<>
 			<GradedAction
 				calls="fleet/applications/delete"
-				action={`Archive server ${serverName}`}
+				action={`Archive application ${serverName}`}
 			>
 				<ActionButton
 					icon={<ArchiveIcon />}
@@ -403,11 +403,11 @@ function DeleteServerButton({
 				/>
 			</GradedAction>
 			<Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
-				<DialogTitle>Archive server?</DialogTitle>
+				<DialogTitle>Archive application?</DialogTitle>
 				<DialogContent>
 					<DialogContentText>
 						Archive <strong>{serverName}</strong>? This soft-deletes the
-						server — it stops being monitored and its device is released,
+						application: it stops being monitored and its device is released,
 						but its history is kept and it can be restored later.
 					</DialogContentText>
 					{action.error && (
@@ -422,7 +422,7 @@ function DeleteServerButton({
 					</Button>
 					<GradedAction
 						calls="fleet/applications/delete"
-						action={`Archive server ${serverName}`}
+						action={`Archive application ${serverName}`}
 					>
 						<Button
 							variant="contained"
@@ -467,7 +467,7 @@ function ArchivedBanner({
 				isAdmin ? (
 					<GradedAction
 						calls="fleet/applications/restore"
-						action={`Restore archived server ${serverName}`}
+						action={`Restore archived application ${serverName}`}
 					>
 						<Button
 							size="small"
@@ -481,7 +481,7 @@ function ArchivedBanner({
 				) : undefined
 			}
 		>
-			This server is archived. Its history is preserved below; restore it to
+			This application is archived. Its history is preserved below; restore it to
 			resume monitoring.
 			{action.error && (
 				<Box sx={{ mt: 1 }}>{action.error.message}</Box>

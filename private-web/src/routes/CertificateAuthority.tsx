@@ -47,7 +47,7 @@ export default function CertificateAuthority() {
 				{!data.directory ? (
 					<Alert severity="info">
 						<AlertTitle>No certificate authority configured</AlertTitle>
-						Canopy issues no TLS certificates. Servers can still register their
+						Canopy issues no TLS certificates. Applications can still register their
 						public names and have their address records published; a certificate
 						request is accepted and left pending. The authority is set by the
 						infrastructure that provisions Canopy.
@@ -86,7 +86,7 @@ export default function CertificateAuthority() {
 					{data.profiles.length === 0 ? (
 						<Typography variant="body2" color="text.secondary">
 							This authority advertises no profiles, so it decides each
-							certificate's lifetime itself. Every server takes that default.
+							certificate's lifetime itself. Every application takes that default.
 						</Typography>
 					) : (
 						<>
@@ -100,11 +100,12 @@ export default function CertificateAuthority() {
 								color="text.secondary"
 								sx={{ display: "block", mt: 1 }}
 							>
-								A profile is the authority's name for a lifetime. Each server's is
-								set on its own page, because lifetime is a property of how a
-								server is run: a cloud server whose issuance is exercised
-								constantly can carry a short one where an on-premises server
-								that may be offline for days cannot. Every server takes the
+								A profile is the authority's name for a lifetime. Each application's
+								is set on its own page, because lifetime is a property of how an
+								application is run: one on a cloud machine, whose issuance is
+								exercised constantly, can carry a short one where one on an
+								on-premises machine that may be offline for days cannot. Every
+								application takes the
 								authority's default until an operator chooses otherwise.
 							</Typography>
 						</>

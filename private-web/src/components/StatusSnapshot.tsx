@@ -108,8 +108,8 @@ function PanelBody({
 	if (result.data === null) {
 		return (
 			<Alert severity="info">
-				No status snapshot is available for this point in time — the server
-				hadn't reported yet.
+				No status snapshot is available for this point in time: nothing had
+				reported yet.
 			</Alert>
 		);
 	}
