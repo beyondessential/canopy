@@ -1,6 +1,7 @@
 // The root and the home toggle. spec: HOME
 
 import type { Page } from "@playwright/test";
+import { sidebarLink } from "./nav";
 import { modeControl } from "./safety";
 import { chosenHomepage, resetHomepages, seedHomepage } from "./seed";
 import { expect, test } from "./test-fixtures";
@@ -116,6 +117,47 @@ test.describe("homepage", () => {
 		await withDefault(page, "/versions/");
 		await page.goto("/versions");
 		await expect(toggle(page)).toHaveAccessibleName("This is your default homepage");
+	});
+
+	test("the root falls back to the status page while the homepage can't be read, then opens it", async ({
+		page,
+	}) => {
+		let failing = true;
+		await page.route("**/api/homepage/get", async (route) => {
+			if (failing) {
+				await route.fulfill({ status: 503, body: "" });
+				return;
+			}
+			const response = await route.fetch();
+			const homepage = await response.json();
+			await route.fulfill({ response, json: { ...homepage, default: "/fleet/pm" } });
+		});
+		await page.goto("/");
+		await expect(page).toHaveURL(/\/status$/);
+		failing = false;
+		await expect(page).toHaveURL(/\/fleet\/pm$/);
+	});
+
+	test("having moved on from the fallback, the answer leaves them where they are", async ({
+		page,
+	}) => {
+		let failing = true;
+		await page.route("**/api/homepage/get", async (route) => {
+			if (failing) {
+				await route.fulfill({ status: 503, body: "" });
+				return;
+			}
+			const response = await route.fetch();
+			const homepage = await response.json();
+			await route.fulfill({ response, json: { ...homepage, default: "/fleet/pm" } });
+		});
+		await page.goto("/");
+		await expect(page).toHaveURL(/\/status$/);
+		await sidebarLink(page, "Versions").click();
+		await expect(page).toHaveURL(/\/versions$/);
+		failing = false;
+		await expect(toggle(page)).toHaveAccessibleName("Make this my homepage");
+		await expect(page).toHaveURL(/\/versions$/);
 	});
 
 	test("a query string on the page isn't kept in the chosen homepage", async ({
