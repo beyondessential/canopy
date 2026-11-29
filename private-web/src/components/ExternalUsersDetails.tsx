@@ -1,5 +1,5 @@
 import { Avatar, Stack, Typography } from "@mui/material";
-import PersonOutlineIcon from "@mui/icons-material/PersonOutlined";
+import PersonIcon from "@mui/icons-material/Person";
 import { OperatorAvatar, connectedFor } from "./OperatorAvatars";
 import type { OperatorPresence } from "../types";
 
@@ -101,7 +101,7 @@ function SessionRow({
 				/>
 			) : (
 				<Avatar sx={{ width: 22, height: 22 }}>
-					<PersonOutlineIcon sx={{ fontSize: 14 }} />
+					<PersonIcon sx={{ fontSize: 14 }} />
 				</Avatar>
 			)}
 			<Typography variant="body2">

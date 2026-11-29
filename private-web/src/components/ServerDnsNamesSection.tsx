@@ -9,7 +9,6 @@ import {
 	Tooltip,
 	Typography,
 } from "@mui/material";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
@@ -295,7 +294,7 @@ function NameRowView({
 				</Typography>
 			)}
 			{row.last_error && (
-				<Alert severity="error" sx={{ mt: 0.5 }} icon={<ErrorOutlineIcon />}>
+				<Alert severity="error" sx={{ mt: 0.5 }}>
 					{row.last_error}
 				</Alert>
 			)}

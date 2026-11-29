@@ -8,7 +8,7 @@ import {
 	Stack,
 	Typography,
 } from "@mui/material";
-import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
+import BuildIcon from "@mui/icons-material/Build";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi, useApiAction } from "../api";
@@ -187,7 +187,7 @@ export default function MaintenanceSection({
 			{fromMachine && (
 				<Alert
 					severity="info"
-					icon={<BuildOutlinedIcon fontSize="inherit" />}
+					icon={<BuildIcon fontSize="inherit" />}
 					sx={{ mb: 2 }}
 					data-testid="covering-machine-window"
 				>
@@ -209,7 +209,7 @@ export default function MaintenanceSection({
 			{fromGroup && (
 				<Alert
 					severity="info"
-					icon={<BuildOutlinedIcon fontSize="inherit" />}
+					icon={<BuildIcon fontSize="inherit" />}
 					sx={{ mb: 2 }}
 					data-testid="covering-group-window"
 				>
@@ -233,7 +233,7 @@ export default function MaintenanceSection({
 			{open ? (
 				<Alert
 					severity="info"
-					icon={<BuildOutlinedIcon fontSize="inherit" />}
+					icon={<BuildIcon fontSize="inherit" />}
 					sx={{ mb: history.length ? 2 : 0 }}
 					action={
 						isAdmin ? (
@@ -313,7 +313,7 @@ export default function MaintenanceSection({
 						<Button
 							size="small"
 							variant="outlined"
-							startIcon={<BuildOutlinedIcon />}
+							startIcon={<BuildIcon />}
 							onClick={() => setDialogOpen(true)}
 						>
 							{fromMachine || fromGroup
@@ -327,7 +327,7 @@ export default function MaintenanceSection({
 				<Alert
 					key={window.id}
 					severity="info"
-					icon={<BuildOutlinedIcon fontSize="inherit" />}
+					icon={<BuildIcon fontSize="inherit" />}
 					sx={{ mt: 1, mb: 1 }}
 					data-testid="environment-window"
 					action={

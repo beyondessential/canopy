@@ -1,4 +1,4 @@
-import MonitorHeartOutlinedIcon from "@mui/icons-material/MonitorHeartOutlined";
+import MonitorHeartIcon from "@mui/icons-material/MonitorHeart";
 import { Avatar, Tooltip } from "@mui/material";
 import { AUTOMATION_RESOLVER_LABEL } from "../types";
 import UserAvatar from "./UserAvatar";
@@ -36,7 +36,7 @@ export default function ResolverAvatar({
 						color: "text.secondary",
 					}}
 				>
-					<MonitorHeartOutlinedIcon sx={{ fontSize: size * 0.6 }} />
+					<MonitorHeartIcon sx={{ fontSize: size * 0.6 }} />
 				</Avatar>
 			</Tooltip>
 		);

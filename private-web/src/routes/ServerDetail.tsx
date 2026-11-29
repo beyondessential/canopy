@@ -15,7 +15,7 @@ import {
 	Stack,
 	Typography,
 } from "@mui/material";
-import ArchiveIcon from "@mui/icons-material/ArchiveOutlined";
+import ArchiveIcon from "@mui/icons-material/Archive";
 import EditIcon from "@mui/icons-material/Edit";
 import LanguageIcon from "@mui/icons-material/Language";
 import RestoreIcon from "@mui/icons-material/RestoreFromTrash";

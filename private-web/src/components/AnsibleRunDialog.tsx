@@ -1,4 +1,4 @@
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlined";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -626,7 +626,7 @@ export default function AnsibleRunDialog({
 				{stage === "started" && (
 					<Stack spacing={2} data-testid="run-started">
 						<Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-							<CheckCircleOutlineIcon color="success" />
+							<CheckCircleIcon color="success" />
 							<Typography>
 								Running since{" "}
 								{lease?.started_at

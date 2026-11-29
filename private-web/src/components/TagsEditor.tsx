@@ -1,6 +1,6 @@
 import { Alert, Box, IconButton, Stack, TextField, Tooltip } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import DeleteIcon from "@mui/icons-material/DeleteOutlined";
+import DeleteIcon from "@mui/icons-material/Delete";
 import { useMemo, useState } from "react";
 
 export type TagMap = Record<string, string>;

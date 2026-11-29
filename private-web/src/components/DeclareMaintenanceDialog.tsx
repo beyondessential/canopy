@@ -17,7 +17,7 @@ import {
 	ToggleButtonGroup,
 	Typography,
 } from "@mui/material";
-import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
+import BuildIcon from "@mui/icons-material/Build";
 import { useEffect, useState } from "react";
 import { useApi, useApiAction } from "../api";
 import { GradedAction } from "./GradedAction";
@@ -383,7 +383,7 @@ export default function DeclareMaintenanceDialog({
 					{joined && (
 						<Alert
 							severity="info"
-							icon={<BuildOutlinedIcon fontSize="inherit" />}
+							icon={<BuildIcon fontSize="inherit" />}
 							data-testid="joins-window"
 						>
 							Already under maintenance, ending <WindowEnd window={joined} />

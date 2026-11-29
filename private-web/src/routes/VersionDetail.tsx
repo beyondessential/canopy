@@ -25,7 +25,7 @@ import {
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlined";
+import ErrorIcon from "@mui/icons-material/Error";
 import LockIcon from "@mui/icons-material/Lock";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
 import { useState } from "react";
@@ -951,7 +951,7 @@ function ReadyChip({ ready }: { ready: boolean }) {
 			size="small"
 			color="warning"
 			variant="outlined"
-			icon={<ErrorOutlineIcon />}
+			icon={<ErrorIcon />}
 			label="Known issues"
 		/>
 	);

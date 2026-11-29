@@ -17,7 +17,7 @@ import {
 } from "@mui/material";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import BugReportIcon from "@mui/icons-material/BugReport";
-import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import DeleteIcon from "@mui/icons-material/Delete";
 import NotesIcon from "@mui/icons-material/StickyNote2";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -25,7 +25,7 @@ import { useState } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { useApi, useApiAction } from "../api";
 import IssueRow from "../components/IssueRow";
-import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
+import BuildIcon from "@mui/icons-material/Build";
 import DeclareMaintenanceDialog from "../components/DeclareMaintenanceDialog";
 import { GradedAction } from "../components/GradedAction";
 import { AddNoteButton } from "../components/NotesList";
@@ -358,7 +358,7 @@ function Header({
 						<Button
 							size="small"
 							variant="outlined"
-							startIcon={<CheckCircleOutlinedIcon />}
+							startIcon={<CheckCircleIcon />}
 							onClick={() =>
 								wrap(() => unresolve.call({ incident_id: incident.id }))
 							}
@@ -374,7 +374,7 @@ function Header({
 						<Button
 							size="small"
 							variant="outlined"
-							startIcon={<CheckCircleOutlinedIcon />}
+							startIcon={<CheckCircleIcon />}
 							onClick={() => setResolveOpen((v) => !v)}
 						>
 							Resolve…
@@ -404,7 +404,7 @@ function Header({
 							<Button
 								size="small"
 								variant="outlined"
-								startIcon={<BuildOutlinedIcon />}
+								startIcon={<BuildIcon />}
 								onClick={() => setMaintenanceOpen(true)}
 							>
 								This is maintenance…
@@ -464,7 +464,7 @@ function Header({
 						<Button
 							variant="outlined"
 							size="small"
-							startIcon={<CheckCircleOutlinedIcon />}
+							startIcon={<CheckCircleIcon />}
 							onClick={() =>
 								wrap(() =>
 									resolve.call({ incident_id: incident.id, reason }),

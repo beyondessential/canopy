@@ -17,7 +17,6 @@ import {
 	Tooltip,
 	Typography,
 } from "@mui/material";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
@@ -485,7 +484,7 @@ function CertificateRowView({
 				</Typography>
 			)}
 			{cert.last_error && (
-				<Alert severity="error" sx={{ mt: 0.5 }} icon={<ErrorOutlineIcon />}>
+				<Alert severity="error" sx={{ mt: 0.5 }}>
 					{cert.attempts > 0 && `after ${cert.attempts} attempt(s): `}
 					{cert.last_error}
 				</Alert>

@@ -10,10 +10,10 @@ import {
 	TextField,
 	Typography,
 } from "@mui/material";
-import CheckCircleOutlinedIcon from "@mui/icons-material/CheckCircleOutlined";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import NotificationsOffOutlinedIcon from "@mui/icons-material/NotificationsOffOutlined";
+import NotificationsOffIcon from "@mui/icons-material/NotificationsOff";
 import SnoozeIcon from "@mui/icons-material/Snooze";
 import { Fragment, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -442,7 +442,7 @@ function IssueActions({
 						<Button
 							size="small"
 							variant="outlined"
-							startIcon={<CheckCircleOutlinedIcon />}
+							startIcon={<CheckCircleIcon />}
 							onClick={() => wrap(() => unresolve.call({ issue_id: issue.id }))}
 						>
 							Unresolve
@@ -456,7 +456,7 @@ function IssueActions({
 						<Button
 							size="small"
 							variant="outlined"
-							startIcon={<CheckCircleOutlinedIcon />}
+							startIcon={<CheckCircleIcon />}
 							onClick={() => setResolveOpen((v) => !v)}
 						>
 							Resolve…
@@ -499,7 +499,7 @@ function IssueActions({
 					<Button
 						size="small"
 						variant="outlined"
-						startIcon={<NotificationsOffOutlinedIcon />}
+						startIcon={<NotificationsOffIcon />}
 						onClick={() =>
 							silenceOpen ? closeSilence() : setSilenceOpen(true)
 						}
@@ -538,7 +538,7 @@ function IssueActions({
 						<Button
 							variant="outlined"
 							size="small"
-							startIcon={<CheckCircleOutlinedIcon />}
+							startIcon={<CheckCircleIcon />}
 							onClick={() =>
 								wrap(() => resolve.call({ issue_id: issue.id, reason })).then(
 									() => setResolveOpen(false),
@@ -647,7 +647,7 @@ function IssueActions({
 								<Button
 									variant="outlined"
 									size="small"
-									startIcon={<NotificationsOffOutlinedIcon />}
+									startIcon={<NotificationsOffIcon />}
 									onClick={() =>
 										wrap(() =>
 											silenceServer.call({
@@ -671,7 +671,7 @@ function IssueActions({
 								<Button
 									variant="outlined"
 									size="small"
-									startIcon={<NotificationsOffOutlinedIcon />}
+									startIcon={<NotificationsOffIcon />}
 									onClick={() =>
 										wrap(() =>
 											silenceMachine.call({
@@ -695,7 +695,7 @@ function IssueActions({
 								<Button
 									variant="outlined"
 									size="small"
-									startIcon={<NotificationsOffOutlinedIcon />}
+									startIcon={<NotificationsOffIcon />}
 									onClick={() =>
 										wrap(() =>
 											silenceGroup.call({

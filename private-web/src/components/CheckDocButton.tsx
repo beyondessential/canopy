@@ -1,4 +1,4 @@
-import HelpOutlinedIcon from "@mui/icons-material/HelpOutlined";
+import HelpIcon from "@mui/icons-material/Help";
 import {
 	Box,
 	IconButton,
@@ -47,7 +47,7 @@ export default function CheckDocButton({
 						setAnchor(e.currentTarget);
 					}}
 				>
-					<HelpOutlinedIcon sx={{ fontSize: 16 }} />
+					<HelpIcon sx={{ fontSize: 16 }} />
 				</IconButton>
 			</Tooltip>
 			<Popover

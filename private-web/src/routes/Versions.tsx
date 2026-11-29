@@ -12,7 +12,7 @@ import {
 	Typography,
 } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlined";
+import ErrorIcon from "@mui/icons-material/Error";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { Link as RouterLink } from "react-router-dom";
 import VersionStatusChip from "../components/VersionStatusChip";
@@ -130,7 +130,7 @@ function MinorGroup({ group }: { group: MinorVersionGroup }) {
 												size="small"
 												color="warning"
 												variant="outlined"
-												icon={<ErrorOutlineIcon />}
+												icon={<ErrorIcon />}
 												label="Known issues"
 											/>
 										</Tooltip>
@@ -180,7 +180,7 @@ function MinorReadyChip({ ready }: { ready: boolean }) {
 				size="small"
 				color="warning"
 				variant="outlined"
-				icon={<ErrorOutlineIcon />}
+				icon={<ErrorIcon />}
 				label="Known issues"
 			/>
 		</Tooltip>
