@@ -157,6 +157,13 @@ pub struct ApplicationReport {
 	/// checks, including its `tamanuVersion`.
 	#[schema(additional_properties = true, value_type = Object)]
 	pub detail: Option<serde_json::Map<String, serde_json::Value>>,
+	/// What this source declares the application and its reporter accept from
+	/// Canopy, by name: the whole declaration, so a name left out of a later
+	/// push is withdrawn, and absent declares none. `tamanu-sign-in` says the
+	/// Tamanu accepts sign-in tokens and the agent on its box opens and checks
+	/// them. A name Canopy does not recognise is held and means nothing to it.
+	// spec: STA#capabilities
+	pub capabilities: Option<Vec<String>>,
 }
 
 /// One health check within a status push: its name, its own detail, and either
@@ -729,6 +736,7 @@ async fn create(
 								&status.source,
 								&status.extra,
 								status.version.as_ref(),
+								&report.capabilities,
 							)
 							.await?;
 							let application_tags = json_tags(tags);
@@ -1506,10 +1514,12 @@ struct GrainTags<'a> {
 	machine: &'a std::collections::HashMap<String, serde_json::Value>,
 }
 
-/// One target's material, as parsed off the wire: its checks and its detail.
+/// One target's material, as parsed off the wire: its checks, its detail, and
+/// for an application the capabilities its source declares for it.
 struct TargetReportBody {
 	health: serde_json::Value,
 	detail: serde_json::Value,
+	capabilities: Vec<String>,
 }
 
 /// One reported application: what the reporter says it is, and its material.
@@ -1646,7 +1656,9 @@ fn parse_push(raw: serde_json::Value) -> Result<ParsedPush> {
 							)));
 						}
 					};
-					let report = parse_target_report(serde_json::Value::Object(value), &path)?;
+					let capabilities = parse_capabilities(value.remove("capabilities"), &path)?;
+					let mut report = parse_target_report(serde_json::Value::Object(value), &path)?;
+					report.capabilities = capabilities;
 					out.insert(key, ApplicationReportBody { r#type, report });
 				}
 				out
@@ -1683,6 +1695,28 @@ fn parse_push(raw: serde_json::Value) -> Result<ParsedPush> {
 	})
 }
 
+/// An application's `capabilities`: absent declares none, and anything but a
+/// list of names is refused.
+// spec: STA#capabilities
+fn parse_capabilities(value: Option<serde_json::Value>, path: &str) -> Result<Vec<String>> {
+	let refused = || {
+		AppError::BadRequest(format!(
+			"`{path}.capabilities` must be an array of non-empty strings"
+		))
+	};
+	match value {
+		None => Ok(Vec::new()),
+		Some(serde_json::Value::Array(names)) => names
+			.into_iter()
+			.map(|name| match name {
+				serde_json::Value::String(name) if !name.is_empty() => Ok(name),
+				_ => Err(refused()),
+			})
+			.collect(),
+		Some(_) => Err(refused()),
+	}
+}
+
 /// One target's `health` and `detail`, each optional and each defaulting to
 /// the empty form: a reporter with nothing to say about a target still says so
 /// by naming it, and an absent `health` recovers what it last reported exactly
@@ -1705,7 +1739,11 @@ fn parse_target_report(value: serde_json::Value, path: &str) -> Result<TargetRep
 			)));
 		}
 	};
-	Ok(TargetReportBody { health, detail })
+	Ok(TargetReportBody {
+		health,
+		detail,
+		capabilities: Vec::new(),
+	})
 }
 
 /// Validate one `health` array, wherever in the payload it sits. `path` names

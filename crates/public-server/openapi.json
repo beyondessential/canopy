@@ -63,6 +63,16 @@
       "ApplicationReport": {
         "description": "One application within a push, as the reporter found it.",
         "properties": {
+          "capabilities": {
+            "description": "What this source declares the application and its reporter accept from\nCanopy, by name: the whole declaration, so a name left out of a later\npush is withdrawn, and absent declares none. `tamanu-sign-in` says the\nTamanu accepts sign-in tokens and the agent on its box opens and checks\nthem. A name Canopy does not recognise is held and means nothing to it.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "detail": {
             "description": "Everything the reporter has to say about this application beyond its\nchecks, including its `tamanuVersion`.",
             "type": "object"
@@ -795,6 +805,13 @@
             "description": "The calling identity's own identifier.",
             "format": "uuid",
             "type": "string"
+          },
+          "issuer": {
+            "description": "The issuer this Canopy instance signs tokens as, when it signs any: what\nan agent checks a sign-in token's `iss` against, and where it fetches\nthe key set to verify one.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "machine_id": {
             "description": "The machine this identity is enrolled as.",
