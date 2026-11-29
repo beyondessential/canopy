@@ -250,12 +250,6 @@ Nothing moves unless something is under way. The maintenance pulse and wave (2s 
 ## Copy
 
 - Sentence case for page titles, section headings, buttons and navigation.
-- Name things in the fleet's terms: group, environment, rank, machine, application. An installation of Canopy is "the Canopy instance". Ansible's variables and runs are "Ansible", not "inventory".
+- Name things in the fleet's terms: group, environment, rank, machine, application, never "server". A link to a page outside the admin UI keeps that page's own name. An installation of Canopy is "the Canopy instance". Ansible's variables and runs are "Ansible", not "inventory".
 - A trail separator is ` · `.
 - Microcopy is a few words. A problem is shown as a failed check or an issue, not as a reassuring banner when all is well.
-
-## Drift
-
-These exist in the shipped UI and are not to be copied into new work.
-
-- "server" where the subject is an application or a machine ("Archive server?" on the application page, "Pause this server" in `PauseControls`).
