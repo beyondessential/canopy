@@ -158,6 +158,13 @@ test.describe("homepage", () => {
 		failing = false;
 		await expect(toggle(page)).toHaveAccessibleName("Make this my homepage");
 		await expect(page).toHaveURL(/\/versions$/);
+
+		// Coming Back to the fallback, now that the homepage is known, moves
+		// them nowhere either.
+		await page.goBack();
+		await expect(page).toHaveURL(/\/status$/);
+		await expect(toggle(page)).toHaveAccessibleName("Make this my homepage");
+		await expect(page).toHaveURL(/\/status$/);
 	});
 
 	test("a query string on the page isn't kept in the chosen homepage", async ({

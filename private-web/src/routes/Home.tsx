@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { FALLBACK_HOMEPAGE, useHomepage } from "../hooks/useHomepage";
 
@@ -26,9 +26,9 @@ export function HomeRedirect() {
 }
 
 /** Once a homepage read that failed at the root answers, opens the homepage in
- * place of the status page the root fell back to, unless the person has gone
- * elsewhere meanwhile, which leaves the mark behind. Mounted once, inside the
- * router. */
+ * place of the status page the root fell back to, while the person is still on
+ * that landing. Once they have left it, coming Back to it moves them nowhere.
+ * Mounted once, inside the router. */
 export function HomeFollowUp() {
 	const { effective } = useHomepage();
 	const location = useLocation();
@@ -36,10 +36,23 @@ export function HomeFollowUp() {
 	const awaiting =
 		(location.state as Record<string, unknown> | null)?.[AWAITING_HOMEPAGE] ===
 		true;
+	// History entries the follow-up is done with: those it has moved on from,
+	// and every one the person has left. The mark stays on an entry in the
+	// browser's history, so this is what keeps a Back from acting on it again.
+	const done = useRef(new Set<string>());
+	const current = useRef<string | null>(null);
 	useEffect(() => {
-		// Replacing the entry clears the mark even where the homepage is the
-		// status page, so a later change of homepage doesn't move them.
-		if (awaiting && effective !== undefined) navigate(effective, { replace: true });
-	}, [awaiting, effective, navigate]);
+		if (current.current !== null && current.current !== location.key) {
+			done.current.add(current.current);
+		}
+		current.current = location.key;
+	}, [location.key]);
+	useEffect(() => {
+		if (!awaiting || effective === undefined || done.current.has(location.key)) {
+			return;
+		}
+		done.current.add(location.key);
+		navigate(effective, { replace: true });
+	}, [awaiting, effective, navigate, location.key]);
 	return null;
 }
