@@ -20,7 +20,7 @@ import {
 } from "@mui/material";
 import type { ReactNode } from "react";
 import { readableError } from "../lib/errorText";
-import { formatDuration } from "../lib/migrationTests";
+import { formatDuration, migrationCount } from "../lib/migrationTests";
 import type { ApiResponse, ServerRank } from "../types";
 import ServerRankChip from "./ServerRankChip";
 import TimeAgo from "./TimeAgo";
@@ -100,9 +100,7 @@ export default function MigrationRunDialog({
 					}}
 				>
 					<Stat label="Migrations took" value={formatDuration(latest.total_elapsed)}>
-						{timings.length === 0
-							? "no migrations"
-							: `${timings.length} migration${timings.length === 1 ? "" : "s"}`}
+						{migrationCount(timings.length)}
 					</Stat>
 					<Stat
 						label="Slowest"
@@ -131,11 +129,13 @@ export default function MigrationRunDialog({
 					</Stat>
 				</Box>
 
-				{latest.failed_migration && (
+				{(latest.failed_migration || (latest.verdict === "failed" && latest.error)) && (
 					<Alert severity="warning" sx={{ mb: 2 }}>
-						<AlertTitle sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
-							{latest.failed_migration}
-						</AlertTitle>
+						{latest.failed_migration && (
+							<AlertTitle sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+								{latest.failed_migration}
+							</AlertTitle>
+						)}
 						{latest.error ? (
 							<Box
 								component="pre"
@@ -157,8 +157,8 @@ export default function MigrationRunDialog({
 
 				{timings.length === 0 ? (
 					<Typography variant="body2" color="text.secondary" data-testid="no-migrations">
-						{latest.verdict === "failed" && !latest.failed_migration
-							? "The run failed before any migration ran."
+						{latest.verdict === "failed"
+							? "The run failed before any migration applied."
 							: "No migrations ran."}
 					</Typography>
 				) : (

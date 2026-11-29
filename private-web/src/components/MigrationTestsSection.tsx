@@ -22,7 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { useApi, useApiAction } from "../api";
 import { errorPreview } from "../lib/errorText";
-import { formatDuration } from "../lib/migrationTests";
+import { formatDuration, migrationCount } from "../lib/migrationTests";
 import {
 	type ApiResponse,
 	type ServerInfo,
@@ -362,10 +362,7 @@ function TestRow({
 						>
 							{formatDuration(row.latest.total_elapsed)}
 							<Box component="span" sx={{ color: "primary.main", ml: 0.5 }}>
-								·{" "}
-								{timings.length === 0
-									? "no migrations"
-									: `${timings.length} ${timings.length === 1 ? "migration" : "migrations"}`}
+								· {migrationCount(timings.length)}
 							</Box>
 						</MuiLink>
 					)}
