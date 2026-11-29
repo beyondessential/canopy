@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { FALLBACK_HOMEPAGE, useHomepage } from "../hooks/useHomepage";
 
@@ -6,14 +6,25 @@ import { FALLBACK_HOMEPAGE, useHomepage } from "../hooks/useHomepage";
  * {@link HomeFollowUp} can move on once the read answers. */
 const AWAITING_HOMEPAGE = "awaitingHomepage";
 
+/** How long the root waits on the homepage read before showing the status
+ * page meanwhile. Short enough not to read as a blank page, long enough that a
+ * read answering at its usual pace never flashes another page first. */
+const ROOT_PATIENCE_MS = 1_000;
+
 /** The root: opens the person's homepage. A homepage that names no page opens
  * as any missing page does, through the catch-all route. While the homepage
- * can't be read it opens the status page rather than leave the root blank.
+ * can't be read, or is slow to, it opens the status page rather than leave the
+ * root blank, and {@link HomeFollowUp} moves on once the read answers.
  * spec: HOME */
 export function HomeRedirect() {
 	const { effective, error } = useHomepage();
+	const [waitedOut, setWaitedOut] = useState(false);
+	useEffect(() => {
+		const id = window.setTimeout(() => setWaitedOut(true), ROOT_PATIENCE_MS);
+		return () => window.clearTimeout(id);
+	}, []);
 	if (effective !== undefined) return <Navigate to={effective} replace />;
-	if (error) {
+	if (error || waitedOut) {
 		return (
 			<Navigate
 				to={FALLBACK_HOMEPAGE}

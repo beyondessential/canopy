@@ -138,6 +138,25 @@ test.describe("homepage", () => {
 		await expect(page).toHaveURL(/\/fleet\/pm$/);
 	});
 
+	test("the root shows the status page while the homepage is slow to read, then opens it", async ({
+		page,
+	}) => {
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		await page.route("**/api/homepage/get", async (route) => {
+			await held;
+			const response = await route.fetch();
+			const homepage = await response.json();
+			await route.fulfill({ response, json: { ...homepage, default: "/fleet/pm" } });
+		});
+		await page.goto("/");
+		await expect(page).toHaveURL(/\/status$/);
+		release();
+		await expect(page).toHaveURL(/\/fleet\/pm$/);
+	});
+
 	test("having moved on from the fallback, the answer leaves them where they are", async ({
 		page,
 	}) => {
