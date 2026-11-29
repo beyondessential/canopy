@@ -311,10 +311,7 @@ pub async fn get(
 		)
 		.await?
 		.is_none();
-	let project_details = named_project_details(&mut conn, &[&group])
-		.await?
-		.remove(&group.id)
-		.unwrap_or_default();
+	let project_details = named_project_details(&mut conn, &group).await?;
 
 	Ok(Json(GroupDetail {
 		group,
@@ -514,22 +511,16 @@ pub async fn update(
 	Ok(Json(group))
 }
 
-/// The project details of `groups`, by group id, each PM in charge with the
-/// display name Canopy knows for their login.
+/// A group's project details, the PM in charge with the display name Canopy
+/// knows for their login.
 // spec: GRP#project-details
 pub(crate) async fn named_project_details(
 	conn: &mut database::diesel_async::AsyncPgConnection,
-	groups: &[&ServerGroup],
-) -> Result<std::collections::HashMap<Uuid, NamedProjectDetails>> {
-	let logins: Vec<&str> = groups
-		.iter()
-		.filter_map(|group| group.pm_in_charge.as_deref())
-		.collect();
+	group: &ServerGroup,
+) -> Result<NamedProjectDetails> {
+	let logins: Vec<&str> = group.pm_in_charge.as_deref().into_iter().collect();
 	let names = KnownUser::names_ignoring_case(conn, &logins).await?;
-	Ok(groups
-		.iter()
-		.map(|group| (group.id, group.project_details().named(&names)))
-		.collect())
+	Ok(group.project_details().named(&names))
 }
 
 /// Request to set a group's project details.
@@ -584,10 +575,7 @@ pub async fn update_project_details(
 		.await?;
 	}
 	let group = ServerGroup::get_by_id(&mut conn, args.server_group_id).await?;
-	let details = named_project_details(&mut conn, &[&group])
-		.await?
-		.remove(&group.id)
-		.unwrap_or_default();
+	let details = named_project_details(&mut conn, &group).await?;
 	Ok(Json(details))
 }
 
