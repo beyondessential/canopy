@@ -614,10 +614,31 @@ pub async fn pm_candidates(
 	_pm: TailscalePm,
 ) -> Result<Json<Vec<PmCandidate>>> {
 	let mut conn = state.db.get().await?;
+	let known = KnownUser::all(&mut conn).await?;
+	let members = match &state.tailnet_directory {
+		Some(directory) => directory.users().await,
+		None => Vec::new(),
+	};
+	Ok(Json(merge_candidates(known, members)))
+}
+
+/// The people to suggest for the PM in charge, from those who have used
+/// Canopy (`known`, least recently updated first) and the tailnet's members.
+///
+/// Each person appears once by login ignoring case, a newer spelling of a
+/// known login winning over an older one. Where both lists know someone, the
+/// tailnet's login and name are taken, Canopy's name only where the tailnet
+/// gives none, and the tailnet's picture with Canopy's filling a gap. Someone
+/// neither names is named by their login. In order of name, then login,
+/// ignoring case.
+// spec: GRP#project-details
+fn merge_candidates(
+	known: Vec<KnownUser>,
+	members: Vec<commons_servers::tailnet_directory::TailnetUser>,
+) -> Vec<PmCandidate> {
 	let mut by_login: std::collections::HashMap<String, PmCandidate> =
 		std::collections::HashMap::new();
-	// Least recently updated first, so a newer spelling of a login wins.
-	for known in KnownUser::all(&mut conn).await? {
+	for known in known {
 		by_login.insert(
 			normalise_login(&known.login),
 			PmCandidate {
@@ -627,30 +648,26 @@ pub async fn pm_candidates(
 			},
 		);
 	}
-	if let Some(directory) = &state.tailnet_directory {
-		for member in directory.users().await {
-			let key = normalise_login(&member.login);
-			let (known_name, known_pic) = by_login
-				.remove(&key)
-				.map(|known| (Some(known.name), known.profile_pic))
-				.unwrap_or_default();
-			let name = match known_name {
-				Some(known_name) if member.name.trim().is_empty() => known_name,
-				_ => member.name,
-			};
-			by_login.insert(
-				key,
-				PmCandidate {
-					login: member.login,
-					name,
-					profile_pic: member.profile_pic.or(known_pic),
-				},
-			);
-		}
+	for member in members {
+		let key = normalise_login(&member.login);
+		let (known_name, known_pic) = by_login
+			.remove(&key)
+			.map(|known| (Some(known.name), known.profile_pic))
+			.unwrap_or_default();
+		let name = match known_name {
+			Some(known_name) if member.name.trim().is_empty() => known_name,
+			_ => member.name,
+		};
+		by_login.insert(
+			key,
+			PmCandidate {
+				login: member.login,
+				name,
+				profile_pic: member.profile_pic.or(known_pic),
+			},
+		);
 	}
 	let mut candidates: Vec<PmCandidate> = by_login.into_values().collect();
-	// Neither the control plane nor Canopy's own record always carries a
-	// display name, and a candidate named nothing is a blank row.
 	for candidate in &mut candidates {
 		if candidate.name.trim().is_empty() {
 			candidate.name = candidate.login.clone();
@@ -662,7 +679,93 @@ pub async fn pm_candidates(
 			candidate.login.to_lowercase(),
 		)
 	});
-	Ok(Json(candidates))
+	candidates
+}
+
+#[cfg(test)]
+mod merge_candidates_tests {
+	use super::{KnownUser, PmCandidate, merge_candidates};
+	use commons_servers::tailnet_directory::TailnetUser;
+
+	fn known(login: &str, name: &str, pic: Option<&str>) -> KnownUser {
+		KnownUser {
+			login: login.into(),
+			name: name.into(),
+			profile_pic: pic.map(Into::into),
+			created_at: jiff::Timestamp::UNIX_EPOCH,
+			updated_at: jiff::Timestamp::UNIX_EPOCH,
+		}
+	}
+
+	fn member(login: &str, name: &str, pic: Option<&str>) -> TailnetUser {
+		TailnetUser {
+			login: login.into(),
+			name: name.into(),
+			profile_pic: pic.map(Into::into),
+		}
+	}
+
+	fn shown(candidates: &[PmCandidate]) -> Vec<(&str, &str, Option<&str>)> {
+		candidates
+			.iter()
+			.map(|c| (c.login.as_str(), c.name.as_str(), c.profile_pic.as_deref()))
+			.collect()
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn the_tailnet_wins_where_both_know_someone_and_canopy_fills_its_gaps() {
+		let merged = merge_candidates(
+			vec![
+				known("Pat@Example.com", "Pat (old)", Some("canopy-pic")),
+				known("sam@example.com", "Sam Canopy", Some("sam-canopy-pic")),
+			],
+			vec![
+				member("pat@example.com", "Pat Smith", None),
+				member("SAM@example.com", "", Some("sam-tailnet-pic")),
+			],
+		);
+		assert_eq!(
+			shown(&merged),
+			[
+				("pat@example.com", "Pat Smith", Some("canopy-pic")),
+				("SAM@example.com", "Sam Canopy", Some("sam-tailnet-pic")),
+			]
+		);
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn a_newer_spelling_of_a_known_login_wins() {
+		let merged = merge_candidates(
+			vec![
+				known("jo@example.com", "Jo Older", None),
+				known("Jo@Example.com", "Jo Newer", None),
+			],
+			vec![],
+		);
+		assert_eq!(shown(&merged), [("Jo@Example.com", "Jo Newer", None)]);
+	}
+
+	// spec: GRP#project-details
+	#[test]
+	fn someone_named_by_neither_reads_as_their_login_and_all_sort_by_name() {
+		let merged = merge_candidates(
+			vec![known("zed@example.com", "zed", None)],
+			vec![
+				member("nameless@example.com", " ", None),
+				member("amy@example.com", "Amy", None),
+			],
+		);
+		assert_eq!(
+			shown(&merged),
+			[
+				("amy@example.com", "Amy", None),
+				("nameless@example.com", "nameless@example.com", None),
+				("zed@example.com", "zed", None),
+			]
+		);
+	}
 }
 
 /// A group the projects view lists: a live group with a live production
