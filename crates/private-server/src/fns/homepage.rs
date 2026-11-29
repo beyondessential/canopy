@@ -67,14 +67,16 @@ pub async fn get(State(state): State<AppState>, user: TailscaleUser) -> Result<J
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SetHomepageArgs {
 	/// The page's path within the interface, beginning with a single `/`,
-	/// without a query or fragment.
+	/// without a query or fragment, a `.` or `..` segment, a backslash or a
+	/// control character.
 	pub path: String,
 }
 
 /// Choose the caller's homepage, replacing any earlier choice.
 ///
 /// Refuses a path that does not begin with a single `/`, is `/` alone, or
-/// carries a query or fragment.
+/// carries a query or fragment, a `.` or `..` segment (written plainly or
+/// percent-encoded), a backslash or a control character.
 #[utoipa::path(
 	post,
 	path = "/set",

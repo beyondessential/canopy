@@ -14284,7 +14284,7 @@
         "description": "A page to choose as homepage.",
         "properties": {
           "path": {
-            "description": "The page's path within the interface, beginning with a single `/`,\nwithout a query or fragment.",
+            "description": "The page's path within the interface, beginning with a single `/`,\nwithout a query or fragment, a `.` or `..` segment, a backslash or a\ncontrol character.",
             "type": "string"
           }
         },
@@ -25678,7 +25678,7 @@
     },
     "/api/homepage/set": {
       "post": {
-        "description": "Refuses a path that does not begin with a single `/`, is `/` alone, or\ncarries a query or fragment.",
+        "description": "Refuses a path that does not begin with a single `/`, is `/` alone, or\ncarries a query or fragment, a `.` or `..` segment (written plainly or\npercent-encoded), a backslash or a control character.",
         "operationId": "homepage_set",
         "requestBody": {
           "content": {

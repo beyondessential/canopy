@@ -3563,7 +3563,8 @@ export interface paths {
         /**
          * Choose the caller's homepage, replacing any earlier choice.
          * @description Refuses a path that does not begin with a single `/`, is `/` alone, or
-         *     carries a query or fragment.
+         *     carries a query or fragment, a `.` or `..` segment (written plainly or
+         *     percent-encoded), a backslash or a control character.
          */
         post: operations["homepage_set"];
         delete?: never;
@@ -14571,7 +14572,8 @@ export interface components {
         SetHomepageArgs: {
             /**
              * @description The page's path within the interface, beginning with a single `/`,
-             *     without a query or fragment.
+             *     without a query or fragment, a `.` or `..` segment, a backslash or a
+             *     control character.
              */
             path: string;
         };
