@@ -39,7 +39,7 @@ import {
 	Typography,
 } from "@mui/material";
 import { Link as MuiLink } from "@mui/material";
-import { alpha, type Theme } from "@mui/material/styles";
+import { alpha, darken, type Theme } from "@mui/material/styles";
 import {
 	type ReactElement,
 	type ReactNode,
@@ -468,7 +468,7 @@ function MonthGrid({
 							bgcolor: inMonth
 								? "background.paper"
 								: theme.palette.mode === "dark"
-									? "#0d0d0d"
+									? darken(theme.palette.background.paper, 0.25)
 									: theme.palette.grey[50],
 						})}
 					>

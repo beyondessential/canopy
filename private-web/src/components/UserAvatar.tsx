@@ -38,7 +38,7 @@ export default function UserAvatar({
 				height: size,
 				fontSize: size * 0.55,
 				bgcolor: loginColour(login ?? display),
-				color: "#fff",
+				color: "common.white",
 			}}
 		>
 			{initial}
