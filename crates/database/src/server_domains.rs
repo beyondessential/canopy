@@ -80,15 +80,7 @@ impl ServerGroupDomain {
 					 can write no records at all"
 				)
 			} else {
-				format!(
-					"cannot claim {domain}: it is not within any of Canopy's managed DNS zones \
-					 ({})",
-					zones
-						.iter()
-						.map(|z| z.apex.as_str())
-						.collect::<Vec<_>>()
-						.join(", ")
-				)
+				format!("cannot claim {domain}: it is not within any of Canopy's managed DNS zones")
 			}));
 		}
 

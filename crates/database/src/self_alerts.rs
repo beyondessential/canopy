@@ -701,15 +701,9 @@ pub async fn sweep_dns_zone_coverage(
 		(
 			CheckResult::Warning,
 			format!(
-				"{} claimed domain(s) across {} group(s) fall outside every configured DNS zone \
-				 ({}){}",
+				"{} claimed domain(s) across {} group(s) fall outside every configured DNS zone{}",
 				unzoned.len(),
 				groups.len(),
-				zones
-					.iter()
-					.map(|z| z.apex.as_str())
-					.collect::<Vec<_>>()
-					.join(", "),
 				list_suffix(&listed),
 			),
 		)
