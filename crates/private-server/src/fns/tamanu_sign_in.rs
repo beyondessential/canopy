@@ -9,12 +9,15 @@ use std::collections::HashMap;
 use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{audit::Audit, tailscale_auth::TailscalePm};
+use commons_servers::{
+	audit::Audit,
+	identity_signing::{Signer, issued_now},
+	tailscale_auth::TailscalePm,
+};
 use commons_types::Uuid;
 use database::{
 	audit::{Action, Record, RecordKind},
 	diesel_async::AsyncPgConnection,
-	identity::{self, ConfiguredKey, IdentityKey},
 	tamanu_sign_in::{self, Address, Target, Unavailable},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -162,38 +165,13 @@ pub async fn issue(
 		return Err(AppError::RateLimited);
 	}
 
-	let keys = issuer.keyring.keys().await;
-	let observed = IdentityKey::all(&mut conn).await?;
+	// spec: TSI#signed-token
+	let signer = Signer::choose(issuer, &mut conn, "tamanu-sign-in").await?;
 	// Not held across the key service's round trip: the issuance is recorded in
 	// the audited transaction.
 	drop(conn);
-	let configured: Vec<ConfiguredKey> = keys
-		.iter()
-		.map(|(key_ref, key)| ConfiguredKey {
-			key_ref,
-			kid: key.as_ref().map(|k| k.kid()),
-		})
-		.collect();
-	// spec: TSI#signed-token
-	let key = identity::signing(&configured, &observed, Timestamp::now())
-		.map_err(|cannot| cannot.describe())
-		.and_then(|i| {
-			keys[i].1.clone().ok_or_else(|| {
-				format!(
-					"the signing key {} cannot be read from the key service",
-					keys[i].0
-				)
-			})
-		})
-		.map_err(|why| {
-			tracing::error!(%why, "tamanu-sign-in: no signing key is available");
-			AppError::Upstream("no signing key is available".into())
-		})?;
 
-	// Whole seconds, as `exp` carries it, so the expiry reported and recorded
-	// is the token's own.
-	let now = Timestamp::from_second(Timestamp::now().as_second())
-		.expect("the current second is a timestamp");
+	let now = issued_now();
 	let expires_at =
 		now + SignedDuration::try_from(oidc::SIGN_IN_LIFETIME).expect("the lifetime fits");
 	let sub = oidc::SignInClaims::person(&user.login);
@@ -209,12 +187,7 @@ pub async fn issue(
 		application_key: at.reported_key.to_owned(),
 		application_type: target.r#type.to_string(),
 	};
-	let signed = oidc::encode(&key, oidc::SIGN_IN_TOKEN_TYPE, &claims)
-		.await
-		.map_err(|err| {
-			tracing::error!(kid = key.kid(), %err, "tamanu-sign-in: signing failed");
-			AppError::Upstream("the key service could not sign".into())
-		})?;
+	let signed = signer.sign(oidc::SIGN_IN_TOKEN_TYPE, &claims).await?;
 	// spec: TSI#encryption
 	let encrypt = || {
 		Ok::<_, oidc::Error>((
@@ -238,12 +211,7 @@ pub async fn issue(
 	if !tamanu_sign_in::within_limits(&mut tx, &user.login, target.application_id, since).await? {
 		return Err(AppError::RateLimited);
 	}
-	if observed
-		.get(key.kid())
-		.is_none_or(|row| row.first_signed_at.is_none())
-	{
-		IdentityKey::mark_signed(&mut tx, key.kid(), &key.key_ref).await?;
-	}
+	signer.record_signed(&mut tx).await?;
 	tx.record(Action::TamanuSignInIssued {
 		application: Record::new(
 			RecordKind::Application,
@@ -257,7 +225,7 @@ pub async fn issue(
 		),
 		sub,
 		jti,
-		kid: key.kid().to_owned(),
+		kid: signer.kid().to_owned(),
 		expires_at,
 		encrypted_to,
 		origin: origin.clone(),

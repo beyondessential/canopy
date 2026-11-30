@@ -38,6 +38,7 @@ instant-acme = { version = "0.8.5", features = ["time", "x509-parser"] }
 jiff.workspace = true
 k8s-openapi.workspace = true
 kube.workspace = true
+oidc = { path = "../oidc" }
 node-semver.workspace = true
 percent-encoding = "2.3.2"
 rcgen = "0.14.8"

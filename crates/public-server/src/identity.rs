@@ -14,12 +14,13 @@ use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{
 	audit::{Audit, device_actor},
 	device_auth::ServerDevice,
+	identity_signing::{Signer, issued_now},
 };
 use commons_types::server::app_type::ApplicationType;
 use database::{
 	applications::Application,
 	audit::Action,
-	identity::{self, ConfiguredKey, GrantSubject, IdentityKey, RelyingParty},
+	identity::{self, GrantSubject, RelyingParty},
 	machines::Machine,
 	server_groups::ServerGroup,
 };
@@ -228,38 +229,12 @@ pub async fn issue(
 			"identity tokens are not configured on this Canopy instance".into(),
 		));
 	};
-	let keys = issuer.keyring.keys().await;
-	let observed = IdentityKey::all(&mut conn).await?;
+	let signer = Signer::choose(issuer, &mut conn, "identity-tokens").await?;
 	// Not held across the key service's round trip: the issuance is recorded in
 	// the audited transaction.
 	drop(conn);
 
-	let configured: Vec<ConfiguredKey> = keys
-		.iter()
-		.map(|(key_ref, key)| ConfiguredKey {
-			key_ref,
-			kid: key.as_ref().map(|k| k.kid()),
-		})
-		.collect();
-	let key = identity::signing(&configured, &observed, Timestamp::now())
-		.map_err(|cannot| cannot.describe())
-		.and_then(|i| {
-			keys[i].1.clone().ok_or_else(|| {
-				format!(
-					"the signing key {} cannot be read from the key service",
-					keys[i].0
-				)
-			})
-		})
-		.map_err(|why| {
-			tracing::error!(%why, "identity-tokens: no signing key is available");
-			AppError::Upstream("no signing key is available".into())
-		})?;
-
-	// Whole seconds, as `exp` carries it, so the expiry reported and recorded
-	// is the token's own.
-	let now = Timestamp::from_second(Timestamp::now().as_second())
-		.expect("the current second is a timestamp");
+	let now = issued_now();
 	let expires_at = now + party.token_lifetime();
 	let jti = Uuid::new_v4().to_string();
 	let claims = Claims {
@@ -277,29 +252,19 @@ pub async fn issue(
 		application_id: application.as_ref().map(|a| a.id.to_string()),
 		application_type: application.as_ref().map(|a| a.r#type.to_string()),
 	};
-	let token = oidc::encode(&key, oidc::IDENTITY_TOKEN_TYPE, &claims)
-		.await
-		.map_err(|err| {
-			tracing::error!(kid = key.kid(), %err, "identity-tokens: signing failed");
-			AppError::Upstream("the key service could not sign".into())
-		})?;
+	let token = signer.sign(oidc::IDENTITY_TOKEN_TYPE, &claims).await?;
 
 	// Written with the issuance and committed before the response leaves, so a
 	// token whose entry cannot be written is never handed out.
 	// spec: IDT#recording
 	let mut tx = audit.begin().await?;
-	if observed
-		.get(key.kid())
-		.is_none_or(|row| row.first_signed_at.is_none())
-	{
-		IdentityKey::mark_signed(&mut tx, key.kid(), &key.key_ref).await?;
-	}
+	signer.record_signed(&mut tx).await?;
 	tx.record(Action::IdentityTokenIssued {
 		subject: subject_record,
 		relying_party: party.record(),
 		sub: Some(sub.clone()),
 		jti: Some(jti),
-		kid: Some(key.kid().to_owned()),
+		kid: Some(signer.kid().to_owned()),
 		expires_at: Some(expires_at),
 	})
 	.await?;

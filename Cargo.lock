@@ -1875,6 +1875,7 @@ dependencies = [
  "k8s-openapi",
  "kube",
  "node-semver",
+ "oidc",
  "percent-encoding",
  "rcgen",
  "reqwest",
