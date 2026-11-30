@@ -113,7 +113,7 @@ test.describe("signing in to Tamanu", () => {
 		await page.route("**/api/tamanu_sign_in/issue", (route) =>
 			route.fulfill({
 				status: 409,
-				json: { title: "conflict: Declared Hospital has no tailnet address" },
+				json: { title: "Declared Hospital has no tailnet address", type: "/errors/conflict" },
 			}),
 		);
 		await page.goto("/fleet/pm");
