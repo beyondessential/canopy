@@ -15,7 +15,7 @@ test.describe("group domains", () => {
 		await resetSeededTables(sql);
 	});
 
-	test("empty state invites a claim and names the claimable zones", async ({
+	test("empty state invites a claim without listing the zones", async ({
 		page,
 		sql,
 	}) => {
@@ -28,9 +28,8 @@ test.describe("group domains", () => {
 		await expect(
 			page.getByText(/this group controls no domains yet/i),
 		).toBeVisible();
-		await expect(
-			page.getByText(/must be at or under one of: tamanu\.app, demo\.tamanu\.app/i),
-		).toBeVisible();
+		await expect(page.getByLabel("Domain")).toBeVisible();
+		await expect(page.getByText("demo.tamanu.app")).toHaveCount(0);
 	});
 
 	test("claimed domains list with the zone they resolve to", async ({

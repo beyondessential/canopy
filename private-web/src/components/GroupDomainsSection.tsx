@@ -99,7 +99,7 @@ export default function GroupDomainsSection({ groupId }: { groupId: string }) {
 				{isAdmin && zones.status === "ok" && (
 					<ClaimForm
 						groupId={groupId}
-						zoneApexes={zoneList.map((z) => z.apex)}
+						hasZones={zoneList.length > 0}
 						onClaimed={reload}
 					/>
 				)}
@@ -209,11 +209,11 @@ function DomainRow({
 
 function ClaimForm({
 	groupId,
-	zoneApexes,
+	hasZones,
 	onClaimed,
 }: {
 	groupId: string;
-	zoneApexes: string[];
+	hasZones: boolean;
 	onClaimed: () => void;
 }) {
 	const [domain, setDomain] = useState("");
@@ -233,7 +233,7 @@ function ClaimForm({
 
 	return (
 		<Stack spacing={1} component="form" onSubmit={onSubmit}>
-			{zoneApexes.length === 0 ? (
+			{!hasZones ? (
 				<Alert severity="warning">
 					Canopy has no managed DNS zones configured, so no domain can be
 					claimed. Zones are set by the infrastructure that provisions Canopy.
@@ -247,7 +247,6 @@ function ClaimForm({
 						onChange={(e) => setDomain(e.target.value)}
 						disabled={claim.pending}
 						sx={{ flex: 1, maxWidth: 420 }}
-						helperText={`Must be at or under one of: ${zoneApexes.join(", ")}`}
 					/>
 					<GradedAction
 						calls="domains/claim"
