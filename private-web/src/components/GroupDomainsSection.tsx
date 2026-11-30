@@ -36,7 +36,10 @@ export default function GroupDomainsSection({ groupId }: { groupId: string }) {
 		{ server_group_id: groupId },
 		[groupId, tick],
 	);
-	const zones = useApi("domains", "zones", {}, []);
+	// Only the claim form reads the zones, and only an admin is shown it: a
+	// reader below that either has no claims, and the section renders nothing,
+	// or has some, and the list stands on its own.
+	const zones = useApi("domains", "zones", {}, [isAdmin], { skip: !isAdmin });
 
 	if (domains.status === "loading" || domains.status === "idle") {
 		return (

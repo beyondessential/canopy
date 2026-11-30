@@ -85,6 +85,33 @@ test.describe("group domains", () => {
 		).toBeVisible();
 	});
 
+	test("a reader below admin sees the claims without fetching the zones", async ({
+		page,
+		sql,
+	}) => {
+		const group = await seedServerGroup(sql, { name: "readonly" });
+		await seedServerGroupDomain(sql, {
+			groupId: group.id,
+			domain: "readonly.tamanu.app",
+		});
+		await page.route("**/api/commons/current_user_level", (route) =>
+			route.fulfill({ json: "all" }),
+		);
+		let zonesFetched = false;
+		await page.route("**/api/domains/zones", (route) => {
+			zonesFetched = true;
+			return route.continue();
+		});
+
+		await page.goto(`/fleet/groups/${group.id}`);
+
+		await expect(
+			page.getByText("readonly.tamanu.app", { exact: true }),
+		).toBeVisible();
+		await expect(page.getByLabel("Domain")).toHaveCount(0);
+		expect(zonesFetched).toBe(false);
+	});
+
 	test("a domain outside every managed zone is refused", async ({
 		page,
 		sql,
