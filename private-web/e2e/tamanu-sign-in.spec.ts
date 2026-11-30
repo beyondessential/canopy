@@ -54,6 +54,11 @@ async function seedFacility(
 	return app;
 }
 
+/** Answer the level probe, so a test can browse below the PM level. */
+function asLevel(page: Page, level: "admin" | "pm" | "all") {
+	return page.route("**/api/commons/current_user_level", (route) => route.fulfill({ json: level }));
+}
+
 const signIn = (page: Page, group: string) =>
 	page.getByRole("table", { name: `${group} Tamanu` }).getByRole("button", { name: "Sign in" });
 
@@ -172,6 +177,22 @@ test.describe("signing in to Tamanu", () => {
 			page.getByRole("table", { name: "Declared Tamanu" }).getByRole("alert"),
 		).toHaveText("Allow pop-ups to sign in");
 		expect(asked).toEqual([]);
+	});
+
+	test("a caller below the PM level is offered no sign-in, who could not be issued one", async ({
+		page,
+		sql,
+	}) => {
+		const app = await seedTarget(sql, "Declared", true);
+		await asLevel(page, "all");
+		await page.goto("/fleet/pm");
+
+		await expect(page.getByRole("table", { name: "Declared Tamanu" })).toBeVisible();
+		await expect(signIn(page, "Declared")).toHaveCount(0);
+
+		await page.goto(`/fleet/applications/${app.id}`);
+		await expect(page.getByLabel("Open", { exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
 	});
 
 	test("an application's page offers sign-in beside its link", async ({ page, sql }) => {

@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 
 import { ApiError, callApi } from "../api";
 import type { SignInOffer } from "../types";
+import { useAccessLevel } from "../hooks/useIsAdmin";
 import ActionButton from "./ActionButton";
 
 /// Set to `1` in a browser's local storage to offer sign-in where everything
@@ -20,11 +21,16 @@ function devMode(): boolean {
 	}
 }
 
-/// Whether sign-in is shown for `offer`: where a source declares the Tamanu
-/// accepts tokens, or anywhere a token can be issued in a browser set for
-/// testing.
-export function shownOffer(offer: SignInOffer | null | undefined): offer is SignInOffer {
-	return !!offer && (offer.declared || devMode());
+/// Whether sign-in is shown for `offer`: to a caller at the PM level or above,
+/// where a source declares the Tamanu accepts tokens, or anywhere a token can
+/// be issued in a browser set for testing. The projects view and an
+/// application's page are read by every level, but only a PM can be issued a
+/// token, so below that the control is left out rather than refused on click.
+/// spec: ADM, TSI#where-it-is-offered
+export function useShownOffer(): (offer: SignInOffer | null | undefined) => boolean {
+	const level = useAccessLevel();
+	const atLevel = level === "pm" || level === "admin";
+	return (offer) => atLevel && !!offer && (offer.declared || devMode());
 }
 
 function why(err: unknown): string {
@@ -98,7 +104,8 @@ export function SignInBefore({
 	aligned: boolean;
 	children: ReactNode;
 }) {
-	if (shownOffer(offer)) {
+	const shown = useShownOffer();
+	if (offer && shown(offer)) {
 		return (
 			<SignInBeforeShown applicationId={applicationId} offer={offer}>
 				{children}
@@ -152,7 +159,8 @@ export function SignInAction({
 	applicationId: string;
 	offer: SignInOffer | null | undefined;
 }) {
-	if (!shownOffer(offer)) return null;
+	const shown = useShownOffer();
+	if (!offer || !shown(offer)) return null;
 	return <SignInActionShown applicationId={applicationId} offer={offer} />;
 }
 

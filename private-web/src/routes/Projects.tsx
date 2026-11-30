@@ -28,7 +28,7 @@ import {
 	type ProjectTamanu,
 	type SignInOffer,
 } from "../types";
-import { SignInBefore, shownOffer } from "../components/TamanuSignIn";
+import { SignInBefore, useShownOffer } from "../components/TamanuSignIn";
 import { isWebAddress } from "../lib/webAddress";
 
 /// Whether `group` is one of those a search for `term` narrows to: its name,
@@ -210,9 +210,10 @@ function TamanuTable({ group }: { group: ProjectGroup }) {
 	const shared = new Set(names.filter((name, i) => names.indexOf(name) !== i));
 	// A column where any address offers sign-in keeps the button's space on
 	// every row, so its addresses line up.
+	const shown = useShownOffer();
 	const aligned = {
-		public: group.tamanu.some((app) => shownOffer(offerAt(app, "public"))),
-		tailnet: group.tamanu.some((app) => shownOffer(offerAt(app, "tailnet"))),
+		public: group.tamanu.some((app) => shown(offerAt(app, "public"))),
+		tailnet: group.tamanu.some((app) => shown(offerAt(app, "tailnet"))),
 	};
 	return (
 		<Table size="small" aria-label={`${group.name} Tamanu`}>
