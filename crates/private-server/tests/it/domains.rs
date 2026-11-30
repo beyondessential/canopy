@@ -81,9 +81,12 @@ async fn claim_release_roundtrip() {
 			.json(&serde_json::json!({"server_group_id": group}))
 			.await;
 		resp.assert_status_ok();
-		let body: serde_json::Value = resp.json();
-		assert!(body["zones"].as_array().unwrap().is_empty());
-		assert_eq!(body["problem"], serde_json::Value::Null);
+		assert!(
+			resp.json::<serde_json::Value>()
+				.as_array()
+				.unwrap()
+				.is_empty()
+		);
 
 		// Claimed, normalised, and matched to its zone.
 		let resp = private
@@ -122,9 +125,12 @@ async fn claim_release_roundtrip() {
 			.json(&serde_json::json!({"server_group_id": group}))
 			.await;
 		resp.assert_status_ok();
-		let body: serde_json::Value = resp.json();
-		assert!(body["zones"].as_array().unwrap().is_empty());
-		assert_eq!(body["problem"], serde_json::Value::Null);
+		assert!(
+			resp.json::<serde_json::Value>()
+				.as_array()
+				.unwrap()
+				.is_empty()
+		);
 	})
 	.await;
 }
