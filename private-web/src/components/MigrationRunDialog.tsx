@@ -20,7 +20,7 @@ import {
 } from "@mui/material";
 import type { ReactNode } from "react";
 import { readableError } from "../lib/errorText";
-import { formatDuration } from "../lib/migrationTests";
+import { formatDuration, migrationCount } from "../lib/migrationTests";
 import type { ApiResponse, ServerRank } from "../types";
 import ServerRankChip from "./ServerRankChip";
 import TimeAgo from "./TimeAgo";
@@ -100,13 +100,13 @@ export default function MigrationRunDialog({
 					}}
 				>
 					<Stat label="Migrations took" value={formatDuration(latest.total_elapsed)}>
-						{timings.length} migration{timings.length === 1 ? "" : "s"}
+						{migrationCount(timings.length)}
 					</Stat>
 					<Stat
 						label="Slowest"
 						value={slowest ? formatDuration(slowest.elapsed) : "—"}
 					>
-						{slowest?.name ?? "all under a second"}
+						{slowest?.name ?? (timings.length === 0 ? migrationCount(0) : "all under a second")}
 					</Stat>
 					<Stat
 						label="After migrations took"
@@ -129,11 +129,13 @@ export default function MigrationRunDialog({
 					</Stat>
 				</Box>
 
-				{latest.failed_migration && (
+				{latest.verdict === "failed" && (
 					<Alert severity="warning" sx={{ mb: 2 }}>
-						<AlertTitle sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
-							{latest.failed_migration}
-						</AlertTitle>
+						{latest.failed_migration && (
+							<AlertTitle sx={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+								{latest.failed_migration}
+							</AlertTitle>
+						)}
 						{latest.error ? (
 							<Box
 								component="pre"
@@ -153,49 +155,57 @@ export default function MigrationRunDialog({
 					</Alert>
 				)}
 
-				<TableContainer sx={{ maxHeight: "50vh" }}>
-					<Table size="small" stickyHeader sx={{ tableLayout: "fixed" }}>
-						<TableHead>
-							<TableRow>
-								<TableCell sx={{ width: 48 }}>#</TableCell>
-								<TableCell>Migration</TableCell>
-								<TableCell align="right" sx={{ width: 90 }}>
-									Took
-								</TableCell>
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{timings.map((timing) => {
-								const failed = timing.name === latest.failed_migration;
-								return (
-									<TableRow
-										key={timing.ordinal}
-										data-testid="migration-timing"
-										sx={
-											failed
-												? (theme) => ({
-														bgcolor: alpha(theme.palette.warning.main, 0.12),
-													})
-												: undefined
-										}
-									>
-										<TableCell sx={{ color: "text.secondary" }}>
-											{timing.ordinal + 1}
-										</TableCell>
-										<TableCell
-											sx={{ fontFamily: "monospace", overflowWrap: "anywhere" }}
+				{timings.length === 0 ? (
+					<Typography variant="body2" color="text.secondary" data-testid="no-migrations">
+						{latest.verdict === "failed"
+							? "The run failed before any migration applied."
+							: "No migrations ran."}
+					</Typography>
+				) : (
+					<TableContainer sx={{ maxHeight: "50vh" }}>
+						<Table size="small" stickyHeader sx={{ tableLayout: "fixed" }}>
+							<TableHead>
+								<TableRow>
+									<TableCell sx={{ width: 48 }}>#</TableCell>
+									<TableCell>Migration</TableCell>
+									<TableCell align="right" sx={{ width: 90 }}>
+										Took
+									</TableCell>
+								</TableRow>
+							</TableHead>
+							<TableBody>
+								{timings.map((timing) => {
+									const failed = timing.name === latest.failed_migration;
+									return (
+										<TableRow
+											key={timing.ordinal}
+											data-testid="migration-timing"
+											sx={
+												failed
+													? (theme) => ({
+															bgcolor: alpha(theme.palette.warning.main, 0.12),
+														})
+													: undefined
+											}
 										>
-											<MigrationName name={timing.name} />
-										</TableCell>
-										<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-											{formatDuration(timing.elapsed)}
-										</TableCell>
-									</TableRow>
-								);
-							})}
-						</TableBody>
-					</Table>
-				</TableContainer>
+											<TableCell sx={{ color: "text.secondary" }}>
+												{timing.ordinal + 1}
+											</TableCell>
+											<TableCell
+												sx={{ fontFamily: "monospace", overflowWrap: "anywhere" }}
+											>
+												<MigrationName name={timing.name} />
+											</TableCell>
+											<TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+												{formatDuration(timing.elapsed)}
+											</TableCell>
+										</TableRow>
+									);
+								})}
+							</TableBody>
+						</Table>
+					</TableContainer>
+				)}
 
 				{postSteps.length > 0 && (
 					<>
