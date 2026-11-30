@@ -25,14 +25,24 @@ async function seedTarget(
 	declared: boolean,
 ) {
 	const { id: groupId } = await seedServerGroup(sql, { name: group });
-	const device = await seedDevice(sql, { tailscaleNodeName: `${group.toLowerCase()}.tail.ts.net` });
+	return seedFacility(sql, groupId, group, declared);
+}
+
+/** {@link seedTarget}'s facility, in a group already seeded. */
+async function seedFacility(
+	sql: Parameters<typeof seedServerGroup>[0],
+	groupId: string,
+	name: string,
+	declared: boolean,
+) {
+	const device = await seedDevice(sql, { tailscaleNodeName: `${name.toLowerCase()}.tail.ts.net` });
 	await seedDeviceKey(sql, { deviceId: device.id, authenticated: true });
 	const app = await seedServer(sql, {
 		groupId,
 		rank: "production",
 		type: "tamanu-facility",
-		name: `${group} Hospital`,
-		host: `https://${group.toLowerCase()}.e2e.invalid`,
+		name: `${name} Hospital`,
+		host: `https://${name.toLowerCase()}.e2e.invalid`,
 		deviceId: device.id,
 		reportedKey: "facility",
 	});
@@ -76,6 +86,24 @@ test.describe("signing in to Tamanu", () => {
 
 		await expect(signIn(page, "Declared")).toHaveCount(2);
 		await expect(signIn(page, "Quiet")).toHaveCount(0);
+	});
+
+	test("sign-in sits in front of each address, and the addresses in a column line up", async ({
+		page,
+		sql,
+	}) => {
+		const { id: groupId } = await seedServerGroup(sql, { name: "Mixed" });
+		await seedFacility(sql, groupId, "Declared", true);
+		await seedFacility(sql, groupId, "Quiet", false);
+		await page.goto("/fleet/pm");
+
+		const table = page.getByRole("table", { name: "Mixed Tamanu" });
+		const declared = table.getByRole("link", { name: "declared.e2e.invalid" });
+		const quiet = table.getByRole("link", { name: "quiet.e2e.invalid" });
+		const button = (await table.getByRole("button", { name: "Sign in" }).first().boundingBox())!;
+		const declaredAt = (await declared.boundingBox())!;
+		expect(button.x).toBeLessThan(declaredAt.x);
+		expect((await quiet.boundingBox())!.x).toBeCloseTo(declaredAt.x, 0);
 	});
 
 	test("a browser set for testing offers it where no source declares it", async ({

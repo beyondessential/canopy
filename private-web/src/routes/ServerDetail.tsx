@@ -301,6 +301,7 @@ function Header({
 				sx={{ alignItems: "center", flexWrap: "wrap" }}
 				useFlexGap
 			>
+				<SignInAction applicationId={data.server.id} offer={data.sign_in} />
 				{isWebAddress(data.server.display_host) && (
 					<ActionButton
 						href={data.server.display_host}
@@ -309,7 +310,6 @@ function Header({
 						title={data.server.display_host}
 					/>
 				)}
-				<SignInAction applicationId={data.server.id} offer={data.sign_in} />
 				<IncidentsLink
 					applicationId={data.server.id}
 					groupId={data.group?.id ?? null}

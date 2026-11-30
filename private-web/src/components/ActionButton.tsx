@@ -12,6 +12,7 @@ export default function ActionButton({
 	icon,
 	label,
 	color,
+	variant = "outlined",
 	title,
 	href,
 	to,
@@ -21,6 +22,8 @@ export default function ActionButton({
 	icon: ReactNode;
 	label: string;
 	color?: ButtonProps["color"];
+	/** Filled for the action a page is mostly used for; outlined otherwise. */
+	variant?: "outlined" | "contained";
 	/** Native tooltip; the visible label already appears on hover, so only
 	 * set this to explain state the label can't (e.g. why it's coloured). */
 	title?: string;
@@ -31,7 +34,8 @@ export default function ActionButton({
 	disabled?: boolean;
 }) {
 	const common = {
-		variant: "outlined" as const,
+		variant,
+		disableElevation: true,
 		size: "small" as const,
 		color,
 		title,

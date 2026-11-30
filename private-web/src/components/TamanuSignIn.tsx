@@ -1,6 +1,6 @@
 import LoginIcon from "@mui/icons-material/Login";
-import { Button, Typography } from "@mui/material";
-import { useState } from "react";
+import { Box, Button, Typography } from "@mui/material";
+import { type ReactNode, useState } from "react";
 
 import { ApiError, callApi } from "../api";
 import type { SignInOffer } from "../types";
@@ -82,32 +82,63 @@ function Refusal({ error }: { error: string | null }) {
 	);
 }
 
-/// Sign-in beside an address in a list.
-export function SignInButton({
+const SLOT = { width: 28, height: 24, mr: 1, verticalAlign: "middle" } as const;
+
+/// An address in a list, with sign-in in front of it where sign-in is shown.
+/// `aligned` keeps the button's space where this address has none, so the
+/// addresses in a column line up.
+export function SignInBefore({
 	applicationId,
 	offer,
+	aligned,
+	children,
 }: {
 	applicationId: string;
 	offer: SignInOffer | null | undefined;
+	aligned: boolean;
+	children: ReactNode;
 }) {
-	if (!shownOffer(offer)) return null;
-	return <SignInButtonShown applicationId={applicationId} offer={offer} />;
+	if (shownOffer(offer)) {
+		return (
+			<SignInBeforeShown applicationId={applicationId} offer={offer}>
+				{children}
+			</SignInBeforeShown>
+		);
+	}
+	return (
+		<>
+			{aligned && <Box component="span" sx={{ ...SLOT, display: "inline-block" }} />}
+			{children}
+		</>
+	);
 }
 
-function SignInButtonShown({ applicationId, offer }: { applicationId: string; offer: SignInOffer }) {
+function SignInBeforeShown({
+	applicationId,
+	offer,
+	children,
+}: {
+	applicationId: string;
+	offer: SignInOffer;
+	children: ReactNode;
+}) {
 	const { signIn, pending, error } = useSignIn(applicationId, offer);
 	return (
 		<>
 			<Button
-				variant="outlined"
-				size="small"
+				variant="contained"
 				color="success"
+				size="small"
+				aria-label="Sign in"
+				title="Sign in"
 				onClick={signIn}
 				disabled={pending}
-				sx={{ ml: 1, minWidth: 0, py: 0 }}
+				disableElevation
+				sx={{ ...SLOT, minWidth: 0, p: 0 }}
 			>
-				Sign in
+				<LoginIcon fontSize="small" />
 			</Button>
+			{children}
 			<Refusal error={error} />
 		</>
 	);
@@ -133,6 +164,7 @@ function SignInActionShown({ applicationId, offer }: { applicationId: string; of
 				icon={<LoginIcon />}
 				label="Sign in"
 				color="success"
+				variant="contained"
 				onClick={signIn}
 				disabled={pending}
 			/>
