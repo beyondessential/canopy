@@ -10,6 +10,7 @@
 - [x] The projects view shows Sign in beside each address of a Tamanu that declares it, and none beside one that does not (verifies spec: PRJ, TSI)
 - [x] In the projects view Sign in sits in front of the address, and a column's addresses line up whether or not each row offers it (verifies spec: PRJ)
 - [x] A browser set for testing shows Sign in where no source declares it (verifies spec: TSI)
+- [x] A caller below the PM level is shown no Sign in, in the projects view or on an application's page (verifies spec: ADM, TSI)
 - [x] An application's page shows Sign in beside its link where it is offered, and not otherwise (verifies spec: SVC, TSI)
 - [x] A capabilities value that is not a list of names is refused (verifies spec: STA)
 
