@@ -363,7 +363,7 @@ export default function FleetFigures() {
 		return <Alert severity="error">{result.error.message}</Alert>;
 	}
 	if (machines.length === 0 && applications.length === 0) {
-		return <Alert severity="info">No servers yet.</Alert>;
+		return <Alert severity="info">No machines or applications yet.</Alert>;
 	}
 
 	return (

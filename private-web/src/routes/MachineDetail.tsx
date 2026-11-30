@@ -14,7 +14,7 @@ import {
 	Stack,
 	Typography,
 } from "@mui/material";
-import ArchiveIcon from "@mui/icons-material/ArchiveOutlined";
+import ArchiveIcon from "@mui/icons-material/Archive";
 import EditIcon from "@mui/icons-material/Edit";
 import InsightsIcon from "@mui/icons-material/Insights";
 import { useEffect, useState } from "react";

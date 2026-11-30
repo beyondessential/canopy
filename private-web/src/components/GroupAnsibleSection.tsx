@@ -1,7 +1,7 @@
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import EditNoteIcon from "@mui/icons-material/EditNote";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlined";
+import ErrorIcon from "@mui/icons-material/Error";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HistoryIcon from "@mui/icons-material/History";
@@ -782,7 +782,7 @@ function VariableRow({
 			)}
 			{variable.problems.length > 0 && (
 				<Tooltip title={variable.problems.join("; ")}>
-					<ErrorOutlineIcon
+					<ErrorIcon
 						fontSize="small"
 						color="warning"
 						data-testid="variable-problem"

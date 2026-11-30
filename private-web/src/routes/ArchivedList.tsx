@@ -89,7 +89,7 @@ export default function ArchivedList() {
 			)}
 			{archivedServers.length > 0 && (
 				<Stack spacing={1}>
-					<Typography variant="subtitle1">Archived servers</Typography>
+					<Typography variant="subtitle1">Archived applications</Typography>
 					{archivedServers.map((s) => (
 						<ArchivedServerRow
 							key={s.id}

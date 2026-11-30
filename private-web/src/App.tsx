@@ -140,7 +140,7 @@ export default function App() {
 			? [{ label: "Public", href: publicUrl.data }]
 			: []),
 		...(serverVersionsUrl.status === "ok" && serverVersionsUrl.data
-			? [{ label: "Server Versions", href: serverVersionsUrl.data }]
+			? [{ label: "Server versions", href: serverVersionsUrl.data }]
 			: []),
 	];
 	const sidebar = {

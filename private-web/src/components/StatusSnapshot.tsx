@@ -13,7 +13,7 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import CloseIcon from "@mui/icons-material/Close";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOff";
 import PreviewIcon from "@mui/icons-material/Preview";
-import RemoveCircleOutlinedIcon from "@mui/icons-material/RemoveCircleOutlined";
+import RemoveCircleIcon from "@mui/icons-material/RemoveCircle";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useApi, type ApiState } from "../api";
 import CheckExtrasList, { checkEntryExtras } from "./CheckExtras";
@@ -108,8 +108,8 @@ function PanelBody({
 	if (result.data === null) {
 		return (
 			<Alert severity="info">
-				No status snapshot is available for this point in time — the server
-				hadn't reported yet.
+				No status snapshot is available for this point in time: nothing had
+				reported yet.
 			</Alert>
 		);
 	}
@@ -326,7 +326,7 @@ function CheckIcon({
 	if (silenced) {
 		return (
 			<Tooltip
-				title={`Silenced — reported ${observed ?? "?"}, not counted toward server health`}
+				title={`Silenced — reported ${observed ?? "?"}, not counted toward health`}
 				arrow
 			>
 				<NotificationsOffIcon fontSize="small" color="disabled" />
@@ -365,7 +365,7 @@ function CheckIcon({
 		case "skipped":
 			return (
 				<Tooltip title={tooltip} arrow>
-					<RemoveCircleOutlinedIcon fontSize="small" color="disabled" />
+					<RemoveCircleIcon fontSize="small" color="disabled" />
 				</Tooltip>
 			);
 	}

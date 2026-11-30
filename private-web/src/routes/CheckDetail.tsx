@@ -140,8 +140,8 @@ export default function CheckDetail() {
 					Needs attention
 				</Typography>
 				<Typography variant="body2" color="text.secondary">
-					Everything whose current state from this source flags this check —
-					servers, whole groups, and canopy itself — by rank and group.
+					Everything whose current state from this source flags this check:
+					applications, whole groups and the Canopy instance, by rank and group.
 				</Typography>
 			</Box>
 			<FormControlLabel
@@ -152,7 +152,7 @@ export default function CheckDetail() {
 						onChange={(e) => setShowHealthy(e.target.checked)}
 					/>
 				}
-				label="Show healthy servers for this check"
+				label="Show healthy applications for this check"
 			/>
 
 			{result.status === "loading" || result.status === "idle" ? (
@@ -191,10 +191,10 @@ function FleetStability({ data }: { data: CheckDetailData }) {
 	if (records.length === 0) return null;
 	const subject = [
 		serverRecords.length > 0 &&
-			`${serverRecords.length} server${serverRecords.length === 1 ? "" : "s"}`,
+			`${serverRecords.length} application${serverRecords.length === 1 ? "" : "s"}`,
 		groupRecords.length > 0 &&
 			`${groupRecords.length} group${groupRecords.length === 1 ? "" : "s"}`,
-		canopyRecord && "canopy",
+		canopyRecord && "the Canopy instance",
 	]
 		.filter(Boolean)
 		.join(", ");
@@ -480,7 +480,7 @@ function GroupHeaderRow({
 				: `${flips7d} flips/7d`;
 	const subject = [
 		agg.serverCount > 0 &&
-			`${agg.serverCount} server${agg.serverCount === 1 ? "" : "s"}`,
+			`${agg.serverCount} application${agg.serverCount === 1 ? "" : "s"}`,
 		agg.hasGroupState && "the group's own state",
 	]
 		.filter(Boolean)

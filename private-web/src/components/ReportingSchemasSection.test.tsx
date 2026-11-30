@@ -106,7 +106,7 @@ describe("a pair's state reads off the chip", () => {
 	});
 });
 
-describe("which servers a pair covers", () => {
+describe("which applications a pair covers", () => {
 	it("counts them on the row and names them behind it", async () => {
 		stubApi([
 			pair({
@@ -115,7 +115,7 @@ describe("which servers a pair covers", () => {
 		]);
 		render(<ReportingSchemasSection groupId={GROUP} />);
 
-		fireEvent.mouseOver(await screen.findByText("2 servers"));
+		fireEvent.mouseOver(await screen.findByText("2 applications"));
 		expect(
 			await screen.findByText("kamaka-central, kamaka-clinic-north"),
 		).toBeTruthy();
@@ -126,7 +126,7 @@ describe("which servers a pair covers", () => {
 		render(<ReportingSchemasSection groupId={GROUP} />);
 
 		expect(await screen.findByText("upgrade plan")).toBeTruthy();
-		expect(screen.queryByText("0 servers")).toBeNull();
+		expect(screen.queryByText("0 applications")).toBeNull();
 	});
 });
 

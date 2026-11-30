@@ -192,7 +192,7 @@ test.describe("safety modes", () => {
 		await page.getByRole("button", { name: "Revoke" }).click();
 		const dialog = page.getByRole("dialog");
 		await expect(dialog).toContainText(
-			"it acts directly on servers and invalidates credentials",
+			"it acts directly on the fleet and invalidates credentials",
 		);
 		await dialog.getByRole("button", { name: "Continue in danger mode" }).click();
 
@@ -736,7 +736,7 @@ test.describe("safety modes, raised", () => {
 		// Silencing is danger, which this page starts in.
 		await page.goto(`/fleet/applications/${server.id}`);
 		await page.getByRole("button", { name: "Silence postgres" }).click();
-		await page.getByRole("button", { name: "For this server" }).click();
+		await page.getByRole("button", { name: "For this application" }).click();
 		const manage = page.getByRole("button", { name: "Manage silence for postgres" });
 		await expect(manage).toBeVisible();
 

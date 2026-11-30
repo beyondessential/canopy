@@ -158,7 +158,7 @@ export default function SelfAlerts() {
 			</Typography>
 			<Typography variant="body2" color="text.secondary">
 				Problems with canopy's own operation. These don't belong to any
-				server or group, so they live here instead of the incidents page.
+				application, machine or group, so they live here instead of the incidents page.
 			</Typography>
 			{error && <Alert severity="error">{error}</Alert>}
 

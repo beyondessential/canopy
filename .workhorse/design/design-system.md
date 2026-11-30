@@ -26,7 +26,7 @@ Light and dark follow the operating system (`prefers-color-scheme`, `private-web
 | `divider` | Every hairline: outlined surfaces, rows, gridlines |
 | `action.hover` | Current row, operator-present group cards, code backgrounds |
 
-Read colours through palette keys (`color="warning"`, `sx={{ color: "text.secondary" }}`, `theme.palette.error.main`), never a hex, so both modes work without a second value. The values below are what those keys resolve to, for reference.
+Read colours through palette keys (`color="warning"`, `sx={{ color: "text.secondary" }}`, `theme.palette.error.main`), never a hex, so both modes work without a second value. A shade the palette lacks is derived from a key (`alpha`, `darken`), not written out. The two literal colours are the application dot's warning green and the chart series green, each for the reason given where it is described; a mask or a shadow is not a palette colour and stays a literal. The values below are what those keys resolve to, for reference.
 
 ### Light
 
@@ -234,6 +234,9 @@ Relative and compact ("5m ago", "in 2h", "now") via `TimeAgo`, refreshed as it a
 
 `@mui/icons-material`, the default (filled) set. An icon marks a type or replaces a word (the action row, health chips, the danger title); it does not repeat a label beside it.
 
+- The outlined form appears only where it tells two states of one icon apart: a check row's silence toggle is outlined while the check alerts and filled once it is silenced, and the homepage toggle is outlined until the page is the homepage.
+- An `Alert` keeps MUI's own severity icon.
+
 ### Rich content
 
 - Markdown (`Markdown.tsx`): code and `pre` on `action.hover`, links `primary.main` underlined, blockquotes with a 3px `divider` rule.
@@ -247,15 +250,6 @@ Nothing moves unless something is under way. The maintenance pulse and wave (2s 
 ## Copy
 
 - Sentence case for page titles, section headings, buttons and navigation.
-- Name things in the fleet's terms: group, environment, rank, machine, application. An installation of Canopy is "the Canopy instance". Ansible's variables and runs are "Ansible", not "inventory".
+- Name things in the fleet's terms: group, environment, rank, machine, application, never "server". A link to a page outside the admin UI keeps that page's own name. An installation of Canopy is "the Canopy instance". Ansible's variables and runs are "Ansible", not "inventory".
 - A trail separator is ` · `.
 - Microcopy is a few words. A problem is shown as a failed check or an issue, not as a reassuring banner when all is well.
-
-## Drift
-
-These exist in the shipped UI and are not to be copied into new work.
-
-- Title case in a few labels: "Server Versions", "Delete Snippet", "Extra Data", "PSQL Snippets", "SQL Playground".
-- "server" where the subject is an application or a machine ("N servers" in `GroupShorty`, "Server reports OK" in `HealthChip`).
-- A handful of `*Outlined` icons among the filled set.
-- A hard-coded colour where a palette key would do. The warning green in `StatusDot` and the chart series green in `RunThroughputChart` are the deliberate exceptions, and each says why.

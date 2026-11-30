@@ -104,7 +104,7 @@ export default function ManualEventForm({
 			<Box>
 				<GradedAction
 					calls="issues/submit_manual_event"
-					action="Submit manual issue on this server"
+					action="Submit manual issue on this application"
 				>
 					<Button
 						variant="contained"

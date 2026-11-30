@@ -21,10 +21,10 @@ import {
 import BuildCircleIcon from "@mui/icons-material/BuildCircle";
 import CancelIcon from "@mui/icons-material/Cancel";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
+import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import NotificationsOffIcon from "@mui/icons-material/NotificationsOff";
 import NotificationsOffOutlinedIcon from "@mui/icons-material/NotificationsOffOutlined";
-import RemoveCircleOutlinedIcon from "@mui/icons-material/RemoveCircleOutlined";
+import RemoveCircleIcon from "@mui/icons-material/RemoveCircle";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -587,7 +587,7 @@ function CheckResultIcon({
 	if (silenced) {
 		return (
 			<Tooltip
-				title={`Silenced — reported ${observed ?? "?"}, not counted toward server health`}
+				title={`Silenced — reported ${observed ?? "?"}, not counted toward health`}
 				arrow
 			>
 				<NotificationsOffIcon fontSize="small" color="disabled" />
@@ -633,7 +633,7 @@ function CheckResultIcon({
 		case "skipped":
 			return (
 				<Tooltip title={tooltip} arrow>
-					<RemoveCircleOutlinedIcon fontSize="small" color="disabled" />
+					<RemoveCircleIcon fontSize="small" color="disabled" />
 				</Tooltip>
 			);
 	}
@@ -799,6 +799,8 @@ function SilenceCheckButton({
 						onClick={(e) => setAnchorEl(e.currentTarget)}
 						sx={instance ? { p: 0.5 } : undefined}
 					>
+						{/* Filled when silenced, outlined when not: the
+						    outline tells the toggle's two states apart. */}
 						{silenced ? (
 							<NotificationsOffIcon
 								fontSize="small"
@@ -847,7 +849,7 @@ function SilenceCheckButton({
 									? "this machine"
 									: target.kind === "cluster"
 										? "this cluster"
-										: "this server"
+										: "this application"
 							}
 							silence={ownSilence}
 							silenceCalls={ownSilenceCall}
@@ -974,7 +976,7 @@ function SilenceScopeRow({
 					<Button
 						size="small"
 						variant="outlined"
-						startIcon={<NotificationsActiveOutlinedIcon />}
+						startIcon={<NotificationsActiveIcon />}
 						onClick={onUnsilence}
 					>
 						Un-silence
@@ -991,7 +993,7 @@ function SilenceScopeRow({
 			<Button
 				size="small"
 				variant="outlined"
-				startIcon={<NotificationsOffOutlinedIcon />}
+				startIcon={<NotificationsOffIcon />}
 				onClick={onSilence}
 				sx={{ alignSelf: "flex-start" }}
 			>

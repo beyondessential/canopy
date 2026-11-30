@@ -82,21 +82,21 @@ export default function NameManagementGrants({
 			{state === "available" ? (
 				<Typography variant="caption" color="text.secondary">
 					Both apply only to names under {group_domains.join(", ")}, the
-					domain{group_domains.length === 1 ? "" : "s"} this server's group
-					controls, and are off until granted: a server without the grant it
+					domain{group_domains.length === 1 ? "" : "s"} this application's
+					group controls, and are off until granted: an application without the grant it
 					needs is refused. Revoking stops further changes and leaves records
 					and certificates already in place.
 				</Typography>
 			) : state === "no_group_domain" ? (
 				<Alert severity="info">
 					{groupId
-						? "This server's group controls no domain, so neither grant would authorise it over any name. Claim a domain on the group's page first."
-						: "This server has no group. A domain is controlled by a group, so a server outside one can hold no useful grant."}
+						? "This application's group controls no domain, so neither grant would authorise it over any name. Claim a domain on the group's page first."
+						: "This application has no group. A domain is controlled by a group, so an application outside one can hold no useful grant."}
 				</Alert>
 			) : (
 				<Alert severity="warning">
 					Canopy has no managed DNS zones configured and no group controls a
-					domain, so name management is not in use here — but this server still
+					domain, so name management is not in use here, but this application still
 					holds a grant. Clear it, or have the infrastructure provide a zone.
 				</Alert>
 			)}

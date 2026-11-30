@@ -28,7 +28,7 @@ test.describe("status page", () => {
 
 	test("empty database surfaces an info banner", async ({ page }) => {
 		await page.goto("/status");
-		await expect(page.getByText(/no server groups configured/i)).toBeVisible();
+		await expect(page.getByText(/no groups configured/i)).toBeVisible();
 	});
 
 	/// One grid, alphabetical. Each card carries its own ranks in its dot strip,

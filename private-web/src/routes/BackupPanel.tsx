@@ -399,8 +399,8 @@ function SchedulesPanel({
 				<Alert severity="error">{schedules.error.message}</Alert>
 			) : schedules.data.length === 0 ? (
 				<Alert severity="info">
-					No backup types registered for this group's servers yet. Each type a
-					server advertises appears here — scheduled or manual-only — and
+					No backup types registered for this group's machines yet. Each type a
+					machine advertises appears here — scheduled or manual-only — and
 					inherits the canopy-wide default retention until overridden.
 				</Alert>
 			) : (
@@ -1435,7 +1435,7 @@ function RecentRunsPanel({ groupId }: { groupId: string }) {
 							<TableRow>
 								<TableCell padding="checkbox" />
 								<TableCell>When</TableCell>
-								<TableCell>Server</TableCell>
+								<TableCell>Machine</TableCell>
 								<TableCell>Type</TableCell>
 								<TableCell>Purpose</TableCell>
 								<TableCell>Outcome</TableCell>

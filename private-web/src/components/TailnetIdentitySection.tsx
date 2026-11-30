@@ -423,7 +423,7 @@ function MergeIntoDialog({
 				<Stack spacing={2} sx={{ mt: 1 }}>
 					<Typography variant="body2" color="text.secondary">
 						The current device row will be folded into the target. The
-						target keeps its role, server attachment, and history; this
+						target keeps its role, machine attachment, and history; this
 						device's Tailscale identity moves to the target and this
 						row is deleted.
 					</Typography>

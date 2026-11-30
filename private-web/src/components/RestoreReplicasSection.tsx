@@ -174,7 +174,7 @@ export default function RestoreReplicasSection({
 
 			<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
 				Canopy drives a restore consumer to keep these replicas, each restored
-				from the latest snapshot for its server.
+				from the latest snapshot for its machine.
 			</Typography>
 
 			{error && (

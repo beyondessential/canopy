@@ -88,7 +88,7 @@ it("gives a row only to servers set up for testing, and counts the rest", async 
 	expect(screen.queryByText("Upgrading to")).toBeNull();
 	expect(
 		screen.getByTestId("migration-tests-not-set-up").textContent,
-	).toContain("2 other servers are not set up for testing");
+	).toContain("2 other applications are not set up for testing");
 });
 
 it("opens a run that had no migrations to apply", async () => {

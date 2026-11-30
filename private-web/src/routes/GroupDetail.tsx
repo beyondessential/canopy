@@ -11,7 +11,7 @@ import {
 	Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import ArchiveIcon from "@mui/icons-material/ArchiveOutlined";
+import ArchiveIcon from "@mui/icons-material/Archive";
 import BackupIcon from "@mui/icons-material/Backup";
 import EditIcon from "@mui/icons-material/Edit";
 import RestoreIcon from "@mui/icons-material/RestoreFromTrash";
@@ -101,7 +101,7 @@ export default function GroupDetail() {
 	const onArchive = async () => {
 		const cascade =
 			applications.length > 0
-				? ` This also archives its ${applications.length} quiet server${applications.length === 1 ? "" : "s"}.`
+				? ` This also archives its ${applications.length} quiet application${applications.length === 1 ? "" : "s"}.`
 				: "";
 		if (
 			!confirm(

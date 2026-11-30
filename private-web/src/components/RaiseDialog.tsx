@@ -103,7 +103,7 @@ export function RaiseDialog({
 				) : (
 					<Typography color="text.secondary" sx={{ mb: 2 }}>
 						Danger mode unlocks actions that cannot be undone, act directly on
-						production servers, or remove a protection.
+						the production fleet, or remove a protection.
 					</Typography>
 				)}
 				<Typography color="text.secondary">

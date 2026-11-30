@@ -26,7 +26,7 @@ import type { SqlResult } from "../types";
 const HISTORY_PAGE_SIZE = 10;
 
 export default function Sql() {
-	usePageTitle("SQL Playground");
+	usePageTitle("SQL playground");
 	const [query, setQuery] = useState("");
 	const [result, setResult] = useState<SqlResult | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export default function Sql() {
 	return (
 		<Stack spacing={3}>
 			<Typography variant="h4" component="h1">
-				SQL Playground
+				SQL playground
 			</Typography>
 
 			<Box

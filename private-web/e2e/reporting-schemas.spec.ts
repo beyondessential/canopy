@@ -102,8 +102,8 @@ test.describe("reporting schemas", () => {
 		const older = section
 			.getByTestId("reporting-schema-row")
 			.filter({ hasText: "2.59.0" });
-		await expect(older.getByText("1 server")).toBeVisible();
-		await older.getByText("1 server").hover();
+		await expect(older.getByText("1 application")).toBeVisible();
+		await older.getByText("1 application").hover();
 		await expect(page.getByRole("tooltip")).toHaveText("facility");
 	});
 

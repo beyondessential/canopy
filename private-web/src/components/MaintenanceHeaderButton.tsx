@@ -1,5 +1,5 @@
 import { Button } from "@mui/material";
-import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
+import BuildIcon from "@mui/icons-material/Build";
 import { useState } from "react";
 import ActionButton from "./ActionButton";
 import DeclareMaintenanceDialog from "./DeclareMaintenanceDialog";
@@ -36,14 +36,14 @@ export default function MaintenanceHeaderButton({
 			>
 				{compact ? (
 					<ActionButton
-						icon={<BuildOutlinedIcon />}
+						icon={<BuildIcon />}
 						label="Maintenance"
 						onClick={() => setOpen(true)}
 					/>
 				) : (
 					<Button
 						variant="outlined"
-						startIcon={<BuildOutlinedIcon />}
+						startIcon={<BuildIcon />}
 						onClick={() => setOpen(true)}
 					>
 						Maintenance

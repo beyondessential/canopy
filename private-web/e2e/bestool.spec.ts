@@ -7,7 +7,7 @@ test.describe("bestool snippets list", () => {
 		await page.goto("/bestool");
 		await expect(page).toHaveURL(/\/bestool\/snippets$/);
 		await expect(
-			page.getByRole("heading", { name: "PSQL Snippets" }),
+			page.getByRole("heading", { name: "PSQL snippets" }),
 		).toBeVisible();
 		await expect(page.getByRole("button", { name: "Add" })).toBeVisible();
 	});

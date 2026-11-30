@@ -83,8 +83,8 @@ export default function RecoveryVault() {
 
 			{!s.configured && (
 				<Alert severity="warning">
-					<code>CANOPY_RECOVERY_VAULT_KEYS</code> is not set on this server —
-					it's required on both the backups pod and private-server.
+					<code>CANOPY_RECOVERY_VAULT_KEYS</code> is not set on this Canopy
+					instance. It's required on both the backups pod and private-server.
 				</Alert>
 			)}
 

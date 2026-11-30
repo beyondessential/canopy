@@ -30,7 +30,7 @@ test.describe("healthcheck settings page", () => {
 		// exactly one, and it must carry the source in its href — the "who's
 		// affected" page is keyed on the (source, check) pair.
 		const links = page.getByRole("link", {
-			name: /See servers currently flagging this check/,
+			name: /See everything currently flagging this check/,
 		});
 		await expect(links).toHaveCount(1);
 		await expect(links).toHaveAttribute(
@@ -63,7 +63,7 @@ test.describe("healthcheck settings page", () => {
 		await expect(page.getByText("source: bestool")).toHaveCount(0);
 		await expect(
 			page.getByRole("link", {
-				name: /See servers currently flagging this check/,
+				name: /See everything currently flagging this check/,
 			}),
 		).toHaveCount(1);
 

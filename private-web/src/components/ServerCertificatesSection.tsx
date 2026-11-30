@@ -17,7 +17,6 @@ import {
 	Tooltip,
 	Typography,
 } from "@mui/material";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
@@ -233,7 +232,7 @@ function ProfilePicker({
 			<Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
 				<GradedAction
 					calls="certificates/set_profile"
-					action="Set certificate lifetime for this server"
+					action="Set certificate lifetime for this application"
 				>
 					<TextField
 						select
@@ -485,7 +484,7 @@ function CertificateRowView({
 				</Typography>
 			)}
 			{cert.last_error && (
-				<Alert severity="error" sx={{ mt: 0.5 }} icon={<ErrorOutlineIcon />}>
+				<Alert severity="error" sx={{ mt: 0.5 }}>
 					{cert.attempts > 0 && `after ${cert.attempts} attempt(s): `}
 					{cert.last_error}
 				</Alert>
@@ -504,7 +503,7 @@ const REVOCATION_REASONS: Array<{ value: string; label: string; note: string }> 
 		{
 			value: "key_compromise",
 			label: "Key compromise",
-			note: "The private key is known to be exposed. This key will never be certified again, for any name by any server — the server has to generate a new one.",
+			note: "The private key is known to be exposed. This key will never be certified again, for any name by any application. The application has to generate a new one.",
 		},
 		{
 			value: "superseded",
@@ -558,11 +557,11 @@ function RevokeButton({
 				<DialogContent>
 					<DialogContentText sx={{ mb: 2 }}>
 						This cannot be undone: a revoked certificate stays revoked, and the
-						remedy is a new one. Clients will reject whatever this server is
+						remedy is a new one. Clients will reject whatever this application is
 						serving on that name until it obtains a replacement.
 						<br />
 						<br />
-						Revoking also <strong>pauses this server</strong>, so a replacement
+						Revoking also <strong>pauses this application</strong>, so a replacement
 						is not requested behind your back while you look into what happened.
 						You decide when to resume it.
 					</DialogContentText>

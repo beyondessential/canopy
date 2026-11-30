@@ -8,7 +8,7 @@ import {
 	Stack,
 	Typography,
 } from "@mui/material";
-import NotificationsActiveOutlinedIcon from "@mui/icons-material/NotificationsActiveOutlined";
+import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
 import { useIsAdmin } from "../hooks/useIsAdmin";
@@ -148,7 +148,7 @@ function SectionHeading({
 				sx={{ ml: 1 }}
 			>
 				{scope === "server"
-					? "— issues with these refs on this server don't open incidents."
+					? "— issues with these refs on this application don't open incidents."
 					: scope === "machine"
 						? "— issues with these refs on this machine don't open incidents."
 						: scope === "cluster"
@@ -293,7 +293,7 @@ function SilencedRow({
 						<Button
 							size="small"
 							variant="outlined"
-							startIcon={<NotificationsActiveOutlinedIcon />}
+							startIcon={<NotificationsActiveIcon />}
 							disabled={pending}
 							onClick={unsilence}
 						>

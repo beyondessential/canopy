@@ -13,7 +13,7 @@ import {
 	Typography,
 } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
-import HelpOutlinedIcon from "@mui/icons-material/HelpOutlined";
+import HelpIcon from "@mui/icons-material/Help";
 import { useApi, useApiAction } from "../api";
 import { useIsAdmin } from "../hooks/useIsAdmin";
 import { GradedAction } from "./GradedAction";
@@ -189,8 +189,8 @@ function Running({ applications }: { applications: string[] }) {
 		<Tooltip title={applications.join(", ")}>
 			<Typography variant="body2" sx={{ textDecoration: "underline dotted" }}>
 				{applications.length === 1
-					? "1 server"
-					: `${applications.length} servers`}
+					? "1 application"
+					: `${applications.length} applications`}
 			</Typography>
 		</Tooltip>
 	);
@@ -223,7 +223,7 @@ function SectionHeading() {
 				Reporting schemas
 			</Typography>
 			<Tooltip title="One per environment and version this group runs or is moving to, built from a replica of that environment's data." arrow>
-				<HelpOutlinedIcon
+				<HelpIcon
 					tabIndex={0}
 					aria-label="About reporting schemas"
 					sx={{ fontSize: 16, color: "text.secondary", alignSelf: "center" }}

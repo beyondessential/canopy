@@ -20,7 +20,7 @@ import { usePageTitle } from "../hooks/usePageTitle";
 const PAGE_SIZE = 10;
 
 export default function BestoolSnippets() {
-	usePageTitle("PSQL Snippets");
+	usePageTitle("PSQL snippets");
 	const [page, setPage] = useState(0);
 	const [showCreate, setShowCreate] = useState(false);
 
@@ -44,7 +44,7 @@ export default function BestoolSnippets() {
 				sx={{ alignItems: "center", justifyContent: "space-between" }}
 			>
 				<Typography variant="h4" component="h1">
-					PSQL Snippets
+					PSQL snippets
 				</Typography>
 				<GradedAction
 					calls={showCreate ? [] : "bestool/save_snippet"}

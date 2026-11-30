@@ -41,7 +41,7 @@ export default function ManualEventButton({
 				action={
 					hasOpenIncident
 						? "Add manual issue to the open incident"
-						: "Open manual incident on this server"
+						: "Open manual incident on this application"
 				}
 			>
 				{action ? (
