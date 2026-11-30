@@ -3,11 +3,11 @@
 
 /// Version of the OpenAPI document this source was generated from, which is also
 /// this crate's own version.
-pub const OPENAPI_VERSION: &str = "3.0.1";
+pub const OPENAPI_VERSION: &str = "3.1.0";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "2db7e4564d1df80f3faf32045e8cf20cfe87f3aafd96bd5904a24c0850a3df4d";
+pub const OPENAPI_BLAKE3: &str = "d51c898cc20d3a653b368a113f19446c91572c7b0ba094aa75c6cf218a8b2c4e";
 
 /// Error types.
 pub mod error {
