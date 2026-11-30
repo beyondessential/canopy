@@ -2144,9 +2144,9 @@ async fn snapshot_grades_a_split_pushs_machine_named_check_through_its_types_ent
 			 INSERT INTO applications (id, host, type, machine_id) VALUES \
 				('30000000-0000-0000-0000-000000000041', 'https://split-snap.example.com', 'tamanu-central', '30000000-0000-0000-0000-000000000041'); \
 			 INSERT INTO statuses (server_id, machine_id, source, created_at, healthy, health, extra) VALUES \
-				(NULL, '30000000-0000-0000-0000-000000000041', 'alertd', '2026-10-01T00:00:00Z', false, \
+				(NULL, '30000000-0000-0000-0000-000000000041', 'alertd', NOW() - INTERVAL '10 minutes', false, \
 				 '[{\"check\":\"disk_free\",\"result\":\"failed\"}]'::jsonb, '{}'::jsonb), \
-				('30000000-0000-0000-0000-000000000041', '30000000-0000-0000-0000-000000000041', 'alertd', '2026-10-01T00:00:00Z', false, \
+				('30000000-0000-0000-0000-000000000041', '30000000-0000-0000-0000-000000000041', 'alertd', NOW() - INTERVAL '10 minutes', false, \
 				 '[{\"check\":\"disk_free\",\"result\":\"failed\"}]'::jsonb, '{}'::jsonb);",
 		)
 		.await
@@ -2156,7 +2156,7 @@ async fn snapshot_grades_a_split_pushs_machine_named_check_through_its_types_ent
 			.post("/api/statuses/snapshot")
 			.json(&serde_json::json!({
 				"server_id": "30000000-0000-0000-0000-000000000041",
-				"at": "2026-10-01T00:05:00Z",
+				"at": (jiff::Timestamp::now() - jiff::SignedDuration::from_mins(5)).to_string(),
 			}))
 			.await;
 		r.assert_status_ok();
