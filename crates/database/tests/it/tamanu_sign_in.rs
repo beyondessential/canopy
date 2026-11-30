@@ -7,7 +7,7 @@ use database::{
 	audit::{self, Action, Actor, Record, RecordKind},
 	devices::DeviceKey,
 	reported_detail::ReportedDetail,
-	tamanu_sign_in::{self, Address},
+	tamanu_sign_in::{self, Address, Target, Unavailable},
 };
 use diesel::{sql_query, sql_types};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
@@ -162,6 +162,10 @@ async fn the_key_chosen_is_the_active_one_that_last_authenticated() {
 	.await;
 }
 
+fn origin(target: &Target, address: Address) -> Result<&str, Unavailable> {
+	target.sign_in_at(address).map(|at| at.origin)
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_target_offers_the_origins_it_can_be_signed_in_at() {
 	commons_tests::db::TestDb::run(async |mut conn, _url| {
@@ -191,20 +195,20 @@ async fn a_target_offers_the_origins_it_can_be_signed_in_at() {
 		);
 		assert!(!target.declared);
 		assert_eq!(
-			target.origin(Address::Public),
-			None,
+			origin(target, Address::Public),
+			Err(Unavailable::NoKey),
 			"no key has authenticated yet"
 		);
 
 		authenticated(&mut conn, key.id, SignedDuration::from_mins(1)).await;
 		let targets = tamanu_sign_in::targets(&mut conn, &[app]).await.unwrap();
 		assert_eq!(
-			targets[&app].origin(Address::Public),
-			Some("https://tamanu.example.org")
+			origin(&targets[&app], Address::Public),
+			Ok("https://tamanu.example.org")
 		);
 		assert_eq!(
-			targets[&app].origin(Address::Tailnet),
-			Some("https://box.tail.ts.net")
+			origin(&targets[&app], Address::Tailnet),
+			Ok("https://box.tail.ts.net")
 		);
 	})
 	.await;
@@ -232,9 +236,18 @@ async fn a_target_needs_https_and_its_reporters_key() {
 		let targets = tamanu_sign_in::targets(&mut conn, &[plain, unkeyed])
 			.await
 			.unwrap();
-		assert_eq!(targets[&plain].origin(Address::Public), None);
-		assert_eq!(targets[&plain].origin(Address::Tailnet), None);
-		assert_eq!(targets[&unkeyed].origin(Address::Public), None);
+		assert_eq!(
+			origin(&targets[&plain], Address::Public),
+			Err(Unavailable::NoHttpsAddress)
+		);
+		assert_eq!(
+			origin(&targets[&plain], Address::Tailnet),
+			Err(Unavailable::NoTailnetAddress)
+		);
+		assert_eq!(
+			origin(&targets[&unkeyed], Address::Public),
+			Err(Unavailable::Unnamed)
+		);
 	})
 	.await;
 }

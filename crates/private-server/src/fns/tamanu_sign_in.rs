@@ -15,7 +15,7 @@ use database::{
 	audit::{Action, Record, RecordKind},
 	diesel_async::AsyncPgConnection,
 	identity::{self, ConfiguredKey, IdentityKey},
-	tamanu_sign_in::{self, Address, Target},
+	tamanu_sign_in::{self, Address, Target, Unavailable},
 };
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -57,7 +57,7 @@ pub async fn offers(
 		.filter_map(|(id, target)| {
 			let offers: Vec<SignInOffer> = [Address::Public, Address::Tailnet]
 				.into_iter()
-				.filter(|address| target.origin(*address).is_some())
+				.filter(|address| target.sign_in_at(*address).is_ok())
 				.map(|address| SignInOffer {
 					address,
 					declared: target.declared,
@@ -86,30 +86,19 @@ pub struct SignIn {
 	pub expires_at: Timestamp,
 }
 
-/// Why sign-in is refused on `address` of `target`, when it is.
-fn refusal(target: &Target, address: Address) -> Option<String> {
-	if target.reported_key.is_none() {
-		return Some(format!(
-			"{} has not been named by its reporter, so it could not tell a token was for it",
-			target.application_name
-		));
-	}
-	if target.key.is_none() {
-		return Some(format!(
-			"the box {} runs on has not authenticated over mutual TLS with a key that is still active",
-			target.application_name
-		));
-	}
-	match address {
-		Address::Public if target.public_origin.is_none() => Some(format!(
-			"{} has no public address served over HTTPS",
-			target.application_name
-		)),
-		Address::Tailnet if target.tailnet_origin.is_none() => Some(format!(
-			"{} has no tailnet address",
-			target.application_name
-		)),
-		_ => None,
+/// Why sign-in is refused on one of `target`'s addresses, as the person sees
+/// it.
+fn refusal(target: &Target, why: Unavailable) -> String {
+	let name = &target.application_name;
+	match why {
+		Unavailable::Unnamed => format!(
+			"{name} has not been named by its reporter, so it could not tell a token was for it"
+		),
+		Unavailable::NoKey => format!(
+			"the box {name} runs on has not authenticated over mutual TLS with a key that is still active"
+		),
+		Unavailable::NoHttpsAddress => format!("{name} has no public address served over HTTPS"),
+		Unavailable::NoTailnetAddress => format!("{name} has no tailnet address"),
 	}
 }
 
@@ -152,21 +141,16 @@ pub async fn issue(
 		.ok_or_else(|| {
 			AppError::NotFound("no live Tamanu central or facility on a machine has this id".into())
 		})?;
-	if let Some(why) = refusal(&target, args.address) {
-		return Err(AppError::Conflict(why));
-	}
+	let at = target
+		.sign_in_at(args.address)
+		.map_err(|why| AppError::Conflict(refusal(&target, why)))?;
 	let Some(issuer) = state.identity.issuer() else {
 		return Err(AppError::Conflict(
 			"this Canopy instance has no issuer and signing key configured".into(),
 		));
 	};
-	let origin = target
-		.origin(args.address)
-		.expect("an address with no refusal has an origin")
-		.to_owned();
-	let (Some(reported_key), Some(device_key)) = (&target.reported_key, &target.key) else {
-		unreachable!("a target with no refusal holds its key and its reporter's");
-	};
+	let origin = at.origin.to_owned();
+	let device_key = at.key;
 
 	// spec: TSI#signing-in
 	let since = Timestamp::now()
@@ -222,7 +206,7 @@ pub async fn issue(
 		jti: jti.clone(),
 		sub: sub.clone(),
 		origin: origin.clone(),
-		application_key: reported_key.clone(),
+		application_key: at.reported_key.to_owned(),
 		application_type: target.r#type.to_string(),
 	};
 	let signed = oidc::encode(&key, oidc::SIGN_IN_TOKEN_TYPE, &claims)

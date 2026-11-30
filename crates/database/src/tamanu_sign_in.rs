@@ -68,18 +68,53 @@ pub struct Target {
 	pub declared: bool,
 }
 
+/// Why sign-in cannot be made on one of a Tamanu's addresses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unavailable {
+	/// Its reporter has not named it, so it could not tell a token was for it.
+	Unnamed,
+	/// Its box has not authenticated over mutual TLS with a key that is still
+	/// active.
+	NoKey,
+	/// It has no public address served over HTTPS.
+	NoHttpsAddress,
+	/// Its box has no tailnet name.
+	NoTailnetAddress,
+}
+
+/// What a token for one of a Tamanu's addresses is made from.
+#[derive(Debug, Clone, Copy)]
+pub struct SignInAt<'a> {
+	/// The origin the token is for.
+	pub origin: &'a str,
+	/// The key the Tamanu's reporter names it by.
+	pub reported_key: &'a str,
+	/// The key the token is encrypted to.
+	pub key: &'a DeviceKey,
+}
+
 impl Target {
-	/// The origin of `address`, when sign-in is possible there: everything a
-	/// token needs is held, whether or not a source declares it.
+	/// What a token for `address` is made from, or why none can be: the one
+	/// test of where sign-in is possible, whether or not a source declares it.
 	// spec: TSI#where-it-is-offered
-	pub fn origin(&self, address: Address) -> Option<&str> {
-		if self.reported_key.is_none() || self.key.is_none() {
-			return None;
-		}
-		match address {
-			Address::Public => self.public_origin.as_deref(),
-			Address::Tailnet => self.tailnet_origin.as_deref(),
-		}
+	pub fn sign_in_at(&self, address: Address) -> std::result::Result<SignInAt<'_>, Unavailable> {
+		let reported_key = self.reported_key.as_deref().ok_or(Unavailable::Unnamed)?;
+		let key = self.key.as_ref().ok_or(Unavailable::NoKey)?;
+		let origin = match address {
+			Address::Public => self
+				.public_origin
+				.as_deref()
+				.ok_or(Unavailable::NoHttpsAddress)?,
+			Address::Tailnet => self
+				.tailnet_origin
+				.as_deref()
+				.ok_or(Unavailable::NoTailnetAddress)?,
+		};
+		Ok(SignInAt {
+			origin,
+			reported_key,
+			key,
+		})
 	}
 }
 
