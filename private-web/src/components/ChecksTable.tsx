@@ -799,9 +799,8 @@ function SilenceCheckButton({
 						onClick={(e) => setAnchorEl(e.currentTarget)}
 						sx={instance ? { p: 0.5 } : undefined}
 					>
-						{/* Filled when silenced, outlined when not: the one
-						    place the outlined set is used, telling the toggle's
-						    two states apart. */}
+						{/* Filled when silenced, outlined when not: the
+						    outline tells the toggle's two states apart. */}
 						{silenced ? (
 							<NotificationsOffIcon
 								fontSize="small"

@@ -234,7 +234,7 @@ Relative and compact ("5m ago", "in 2h", "now") via `TimeAgo`, refreshed as it a
 
 `@mui/icons-material`, the default (filled) set. An icon marks a type or replaces a word (the action row, health chips, the danger title); it does not repeat a label beside it.
 
-- The outlined form appears only where it tells two states of one icon apart: a check row's silence toggle is outlined while the check alerts and filled once it is silenced.
+- The outlined form appears only where it tells two states of one icon apart: a check row's silence toggle is outlined while the check alerts and filled once it is silenced, and the homepage toggle is outlined until the page is the homepage.
 - An `Alert` keeps MUI's own severity icon.
 
 ### Rich content
