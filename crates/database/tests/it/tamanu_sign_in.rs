@@ -270,8 +270,12 @@ async fn a_declaration_is_held_per_source_and_withdrawn_by_omission() {
 }
 
 fn issued(app: Uuid) -> Action {
+	issued_named(app, "Facility")
+}
+
+fn issued_named(app: Uuid, name: &str) -> Action {
 	Action::TamanuSignInIssued {
-		application: Record::new(RecordKind::Application, app, "Facility"),
+		application: Record::new(RecordKind::Application, app, name),
 		machine: Record::new(RecordKind::Machine, app, "box"),
 		sub: "person:pm@example.org".into(),
 		jti: Uuid::new_v4().to_string(),
@@ -324,14 +328,22 @@ async fn sign_ins_are_counted_per_person_and_per_tamanu() {
 				.is_empty()
 		);
 
-		for _ in 3..tamanu_sign_in::PER_PERSON {
+		for _ in 3..tamanu_sign_in::PER_PERSON - 1 {
 			audit::record(&mut conn, &pm, &issued(one)).await.unwrap();
 		}
+		// Renamed within the window, to a name sorting before the old one.
+		audit::record(&mut conn, &pm, &issued_named(one, "Clinic"))
+			.await
+			.unwrap();
 		let at = tamanu_sign_in::at_limit(&mut conn, Timestamp::now())
 			.await
 			.unwrap();
 		assert_eq!(at.people, vec!["pm@example.org".to_owned()]);
-		assert_eq!(at.tamanu, vec![(one, "Facility".to_owned())]);
+		assert_eq!(
+			at.tamanu,
+			vec![(one, "Clinic".to_owned())],
+			"named as its latest sign-in recorded it"
+		);
 	})
 	.await;
 }

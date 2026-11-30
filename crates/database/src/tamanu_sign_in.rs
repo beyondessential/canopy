@@ -247,7 +247,8 @@ async fn count(
 pub struct AtLimit {
 	/// People, by tailnet login.
 	pub people: Vec<String>,
-	/// Tamanu, by application identifier and name as last recorded.
+	/// Tamanu, by application identifier and the name its latest sign-in
+	/// recorded.
 	pub tamanu: Vec<(Uuid, String)>,
 }
 
@@ -288,10 +289,13 @@ pub async fn at_limit(conn: &mut AsyncPgConnection, now: Timestamp) -> Result<At
 	.await
 	.map_err(AppError::from)?;
 	let tamanu: Vec<Tamanu> = diesel::sql_query(
-		"SELECT r ->> 'id' AS id, max(r ->> 'name') AS name \
-		 FROM audit_entries, jsonb_array_elements(records) AS r \
-		 WHERE action = $1 AND recorded_at > $2 AND r ->> 'kind' = 'application' \
-		 GROUP BY r ->> 'id' HAVING count(*) >= $3 ORDER BY 2, 1",
+		"SELECT id, name FROM ( \
+		   SELECT r ->> 'id' AS id, r ->> 'name' AS name, \
+		     count(*) OVER (PARTITION BY r ->> 'id') AS issued, \
+		     row_number() OVER (PARTITION BY r ->> 'id' ORDER BY recorded_at DESC, id DESC) AS latest \
+		   FROM audit_entries, jsonb_array_elements(records) AS r \
+		   WHERE action = $1 AND recorded_at > $2 AND r ->> 'kind' = 'application' \
+		 ) entries WHERE latest = 1 AND issued >= $3 ORDER BY name, id",
 	)
 	.bind::<sql_types::Text, _>(ACTION)
 	.bind::<sql_types::Timestamptz, _>(since)
