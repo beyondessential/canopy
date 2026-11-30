@@ -248,6 +248,36 @@ async fn a_person_at_their_limit_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn sign_ins_at_once_are_counted_one_after_another() {
+	commons_tests::server::run(async |mut conn, _, private| {
+		let t = tamanu(&mut conn, "https://hospital.example.org", Some("k")).await;
+		let me = Actor::operator("admin@localhost", None);
+		for _ in 1..tamanu_sign_in::PER_PERSON {
+			audit::record(&mut conn, &me, &issued(Uuid::new_v4()))
+				.await
+				.unwrap();
+		}
+		let statuses: Vec<_> = futures::future::join_all((0..5).map(|_| async {
+			private
+				.post("/api/tamanu_sign_in/issue")
+				.json(&issue(t.id, "public"))
+				.await
+				.status_code()
+		}))
+		.await;
+		assert_eq!(
+			statuses
+				.iter()
+				.filter(|s| **s == axum::http::StatusCode::OK)
+				.count(),
+			1,
+			"one below the limit lets one through: {statuses:?}"
+		);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_tamanu_at_its_limit_is_refused() {
 	commons_tests::server::run(async |mut conn, _, private| {
 		let t = tamanu(&mut conn, "https://hospital.example.org", Some("k")).await;

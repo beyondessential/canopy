@@ -155,10 +155,10 @@ pub async fn issue(
 	// spec: TSI#signing-in
 	let since = Timestamp::now()
 		- SignedDuration::try_from(tamanu_sign_in::RATE_WINDOW).expect("the window fits");
-	if tamanu_sign_in::issued_by(&mut conn, &user.login, since).await? >= tamanu_sign_in::PER_PERSON
-		|| tamanu_sign_in::issued_for(&mut conn, target.application_id, since).await?
-			>= tamanu_sign_in::PER_TAMANU
-	{
+	// Checked here too so a caller at a limit is refused before the key
+	// service's round trip; the check that holds is the one in the audited
+	// transaction below.
+	if !tamanu_sign_in::within_limits(&mut conn, &user.login, target.application_id, since).await? {
 		return Err(AppError::RateLimited);
 	}
 
@@ -231,6 +231,13 @@ pub async fn issue(
 	// token whose entry cannot be written is never handed out.
 	// spec: TSI#recording
 	let mut tx = audit.begin().await?;
+	// Counted again under the limits' locks, which this transaction holds until
+	// the issuance is recorded, so concurrent issuances cannot all pass on one
+	// count.
+	tamanu_sign_in::lock_limits(&mut tx, &user.login, target.application_id).await?;
+	if !tamanu_sign_in::within_limits(&mut tx, &user.login, target.application_id, since).await? {
+		return Err(AppError::RateLimited);
+	}
 	if observed
 		.get(key.kid())
 		.is_none_or(|row| row.first_signed_at.is_none())

@@ -251,6 +251,43 @@ pub async fn issued_for(
 	.await
 }
 
+/// Whether `login` and `application` are both under their limits on what was
+/// issued since `since`.
+// spec: TSI#signing-in
+pub async fn within_limits(
+	conn: &mut AsyncPgConnection,
+	login: &str,
+	application: Uuid,
+	since: Timestamp,
+) -> Result<bool> {
+	Ok(issued_by(conn, login, since).await? < PER_PERSON
+		&& issued_for(conn, application, since).await? < PER_TAMANU)
+}
+
+/// Hold the limits of `login` and `application` to the end of the
+/// transaction, so issuances counting against either are counted and recorded
+/// one after another rather than all reading the same count. The person is
+/// always locked before the Tamanu, so two issuances never wait on each other
+/// in opposite orders.
+// spec: TSI#signing-in
+pub async fn lock_limits(
+	conn: &mut AsyncPgConnection,
+	login: &str,
+	application: Uuid,
+) -> Result<()> {
+	for key in [
+		format!("tamanu-sign-in:person:{login}"),
+		format!("tamanu-sign-in:tamanu:{application}"),
+	] {
+		diesel::sql_query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+			.bind::<sql_types::Text, _>(key)
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+	}
+	Ok(())
+}
+
 async fn count(
 	conn: &mut AsyncPgConnection,
 	predicate: &str,
