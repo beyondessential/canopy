@@ -98,8 +98,10 @@ table.t tr:last-child td { border-bottom: 0; }
 .home-pin.on { opacity: 0.6; }
 .home-pin:hover, .home-pin.hover { opacity: 1; background: rgba(0,0,0,0.04); }
 .tooltip { position: absolute; white-space: nowrap; background: rgba(97,97,97,0.92); color: #fff; font-size: 0.6875rem; font-weight: 500; line-height: 1.4em; padding: 4px 8px; border-radius: 4px; }
-.signin { margin-left: 8px; font-family: inherit; font-size: 0.8125rem; font-weight: 500; line-height: 1.75; letter-spacing: 0.02857em; text-transform: uppercase; border: 0; border-radius: 4px; padding: 0 5px; color: #388e3c; background: transparent; cursor: pointer; }
-.signin:hover { background: rgba(56,142,60,0.04); }
+.signin, .signin-slot { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; margin-right: 8px; vertical-align: middle; }
+.signin { border: 0; border-radius: 4px; padding: 0; color: #fff; background: #2e7d32; /* success */ cursor: pointer; }
+.signin:hover { background: #1b5e20; }
+.signin svg { width: 20px; height: 20px; }
 .mock-note { margin: 0 0 16px; padding: 8px 12px; border: 1px dashed rgba(0,0,0,0.3); border-radius: 4px; font-size: 0.8125rem; color: rgba(0,0,0,0.6); background: #fafafa; }
 </style>
 </head>
@@ -124,7 +126,7 @@ table.t tr:last-child td { border-bottom: 0; }
   </div>
   <table class="t">
     <thead><tr><th style="width: 32%;">Tamanu</th><th style="width: 34%;">Public</th><th>Tailnet</th></tr></thead>
-    <tbody><tr><td>Central</td><td><a class="link" href="#">central.northgate.example.org</a><button class="signin">Sign in</button></td><td><a class="link" href="#">northgate-central.tail0000.ts.net</a><button class="signin">Sign in</button></td></tr><tr><td>Facility: Northgate Hospital</td><td><a class="link" href="#">northgate-hospital.example.org</a><button class="signin">Sign in</button></td><td><a class="link" href="#">northgate-hosp-fac.tail0000.ts.net</a><button class="signin">Sign in</button></td></tr><tr><td>Facility: Bay Clinic</td><td><span class="secondary">None</span></td><td><a class="link" href="#">bay-clinic-fac.tail0000.ts.net</a><button class="signin">Sign in</button></td></tr></tbody>
+    <tbody><tr><td>Central</td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">central.northgate.example.org</a></td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">northgate-central.tail0000.ts.net</a></td></tr><tr><td>Facility: Northgate Hospital</td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">northgate-hospital.example.org</a></td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">northgate-hosp-fac.tail0000.ts.net</a></td></tr><tr><td>Facility: Bay Clinic</td><td><span class="signin-slot"></span><span class="secondary">None</span></td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">bay-clinic-fac.tail0000.ts.net</a></td></tr></tbody>
   </table>
 </div><div class="paper p2" style="border-left: 3px solid #32669a; /* secondary */">
   <div class="row" style="gap: 16px; align-items: baseline;">
@@ -137,7 +139,7 @@ table.t tr:last-child td { border-bottom: 0; }
   </div>
   <table class="t">
     <thead><tr><th style="width: 32%;">Tamanu</th><th style="width: 34%;">Public</th><th>Tailnet</th></tr></thead>
-    <tbody><tr><td>Central</td><td><a class="link" href="#">central.riverside.example.org</a><button class="signin">Sign in</button></td><td><a class="link" href="#">riverside-central.tail0000.ts.net</a><button class="signin">Sign in</button></td></tr><tr><td>Facility: Riverside General</td><td><a class="link" href="#">riverside-general.example.org</a><button class="signin">Sign in</button></td><td><span class="secondary">None</span></td></tr></tbody>
+    <tbody><tr><td>Central</td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">central.riverside.example.org</a></td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">riverside-central.tail0000.ts.net</a></td></tr><tr><td>Facility: Riverside General</td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">riverside-general.example.org</a></td><td><span class="signin-slot"></span><span class="secondary">None</span></td></tr></tbody>
   </table>
 </div></div>
   </div>
@@ -154,7 +156,7 @@ table.t tr:last-child td { border-bottom: 0; }
   </div>
   <table class="t">
     <thead><tr><th style="width: 32%;">Tamanu</th><th style="width: 34%;">Public</th><th>Tailnet</th></tr></thead>
-    <tbody><tr><td>Central</td><td><a class="link" href="#">central.easternisles.example.org</a><button class="signin">Sign in</button></td><td><a class="link" href="#">eisles-central.tail0000.ts.net</a><button class="signin">Sign in</button></td></tr><tr><td>Facility: Harbour Clinic</td><td><span class="secondary">None</span></td><td><a class="link" href="#">harbour-fac.tail0000.ts.net</a><button class="signin">Sign in</button></td></tr><tr><td>Facility: Outer Island Post</td><td><span class="secondary">None</span></td><td><a class="link" href="#">outer-post-fac.tail0000.ts.net</a></td></tr></tbody>
+    <tbody><tr><td>Central</td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">central.easternisles.example.org</a></td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">eisles-central.tail0000.ts.net</a></td></tr><tr><td>Facility: Harbour Clinic</td><td><span class="signin-slot"></span><span class="secondary">None</span></td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">harbour-fac.tail0000.ts.net</a></td></tr><tr><td>Facility: Outer Island Post</td><td><span class="signin-slot"></span><span class="secondary">None</span></td><td><span class="signin-slot"></span><a class="link" href="#">outer-post-fac.tail0000.ts.net</a></td></tr></tbody>
   </table>
 </div><div class="paper p2" style="">
   <div class="row" style="gap: 16px; align-items: baseline;">
@@ -167,7 +169,7 @@ table.t tr:last-child td { border-bottom: 0; }
   </div>
   <table class="t">
     <thead><tr><th style="width: 32%;">Tamanu</th><th style="width: 34%;">Public</th><th>Tailnet</th></tr></thead>
-    <tbody><tr><td>Central</td><td><a class="link" href="#">central.highlands.example.org</a></td><td><a class="link" href="#">highlands-central.tail0000.ts.net</a><button class="signin">Sign in</button></td></tr></tbody>
+    <tbody><tr><td>Central</td><td><a class="link" href="#">central.highlands.example.org</a></td><td><button class="signin" aria-label="Sign in" title="Sign in"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5zm9 12h-8v2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-8v2h8z"/></svg></button><a class="link" href="#">highlands-central.tail0000.ts.net</a></td></tr></tbody>
   </table>
 </div></div>
   </div>
