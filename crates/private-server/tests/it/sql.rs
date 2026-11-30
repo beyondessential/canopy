@@ -28,6 +28,7 @@ async fn private_with_ro_pool(url: &str) -> TestServer {
 			recovery_recipients: None,
 			recovery_challenge: std::sync::Arc::new(std::sync::Mutex::new(None)),
 			dns_zones: Vec::new(),
+			dns_zones_problem: None,
 			acme: None,
 			acme_directory: None,
 			identity: Default::default(),

@@ -143,6 +143,7 @@ const SECTIONS: NavSection[] = [
 					page("Permissions", "/settings/permissions", true),
 					page("MCP access", "/settings/mcp-tokens", true),
 					page("Certificate authority", "/settings/certificate-authority"),
+					page("DNS zones", "/settings/dns-zones"),
 					page("Identity provider", "/settings/identity-provider"),
 					page("Audit log", "/settings/audit-log", true),
 				],

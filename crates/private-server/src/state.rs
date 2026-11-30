@@ -70,6 +70,12 @@ pub struct AppState {
 	// spec: DOM#managed-zones
 	#[from_ref(skip)]
 	pub dns_zones: Vec<ManagedZone>,
+	/// Why the zone configuration could not be read, where it could not. Canopy
+	/// then runs with no zones, and the settings page says why rather than
+	/// presenting a broken configuration as an empty one.
+	// spec: DOM#presentation
+	#[from_ref(skip)]
+	pub dns_zones_problem: Option<String>,
 	/// Canopy's account at the certificate authority, where one is configured.
 	/// The admin server needs it for two things only: the profiles the authority
 	/// advertises, and revoking a certificate on an operator's say-so. Everything
@@ -141,14 +147,14 @@ async fn acme_from_config(config: Option<AcmeConfig>) -> (Option<Acme>, Option<S
 }
 
 /// Read the managed DNS zones from the environment, logging (not failing) a
-/// malformed list: the admin server should still come up, and the domain
-/// endpoints surface the misconfiguration as "no zones configured".
-fn dns_zones_from_env() -> Vec<ManagedZone> {
+/// malformed list: the admin server should still come up, running with no
+/// zones, and the problem is kept for the settings page to report.
+fn dns_zones_from_env() -> (Vec<ManagedZone>, Option<String>) {
 	match ManagedZone::list_from_env() {
-		Ok(zones) => zones,
+		Ok(zones) => (zones, None),
 		Err(e) => {
 			tracing::warn!("ignoring malformed {}: {e}", commons_types::dns::ZONES_ENV);
-			Vec::new()
+			(Vec::new(), Some(e.to_string()))
 		}
 	}
 }
@@ -215,6 +221,7 @@ impl AppState {
 		let db = database::init();
 		let db_read = database::init_ro().unwrap_or_else(|| db.clone());
 		seed_own_checks(&db).await;
+		let (dns_zones, dns_zones_problem) = dns_zones_from_env();
 
 		Ok(Self {
 			client_cert_header: commons_servers::device_auth::mtls::ClientCertHeader::from_env(),
@@ -228,7 +235,8 @@ impl AppState {
 			artifacts,
 			recovery_recipients: recovery_recipients_from_env(),
 			recovery_challenge: Arc::new(Mutex::new(None)),
-			dns_zones: dns_zones_from_env(),
+			dns_zones,
+			dns_zones_problem,
 			acme,
 			acme_directory,
 			identity,
@@ -242,6 +250,7 @@ impl AppState {
 	pub async fn from_db_url(url: &str) -> Result<Self> {
 		let db = database::init_to(url);
 		seed_own_checks(&db).await;
+		let (dns_zones, dns_zones_problem) = dns_zones_from_env();
 		Ok(Self {
 			client_cert_header: commons_servers::device_auth::mtls::ClientCertHeader::from_env(),
 			db_read: db.clone(),
@@ -263,7 +272,8 @@ impl AppState {
 			// Read from env so the e2e fixture can exercise the recovery ceremony.
 			recovery_recipients: recovery_recipients_from_env(),
 			recovery_challenge: Arc::new(Mutex::new(None)),
-			dns_zones: dns_zones_from_env(),
+			dns_zones,
+			dns_zones_problem,
 			// A fake authority in tests and the e2e fixture: it advertises profiles
 			// and accepts revocations, so both paths are exercisable without a
 			// network.

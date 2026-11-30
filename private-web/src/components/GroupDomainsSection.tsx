@@ -36,7 +36,10 @@ export default function GroupDomainsSection({ groupId }: { groupId: string }) {
 		{ server_group_id: groupId },
 		[groupId, tick],
 	);
-	const zones = useApi("domains", "zones", {}, []);
+	// Only the claim form reads the zones, and only an admin is shown it: a
+	// reader below that either has no claims, and the section renders nothing,
+	// or has some, and the list stands on its own.
+	const zones = useApi("domains", "zones", {}, [isAdmin], { skip: !isAdmin });
 
 	if (domains.status === "loading" || domains.status === "idle") {
 		return (
@@ -56,7 +59,7 @@ export default function GroupDomainsSection({ groupId }: { groupId: string }) {
 	}
 
 	const rows = domains.data;
-	const zoneList = zones.status === "ok" ? zones.data : [];
+	const zoneList = zones.status === "ok" ? zones.data.zones : [];
 
 	// Nothing claimed and nothing an operator can do about it: stay out of the
 	// way rather than showing an empty box to every reader.
@@ -99,7 +102,7 @@ export default function GroupDomainsSection({ groupId }: { groupId: string }) {
 				{isAdmin && zones.status === "ok" && (
 					<ClaimForm
 						groupId={groupId}
-						zoneApexes={zoneList.map((z) => z.apex)}
+						hasZones={zoneList.length > 0}
 						onClaimed={reload}
 					/>
 				)}
@@ -209,11 +212,11 @@ function DomainRow({
 
 function ClaimForm({
 	groupId,
-	zoneApexes,
+	hasZones,
 	onClaimed,
 }: {
 	groupId: string;
-	zoneApexes: string[];
+	hasZones: boolean;
 	onClaimed: () => void;
 }) {
 	const [domain, setDomain] = useState("");
@@ -233,7 +236,7 @@ function ClaimForm({
 
 	return (
 		<Stack spacing={1} component="form" onSubmit={onSubmit}>
-			{zoneApexes.length === 0 ? (
+			{!hasZones ? (
 				<Alert severity="warning">
 					Canopy has no managed DNS zones configured, so no domain can be
 					claimed. Zones are set by the infrastructure that provisions Canopy.
@@ -247,7 +250,6 @@ function ClaimForm({
 						onChange={(e) => setDomain(e.target.value)}
 						disabled={claim.pending}
 						sx={{ flex: 1, maxWidth: 420 }}
-						helperText={`Must be at or under one of: ${zoneApexes.join(", ")}`}
 					/>
 					<GradedAction
 						calls="domains/claim"

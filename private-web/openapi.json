@@ -8504,6 +8504,13 @@
           "provider_zone_id": {
             "description": "The identifier the DNS provider knows this zone by.",
             "type": "string"
+          },
+          "role_arn": {
+            "description": "The role Canopy assumes to reach this zone, where the zone lives in\nanother account than Canopy's own.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -17693,6 +17700,29 @@
         ],
         "type": "object"
       },
+      "ZoneConfigurationView": {
+        "description": "The managed DNS zones Canopy is configured with, and why the configuration\ncould not be read where it could not.",
+        "properties": {
+          "problem": {
+            "description": "Why the configuration could not be read, in which case Canopy runs with\nno zones.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zones": {
+            "description": "The configured zones. Empty where none are configured, and where the\nconfiguration could not be read.",
+            "items": {
+              "$ref": "#/components/schemas/ManagedZoneView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "zones"
+        ],
+        "type": "object"
+      },
       "ZoneSource": {
         "description": "Where the zone a cron schedule is read in came from.",
         "enum": [
@@ -23171,17 +23201,14 @@
     },
     "/api/domains/zones": {
       "post": {
-        "description": "An operator claiming a domain for a group needs these to know which names\nare claimable at all: a claim has to sit at or under one of these apexes.\nAn empty list means Canopy has been given no zones, so no domain can be\nclaimed until the Canopy instance's configuration provides one.",
+        "description": "A claim has to sit at or under one of these apexes, so an empty list means\nno domain can be claimed until the Canopy instance's configuration provides\na zone. The settings page lists them so an operator can check the\nconfiguration Canopy was provisioned with.",
         "operationId": "domains_zones",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ManagedZoneView"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/ZoneConfigurationView"
                 }
               }
             },
@@ -23193,7 +23220,7 @@
             "tailscale-user": []
           }
         ],
-        "summary": "List the managed DNS zones Canopy is configured with.",
+        "summary": "The managed DNS zones Canopy is configured with.",
         "tags": [
           "domains"
         ],

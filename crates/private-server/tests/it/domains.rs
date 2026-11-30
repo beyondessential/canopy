@@ -24,7 +24,7 @@ fn configure_zones(spec: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn zones_lists_the_configured_zones() {
-	configure_zones("tamanu.app=Z1ABC, senaite.app=Z2DEF");
+	configure_zones("tamanu.app=Z1ABC, senaite.app=Z2DEF=arn:aws:iam::123456789012:role/dns");
 
 	commons_tests::server::run(async move |_conn, _public, private| {
 		let resp = private
@@ -33,10 +33,37 @@ async fn zones_lists_the_configured_zones() {
 			.await;
 		resp.assert_status_ok();
 		let body: serde_json::Value = resp.json();
-		assert_eq!(body.as_array().expect("array").len(), 2);
-		assert_eq!(body[0]["apex"], "tamanu.app");
-		assert_eq!(body[0]["provider_zone_id"], "Z1ABC");
-		assert_eq!(body[1]["apex"], "senaite.app");
+		assert_eq!(body["problem"], serde_json::Value::Null);
+		let zones = &body["zones"];
+		assert_eq!(zones.as_array().expect("array").len(), 2);
+		assert_eq!(zones[0]["apex"], "tamanu.app");
+		assert_eq!(zones[0]["provider_zone_id"], "Z1ABC");
+		assert_eq!(zones[0]["role_arn"], serde_json::Value::Null);
+		assert_eq!(zones[1]["apex"], "senaite.app");
+		assert_eq!(zones[1]["role_arn"], "arn:aws:iam::123456789012:role/dns");
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn zones_reports_a_malformed_configuration() {
+	configure_zones("tamanu.app");
+
+	commons_tests::server::run(async move |_conn, _public, private| {
+		let resp = private
+			.post("/api/domains/zones")
+			.json(&serde_json::json!({}))
+			.await;
+		resp.assert_status_ok();
+		let body: serde_json::Value = resp.json();
+		assert!(body["zones"].as_array().expect("array").is_empty());
+		assert!(
+			body["problem"]
+				.as_str()
+				.expect("a problem")
+				.contains("has no provider zone id"),
+			"got {body}"
+		);
 	})
 	.await;
 }
@@ -239,12 +266,9 @@ async fn with_no_zones_configured_nothing_can_be_claimed() {
 			.json(&serde_json::json!({}))
 			.await;
 		resp.assert_status_ok();
-		assert!(
-			resp.json::<serde_json::Value>()
-				.as_array()
-				.unwrap()
-				.is_empty()
-		);
+		let body: serde_json::Value = resp.json();
+		assert!(body["zones"].as_array().unwrap().is_empty());
+		assert_eq!(body["problem"], serde_json::Value::Null);
 
 		let resp = private
 			.post("/api/domains/claim")

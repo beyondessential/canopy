@@ -40,6 +40,21 @@ pub struct ManagedZoneView {
 	pub apex: String,
 	/// The identifier the DNS provider knows this zone by.
 	pub provider_zone_id: String,
+	/// The role Canopy assumes to reach this zone, where the zone lives in
+	/// another account than Canopy's own.
+	pub role_arn: Option<String>,
+}
+
+/// The managed DNS zones Canopy is configured with, and why the configuration
+/// could not be read where it could not.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ZoneConfigurationView {
+	/// The configured zones. Empty where none are configured, and where the
+	/// configuration could not be read.
+	pub zones: Vec<ManagedZoneView>,
+	/// Why the configuration could not be read, in which case Canopy runs with
+	/// no zones.
+	pub problem: Option<String>,
 }
 
 /// A domain a group controls, with the managed zone it resolves to.
@@ -75,34 +90,37 @@ fn to_view(row: ServerGroupDomain, zones: &[ManagedZone]) -> GroupDomainView {
 	}
 }
 
-/// List the managed DNS zones Canopy is configured with.
+/// The managed DNS zones Canopy is configured with.
 ///
-/// An operator claiming a domain for a group needs these to know which names
-/// are claimable at all: a claim has to sit at or under one of these apexes.
-/// An empty list means Canopy has been given no zones, so no domain can be
-/// claimed until the Canopy instance's configuration provides one.
+/// A claim has to sit at or under one of these apexes, so an empty list means
+/// no domain can be claimed until the Canopy instance's configuration provides
+/// a zone. The settings page lists them so an operator can check the
+/// configuration Canopy was provisioned with.
+// spec: DOM#presentation
 #[utoipa::path(
 	post,
 	path = "/zones",
 	operation_id = "domains_zones",
 	tag = "domains",
 	security(("tailscale-user" = [])),
-	responses((status = 200, body = Vec<ManagedZoneView>)),
+	responses((status = 200, body = ZoneConfigurationView)),
 )]
 pub async fn zones(
 	State(state): State<AppState>,
 	_user: TailscaleUser,
-) -> Result<Json<Vec<ManagedZoneView>>> {
-	Ok(Json(
-		state
+) -> Result<Json<ZoneConfigurationView>> {
+	Ok(Json(ZoneConfigurationView {
+		zones: state
 			.dns_zones
 			.iter()
 			.map(|zone| ManagedZoneView {
 				apex: zone.apex.clone(),
 				provider_zone_id: zone.provider_zone_id.clone(),
+				role_arn: zone.role_arn.clone(),
 			})
 			.collect(),
-	))
+		problem: state.dns_zones_problem.clone(),
+	}))
 }
 
 /// List the domains a group controls.

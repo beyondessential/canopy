@@ -35,6 +35,7 @@ import BackupDefaults from "./routes/BackupDefaults";
 import RecoveryVault from "./routes/RecoveryVault";
 import BackupPanel from "./routes/BackupPanel";
 import CertificateAuthority from "./routes/CertificateAuthority";
+import DnsZones from "./routes/DnsZones";
 import AuditLog from "./routes/AuditLog";
 import IdentityProvider from "./routes/IdentityProvider";
 import McpTokens from "./routes/McpTokens";
@@ -411,6 +412,7 @@ export default function App() {
 							path="certificate-authority"
 							element={<CertificateAuthority />}
 						/>
+						<Route path="dns-zones" element={<DnsZones />} />
 						<Route path="identity-provider" element={<IdentityProvider />} />
 					</Route>
 					<Route path="/devices">
