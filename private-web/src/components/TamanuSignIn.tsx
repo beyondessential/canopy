@@ -32,7 +32,7 @@ function why(err: unknown): string {
 		if (err.status === 429) return "Too many sign-ins, try again shortly";
 		const problem = err.detail as { title?: unknown } | null;
 		if (problem && typeof problem.title === "string") {
-			return problem.title.replace(/^conflict: /, "");
+			return problem.title;
 		}
 	}
 	return "Sign-in failed";

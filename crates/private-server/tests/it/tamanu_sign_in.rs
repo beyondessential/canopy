@@ -200,6 +200,17 @@ async fn sign_in_is_refused_where_no_token_can_be_made() {
 			.json(&issue(Uuid::new_v4(), "public"))
 			.await
 			.assert_status_not_found();
+
+		let refused = private
+			.post("/api/tamanu_sign_in/issue")
+			.json(&issue(plain.id, "public"))
+			.await
+			.json::<Value>();
+		assert_eq!(
+			refused["title"], "Hospital has no public address served over HTTPS",
+			"the reason alone, as the person reads it"
+		);
+		assert_eq!(refused["type"], "/errors/conflict");
 	})
 	.await;
 }

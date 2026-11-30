@@ -143,9 +143,9 @@ pub async fn issue(
 		})?;
 	let at = target
 		.sign_in_at(args.address)
-		.map_err(|why| AppError::Conflict(refusal(&target, why)))?;
+		.map_err(|why| AppError::ConflictStated(refusal(&target, why)))?;
 	let Some(issuer) = state.identity.issuer() else {
-		return Err(AppError::Conflict(
+		return Err(AppError::ConflictStated(
 			"this Canopy instance has no issuer and signing key configured".into(),
 		));
 	};
