@@ -47,19 +47,24 @@ function useSignIn(applicationId: string, offer: SignInOffer) {
 	const signIn = async () => {
 		setError(null);
 		// Opened within the click: a tab opened once the token has arrived is
-		// blocked as a popup.
+		// blocked as a popup. Without one there is nowhere to sign in, so no
+		// token is issued.
 		const tab = window.open("", "_blank");
-		if (tab) tab.opener = null;
+		if (!tab) {
+			setError("Allow pop-ups to sign in");
+			return;
+		}
+		tab.opener = null;
 		setPending(true);
 		try {
 			const { url } = await callApi("tamanu_sign_in", "issue", {
 				application_id: applicationId,
 				address: offer.address,
 			});
-			if (tab) tab.location.href = url;
-			else window.open(url, "_blank", "noopener,noreferrer");
+			// Closed while the token was issued: the person has moved on.
+			if (!tab.closed) tab.location.href = url;
 		} catch (err) {
-			tab?.close();
+			tab.close();
 			setError(why(err));
 		} finally {
 			setPending(false);

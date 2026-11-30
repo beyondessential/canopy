@@ -131,6 +131,21 @@ test.describe("signing in to Tamanu", () => {
 		);
 	});
 
+	test("with pop-ups blocked, sign-in says so and issues nothing", async ({ page, sql }) => {
+		await seedTarget(sql, "Declared", true);
+		const asked = await answerIssue(page, "https://declared.e2e.invalid/login?token=sealed");
+		await page.addInitScript(() => {
+			window.open = () => null;
+		});
+		await page.goto("/fleet/pm");
+
+		await signIn(page, "Declared").first().click();
+		await expect(
+			page.getByRole("table", { name: "Declared Tamanu" }).getByRole("alert"),
+		).toHaveText("Allow pop-ups to sign in");
+		expect(asked).toEqual([]);
+	});
+
 	test("an application's page offers sign-in beside its link", async ({ page, sql }) => {
 		const declared = await seedTarget(sql, "Declared", true);
 		const quiet = await seedTarget(sql, "Quiet", false);
