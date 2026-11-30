@@ -422,6 +422,7 @@ where
 				// This harness is for the tailnet-auth paths; no test on it
 				// touches group domains or certificates.
 				dns_zones: Vec::new(),
+				dns_zones_problem: None,
 				acme: None,
 				acme_directory: None,
 				identity: oidc::IdentityProvider::from_issuer(identity_issuer()),

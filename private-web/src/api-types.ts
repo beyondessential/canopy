@@ -2439,11 +2439,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * List the managed DNS zones Canopy is configured with.
-         * @description An operator claiming a domain for a group needs these to know which names
-         *     are claimable at all: a claim has to sit at or under one of these apexes.
-         *     An empty list means Canopy has been given no zones, so no domain can be
-         *     claimed until the Canopy instance's configuration provides one.
+         * The managed DNS zones Canopy is configured with.
+         * @description A claim has to sit at or under one of these apexes, so an empty list means
+         *     no domain can be claimed until the Canopy instance's configuration provides
+         *     a zone. The settings page lists them so an operator can check the
+         *     configuration Canopy was provisioned with.
          */
         post: operations["domains_zones"];
         delete?: never;
@@ -11231,6 +11231,11 @@ export interface components {
             apex: string;
             /** @description The identifier the DNS provider knows this zone by. */
             provider_zone_id: string;
+            /**
+             * @description The role Canopy assumes to reach this zone, where the zone lives in
+             *     another account than Canopy's own.
+             */
+            role_arn?: string | null;
         };
         /** @description Identifies a group, or none. */
         MaybeGroupIdArgs: {
@@ -16354,6 +16359,22 @@ export interface components {
             id: string;
         };
         /**
+         * @description The managed DNS zones Canopy is configured with, and why the configuration
+         *     could not be read where it could not.
+         */
+        ZoneConfigurationView: {
+            /**
+             * @description Why the configuration could not be read, in which case Canopy runs with
+             *     no zones.
+             */
+            problem?: string | null;
+            /**
+             * @description The configured zones. Empty where none are configured, and where the
+             *     configuration could not be read.
+             */
+            zones: components["schemas"]["ManagedZoneView"][];
+        };
+        /**
          * @description Where the zone a cron schedule is read in came from.
          * @enum {string}
          */
@@ -19920,7 +19941,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ManagedZoneView"][];
+                    "application/json": components["schemas"]["ZoneConfigurationView"];
                 };
             };
         };

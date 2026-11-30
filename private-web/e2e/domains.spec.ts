@@ -98,6 +98,7 @@ test.describe("group domains", () => {
 		await expect(
 			page.getByText(/not within any of Canopy's managed DNS zones/i),
 		).toBeVisible();
+		await expect(page.getByText("tamanu.app")).toHaveCount(0);
 		await expect(
 			page.getByText(/this group controls no domains yet/i),
 		).toBeVisible();
@@ -277,5 +278,83 @@ test.describe("server name-management permissions", () => {
 		await expect(dns).toBeChecked();
 		await expect(dns).toBeEnabled();
 		await expect(page.getByText(/still holds a grant/i)).toBeVisible();
+	});
+});
+
+// The fixture configures `tamanu.app=Z1FAKE` and `demo.tamanu.app=Z2FAKE`, with
+// no role; the other shapes of the configuration are stubbed.
+test.describe("DNS zones settings", () => {
+	const stubZones = (
+		page: import("@playwright/test").Page,
+		body: { zones: unknown[]; problem: string | null },
+	) =>
+		page.route("**/api/domains/zones", (route) => route.fulfill({ json: body }));
+
+	test("lists each configured zone with its provider zone ID", async ({ page }) => {
+		await page.goto("/settings/dns-zones");
+
+		await expect(page.getByRole("heading", { name: "DNS zones" })).toBeVisible();
+		await expect(
+			page.getByRole("row", { name: "tamanu.app Z1FAKE", exact: true }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("row", { name: "demo.tamanu.app Z2FAKE", exact: true }),
+		).toBeVisible();
+		await expect(page.getByRole("columnheader", { name: "Role" })).toHaveCount(0);
+	});
+
+	test("a zone in another account shows the role Canopy assumes", async ({ page }) => {
+		await stubZones(page, {
+			zones: [
+				{ apex: "tamanu.app", provider_zone_id: "Z1", role_arn: null },
+				{
+					apex: "senaite.app",
+					provider_zone_id: "Z2",
+					role_arn: "arn:aws:iam::123456789012:role/dns",
+				},
+			],
+			problem: null,
+		});
+		await page.goto("/settings/dns-zones");
+
+		await expect(page.getByRole("columnheader", { name: "Role" })).toBeVisible();
+		await expect(
+			page.getByRole("row", { name: "tamanu.app Z1 Canopy's own" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("row", {
+				name: "senaite.app Z2 arn:aws:iam::123456789012:role/dns",
+			}),
+		).toBeVisible();
+	});
+
+	test("no configured zones says so", async ({ page }) => {
+		await stubZones(page, { zones: [], problem: null });
+		await page.goto("/settings/dns-zones");
+
+		await expect(page.getByText("No DNS zones configured")).toBeVisible();
+		await expect(page.getByRole("table")).toHaveCount(0);
+	});
+
+	test("a malformed configuration is reported rather than shown as empty", async ({
+		page,
+	}) => {
+		await stubZones(page, {
+			zones: [],
+			problem: 'managed zone "tamanu.app" has no provider zone id',
+		});
+		await page.goto("/settings/dns-zones");
+
+		await expect(
+			page.getByText("Canopy cannot read its DNS zone configuration"),
+		).toBeVisible();
+		await expect(page.getByText(/has no provider zone id/)).toBeVisible();
+		await expect(page.getByText("No DNS zones configured")).toHaveCount(0);
+	});
+
+	test("is reached from the settings sidebar", async ({ page }) => {
+		await page.goto("/settings/certificate-authority");
+		await page.getByRole("link", { name: "DNS zones" }).click();
+		await expect(page).toHaveURL(/\/settings\/dns-zones$/);
 	});
 });

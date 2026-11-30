@@ -56,7 +56,7 @@ export default function GroupDomainsSection({ groupId }: { groupId: string }) {
 	}
 
 	const rows = domains.data;
-	const zoneList = zones.status === "ok" ? zones.data : [];
+	const zoneList = zones.status === "ok" ? zones.data.zones : [];
 
 	// Nothing claimed and nothing an operator can do about it: stay out of the
 	// way rather than showing an empty box to every reader.
