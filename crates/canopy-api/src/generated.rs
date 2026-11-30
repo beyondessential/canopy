@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.0.1";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "3fb77aa4d2b52afc34825a4565f35d367e52c305d7899f6af7a2a358ea7f2eee";
+pub const OPENAPI_BLAKE3: &str = "2db7e4564d1df80f3faf32045e8cf20cfe87f3aafd96bd5904a24c0850a3df4d";
 
 /// Error types.
 pub mod error {
@@ -149,6 +149,16 @@ internal and never on the wire.*/
 ///    "type"
 ///  ],
 ///  "properties": {
+///    "capabilities": {
+///      "description": "What this source declares the application and its reporter accept from\nCanopy, by name: the whole declaration, so a name left out of a later\npush is withdrawn, and absent declares none. `tamanu-sign-in` says the\nTamanu accepts sign-in tokens and the agent on its box opens and checks\nthem. A name Canopy does not recognise is held and means nothing to it.",
+///      "type": [
+///        "array",
+///        "null"
+///      ],
+///      "items": {
+///        "type": "string"
+///      }
+///    },
 ///    "detail": {
 ///      "description": "Everything the reporter has to say about this application beyond its\nchecks, including its `tamanuVersion`.",
 ///      "type": "object"
@@ -175,6 +185,13 @@ internal and never on the wire.*/
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct ApplicationReport {
+    /**What this source declares the application and its reporter accept from
+Canopy, by name: the whole declaration, so a name left out of a later
+push is withdrawn, and absent declares none. `tamanu-sign-in` says the
+Tamanu accepts sign-in tokens and the agent on its box opens and checks
+them. A name Canopy does not recognise is held and means nothing to it.*/
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub capabilities: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     /**Everything the reporter has to say about this application beyond its
 checks, including its `tamanuVersion`.*/
     pub detail: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
@@ -1798,6 +1815,13 @@ the one before.*/
 ///      "type": "string",
 ///      "format": "uuid"
 ///    },
+///    "issuer": {
+///      "description": "The issuer this Canopy instance signs tokens as, when it signs any: what\nan agent checks a sign-in token's `iss` against, and where it fetches\nthe key set to verify one.",
+///      "type": [
+///        "string",
+///        "null"
+///      ]
+///    },
 ///    "machine_id": {
 ///      "description": "The machine this identity is enrolled as.",
 ///      "type": "string",
@@ -1821,6 +1845,11 @@ on the wire.*/
     pub applications: ::std::vec::Vec<ApplicationType>,
     ///The calling identity's own identifier.
     pub device_id: ::uuid::Uuid,
+    /**The issuer this Canopy instance signs tokens as, when it signs any: what
+an agent checks a sign-in token's `iss` against, and where it fetches
+the key set to verify one.*/
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub issuer: ::std::option::Option<::std::string::String>,
     ///The machine this identity is enrolled as.
     pub machine_id: ::uuid::Uuid,
 }

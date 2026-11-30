@@ -151,6 +151,12 @@ pub enum AppError {
 	#[error("conflict: {0}")]
 	Conflict(String),
 
+	/// A [`Conflict`](Self::Conflict) a person reads as it stands: its title
+	/// is the reason alone. Reuses the `conflict` problem type, so a caller
+	/// matches one slug however the conflict is worded. Maps to 409.
+	#[error("{0}")]
+	ConflictStated(String),
+
 	/// A certificate was requested for a key that was revoked as compromised, so
 	/// Canopy will never certify it again. Its own problem type rather than a
 	/// generic conflict because the caller can act on it without a human: the
@@ -361,6 +367,7 @@ impl AppError {
 			Self::BadRequest(_) => StatusCode::BAD_REQUEST,
 			Self::NotFound(_) => StatusCode::NOT_FOUND,
 			Self::Conflict(_) => StatusCode::CONFLICT,
+			Self::ConflictStated(_) => StatusCode::CONFLICT,
 			Self::CertificateKeyCompromised(_) => StatusCode::CONFLICT,
 			Self::NameManagementPaused(_) => StatusCode::CONFLICT,
 			Self::NameNotEntitled(_) => StatusCode::FORBIDDEN,
@@ -440,7 +447,7 @@ impl AppError {
 						Self::AuthTokenNotValid => "auth-token-not-valid",
 						Self::SafetyModeTooLow { .. } => "safety-mode-too-low",
 						Self::BadRequest(_) => "bad-request",
-						Self::Conflict(_) => "conflict",
+						Self::Conflict(_) | Self::ConflictStated(_) => "conflict",
 						Self::CertificateKeyCompromised(_) => "certificate-key-compromised",
 						Self::NameManagementPaused(_) => "name-management-paused",
 						Self::NameNotEntitled(_) => "name-not-entitled",
@@ -501,6 +508,11 @@ mod tests {
 			),
 			(
 				AppError::Conflict("taken".into()),
+				StatusCode::CONFLICT,
+				"/errors/conflict",
+			),
+			(
+				AppError::ConflictStated("taken".into()),
 				StatusCode::CONFLICT,
 				"/errors/conflict",
 			),

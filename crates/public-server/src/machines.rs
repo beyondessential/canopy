@@ -12,7 +12,7 @@ use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::device_auth::ServerDevice;
 use commons_types::Uuid;
 use commons_types::server::app_type::ApplicationType;
-use database::{Db, machines::Machine};
+use database::machines::Machine;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -38,6 +38,12 @@ pub struct MachineSelfResponse {
 	/// on the wire.
 	// spec: DID#query
 	pub applications: Vec<ApplicationType>,
+	/// The issuer this Canopy instance signs tokens as, when it signs any: what
+	/// an agent checks a sign-in token's `iss` against, and where it fetches
+	/// the key set to verify one.
+	// spec: TSI#accepting-a-token
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub issuer: Option<String>,
 }
 
 /// Report the calling machine's own identity.
@@ -68,9 +74,9 @@ pub struct MachineSelfResponse {
 )]
 pub async fn self_identity(
 	device: ServerDevice,
-	State(db): State<Db>,
+	State(state): State<AppState>,
 ) -> Result<Json<MachineSelfResponse>> {
-	let mut conn = db.get().await?;
+	let mut conn = state.db.get().await?;
 	let device_id = device.0.0.id;
 	let machine = Machine::get_by_device_id(&mut conn, device_id)
 		.await?
@@ -85,5 +91,6 @@ pub async fn self_identity(
 		device_id,
 		machine_id: machine.id,
 		applications,
+		issuer: state.identity.as_ref().map(|issuer| issuer.issuer.clone()),
 	}))
 }

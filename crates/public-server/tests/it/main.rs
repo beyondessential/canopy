@@ -34,5 +34,6 @@ mod static_files;
 mod statuses;
 mod statuses_split;
 mod tags;
+mod tamanu_sign_in;
 mod timesync;
 mod versions;

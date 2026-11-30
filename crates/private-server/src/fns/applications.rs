@@ -96,6 +96,9 @@ pub struct ServerDetailData {
 	/// the server is ungrouped, there being no group to attribute to.
 	// spec: APP#billing-attribution
 	pub billing_labels: Vec<super::server_groups::BillingTag>,
+	/// Sign-in beside the application link, where it can be chosen there.
+	// spec: TSI#where-it-is-offered
+	pub sign_in: Option<super::tamanu_sign_in::SignInOffer>,
 }
 
 /// A server in the fleet inventory: its identity, classification, network
@@ -889,6 +892,19 @@ pub async fn get_detail(
 	let maintenance_settling =
 		suspended.settling_application(server.id, server.machine_id, server.group_id);
 
+	// The link is to the configured URL, or the tailnet name where there is
+	// none, so sign-in sits beside whichever of the two it is.
+	// spec: SVC#application-link
+	let link = if server.host.is_some() {
+		database::tamanu_sign_in::Address::Public
+	} else {
+		database::tamanu_sign_in::Address::Tailnet
+	};
+	let sign_in = super::tamanu_sign_in::offers(&state, &mut conn, &[server.id])
+		.await?
+		.remove(&server.id)
+		.and_then(|offers| offers.into_iter().find(|offer| offer.address == link));
+
 	Ok(Json(ServerDetailData {
 		server: server_details,
 		device_info,
@@ -905,6 +921,7 @@ pub async fn get_detail(
 		machine_name,
 		machine_rank,
 		billing_labels,
+		sign_in,
 	}))
 }
 

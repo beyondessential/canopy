@@ -861,6 +861,9 @@ pub struct ProjectTamanu {
 	/// application hosted on a cluster, or a machine with no bound device.
 	// spec: SVC
 	pub tailnet_name: Option<String>,
+	/// The addresses sign-in can be chosen beside.
+	// spec: TSI#where-it-is-offered
+	pub sign_in: Vec<super::tamanu_sign_in::SignInOffer>,
 }
 
 /// List the fleet's projects.
@@ -895,6 +898,8 @@ pub async fn projects(
 	let mut tamanu: std::collections::HashMap<Uuid, Vec<ProjectTamanu>> =
 		std::collections::HashMap::new();
 	let mut found = ServerGroup::production_tamanu(&mut conn, &ids).await?;
+	let application_ids: Vec<Uuid> = found.iter().map(|app| app.application_id).collect();
+	let mut sign_in = super::tamanu_sign_in::offers(&state, &mut conn, &application_ids).await?;
 	// Central first, then facilities by the name each presents, the machine
 	// telling apart two sharing one.
 	// spec: PRJ#what-each-group-shows
@@ -918,6 +923,7 @@ pub async fn projects(
 			machine_name: app.machine_name,
 			url: app.url.map(|url| url.0.to_string()),
 			tailnet_name: app.tailnet_name,
+			sign_in: sign_in.remove(&app.application_id).unwrap_or_default(),
 		});
 	}
 	Ok(Json(

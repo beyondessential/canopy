@@ -53,4 +53,6 @@ regex = "1.13.1"
 age = { version = "0.12.1", default-features = false }
 commons-tests = { path = "../commons-tests" }
 hex = "0.4.3"
+oidc = { path = "../oidc", features = ["decrypt"] }
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
 rcgen = "0.14.8"

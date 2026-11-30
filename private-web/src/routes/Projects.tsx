@@ -26,7 +26,9 @@ import {
 	applicationTypeLabel,
 	type ProjectGroup,
 	type ProjectTamanu,
+	type SignInOffer,
 } from "../types";
+import { SignInBefore, useShownOffer } from "../components/TamanuSignIn";
 import { isWebAddress } from "../lib/webAddress";
 
 /// Whether `group` is one of those a search for `term` narrows to: its name,
@@ -206,6 +208,13 @@ function Labelled({ label, children }: { label: string; children: React.ReactNod
 function TamanuTable({ group }: { group: ProjectGroup }) {
 	const names = group.tamanu.map(applicationName);
 	const shared = new Set(names.filter((name, i) => names.indexOf(name) !== i));
+	// A column where any address offers sign-in keeps the button's space on
+	// every row, so its addresses line up.
+	const shown = useShownOffer();
+	const aligned = {
+		public: group.tamanu.some((app) => shown(offerAt(app, "public"))),
+		tailnet: group.tamanu.some((app) => shown(offerAt(app, "tailnet"))),
+	};
 	return (
 		<Table size="small" aria-label={`${group.name} Tamanu`}>
 			<TableHead>
@@ -222,10 +231,22 @@ function TamanuTable({ group }: { group: ProjectGroup }) {
 							<TamanuName app={app} toldApart={shared.has(names[i]!)} />
 						</TableCell>
 						<TableCell>
-							<Address href={app.url} />
+							<SignInBefore
+								applicationId={app.application_id}
+								offer={offerAt(app, "public")}
+								aligned={aligned.public}
+							>
+								<Address href={app.url} />
+							</SignInBefore>
 						</TableCell>
 						<TableCell>
-							<Address href={app.tailnet_name ? `https://${app.tailnet_name}` : null} />
+							<SignInBefore
+								applicationId={app.application_id}
+								offer={offerAt(app, "tailnet")}
+								aligned={aligned.tailnet}
+							>
+								<Address href={app.tailnet_name ? `https://${app.tailnet_name}` : null} />
+							</SignInBefore>
 						</TableCell>
 					</TableRow>
 				))}
@@ -262,6 +283,10 @@ function TamanuName({ app, toldApart }: { app: ProjectTamanu; toldApart: boolean
 /// A way to reach an application, opening in a new tab, or none where it isn't
 /// known.
 /// spec: PRJ#what-each-group-shows
+function offerAt(app: ProjectTamanu, address: SignInOffer["address"]) {
+	return app.sign_in.find((offer) => offer.address === address);
+}
+
 function Address({ href }: { href: string | null }) {
 	if (!href) return <NoneText />;
 	if (!isWebAddress(href)) return <>{href}</>;

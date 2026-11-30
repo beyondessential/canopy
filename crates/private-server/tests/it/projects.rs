@@ -128,6 +128,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": "alpha-central-box",
 					"url": "https://alpha.example.com/",
 					"tailnet_name": "alpha-central",
+					"sign_in": [],
 				},
 				{
 					"application_id": CLINIC_ONE,
@@ -137,6 +138,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": "clinic-north",
 					"url": "https://clinic.example.com/",
 					"tailnet_name": "alpha-clinic-one",
+					"sign_in": [],
 				},
 				{
 					"application_id": CLINIC_TWO,
@@ -146,6 +148,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": "clinic-south",
 					"url": null,
 					"tailnet_name": null,
+					"sign_in": [],
 				},
 				{
 					"application_id": CLOUD,
@@ -155,6 +158,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": null,
 					"url": "https://cloud.example.com/",
 					"tailnet_name": null,
+					"sign_in": [],
 				},
 				{
 					"application_id": RESTORED,
@@ -164,6 +168,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": null,
 					"url": null,
 					"tailnet_name": null,
+					"sign_in": [],
 				},
 				{
 					"application_id": UNNAMED,
@@ -173,6 +178,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": "unnamed-box",
 					"url": null,
 					"tailnet_name": null,
+					"sign_in": [],
 				},
 				{
 					"application_id": ZETA,
@@ -182,6 +188,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 					"machine_name": "zeta-box",
 					"url": null,
 					"tailnet_name": null,
+					"sign_in": [],
 				},
 			]),
 			"the central, then facilities by name (an unnamed one by its type), told apart \

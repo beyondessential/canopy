@@ -344,6 +344,17 @@ pub fn spawn() -> JoinHandle<()> {
 				Ok(_) => {}
 				Err(err) => error!("forgotten-pause self-alert sweep failed: {err}"),
 			}
+
+			// spec: TSI#signing-in
+			match database::self_alerts::sweep_tamanu_sign_in_limits(
+				&mut db,
+				jiff::Timestamp::now(),
+			)
+			.await
+			{
+				Ok(_) => {}
+				Err(err) => error!("tamanu sign-in limit self-alert sweep failed: {err}"),
+			}
 		}
 	})
 }

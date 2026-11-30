@@ -218,6 +218,14 @@
         ],
         "type": "object"
       },
+      "Address": {
+        "description": "Which of a Tamanu's addresses sign-in is chosen beside.",
+        "enum": [
+          "public",
+          "tailnet"
+        ],
+        "type": "string"
+      },
       "AmendArgs": {
         "description": "Request body for amending an open plan.",
         "properties": {
@@ -6053,6 +6061,25 @@
         ],
         "type": "object"
       },
+      "IssueArgs": {
+        "description": "What to sign in to.",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address",
+            "description": "The address sign-in was chosen beside."
+          },
+          "application_id": {
+            "description": "The Tamanu central or facility.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "address"
+        ],
+        "type": "object"
+      },
       "IssueData": {
         "description": "A problem raised against a server (or a group of applications), tracking its\ncurrent severity, whether it's still ongoing, and how it's been handled\nby an operator.",
         "properties": {
@@ -10774,6 +10801,13 @@
               "null"
             ]
           },
+          "sign_in": {
+            "description": "The addresses sign-in can be chosen beside.",
+            "items": {
+              "$ref": "#/components/schemas/SignInOffer"
+            },
+            "type": "array"
+          },
           "tailnet_name": {
             "description": "Its tailnet address: the tailnet name of the device bound to its\nmachine, to link over HTTPS at that MagicDNS name. Absent for an\napplication hosted on a cluster, or a machine with no bound device.",
             "type": [
@@ -10795,7 +10829,8 @@
         },
         "required": [
           "application_id",
-          "type"
+          "type",
+          "sign_in"
         ],
         "type": "object"
       },
@@ -13360,6 +13395,17 @@
             "$ref": "#/components/schemas/ServerInfo",
             "description": "The server's own record."
           },
+          "sign_in": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignInOffer",
+                "description": "Sign-in beside the application link, where it can be chosen there."
+              }
+            ]
+          },
           "up": {
             "$ref": "#/components/schemas/ShortStatus",
             "description": "Current reachability, derived from the most recent status report."
@@ -14472,6 +14518,43 @@
           "gone"
         ],
         "type": "string"
+      },
+      "SignIn": {
+        "description": "Where to send the person.",
+        "properties": {
+          "expires_at": {
+            "description": "When the token expires.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The Tamanu's sign-in address, carrying the token.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "SignInOffer": {
+        "description": "Sign-in on one of a Tamanu's addresses, where everything a token needs is\nheld.",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address",
+            "description": "The address sign-in is chosen beside."
+          },
+          "declared": {
+            "description": "Whether a source reporting on the Tamanu declares it accepts sign-in\ntokens. Sign-in is offered where it does; elsewhere only a browser set\nfor testing offers it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "declared"
+        ],
+        "type": "object"
       },
       "SilenceClusterArgs": {
         "description": "Request body identifying an issue to silence (or unsilence) on a single\ncluster.",
@@ -29904,6 +29987,87 @@
         "x-canopy-safety-mode": "read-only"
       }
     },
+    "/api/tamanu_sign_in/issue": {
+      "post": {
+        "description": "Issues a token naming the caller, valid for a minute, for one Tamanu\ncentral or facility at the address chosen, and returns that Tamanu's\nsign-in address carrying it. Each call issues a token of its own.\n\n- **404**: no live Tamanu central or facility on a machine has that id.\n- **409**: sign-in is not offered on that address, with why.\n- **429**: the caller or the Tamanu is at its limit on signing in.\n- **502**: Canopy cannot sign or encrypt the token.",
+        "operationId": "tamanu_sign_in_issue",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignIn"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "tailscale-pm": []
+          }
+        ],
+        "summary": "Sign in to a Tamanu.",
+        "tags": [
+          "tamanu_sign_in"
+        ],
+        "x-canopy-audit": [
+          "tamanu_sign_in_issued"
+        ],
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
     "/api/upgrade_plans/amend": {
       "post": {
         "description": "The same plan better described, so it keeps its place in the history rather\nthan being replaced. Moving a group to a different version is a new plan:\nrecord that instead.",
@@ -31711,6 +31875,10 @@
     {
       "description": "Live server status and version-distance summaries.",
       "name": "statuses"
+    },
+    {
+      "description": "Signing in to a Tamanu through Canopy.",
+      "name": "tamanu_sign_in"
     },
     {
       "description": "Canopy release versions and downloadable artifacts.",

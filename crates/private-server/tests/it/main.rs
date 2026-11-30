@@ -58,6 +58,7 @@ mod tagged_device_guard;
 mod tailnet_device_auth;
 mod tailnet_key_expiry_sweep;
 mod tailscale_header;
+mod tamanu_sign_in;
 mod update_server;
 mod upgrade_plans;
 mod version_known_issues;

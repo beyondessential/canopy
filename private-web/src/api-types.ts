@@ -5572,6 +5572,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tamanu_sign_in/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in to a Tamanu.
+         * @description Issues a token naming the caller, valid for a minute, for one Tamanu
+         *     central or facility at the address chosen, and returns that Tamanu's
+         *     sign-in address carrying it. Each call issues a token of its own.
+         *
+         *     - **404**: no live Tamanu central or facility on a machine has that id.
+         *     - **409**: sign-in is not offered on that address, with why.
+         *     - **429**: the caller or the Tamanu is at its limit on signing in.
+         *     - **502**: Canopy cannot sign or encrypt the token.
+         */
+        post: operations["tamanu_sign_in_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/upgrade_plans/amend": {
         parameters: {
             query?: never;
@@ -6291,6 +6318,11 @@ export interface components {
              */
             token_lifetime_minutes?: number | null;
         };
+        /**
+         * @description Which of a Tamanu's addresses sign-in is chosen beside.
+         * @enum {string}
+         */
+        Address: "public" | "tailnet";
         /** @description Request body for amending an open plan. */
         AmendArgs: {
             /**
@@ -9779,6 +9811,16 @@ export interface components {
              */
             issue_id: string;
         };
+        /** @description What to sign in to. */
+        IssueArgs: {
+            /** @description The address sign-in was chosen beside. */
+            address: components["schemas"]["Address"];
+            /**
+             * Format: uuid
+             * @description The Tamanu central or facility.
+             */
+            application_id: string;
+        };
         /**
          * @description A problem raised against a server (or a group of applications), tracking its
          *     current severity, whether it's still ongoing, and how it's been handled
@@ -12441,6 +12483,8 @@ export interface components {
              *     one it presents as its type.
              */
             name?: string | null;
+            /** @description The addresses sign-in can be chosen beside. */
+            sign_in: components["schemas"]["SignInOffer"][];
             /**
              * @description Its tailnet address: the tailnet name of the device bound to its
              *     machine, to link over HTTPS at that MagicDNS name. Absent for an
@@ -14024,6 +14068,7 @@ export interface components {
             maintenance_settling: boolean;
             /** @description The server's own record. */
             server: components["schemas"]["ServerInfo"];
+            sign_in?: null | components["schemas"]["SignInOffer"];
             /** @description Current reachability, derived from the most recent status report. */
             up: components["schemas"]["ShortStatus"];
         };
@@ -14701,6 +14746,30 @@ export interface components {
          * @enum {string}
          */
         ShortStatus: "up" | "down" | "gone";
+        /** @description Where to send the person. */
+        SignIn: {
+            /**
+             * Format: date-time
+             * @description When the token expires.
+             */
+            expires_at: string;
+            /** @description The Tamanu's sign-in address, carrying the token. */
+            url: string;
+        };
+        /**
+         * @description Sign-in on one of a Tamanu's addresses, where everything a token needs is
+         *     held.
+         */
+        SignInOffer: {
+            /** @description The address sign-in is chosen beside. */
+            address: components["schemas"]["Address"];
+            /**
+             * @description Whether a source reporting on the Tamanu declares it accepts sign-in
+             *     tokens. Sign-in is offered where it does; elsewhere only a browser set
+             *     for testing offers it.
+             */
+            declared: boolean;
+        };
         /**
          * @description Request body identifying an issue to silence (or unsilence) on a single
          *     cluster.
@@ -24221,6 +24290,61 @@ export interface operations {
                 };
             };
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    tamanu_sign_in_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignIn"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

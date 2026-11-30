@@ -512,6 +512,77 @@ pub async fn sweep_forgotten_pauses(conn: &mut AsyncPgConnection) -> Result<Opti
 	.map(Some)
 }
 
+/// A person or a Tamanu has reached its limit on signing in to Tamanu.
+/// Coalescing: one alert names everyone and everything limited.
+// spec: SELF#conditions
+// spec: TSI#signing-in
+pub const TAMANU_SIGN_IN_LIMIT_REF: &str = "tamanu-sign-in-limit";
+
+pub const TAMANU_SIGN_IN_LIMIT_DOC: &str = "## Description
+
+Signing in to a Tamanu through Canopy is limited per person and, separately, per Tamanu, over a short window. The limits are set so that nobody signing in by hand reaches them: reaching one means a client or script is stuck in a loop, or someone is signing in far more than a person would.
+
+While a limit is reached, further sign-ins by that person, or to that Tamanu, are refused as rate limited. Each sign-in that was issued is in the audit log under \"Sign in to Tamanu\".
+
+## Results
+
+- **warn** — a person or a Tamanu is at its limit. The alert names each.
+
+## Solve
+
+Read the audit log's sign-ins for each person or Tamanu named, and find what is issuing them. The alert clears on its own once the window has passed with fewer sign-ins.";
+
+/// Evaluate the sign-in limits and raise or recover the coalescing
+/// [`TAMANU_SIGN_IN_LIMIT_REF`] self-alert, over the window ending `now`.
+// spec: SELF#conditions
+pub async fn sweep_tamanu_sign_in_limits(
+	conn: &mut AsyncPgConnection,
+	now: jiff::Timestamp,
+) -> Result<Option<Issue>> {
+	let at = crate::tamanu_sign_in::at_limit(conn, now).await?;
+	if at.is_empty() {
+		return recover(
+			conn,
+			TAMANU_SIGN_IN_LIMIT_REF,
+			"no person or Tamanu is at its limit on signing in to Tamanu",
+		)
+		.await;
+	}
+
+	let mut named: Vec<String> = at.people.clone();
+	named.extend(at.tamanu.iter().map(|(_, name)| name.clone()));
+	let message = format!(
+		"{} person(s) and {} Tamanu at their limit on signing in to Tamanu{}",
+		at.people.len(),
+		at.tamanu.len(),
+		list_suffix(&named),
+	);
+	let mut detail = serde_json::Map::new();
+	detail.insert("people".into(), serde_json::json!(at.people));
+	detail.insert(
+		"tamanu".into(),
+		serde_json::json!(
+			at.tamanu
+				.iter()
+				.map(|(id, name)| serde_json::json!({ "application_id": id, "name": name }))
+				.collect::<Vec<_>>()
+		),
+	);
+	raise_with_detail(
+		conn,
+		TAMANU_SIGN_IN_LIMIT_REF,
+		CheckResult::Warning,
+		CheckResult::Warning,
+		false,
+		Some(TAMANU_SIGN_IN_LIMIT_DOC),
+		"Sign-in to Tamanu limited",
+		&message,
+		Some(detail),
+	)
+	.await
+	.map(Some)
+}
+
 /// Evaluate the fleet-wide check-liveness condition and raise or recover
 /// the coalescing [`STALE_CHECKS_REF`] self-alert. Runs after liveness is
 /// reconciled so it reads fresh `last_seen`. Returns the affected issue,

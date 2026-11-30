@@ -172,6 +172,7 @@ export type NamedProjectDetails = Solidify<Schemas["NamedProjectDetails"]>;
 export type PmCandidate = Solidify<Schemas["PmCandidate"]>;
 export type ProjectGroup = Solidify<Schemas["ProjectGroup"]>;
 export type ProjectTamanu = Solidify<Schemas["ProjectTamanu"]>;
+export type SignInOffer = Solidify<Schemas["SignInOffer"]>;
 export type AnsibleVariable = Solidify<Schemas["AnsibleVariable"]>;
 export type AnsibleLease = Solidify<Schemas["AnsibleLease"]>;
 export type AnsibleVariableView = Solidify<Schemas["AnsibleVariableView"]>;
