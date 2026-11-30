@@ -94,6 +94,7 @@ function SignInButtonShown({ applicationId, offer }: { applicationId: string; of
 	return (
 		<>
 			<Button
+				variant="outlined"
 				size="small"
 				color="success"
 				onClick={signIn}
