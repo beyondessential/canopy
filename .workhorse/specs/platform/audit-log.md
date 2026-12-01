@@ -34,7 +34,7 @@ An entry committed ahead of its action and not yet settled.
 
 ### Lapsed entry
 
-A pending entry that can no longer be settled.
+A pending entry past the hour in which it can be settled.
 
 ## Coverage
 

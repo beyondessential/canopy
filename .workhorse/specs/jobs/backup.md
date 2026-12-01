@@ -77,7 +77,7 @@ Canopy MUST record a snapshot's size once, and MUST NOT change it afterwards.
 
 Canopy MUST check its own access to each group's storage.
 Canopy MUST check that its own identity for reaching backup storage resolves.
-For each group, Canopy MUST check that it can assume the group's maintenance role and perform a read-only operation that changes nothing.
+For each group, Canopy MUST check that it can assume the group's [maintenance role](../private-server/backup.md#per-group-configuration) and perform a read-only operation that changes nothing.
 For each group, Canopy MUST check that the bucket's object lock is in force with a default retention of at least 30 days.
 
 A failed preflight check MUST raise its signal.
@@ -86,8 +86,7 @@ A failed preflight check MUST NOT take Canopy out of service.
 ## Housekeeping
 
 Canopy MUST delete each progress report (see [BAK](../public-server/backup.md#progress)) 14 days after receiving it.
-Canopy MUST prune progress reports for the whole fleet at once.
-Pruning MUST NOT be subject to the group interlock.
+Pruning MUST cover the whole fleet, and MUST NOT be subject to the group interlock.
 
 ## Detection
 
@@ -168,8 +167,8 @@ Canopy MUST raise each signal as the check the table names, under the `canopy` c
 | a group's maintenance role or bucket out of reach | `preflight-assume` | group | warning | no |
 | object-lock protection missing or weakened | `preflight-object-lock` | group | failed | yes |
 
-A backup signal MUST NOT default to a ceiling of failed, other than the three the table gives one.
-A backup signal MUST NOT escalate by default, other than those three.
+Other than the three signals the table grades as failed, a backup signal MUST NOT default to a ceiling of failed.
+Other than those three, a backup signal MUST NOT escalate by default.
 
 > [!NOTE]
 > A failure in Canopy means a live service is down, and is acted on within minutes.
@@ -177,7 +176,8 @@ A backup signal MUST NOT escalate by default, other than those three.
 > The three exceptions each mean the backups are already gone, unrecoverable or unprotected.
 > Raising any other signal to a failure is an operator's decision, made through the check's policy.
 
-A signal whose evidence supports only that something looks off MUST default to a ceiling of passed, so that it is recorded and presented with its observation and never alerts.
+A signal whose evidence supports only that something looks off MUST default to a ceiling of passed.
+Canopy MUST record such a signal and present it with its observation.
 The text of snapshot-recency MUST state the observation, and MUST NOT state that a backup is missing.
 
 Canopy MUST NOT rename a check in the table without migrating the silences stored against it.

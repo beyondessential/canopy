@@ -148,7 +148,7 @@ Validation MUST read the expression on a clock with no daylight-saving changes.
 Canopy MUST validate an expression when it is set, and MUST read a stored expression without validating it again when it runs.
 A stored expression that Canopy cannot read MUST make no backup due.
 The operator interface MUST present such an expression as unreadable wherever it presents the machine's next backup.
-Canopy MUST count such an expression as missing every firing, so that staleness is raised for the machine (see [BKJ](../jobs/backup.md#detection)).
+Canopy MUST count such an expression as missing every firing (see [BKJ](../jobs/backup.md#staleness)).
 
 Canopy MUST read an expression in the timezone set on its schedule, otherwise in the operating system timezone the machine reports (see [FIG](figures.md#machine-figures)), otherwise in UTC.
 Canopy MUST read a reported Windows zone name as its IANA equivalent.
@@ -247,13 +247,8 @@ Wherever the operator interface presents a restore window, it MUST present an ex
 
 ## Status
 
-The operator interface MUST present, for each group:
-
-- the repository's size and cost basis;
-- recent runs, with their outcomes and errors;
-- recent maintenance;
-- the latest snapshot of each machine;
-- each one-off request that is pending or in flight, a pending full maintenance request and the operator who made it among them.
+The operator interface MUST present, for each group, the repository's size and cost basis, recent runs with their outcomes and errors, recent maintenance, and the latest snapshot of each machine.
+The operator interface MUST present each one-off request that is pending or in flight, a pending full maintenance request and the operator who made it among them.
 
 Canopy MUST take a run's duration as the time from the first issuance of credentials recorded under its run identifier to its report (see [BAK](../public-server/backup.md#credentials)).
 Where credentials were issued for a run and no report has arrived, the operator interface MUST present the run from that issuance: as in progress while the credentials remain valid, and as a run of unknown outcome once they have expired.

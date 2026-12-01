@@ -60,7 +60,7 @@ The workspace packages of a repository are its npm and Yarn workspaces, its Carg
 A repository that is one package has that one workspace package.
 
 A path's scope names when the package is used, and is one of runtime, build, development, test, design and other.
-A path MAY also be optional, meaning that the package may not be installed.
+A path is also either optional or not, and the package of an optional path may not be installed.
 Canopy MUST give a path only a scope that the path's ecosystem distinguishes:
 
 | lockfile | scopes distinguished |
