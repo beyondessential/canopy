@@ -40,7 +40,7 @@ What stops is Canopy acting on that DNS name for that kind for that application:
 ## Identity and authorisation
 
 A certificate or address request authenticates as the machine the requesting application runs on, by either transport Canopy already accepts for devices (see [DID](machine-identity.md)).
-An identity belongs to a machine rather than to the software on it (see [FLT](../servers/overview.md#identity-resolution)), so which application a request concerns is resolved from the DNS name it asks about, and from what the request says about itself, rather than from the credential it presents.
+An identity belongs to a machine rather than to the software on it (see [FLT](../servers/overview.md#device-resolution)), so which application a request concerns is resolved from the DNS name it asks about, and from what the request says about itself, rather than from the credential it presents.
 Because a DNS name is held by one application, a declared DNS name resolves unambiguously however many applications the machine hosts.
 
 Every request is checked in the same order, and each check is reported distinctly so a misconfiguration is diagnosable from the refusal alone:

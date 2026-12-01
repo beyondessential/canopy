@@ -370,7 +370,7 @@ impl Machine {
 	/// the machine reads as awaiting enrolment, and so a backup deadline starts
 	/// counting when the box actually arrives rather than when someone typed
 	/// its address.
-	// spec: FLT#identity-resolution
+	// spec: FLT#device-resolution
 	pub async fn bind_device(
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
@@ -387,7 +387,7 @@ impl Machine {
 	/// Bind an identity to this machine and mark it enrolled. Idempotent on
 	/// `registered_at`: a re-enrolment does not restart the clock a backup
 	/// deadline counts from.
-	// spec: FLT#identity-resolution
+	// spec: FLT#device-resolution
 	pub async fn mark_registered(
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
@@ -455,7 +455,7 @@ impl Machine {
 	/// operator's credential, a relay — belongs to no machine, so this is the
 	/// resolution step a machine-gated route takes and an admin-gated one
 	/// never reaches.
-	// spec: FLT#identity-resolution
+	// spec: FLT#device-resolution
 	pub async fn get_by_device_id(
 		db: &mut AsyncPgConnection,
 		device: Uuid,

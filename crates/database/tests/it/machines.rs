@@ -149,7 +149,7 @@ async fn archiving_a_machine_archives_the_applications_on_it() {
 /// An identity belongs to at most one machine, so resolving one from the other
 /// is unambiguous — and an identity that authenticates something else resolves
 /// no machine at all.
-// spec: FLT#identity-resolution
+// spec: FLT#device-resolution
 #[tokio::test(flavor = "multi_thread")]
 async fn an_identity_resolves_to_at_most_one_machine() {
 	TestDb::run(async |mut conn, _url| {

@@ -79,10 +79,10 @@ Defined in [FLT](servers/overview.md#host).
 A piece of software running on a host, known to Canopy through reports.
 Defined in [FLT](servers/overview.md#application).
 
-### Identity
+### Device
 
-A credential that authenticates to Canopy.
-Defined in [FLT](servers/overview.md#identity).
+The record that authenticates to Canopy.
+Defined in [FLT](servers/overview.md#device).
 
 ### Group
 
