@@ -21,8 +21,8 @@ There is no link, anchor or citation check in CI.
 - [x] Add CI: offline link and anchor check over specs, and a code citation check; fix the six broken citations
 - [x] Add the spec style check (ids, duplicate anchors, question headings, checkboxes, em-dashes, keywords in notes) once the rewrite has cleared the corpus
 - [x] Pilot one spec and iterate on the voice until signed off; record each convention below (FLT, signed off)
-- [ ] Voice rewrite by family, one spec per commit, carrying the terminology with it (each remaining "box", bare "agent", "reporter", "relay", "cluster" and "source", and each "identity" that means a device)
-- [ ] Sweep code citations and links to the headings the rewrite renamed
+- [x] Voice rewrite by family, one spec per commit, carrying the terminology with it (each remaining "box", bare "agent", "reporter", "relay", "cluster" and "source", and each "identity" that means a device)
+- [x] Sweep code citations and links to the headings the rewrite renamed
 - [ ] Reorganise the areas by subject and rename ids, as one sweep across specs, code citations and AGENTS.md files (layout to propose)
 - [x] PGRO in prose in `crates/pgro/AGENTS.md`
 - [ ] Final check per the spec voice checklist; report gaps resolved and open

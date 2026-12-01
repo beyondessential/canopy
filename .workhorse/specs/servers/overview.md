@@ -39,7 +39,7 @@ Canopy MUST offer each of the new machine's group, rank, location, silence thres
 Canopy MUST offer to name a tailnet node for the new machine, which it attaches as [tailnet attachment](../private-server/device-trust.md) describes.
 
 Canopy MUST issue an enrolment ticket for a live machine at an administrator's request, and issuing one MUST invalidate any ticket issued for that machine before.
-A machine is enrolled once its agent presents that ticket (see [DTR](../private-server/device-trust.md)).
+A machine is enrolled once its machine agent presents that ticket (see [DTR](../private-server/device-trust.md)).
 
 The operator interface MUST present a machine that has not yet reported as not yet checked in, and MUST NOT present it as an error.
 
@@ -56,7 +56,7 @@ A report MUST NOT remove or archive an application.
 An application absent from its host's reports becomes unreachable (see [CHK](../monitoring/checks.md#reachability)) and MUST remain in the fleet until an operator archives it.
 
 > [!NOTE]
-> A reporter that malfunctions and reports nothing would otherwise remove the applications it monitors, at the moment monitoring is most needed.
+> A check source that malfunctions and reports nothing would otherwise remove the applications it monitors, at the moment monitoring is most needed.
 > An unreachable application raises an alert; an absent one raises nothing.
 
 ## Naming
