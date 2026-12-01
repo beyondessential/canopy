@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 // --- seeding helpers --------------------------------------------------------
 
-async fn make_group(conn: &mut AsyncPgConnection) -> Uuid {
+pub(crate) async fn make_group(conn: &mut AsyncPgConnection) -> Uuid {
 	let id = Uuid::new_v4();
 	sql_query("INSERT INTO server_groups (id, name) VALUES ($1, 'backup-test-group')")
 		.bind::<sql_types::Uuid, _>(id)
@@ -31,7 +31,7 @@ async fn make_group(conn: &mut AsyncPgConnection) -> Uuid {
 /// The identity binds to the machine: a backup request resolves identity →
 /// machine → group and never reaches the applications on the box.
 // spec: BAK, FLT#machine-resolution
-async fn make_server(
+pub(crate) async fn make_server(
 	conn: &mut AsyncPgConnection,
 	device_id: Uuid,
 	group_id: Option<Uuid>,
@@ -56,7 +56,7 @@ async fn make_server(
 	machine_id
 }
 
-async fn make_config(conn: &mut AsyncPgConnection, group_id: Uuid, status: &str) {
+pub(crate) async fn make_config(conn: &mut AsyncPgConnection, group_id: Uuid, status: &str) {
 	sql_query(
 		"INSERT INTO server_group_backup_config \
 		 (group_id, bucket, prefix, target_role_arn, maintenance_role_arn, region, repo_password_ref, status) \
@@ -69,7 +69,7 @@ async fn make_config(conn: &mut AsyncPgConnection, group_id: Uuid, status: &str)
 	.expect("insert config");
 }
 
-async fn enable_capability(conn: &mut AsyncPgConnection, machine_id: Uuid, r#type: &str) {
+pub(crate) async fn enable_capability(conn: &mut AsyncPgConnection, machine_id: Uuid, r#type: &str) {
 	sql_query(
 		"INSERT INTO machine_backup_capabilities (machine_id, type, enabled) VALUES ($1, $2, true)",
 	)
@@ -82,7 +82,7 @@ async fn enable_capability(conn: &mut AsyncPgConnection, machine_id: Uuid, r#typ
 
 /// Register a capability that is declared but *not* on the schedule (`enabled =
 /// false`) — only an on-demand request can drive a backup of it.
-async fn declare_capability_disabled(conn: &mut AsyncPgConnection, machine_id: Uuid, r#type: &str) {
+pub(crate) async fn declare_capability_disabled(conn: &mut AsyncPgConnection, machine_id: Uuid, r#type: &str) {
 	sql_query(
 		"INSERT INTO machine_backup_capabilities (machine_id, type, enabled) VALUES ($1, $2, false)",
 	)
@@ -94,7 +94,7 @@ async fn declare_capability_disabled(conn: &mut AsyncPgConnection, machine_id: U
 }
 
 /// Open the machine's restore window, expiring an hour from now.
-async fn allow_restore(conn: &mut AsyncPgConnection, machine_id: Uuid) {
+pub(crate) async fn allow_restore(conn: &mut AsyncPgConnection, machine_id: Uuid) {
 	sql_query(
 		"UPDATE machines SET restore_allowed_until = now() + interval '1 hour' WHERE id = $1",
 	)
@@ -557,7 +557,7 @@ async fn report_no_live_server_is_412() {
 /// Build a public-server TestServer whose `AppState` carries the given STS
 /// client (and no kube), against the given DB url. Mirrors the harness wiring
 /// but lets the test inject the stubbed STS path.
-fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> TestServer {
+pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> TestServer {
 	let db = database::init_to(url);
 	let state = public_server::state::AppState {
 		client_cert_header: commons_servers::device_auth::mtls::ClientCertHeader::Xfcc,
@@ -585,7 +585,7 @@ fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> TestServer {
 	server
 }
 
-async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uuid, String) {
+pub(crate) async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uuid, String) {
 	let (key_data, cert) = commons_tests::server::make_certificate();
 	#[derive(diesel::QueryableByName)]
 	struct Row {
@@ -609,7 +609,7 @@ async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uuid, String)
 	(row.id, cert)
 }
 
-fn assume_role_rule(policy_expectation: Option<&'static str>) -> aws_smithy_mocks::Rule {
+pub(crate) fn assume_role_rule(policy_expectation: Option<&'static str>) -> aws_smithy_mocks::Rule {
 	mock!(aws_sdk_sts::Client::assume_role)
 		.match_requests(move |req| match policy_expectation {
 			// No session policy expected.
