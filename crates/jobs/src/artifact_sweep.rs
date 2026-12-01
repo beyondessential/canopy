@@ -4,7 +4,7 @@
 //!
 //! Not an age rule. A group can sit on one version for a year without a rebuild,
 //! so expiring by age alone would take live bytes out from under a registered row.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 
 use std::time::Duration;
 

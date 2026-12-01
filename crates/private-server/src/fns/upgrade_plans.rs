@@ -86,12 +86,12 @@ pub struct PlannedUpgrade {
 	/// When the plan's own window opens and closes, where it recorded one. The
 	/// hours the operator said the work runs, so declaring over it can offer
 	/// exactly those rather than a guess from now.
-	// spec: UPG#when-a-plan-is-met
+	// spec: UPG#meeting-a-plan
 	pub planned_window: Option<PlannedWindow>,
 	/// The window holding over this environment or its group, where one is.
 	/// This is what holds an open plan open, so the view can both say why one
 	/// has not closed and amend the work from there.
-	// spec: UPG#when-a-plan-is-met
+	// spec: UPG#meeting-a-plan
 	pub maintenance_window: Option<database::maintenance_windows::MaintenanceWindow>,
 }
 
@@ -453,7 +453,7 @@ pub struct PlansForGroupArgs {
 ///
 /// The history is the record of what a group planned, when for, and when
 /// it landed.
-// spec: UPG#when-a-plan-is-met
+// spec: UPG#meeting-a-plan
 #[utoipa::path(
 	post,
 	path = "/for_group",

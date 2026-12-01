@@ -82,7 +82,7 @@ function describeItems(items: Schema | undefined): string {
 
 /// Whether a run acts on a machine: set by a switch on the machine, never as
 /// a variable.
-// spec: INV#managed-machines
+// spec: ANSVAR#managed-machines
 export const MANAGED = "managed_by_ansible";
 
 /// Whether a value says its machine is managed, as the plugin reads it.

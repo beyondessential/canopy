@@ -641,7 +641,7 @@ async fn the_index_counts_incidents_and_shows_the_gaps() {
 	.await
 }
 
-// spec: MEM#who-can-read-and-write
+// spec: MEM#access
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_amends_and_retires_an_entry_an_operator_recorded() {
 	commons_tests::server::run(async |mut conn, public, _private| {

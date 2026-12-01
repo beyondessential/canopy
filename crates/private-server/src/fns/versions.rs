@@ -462,7 +462,7 @@ pub async fn get_version_artifacts(
 	// Every group's artifacts, digests and group names, which ART discloses to
 	// an operator and to nobody else. The tagged-device layer above only turns
 	// away a caller that both carries no identity and comes from the tailnet.
-	// spec: ART#who-is-offered-a-group-scoped-artifact, ADM
+	// spec: ART#caller-scope, ADM
 	_user: TailscaleUser,
 	Json(args): Json<VersionStringArgs>,
 ) -> Result<Json<Vec<ArtifactData>>> {
@@ -475,7 +475,7 @@ pub async fn get_version_artifacts(
 /// Every artifact of a version as an operator sees it: the full set, including
 /// what specificity passed over and every group's, because what resolution
 /// hides is a fact about how a version was published.
-// spec: ART#what-a-version-offers
+// spec: ART#offered-artifacts
 async fn artifacts_of(
 	conn: &mut database::diesel_async::AsyncPgConnection,
 	version_id: Uuid,
@@ -643,7 +643,7 @@ pub async fn update_artifact(
 ///
 /// An artifact whose bytes Canopy holds is registered through
 /// `upload_artifact` instead, since the bytes are the body there.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[derive(Deserialize, ToSchema)]
 pub struct CreateArtifactArgs {
 	/// Id of the version to attach the new artifact to.
@@ -714,7 +714,7 @@ pub async fn create_artifact(
 }
 
 /// What an upload names beside its bytes.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[derive(Deserialize, IntoParams)]
 pub struct UploadArtifactQuery {
 	/// Id of the version to attach the new artifact to.
@@ -844,7 +844,7 @@ pub async fn upload_artifact(
 
 	// Under the id the artifact already has where one is registered, so a
 	// replacement lands where the bytes it replaces were.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	let existing = Artifact::id_for_identity(&mut conn, &input).await?;
 	let id = existing.unwrap_or_else(Uuid::new_v4);
 	drop(conn);
@@ -924,7 +924,7 @@ pub async fn delete_artifact(
 	// Before the row: a store that refuses the drop leaves the artifact
 	// registered and the operator retrying, rather than a row gone and bytes
 	// nothing reaches.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	if let Some(store) = &state.artifacts {
 		store.delete(args.artifact_id).await?;
 	}
@@ -1098,7 +1098,7 @@ pub struct DownloadArtifactQuery {
 /// The digest is verified before the bytes are served, as on the public path,
 /// so an artifact corrupted after it was taken in fails the read rather than
 /// being handed over as the artifact it is not.
-// spec: ART#where-an-artifact-rests, RPT#alerting
+// spec: ART#artifact-storage, RPT#alerting
 #[utoipa::path(
 	get,
 	path = "/download_artifact",

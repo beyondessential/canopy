@@ -338,7 +338,7 @@ impl AppError {
 			// An artifact a caller is not offered is missing in exactly the
 			// way one that never existed is, so which groups hold an artifact
 			// is not enumerable through this endpoint.
-			// spec: ART#who-is-offered-a-group-scoped-artifact
+			// spec: ART#caller-scope
 			Self::ArtifactNotFound => StatusCode::NOT_FOUND,
 			Self::ArtifactDigestMismatch => StatusCode::INTERNAL_SERVER_ERROR,
 			Self::UnusableRange => StatusCode::BAD_REQUEST,

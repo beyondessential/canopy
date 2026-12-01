@@ -395,7 +395,7 @@ function Nested({ children }: { children: React.ReactNode }) {
 }
 
 /// Whether a run acts on a machine.
-// spec: INV#managed-machines
+// spec: ANSVAR#managed-machines
 function ManagedSwitch({
 	machineId,
 	name,

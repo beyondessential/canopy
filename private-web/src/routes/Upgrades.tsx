@@ -1839,7 +1839,7 @@ function PlanNote({ note, testId }: { note: string | null; testId: string }) {
 /// Work declared over the environment, which is what holds an open plan open.
 /// Sits with the window because that is the shape of it: hours the environment
 /// is not being alerted on.
-// spec: UPG#when-a-plan-is-met
+// spec: UPG#meeting-a-plan
 function UnderMaintenance({
 	held,
 	zone,
@@ -2692,7 +2692,7 @@ function DeclareFromPlan({
 	note: string | null;
 	/// The window declared over this environment, where work is already under
 	/// way. The dialog then amends that work rather than declaring over it again.
-	// spec: UPG#when-a-plan-is-met
+	// spec: UPG#meeting-a-plan
 	ownWindow: MaintenanceWindow | null;
 	/// The hours the plan says the work runs. Declaring over a plan that named
 	/// them is a confirmation rather than a form: the operator already said when.

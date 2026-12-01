@@ -1037,7 +1037,7 @@ async fn consolidated_checks_at(
 		let quiet = as_of.duration_since(status.created_at) >= down_after;
 		// The application's own silences and its group's: the box's are the
 		// box's, as in the live view.
-		// spec: CHK#silences-follow-the-event
+		// spec: CHK#silence-scopes
 		let silenced = silenced_health_checks_of_application(conn, server, &status.source).await?;
 		let empty = serde_json::Map::new();
 		let status_extra = status.extra.as_object().unwrap_or(&empty);

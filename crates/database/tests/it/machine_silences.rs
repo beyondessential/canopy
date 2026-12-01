@@ -6,7 +6,7 @@
 //! counts. A silence that quiets a check in one and not the others is a defect
 //! rather than a degree of silencing.
 //!
-//! spec: CHK#silences-follow-the-event
+//! spec: CHK#silence-scopes
 
 use crate::helpers::silenced_of_machine;
 use commons_tests::db::TestDb;

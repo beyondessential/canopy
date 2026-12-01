@@ -845,14 +845,14 @@ actions! {
 	}
 
 	/// A note was added to an issue, by an operator or an agent.
-	// spec: INC#resolution
+	// spec: INC#notes
 	IssueNoteAdded = "issue_note_added", "Add issue note" {
 		records { issue: Record, note: Record }
 		detail { author_kind: String }
 	}
 
 	/// A note was added to an incident, by an operator or an agent.
-	// spec: INC#resolution
+	// spec: INC#notes
 	IncidentNoteAdded = "incident_note_added", "Add incident note" {
 		records { incident: Record, note: Record }
 		detail { author_kind: String }

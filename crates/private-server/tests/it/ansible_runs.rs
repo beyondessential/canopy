@@ -121,7 +121,7 @@ async fn refused(private: &TestServer, body: Value) -> String {
 /// playbook, limit and tags from Canopy rather than from how it was started,
 /// and its maintenance covers only the machines the limit matched and is noted
 /// with the playbook, or with the intent where there is none.
-// spec: ANSRUN#audit, INV#what-a-run-is-served, ANSRUN#work-under-way, ANSRUN#starting-a-run
+// spec: ANSRUN#audit, ANSRUN#served-environment, ANSRUN#work-under-way, ANSRUN#starting-a-run
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lease_records_the_run_it_was_taken_for_and_its_first_read_starts_it() {
 	commons_tests::server::run(async move |mut conn, _public, private| {
@@ -710,7 +710,7 @@ async fn assigns_a_type_to_a_machine_with_nothing_on_it() {
 /// that carry `managed_by_ansible`. A run names the machines it acts on among
 /// themselves, as the preview does, in a group of its own. The pattern language
 /// itself is covered by the unit tests of `fns::ansible::limit`.
-// spec: ANSRUN#presentation, INV#reaching-a-machine
+// spec: ANSRUN#presentation, ANSRUN#addresses-and-host-names
 #[tokio::test(flavor = "multi_thread")]
 async fn previews_the_machines_a_limit_matches() {
 	commons_tests::server::run(async move |mut conn, _public, private| {

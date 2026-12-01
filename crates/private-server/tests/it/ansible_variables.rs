@@ -820,7 +820,7 @@ async fn refused(
 /// value is refused; the rule is `variable_problems`'s, and this is the endpoint
 /// applying it.
 // spec: ANSVAR#catalogue
-// spec: INV#managed-machines
+// spec: ANSVAR#managed-machines
 #[tokio::test(flavor = "multi_thread")]
 async fn a_variable_the_catalogue_describes_is_held_to_it() {
 	commons_tests::server::run(async move |mut conn, _public, private| {

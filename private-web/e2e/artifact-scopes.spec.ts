@@ -19,7 +19,7 @@ test.describe("group-scoped artifacts", () => {
 	/// available to operators: what resolution hides is a fact about how a
 	/// version was published and an operator has to be able to see it.
 	///
-	/// spec: ART#what-a-version-offers
+	/// spec: ART#offered-artifacts
 	test("an operator sees a group's artifact alongside the one it displaces", async ({
 		page,
 		sql,
@@ -67,7 +67,7 @@ test.describe("group-scoped artifacts", () => {
 	/// A range artifact a more specific one displaces is shown, and marked as
 	/// not being the one served.
 	///
-	/// spec: ART#what-a-version-offers
+	/// spec: ART#offered-artifacts
 	test("an artifact resolution passed over is marked rather than hidden", async ({
 		page,
 		sql,
@@ -119,7 +119,7 @@ test.describe("group-scoped artifacts", () => {
 	/// marked as passed over. Resolving once across the fleet marks it hidden,
 	/// which tells the operator the opposite of the truth.
 	///
-	/// spec: ART#what-a-version-offers
+	/// spec: ART#offered-artifacts
 	test("an artifact a group's own displaces is not marked hidden", async ({
 		page,
 		sql,
@@ -158,7 +158,7 @@ test.describe("group-scoped artifacts", () => {
 	/// store to be credentialled for, so being able to register for the group is
 	/// the whole of what publishing into it takes.
 	///
-	/// spec: ART#where-an-artifact-rests
+	/// spec: ART#artifact-storage
 	test("an operator registers a group's artifact by uploading it", async ({
 		page,
 		sql,
@@ -211,7 +211,7 @@ test.describe("group-scoped artifacts", () => {
 	/// An artifact Canopy holds has no location to edit. Replacing its bytes is
 	/// a registration, which is what carries the digest.
 	///
-	/// spec: ART#where-an-artifact-rests
+	/// spec: ART#artifact-storage
 	test("a held artifact offers no location to edit", async ({ page, sql }) => {
 		const version = await seedVersion(sql, {
 			major: 2,
@@ -243,7 +243,7 @@ test.describe("group-scoped artifacts", () => {
 	/// Canopy keeps none of what it has stopped serving, so removing an artifact
 	/// takes the bytes it held with it.
 	///
-	/// spec: ART#where-an-artifact-rests
+	/// spec: ART#artifact-storage
 	test("deleting a group's artifact takes its bytes", async ({ page, sql }) => {
 		const version = await seedVersion(sql, {
 			major: 2,
@@ -295,7 +295,7 @@ test.describe("group-scoped artifacts", () => {
 	/// must not be a way to take that location away. The field's `required` never
 	/// fires: the row is not a form and Save is not a submit.
 	///
-	/// spec: ART#where-an-artifact-rests
+	/// spec: ART#artifact-storage
 	test("an unscoped artifact cannot be saved without a location", async ({
 		page,
 		sql,
@@ -357,7 +357,7 @@ test.describe("group-scoped artifacts", () => {
 	/// it is read and encoded: base64 of an oversized file locks the tab up for
 	/// a request the server was always going to refuse.
 	///
-	/// spec: ART#where-an-artifact-rests
+	/// spec: ART#artifact-storage
 	test("a file over the limit is refused with the limit named", async ({
 		page,
 		sql,

@@ -55,7 +55,7 @@ async fn register(
 /// An artifact still registered keeps its bytes however old they are. A group
 /// can sit on one version for a year without a rebuild, so age alone is never a
 /// reason to drop what a row still names.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn a_registered_artifact_keeps_its_bytes_however_old() {
 	TestDb::run(|mut conn, _url| async move {
@@ -79,7 +79,7 @@ async fn a_registered_artifact_keeps_its_bytes_however_old() {
 
 /// Bytes no artifact reaches are what the sweep is for: a registration whose row
 /// write never landed leaves them, and nothing else can find them.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn bytes_no_registration_reaches_are_swept() {
 	TestDb::run(|mut conn, _url| async move {
@@ -111,7 +111,7 @@ async fn bytes_no_registration_reaches_are_swept() {
 /// The bytes go in before the row that names them, so an object younger than the
 /// grace has a registration possibly still in flight behind it. Sweeping on age
 /// alone would race an upload and drop an artifact that registered successfully.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn bytes_still_within_the_grace_are_left_alone() {
 	TestDb::run(|mut conn, _url| async move {

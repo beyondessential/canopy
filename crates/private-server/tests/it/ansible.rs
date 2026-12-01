@@ -188,7 +188,7 @@ async fn try_read_served(
 /// shared box whole, the rank asked for, and what is left out (an archived
 /// application, Canopy's own, a machine nothing can reach) or served without an
 /// address.
-// spec: INV#what-a-run-is-served
+// spec: ANSRUN#served-environment
 #[tokio::test(flavor = "multi_thread")]
 async fn serves_each_environment_what_a_run_configures() {
 	commons_tests::server::run(async move |mut conn, _public, private| {

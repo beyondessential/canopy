@@ -64,7 +64,7 @@ impl Artifact {
 	/// An artifact Canopy holds has no location of its own, so it is offered
 	/// Canopy's download endpoint: whoever is offered an artifact is given one
 	/// URL to fetch it from, whichever of the two it turned out to be.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	pub(crate) fn offered(row: ArtifactRow, base: &str, version: &str) -> Self {
 		let download_url = row
 			.download_url
@@ -89,7 +89,7 @@ impl Artifact {
 /// A caller's group is derived from its identity and never taken from the
 /// request, and a caller with no identity, no machine, or no group is offered
 /// the unscoped artifacts alone rather than refused.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 pub(crate) async fn caller_scope(
 	conn: &mut database::diesel_async::AsyncPgConnection,
 	device: Option<AuthDevice>,
@@ -465,7 +465,7 @@ async fn register_for_group(
 
 	// Under the id the artifact already has where one is registered, so a rebuild
 	// lands where the build it replaces was.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	let existing = ArtifactRow::id_for_identity(&mut db, &input).await?;
 	let artifact_id = existing.unwrap_or_else(Uuid::new_v4);
 

@@ -520,7 +520,7 @@ async fn artifact_download_proxy() {
 		// Nonexistent artifact. 404 rather than an error, because an artifact
 		// scoped to a group the caller is not offered has to be answered the
 		// same way, and that answer must not be distinguishable.
-		// spec: ART#who-is-offered-a-group-scoped-artifact
+		// spec: ART#caller-scope
 		let response = public
 			.get("/versions/1.2.3/artifacts/44444444-4444-4444-4444-444444444444/download")
 			.await;
@@ -578,7 +578,7 @@ async fn artifact_download_proxy_with_mock_server() {
 		// Proxied bytes come off the same origin as this server's own HTML
 		// pages, carrying an upstream media type, so they are downloaded rather
 		// than displayed.
-		// spec: ART#where-an-artifact-rests
+		// spec: ART#artifact-storage
 		assert_eq!(
 			response.header("x-content-type-options").to_str().unwrap(),
 			"nosniff"

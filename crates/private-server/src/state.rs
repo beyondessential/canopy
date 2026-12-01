@@ -55,7 +55,7 @@ pub struct AppState {
 	/// Where the bytes of the artifacts Canopy holds rest. `None` where no
 	/// bucket is configured, in which case registering or serving one reports
 	/// that rather than the server failing to start.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	pub artifacts: Option<ArtifactStore>,
 	/// recovery vault recipient public keys (`CANOPY_RECOVERY_VAULT_KEYS`), for the
 	/// verification ceremony. `None` ⇒ the ceremony endpoints 502 (the backups

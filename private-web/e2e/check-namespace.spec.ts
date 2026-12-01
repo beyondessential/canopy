@@ -252,7 +252,7 @@ test.describe("Silences follow the namespace", () => {
 	/// of them. Quieting the centrals' postgres leaves the facilities' postgres
 	/// alerting: they are different checks that happen to share a name.
 	///
-	/// spec: CHK#silences-follow-the-event
+	/// spec: CHK#silence-scopes
 	test("a group silence on one type leaves the other type's check alerting", async ({
 		page,
 		sql,

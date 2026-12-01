@@ -514,7 +514,7 @@ test.describe("machine detail", () => {
 	/// offered are the ones the check applies at — the machine and its group —
 	/// and never one above, silencing everywhere being the check's own ceiling.
 	///
-	/// spec: CHK#silences-follow-the-event
+	/// spec: CHK#silence-scopes
 	test("a machine's check can be silenced from the machine", async ({
 		page,
 		sql,
@@ -618,7 +618,7 @@ test.describe("machine detail", () => {
 
 	/// An application's check is silenced on the application or its group.
 	///
-	/// spec: CHK#silences-follow-the-event
+	/// spec: CHK#silence-scopes
 	test("an application's check offers the application and group scopes", async ({
 		page,
 		sql,

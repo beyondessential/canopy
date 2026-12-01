@@ -1183,7 +1183,7 @@ async fn snapshot_reads_a_split_push_as_split_after_the_machine_moves_on() {
 
 /// A silence on the box is the box's: it does not quiet a same-named check the
 /// application reports about itself, in a past moment any more than now.
-// spec: CHK#silences-follow-the-event
+// spec: CHK#silence-scopes
 #[tokio::test(flavor = "multi_thread")]
 async fn snapshot_reads_the_applications_own_silences_not_the_boxs() {
 	commons_tests::server::run(async |mut conn, _, private| {

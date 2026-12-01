@@ -1,6 +1,6 @@
 //! The host name each member of a served environment goes by: what a run's
 //! limit and output name it by.
-// spec: INV#reaching-a-machine
+// spec: ANSRUN#addresses-and-host-names
 
 use std::collections::BTreeMap;
 

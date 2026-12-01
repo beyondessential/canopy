@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use crate::{CanopyMcp, util::ok_json};
 
-// spec: TRI#how-the-agent-decides
+// spec: TRI#triage-decision
 pub const GUIDANCE: &str = include_str!("alert_triage_guidance.md");
 
 #[derive(Serialize)]
