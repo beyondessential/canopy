@@ -205,6 +205,12 @@ check-api-deps:
         fi
     done
 
+# Check every spec link and heading anchor resolves, and every `spec:` citation
+# in code names a spec and heading that exist. CI runs both.
+check-specs:
+    lychee --offline --include-fragments=anchor-only --no-progress '.workhorse/specs/**/*.md'
+    scripts/check-spec-citations.sh
+
 # Check the committed OpenAPI documents, API client and CRD manifest are what the
 # current code generates. CI runs this; a diff means `just gen-openapi && just
 # gen-api` or `just gen-crds` wasn't run (or wasn't committed).
