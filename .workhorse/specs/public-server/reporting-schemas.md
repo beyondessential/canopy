@@ -98,7 +98,7 @@ In the run it reports, the schema builder MUST register the reporting schema as 
 
 A schema builder MAY register the environment's reports beside it, in the same way, as one archive of type `reports` on platform `any`.
 Canopy MUST refuse a schema builder's registration of an artifact of any other type.
-Canopy MUST NOT offer the reports to any machine (see [ART](../platform/artifacts.md#who-is-offered-a-group-scoped-artifact)).
+Canopy MUST NOT offer the reports to any machine (see [ART](../platform/artifacts.md#caller-scope)).
 
 > [!NOTE]
 > An imported report goes live over whatever an operator has edited in place, so importing the reports into an environment's central is done by hand.
@@ -147,13 +147,13 @@ Canopy MUST retain every build report indefinitely.
 
 ## The offering contract
 
-Canopy MUST offer the device of a Tamanu application's machine the schema for the pair of that machine's environment and the version the application reports running, resolved as any group-scoped artifact is (see [ART](../platform/artifacts.md#who-is-offered-a-group-scoped-artifact)).
+Canopy MUST offer the device of a Tamanu application's machine the schema for the pair of that machine's environment and the version the application reports running, resolved as any group-scoped artifact is (see [ART](../platform/artifacts.md#caller-scope)).
 Canopy MUST resolve the offer from the machine the calling device belongs to, by that machine's group and rank (see [DID](machine-identity.md)).
 Canopy MUST NOT serve a device the schema of an environment other than its machine's.
 
 Canopy MUST offer a facility application the same schema as the central applications of its environment.
 Canopy MUST NOT offer a pending machine a schema that names an environment.
-Where a schema is registered for the group as a whole, Canopy MUST offer a pending machine that schema (see [ART](../platform/artifacts.md#who-is-offered-a-group-scoped-artifact)).
+Where a schema is registered for the group as a whole, Canopy MUST offer a pending machine that schema (see [ART](../platform/artifacts.md#caller-scope)).
 
 The machine agent MUST compare the schema its application runs with the schema it is offered, and MUST apply the offered schema where they differ.
 The machine agent MUST report the result as a check on that application in its [status](statuses.md#status), where it is a check as any other (see [CHK](../monitoring/checks.md)).

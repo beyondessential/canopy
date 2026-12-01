@@ -35,7 +35,7 @@ Canopy MUST raise each of these conditions:
 | an archived week of the audit log reads back missing or changed since it was archived | fails | the week | that week reads back as it was archived | [AUD](../platform/audit-log.md#archive) |
 | one or more group domains fall outside the DNS zones Canopy is configured with | fails when Canopy can read no zones at all, and warns when only some claims are uncovered | | every live group's domains sit within a configured zone again | [DOM](../servers/domains.md#zone-configuration-changes) |
 | the dependencies of one or more tracked repositories have not been read for a day, because the repository cannot be fetched or a lockfile in it cannot be parsed | warns | each repository, and why | each is read again | [VUL](../security/vulnerabilities.md#repository-reads) |
-| the Ansible variable catalogue has not been read for a day, or the copy last published does not read as a catalogue | warns | which of the two | the next good read | [ANSVAR](ansible/variables.md#catalogue-1) |
+| the Ansible variable catalogue has not been read for a day, or the copy last published does not read as a catalogue | warns | which of the two | the next good read | [ANSVAR](ansible/variables.md#catalogue) |
 | a person or a Tamanu has reached its limit on signing in to Tamanu | warns | each person and each Tamanu limited | none is limited | [TSI](tamanu-sign-in.md#signing-in) |
 
 ### Kubernetes cluster relay version

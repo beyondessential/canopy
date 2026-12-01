@@ -253,7 +253,7 @@ Canopy MUST refuse `amend_memory_entry` and `restore_memory_entry` where the ent
 
 | tool | inputs | result |
 | --- | --- | --- |
-| `get_alert_triage_guidance` | none | the guidance by which a [triage agent](../monitoring/alert-triage.md#how-the-agent-decides) triages an incident notification |
+| `get_alert_triage_guidance` | none | the guidance by which a [triage agent](../monitoring/alert-triage.md#triage-decision) triages an incident notification |
 
 The interface's instructions MUST tell a fleet query client to read the guidance before triaging an alert, and to record its verdict with `add_incident_note`.
 

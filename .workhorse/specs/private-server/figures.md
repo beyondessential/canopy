@@ -14,7 +14,7 @@ A fact about a machine or an application, derived from the detail its check sour
 
 ## Sourcing
 
-Canopy MUST derive every [reported figure](#reported-figure) from the detail [check sources](../monitoring/checks.md#sources) report (see [STA](../public-server/statuses.md#health-and-detail)).
+Canopy MUST derive every [reported figure](#reported-figure) from the detail [check sources](../monitoring/checks.md#check-sources) report (see [STA](../public-server/statuses.md#health-and-detail)).
 Canopy MUST NOT offer an operator any means of entering a figure.
 
 Canopy MUST keep each check source's detail as that check source's current report on the target.

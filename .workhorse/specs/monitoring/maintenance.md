@@ -118,7 +118,7 @@ A declaration offered over a target that has an open window of its own MUST be a
 A declaration offered over a target with no window of its own MUST declare at the grain chosen.
 
 A maintenance window declared from an upgrade plan's offer is that plan's window.
-Canopy MUST offer to amend and to lift it, and MUST refuse to move it off the plan's environment (see [UPG](../private-server/upgrade-plans.md#when-a-plan-is-met)).
+Canopy MUST offer to amend and to lift it, and MUST refuse to move it off the plan's environment (see [UPG](../private-server/upgrade-plans.md#meeting-a-plan)).
 Any other window over that environment MUST move as any window does.
 Canopy MUST refuse to move a maintenance window an Ansible run's lease is being served against while that lease is held (see [ANSRUN](../private-server/ansible/runs.md#work-under-way)).
 

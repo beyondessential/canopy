@@ -4,13 +4,9 @@ id: MEM
 
 # Incident memory
 
-These requirements apply to the incident memory: the entries it holds, how they change, who reads and writes them, and the page that presents them.
+These requirements apply to the incident memory, the store of short titled entries that carry knowledge from past incidents to later investigations: the entries it holds, how they change, who reads and writes them, and the page that presents them.
 
 ## Terminology
-
-### Incident memory
-
-The store of short titled entries that carry knowledge from past incidents to later investigations.
 
 ### Memory entry
 

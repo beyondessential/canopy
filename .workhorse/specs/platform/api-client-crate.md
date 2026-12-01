@@ -131,7 +131,7 @@ The request type of a method the ledger holds MUST NOT require anything beyond t
 The generator MUST fail on a ledger entry naming an operation the public API document does not carry.
 The generator MUST fail on a ledger entry whose operation carries no request to widen into.
 
-## Transport
+## Supplied transport
 
 The client crate MUST NOT depend on an HTTP client.
 Every generated method MUST work over whichever transport the consumer supplies.

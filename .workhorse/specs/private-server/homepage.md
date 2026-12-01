@@ -4,13 +4,7 @@ id: HOME
 
 # Homepage
 
-These requirements apply to the page the operator interface opens at its root, the choosing of that page by an operator, and the default given to an operator who has not chosen.
-
-## Terminology
-
-### Homepage
-
-The path within the operator interface that the interface's root opens for an operator.
+These requirements apply to an operator's homepage, the path within the operator interface that the interface's root opens for that operator, the choosing of it, and the default given to an operator who has not chosen.
 
 ## Root page
 

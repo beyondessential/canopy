@@ -20,10 +20,6 @@ A named component that reports checks to Canopy, identified by a short string.
 
 The part of a check's identity, beside its check source and its name, that holds apart checks of one name reported for different kinds of subject.
 
-### Check state
-
-The record Canopy keeps of one check source's check on one target.
-
 ### Check instance
 
 One occurrence of a check's condition on its target, named by a key.

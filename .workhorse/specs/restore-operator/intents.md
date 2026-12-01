@@ -146,7 +146,7 @@ PGRO MUST name every artifact it registered in its report.
 A build that returns no reports MUST still count as built.
 Where Canopy does not accept the reports, PGRO MUST report the schema alone and MUST NOT fail the build.
 
-PGRO MUST report the build's outcome to Canopy with the replica's own health (see [RPT](../public-server/reporting-schemas.md#what-a-build-reports)).
+PGRO MUST report the build's outcome to Canopy with the replica's own health (see [RPT](../public-server/reporting-schemas.md#build-report)).
 A failed build MUST NOT fail the restore: PGRO MUST report a replica that came up healthy and whose build failed as a healthy restore and a failed build.
 
 ## Migrated analytics replica

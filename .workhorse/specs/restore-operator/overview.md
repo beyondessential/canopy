@@ -8,10 +8,6 @@ These requirements apply to PGRO, the [restore consumer](../public-server/restor
 
 ## Terminology
 
-### PGRO
-
-The Kubernetes operator Canopy drives to restore backups into replicas.
-
 ### Restore
 
 One restoration of a snapshot into a database, from which a replica serves until a later restore takes its place.

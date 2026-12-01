@@ -300,7 +300,7 @@ A restore consumer MUST report the outcome of each restore attempt, successful o
 | `health_details` | any JSON value | no | health data of the restore consumer's choosing |
 | `run_id` | UUID | no | the identifier sent with the run's credential requests |
 | `migration` | object | no | the [migration test report](#migration-test-report), under a `migrate` intent |
-| `reporting_schema` | object | no | the build report (see [RPT](reporting-schemas.md#what-a-build-reports)) |
+| `reporting_schema` | object | no | the build report (see [RPT](reporting-schemas.md#build-report)) |
 | `redaction` | object | no | the [redaction report](#redaction-report), for a replica that redacts |
 
 Canopy MUST answer a recorded report with `204` and no body.
@@ -456,7 +456,7 @@ A test is under way, or has ended without reporting, as [Restore-health reportin
 ### Version readiness
 
 Where a test fails and names the migration that failed, Canopy MUST record a known issue against the target version, naming the application and the migration.
-A known issue recorded this way MUST have the same effect on the version's rollout as one an operator files (see [ART](../platform/artifacts.md#what-a-version-offers)).
+A known issue recorded this way MUST have the same effect on the version's rollout as one an operator files (see [ART](../platform/artifacts.md#offered-artifacts)).
 A `failed_migration` that is blank or `unknown` names no migration.
 Canopy MUST NOT record a known issue for a failed test that names no migration.
 Such a test still stands as its pair's verdict.

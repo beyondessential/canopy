@@ -40,7 +40,7 @@ The request body is a JSON object:
 | `health` | array | no | the health checks of a [unified push](#transitional-unified-pushes) |
 | any other member | any | no | a detail field of a unified push or of a [legacy push](#legacy-pushes) |
 
-Canopy MUST refuse a `source` that is not a non-empty string, and a `source` that is a reserved name (see [CHK](../monitoring/checks.md#sources)).
+Canopy MUST refuse a `source` that is not a non-empty string, and a `source` that is a reserved name (see [CHK](../monitoring/checks.md#check-sources)).
 Canopy MUST attribute a push that carries no `source` to `alertd`.
 A check source other than `alertd` MUST send `source`.
 
@@ -52,7 +52,7 @@ In a push that carries `machine`, Canopy MUST NOT read `health` or any member ou
 
 A status is its check source's complete set of checks for each target it describes, as [CHK](../monitoring/checks.md#reporting-semantics) defines.
 
-Canopy MUST treat a push by the ingest mode of its check source (see [CHK](../monitoring/checks.md#source-policy)):
+Canopy MUST treat a push by the ingest mode of its check source (see [CHK](../monitoring/checks.md#check-source-policy)):
 
 | ingest mode | treatment of the push |
 | --- | --- |
@@ -233,7 +233,7 @@ Canopy answers an accepted push with status 200 and a JSON object:
 | `backup_now` | array of string | always | the backup types the machine is to back up now (see [BAK](backup.md)) |
 | `check_severities` | object | always | the treatment of each check, keyed by bare check name |
 | `tags` | object | always | the effective tags of the target the push describes, each value a string |
-| `names` | object | always | the DNS names each application on the machine is entitled to act on (see [DNS](dns-names.md#what-an-application-may-act-on)) |
+| `names` | object | always | the DNS names each application on the machine is entitled to act on (see [DNS](dns-names.md#entitlements)) |
 | `machine` | object | for a push that carries `machine` | the answer about the machine |
 | `applications` | object | for a push that carries `machine` | the answer about each application the push described, keyed by the key the push named it by |
 

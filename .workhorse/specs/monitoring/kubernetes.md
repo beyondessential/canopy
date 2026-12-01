@@ -139,7 +139,7 @@ Canopy MUST keep a draft until an administrator removes it.
 
 The operator interface MUST give each registered Kubernetes cluster a page of its own, addressed as [FLT](../servers/overview.md#navigation) defines.
 The page MUST present the Kubernetes cluster's health, its reachability, the checks filed against it with the controls each check carries (see [CHK](checks.md#operator-controls)), and the applications the Kubernetes cluster hosts.
-The operator interface MUST NOT present a Kubernetes cluster's checks on an application (see [CHK](checks.md#each-check-is-held-at-one-grain)).
+The operator interface MUST NOT present a Kubernetes cluster's checks on an application (see [CHK](checks.md#filing-target)).
 
 The page MUST present how long the Kubernetes cluster may go unheard before it is unreachable, and MUST offer an administrator to set it.
 Canopy MUST refuse a threshold that is not positive.
@@ -196,7 +196,7 @@ The version of the check suite a harvest runs is a property of the Kubernetes cl
 ## Checks determined about the substrate
 
 Under the `kubernetes` check source, a Kubernetes cluster relay MUST determine checks about the substrate, and MUST file each at the grain its condition holds for.
-Canopy MUST accept the `kubernetes` check source from a Kubernetes cluster relay only (see [CHK](checks.md#sources)).
+Canopy MUST accept the `kubernetes` check source from a Kubernetes cluster relay only (see [CHK](checks.md#check-sources)).
 A check of the `kubernetes` check source MUST register already reviewed, with the policy and documentation its condition warrants.
 Each of its check names MUST be one catalogue entry across the fleet, whichever Kubernetes cluster or application it is filed against (see [CHK](checks.md#names)).
 
