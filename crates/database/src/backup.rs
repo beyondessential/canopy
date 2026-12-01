@@ -6,6 +6,7 @@
 //! - [`schedules`] — where schedules are stored and how a machine's resolves.
 //! - [`staleness`] — staleness scan over reported runs + maintenance staleness.
 //! - [`reconcile`] — reconcile device reports against repo inventory.
+//! - [`wal`] — the WAL archiving switch, archives, and schedule chains.
 //!
 //! Alerting goes through [`crate::issues::file_check`], which grades
 //! each observation through the operator's check policy and bypasses the
@@ -18,6 +19,8 @@ pub mod reconcile;
 pub mod refs;
 pub mod schedules;
 pub mod staleness;
+pub mod wal;
+pub mod wal_detection;
 
 use commons_errors::Result;
 use diesel_async::AsyncPgConnection;
@@ -31,6 +34,7 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 	let mut filed = staleness::sweep(db, &rows).await?;
 	filed += reconcile::sweep(db, &rows).await?;
 	filed += crate::restore::sweep_restore_checks(db).await?;
+	filed += wal_detection::sweep(db).await?;
 	// Not counted in `filed`: this one files per group rather than per event,
 	// and its own instances are pairs.
 	crate::reporting_schemas::sweep(db).await?;

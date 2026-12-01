@@ -9,14 +9,18 @@ use commons_errors::Result;
 use commons_types::{
 	Uuid,
 	backup::{
-		BackupConfigStatus, BackupType,
+		ArchiveState, BackupConfigStatus, BackupType,
 		schedule::{Schedule, schedule_seed},
 	},
 	server::{app_type::ApplicationType, rank::ServerRank, tags::TagMap},
 };
 use database::{
 	BackupRequest, BackupRun, BackupTypeDefault, MachineBackupCapability, ServerGroupBackupConfig,
-	ServerGroupBackupSchedule, backup::schedules::ScheduleBook,
+	ServerGroupBackupSchedule,
+	backup::{
+		schedules::ScheduleBook,
+		wal::{WalArchive, named_clusters},
+	},
 };
 use diesel_async::AsyncPgConnection;
 use jiff::{SignedDuration, Timestamp};
@@ -200,6 +204,7 @@ pub async fn backups_due_now_for_machine(
 
 	let book = ScheduleBook::load(db, Some(&[group_id]), Some(&[machine_id])).await?;
 	let latest = BackupRun::latest_success_by_type_for_machine(db, machine_id).await?;
+	let archives = WalArchive::current_for_machine(db, machine_id).await?;
 	for cap in MachineBackupCapability::list_for_machine(db, machine_id).await? {
 		if !cap.enabled {
 			continue;
@@ -213,7 +218,9 @@ pub async fn backups_due_now_for_machine(
 		// asked to back up.
 		let last = latest.get(&cap.r#type).map(|r| r.anchor());
 		let seed = schedule_seed(machine_id, cap.r#type.as_str());
-		if schedule.is_due(seed, now, last) {
+		if schedule.is_due(seed, now, last)
+			|| archive_wants_base_backup(&archives, group_id, &cap.r#type, now, last)
+		{
 			due.insert(cap.r#type);
 		}
 	}
@@ -221,6 +228,58 @@ pub async fn backups_due_now_for_machine(
 	let mut out: Vec<BackupType> = due.into_iter().collect();
 	out.sort_by(|a, b| a.as_str().cmp(b.as_str()));
 	Ok(out)
+}
+
+/// Whether one of a machine's archives makes its base backup type due
+/// whatever the schedule: an event since the latest success (the cluster
+/// starting to archive, stalling, a new timeline, or a gap no base backup
+/// follows), or a stall with the latest success a day old.
+// spec: BKO#when-a-backup-is-due
+pub fn archive_wants_base_backup(
+	archives: &[WalArchive],
+	group_id: Uuid,
+	r#type: &BackupType,
+	now: Timestamp,
+	last: Option<Timestamp>,
+) -> bool {
+	archives.iter().any(|a| {
+		if !a.current
+			|| a.group_id != group_id
+			|| &a.base_type != r#type
+			|| a.state() != ArchiveState::Archiving
+		{
+			return false;
+		}
+		let since_event = a
+			.base_due_since
+			.is_some_and(|event| last.is_none_or(|last| last < event));
+		let daily_while_stalled = a.stalled_since.is_some()
+			&& last.is_none_or(|last| now.duration_since(last) >= STALLED_DAILY);
+		since_event || daily_while_stalled
+	})
+}
+
+/// While an archive is stalled, its base backup type is due once a day.
+const STALLED_DAILY: SignedDuration = SignedDuration::from_hours(24);
+
+/// The system identifiers of the clusters a machine should archive WAL for.
+/// Nothing while the group's configuration is not ready, since there is
+/// nowhere to archive to.
+// spec: BAK#enabling-archiving
+pub async fn wal_archive_for_machine(
+	db: &mut AsyncPgConnection,
+	machine_id: Uuid,
+	group_id: Uuid,
+) -> Result<Vec<String>> {
+	match ServerGroupBackupConfig::get(db, group_id).await? {
+		Some(cfg) if cfg.status == BackupConfigStatus::Ready => {}
+		_ => return Ok(Vec::new()),
+	}
+	Ok(named_clusters(db, machine_id, group_id)
+		.await?
+		.into_iter()
+		.map(|a| a.system_identifier)
+		.collect())
 }
 
 /// The three `billing.*` pod labels spawned Jobs carry for AWS cost allocation.

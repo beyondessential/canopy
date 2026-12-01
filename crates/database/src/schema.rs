@@ -215,6 +215,21 @@ diesel::table! {
 }
 
 diesel::table! {
+	backup_archiving_schedules (id) {
+		id -> Int8,
+		layer -> Text,
+		#[sql_name = "type"]
+		type_ -> Text,
+		group_id -> Nullable<Uuid>,
+		machine_id -> Nullable<Uuid>,
+		interval -> Nullable<Interval>,
+		cron -> Nullable<Text>,
+		zone -> Nullable<Text>,
+		updated_at -> Timestamptz,
+	}
+}
+
+diesel::table! {
 	backup_credential_issuances (id) {
 		id -> Int8,
 		device_id -> Uuid,
@@ -398,6 +413,7 @@ diesel::table! {
 		zone -> Nullable<Text>,
 		changed_by -> Nullable<Text>,
 		changed_at -> Timestamptz,
+		chain -> Text,
 	}
 }
 
@@ -760,6 +776,16 @@ diesel::table! {
 		machine_id -> Uuid,
 		timezone -> Text,
 		changed_at -> Timestamptz,
+	}
+}
+
+diesel::table! {
+	machine_schedule_chain (machine_id, type_) {
+		machine_id -> Uuid,
+		#[sql_name = "type"]
+		type_ -> Text,
+		chain -> Text,
+		since -> Timestamptz,
 	}
 }
 
@@ -1393,6 +1419,61 @@ diesel::table! {
 	}
 }
 
+diesel::table! {
+	wal_archive_spans (archive_id, first_segment) {
+		archive_id -> Uuid,
+		timeline -> Int8,
+		first_segment -> Text,
+		last_segment -> Text,
+		first_landed_at -> Timestamptz,
+		last_landed_at -> Timestamptz,
+	}
+}
+
+diesel::table! {
+	wal_archives (id) {
+		id -> Uuid,
+		group_id -> Uuid,
+		machine_id -> Uuid,
+		system_identifier -> Text,
+		base_type -> Text,
+		major_version -> Int4,
+		segment_size -> Int8,
+		state -> Text,
+		not_ready_reason -> Nullable<Text>,
+		timeline -> Nullable<Int8>,
+		written_lsn -> Nullable<Text>,
+		writing_segment -> Nullable<Text>,
+		last_archived_segment -> Nullable<Text>,
+		last_archived_at -> Nullable<Timestamptz>,
+		current -> Bool,
+		first_reported_at -> Timestamptz,
+		last_reported_at -> Timestamptz,
+		state_since -> Timestamptz,
+		timelines_seen -> Array<Nullable<Int8>>,
+		pending_segment -> Nullable<Text>,
+		pending_since -> Nullable<Timestamptz>,
+		stalled_since -> Nullable<Timestamptz>,
+		base_due_since -> Nullable<Timestamptz>,
+		inspected_at -> Nullable<Timestamptz>,
+		size_bytes -> Nullable<Int8>,
+		newest_segment -> Nullable<Text>,
+		newest_landed_at -> Nullable<Timestamptz>,
+		history_timelines -> Array<Nullable<Int8>>,
+	}
+}
+
+diesel::table! {
+	wal_archiving_switch (id) {
+		id -> Int8,
+		server_group_id -> Nullable<Uuid>,
+		machine_id -> Nullable<Uuid>,
+		enabled -> Bool,
+		set_by -> Nullable<Text>,
+		set_at -> Timestamptz,
+	}
+}
+
 diesel::joinable!(ansible_leases -> server_groups (server_group_id));
 diesel::joinable!(ansible_variables -> machines (machine_id));
 diesel::joinable!(ansible_variables -> server_groups (server_group_id));
@@ -1405,6 +1486,8 @@ diesel::joinable!(applications -> machines (machine_id));
 diesel::joinable!(artifacts -> devices (device_id));
 diesel::joinable!(artifacts -> server_groups (group_id));
 diesel::joinable!(artifacts -> versions (version_id));
+diesel::joinable!(backup_archiving_schedules -> machines (machine_id));
+diesel::joinable!(backup_archiving_schedules -> server_groups (group_id));
 diesel::joinable!(backup_credential_issuances -> devices (device_id));
 diesel::joinable!(backup_credential_issuances -> server_groups (group_id));
 diesel::joinable!(backup_maintenance_runs -> server_groups (group_id));
@@ -1455,6 +1538,7 @@ diesel::joinable!(machine_package_reports -> machines (machine_id));
 diesel::joinable!(machine_packages -> machine_package_reports (machine_id));
 diesel::joinable!(machine_reported_detail -> machines (machine_id));
 diesel::joinable!(machine_reported_timezone -> machines (machine_id));
+diesel::joinable!(machine_schedule_chain -> machines (machine_id));
 diesel::joinable!(machines -> devices (device_id));
 diesel::joinable!(machines -> server_groups (group_id));
 diesel::joinable!(maintenance_window_moves -> applications (application_id));
@@ -1513,6 +1597,11 @@ diesel::joinable!(vulnerability_decision_withdrawals -> vulnerability_decisions 
 diesel::joinable!(vulnerability_items -> vulnerabilities (vulnerability_id));
 diesel::joinable!(vulnerability_lapses -> vulnerability_decisions (decision_id));
 diesel::joinable!(vulnerability_matches -> vulnerabilities (vulnerability_id));
+diesel::joinable!(wal_archive_spans -> wal_archives (archive_id));
+diesel::joinable!(wal_archives -> machines (machine_id));
+diesel::joinable!(wal_archives -> server_groups (group_id));
+diesel::joinable!(wal_archiving_switch -> machines (machine_id));
+diesel::joinable!(wal_archiving_switch -> server_groups (server_group_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
 	access_list_entries,
@@ -1527,6 +1616,7 @@ diesel::allow_tables_to_appear_in_same_query!(
 	applications,
 	artifacts,
 	audit_entries,
+	backup_archiving_schedules,
 	backup_credential_issuances,
 	backup_maintenance_runs,
 	backup_recovery_verifications,
@@ -1567,6 +1657,7 @@ diesel::allow_tables_to_appear_in_same_query!(
 	machine_packages,
 	machine_reported_detail,
 	machine_reported_timezone,
+	machine_schedule_chain,
 	machines,
 	maintenance_window_moves,
 	maintenance_windows,
@@ -1612,4 +1703,7 @@ diesel::allow_tables_to_appear_in_same_query!(
 	vulnerability_lapses,
 	vulnerability_matches,
 	vulnerability_suggestions,
+	wal_archive_spans,
+	wal_archives,
+	wal_archiving_switch,
 );

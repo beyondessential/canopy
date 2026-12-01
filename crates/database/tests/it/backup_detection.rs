@@ -519,6 +519,7 @@ fn scan_row(
 			zone: None,
 			since: None,
 			layers_since: None,
+			chain: Default::default(),
 		},
 		config_created_at,
 		machine_registered_at: None,

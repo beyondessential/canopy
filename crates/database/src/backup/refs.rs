@@ -129,6 +129,34 @@ pub const REDACTION: &str = "redaction";
 // spec: RPT#alerting
 pub const REPORTING_SCHEMA: &str = "reporting-schema";
 
+/// A cluster reporting itself archiving has held a completed WAL segment
+/// unarchived for more than twelve hours. Machine-scoped, `Warning`, does not
+/// escalate. One check per machine with its archives as instances.
+// spec: BKJ#detection
+pub const WAL_STALLED: &str = "backup-wal-stalled";
+
+/// An archive's newest gap has no base backup after it, so its newest WAL is
+/// not reachable by point-in-time recovery. Machine-scoped, `Warning`, does not
+/// escalate. One check per machine with its archives as instances.
+// spec: BKJ#detection
+pub const WAL_GAP: &str = "backup-wal-gap";
+
+/// A cluster reported archiving a segment that an inspection of its archive
+/// taken since does not find. Machine-scoped, `Warning`, does not escalate.
+/// One check per machine with its archives as instances.
+// spec: BKJ#detection
+pub const WAL_RECONCILE: &str = "backup-wal-reconcile";
+
+/// A cluster the WAL archiving switch covers has reported itself not ready, or
+/// waiting on a postgres restart, for more than a day. Machine-scoped,
+/// `Warning`, does not escalate. One check per machine with its archives as
+/// instances.
+// spec: BKJ#detection
+pub const WAL_PENDING: &str = "backup-wal-pending";
+
+/// Every WAL archive check.
+pub const WAL_CHECKS: [&str; 4] = [WAL_STALLED, WAL_GAP, WAL_RECONCILE, WAL_PENDING];
+
 // --- shipped documentation (seeded into the catalog on first filing) ---
 
 pub const STALENESS_DOC: &str = "## Description
@@ -347,3 +375,55 @@ A replica of this server's data was declared to be served de-identified, and its
 For a partial redaction, treat the replica as carrying real data until the skipped columns are identified from the consumer's logs — a column is usually skipped because its masking doesn't fit its type, which is a fix to the manifest.
 
 For a failed one, the usual cause is the manifest being unreachable or not published for the version restored. Check that the version has a published manifest; a replica in this state stays on stale data indefinitely rather than serving anything unmasked.";
+
+pub const WAL_STALLED_DOC: &str = "## Description
+
+A postgres cluster that reports itself archiving WAL has held a completed segment it has not archived for more than twelve hours. The segment it is still writing is not counted, so neither a busy server nor an idle one raises this.
+
+## Results
+
+- **warn** — a completed segment has waited more than twelve hours; recovers once the cluster reports every completed segment archived.
+
+While stalled, the cluster's base backup type is due at once and then daily, and the machine follows its ordinary schedule rather than the archiving one.
+
+## Solve
+
+Check the device's bestool logs for archive upload failures, and that the machine can reach its group's bucket. Postgres keeps WAL it has not archived, so watch the cluster's disk while this is raised.";
+
+pub const WAL_GAP_DOC: &str = "## Description
+
+The archive is missing a run of WAL segments, and none of its base backups was taken after the gap, so point-in-time recovery cannot reach its newest WAL. The base backups before the gap still restore.
+
+## Results
+
+- **warn** — the newest gap has no base backup after it; recovers once a base backup is taken after the gap. Older gaps are shown with the archive and not raised.
+
+The cluster's base backup type is due at once while this is raised.
+
+## Solve
+
+A gap is WAL that never reached the archive, typically after archiving was switched off and on again or WAL was removed from the server by hand. Confirm a base backup runs (it is requested automatically), and run one by hand if it does not.";
+
+pub const WAL_RECONCILE_DOC: &str = "## Description
+
+The cluster reported archiving a segment that an inspection of its archive, taken after that report, does not find. The device's account of what is offsite is wrong.
+
+## Results
+
+- **warn** — the last segment the cluster reported archiving is not in the archive; recovers when a later inspection finds what the cluster reports.
+
+## Solve
+
+Check the device's bestool logs for the upload of that segment, and that it archives to the destination Canopy gives it.";
+
+pub const WAL_PENDING_DOC: &str = "## Description
+
+The WAL archiving switch is on for this machine, but the cluster has reported itself not ready, or waiting on a postgres restart, for more than a day.
+
+## Results
+
+- **warn** — the cluster has not started archiving for over a day; recovers once it reports archiving, or the switch is turned off.
+
+## Solve
+
+A cluster not ready names its reason: change the postgres settings it names. A cluster waiting on a restart starts archiving at postgres's next restart, so schedule one.";

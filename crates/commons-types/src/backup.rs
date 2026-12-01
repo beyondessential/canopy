@@ -21,6 +21,7 @@ use diesel::{
 use serde::{Deserialize, Serialize};
 
 pub mod schedule;
+pub mod wal;
 
 /// Generate a closed string-valued enum stored as Postgres `TEXT`, with the
 /// `Display`/`FromStr`/`FromSql`/`ToSql` plumbing the `Severity` pattern uses.
@@ -117,9 +118,47 @@ text_enum! {
 		/// The credential is for reading existing data, or the run read it.
 		/// Access is read-only.
 		Restore = "restore",
+		/// The credential is for archiving a postgres cluster's WAL under the
+		/// machine's own archive destination. Access is put and get only. No run
+		/// is reported for it.
+		Archive = "archive",
 	}
 	default = Backup;
-	error BackupPurposeFromStringError = "invalid backup purpose; expected one of: backup, restore";
+	error BackupPurposeFromStringError = "invalid backup purpose; expected one of: backup, restore, archive";
+}
+
+text_enum! {
+	/// Where a postgres cluster stands with WAL archiving, as the agent that
+	/// runs backups reports it.
+	// spec: BAK#archivable-clusters
+	pub enum ArchiveState {
+		/// The cluster's settings prevent archiving and the agent does not
+		/// change them itself.
+		NotReady = "not-ready",
+		/// The cluster can archive and has not been asked to.
+		Ready = "ready",
+		/// The cluster has been asked to archive, and archiving takes effect at
+		/// postgres's next restart.
+		WaitingRestart = "waiting-restart",
+		/// Every segment the cluster completes is sent to the archive.
+		Archiving = "archiving",
+	}
+	default = NotReady;
+	error ArchiveStateFromStringError = "invalid archive state; expected one of: not-ready, ready, waiting-restart, archiving";
+}
+
+text_enum! {
+	/// Which of a machine's two schedule chains for a type applies: the
+	/// ordinary one, or the one used while the type's cluster archives WAL.
+	// spec: BKO#while-wal-is-archived
+	pub enum ScheduleChain {
+		/// The ordinary schedule.
+		Ordinary = "ordinary",
+		/// The schedule used while WAL is archived.
+		Archiving = "archiving",
+	}
+	default = Ordinary;
+	error ScheduleChainFromStringError = "invalid schedule chain; expected one of: ordinary, archiving";
 }
 
 text_enum! {

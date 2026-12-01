@@ -4,7 +4,7 @@
 
 use commons_tests::db::TestDb;
 use commons_types::backup::{
-	BackupConfigStatus, BackupType,
+	BackupConfigStatus, BackupType, ScheduleChain,
 	schedule::{EffectiveSchedule, Schedule, ScheduleLayer, ZoneSource},
 };
 use database::{
@@ -279,9 +279,14 @@ async fn every_change_to_a_layer_is_recorded_with_who() {
 			.await
 			.unwrap();
 
-		let changes = ScheduleChange::list_for_layer(&mut conn, LayerKey::Machine(machine), &pg())
-			.await
-			.unwrap();
+		let changes = ScheduleChange::list_for_layer(
+			&mut conn,
+			LayerKey::Machine(machine),
+			ScheduleChain::Ordinary,
+			&pg(),
+		)
+		.await
+		.unwrap();
 		let summary: Vec<(Option<Schedule>, Option<String>)> = changes
 			.iter()
 			.map(|c| (c.schedule(), c.changed_by.clone()))
@@ -297,10 +302,14 @@ async fn every_change_to_a_layer_is_recorded_with_who() {
 		);
 
 		// Another layer's changes are not this layer's.
-		let group_changes =
-			ScheduleChange::list_for_layer(&mut conn, LayerKey::Group(group), &pg())
-				.await
-				.unwrap();
+		let group_changes = ScheduleChange::list_for_layer(
+			&mut conn,
+			LayerKey::Group(group),
+			ScheduleChain::Ordinary,
+			&pg(),
+		)
+		.await
+		.unwrap();
 		assert!(group_changes.is_empty());
 	})
 	.await;
@@ -312,10 +321,15 @@ async fn every_change_to_a_layer_is_recorded_with_who() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_fleet_default_records_schedule_changes_only() {
 	TestDb::run(|mut conn, _url| async move {
-		let before = ScheduleChange::list_for_layer(&mut conn, LayerKey::Fleet, &pg())
-			.await
-			.unwrap()
-			.len();
+		let before = ScheduleChange::list_for_layer(
+			&mut conn,
+			LayerKey::Fleet,
+			ScheduleChain::Ordinary,
+			&pg(),
+		)
+		.await
+		.unwrap()
+		.len();
 		schedules::upsert_default(&mut conn, new_default(&nightly(Some("UTC"))), Some("ann@x"))
 			.await
 			.unwrap();
@@ -324,9 +338,14 @@ async fn the_fleet_default_records_schedule_changes_only() {
 		schedules::upsert_default(&mut conn, same, Some("bob@x"))
 			.await
 			.unwrap();
-		let after = ScheduleChange::list_for_layer(&mut conn, LayerKey::Fleet, &pg())
-			.await
-			.unwrap();
+		let after = ScheduleChange::list_for_layer(
+			&mut conn,
+			LayerKey::Fleet,
+			ScheduleChain::Ordinary,
+			&pg(),
+		)
+		.await
+		.unwrap();
 		assert_eq!(after.len(), before + 1);
 		assert_eq!(after[0].changed_by.as_deref(), Some("ann@x"));
 	})
@@ -359,10 +378,15 @@ async fn a_refused_schedule_is_not_stored() {
 			);
 		}
 		assert!(
-			ScheduleChange::list_for_layer(&mut conn, LayerKey::Machine(machine), &pg())
-				.await
-				.unwrap()
-				.is_empty()
+			ScheduleChange::list_for_layer(
+				&mut conn,
+				LayerKey::Machine(machine),
+				ScheduleChain::Ordinary,
+				&pg()
+			)
+			.await
+			.unwrap()
+			.is_empty()
 		);
 	})
 	.await;
@@ -773,6 +797,7 @@ fn cron_row(since: Option<&str>, last_success: Option<&str>) -> ScanRow {
 			)),
 			since: since.map(ts),
 			layers_since: since.map(ts),
+			chain: Default::default(),
 		},
 		config_created_at: ts("2026-09-01T00:00:00Z"),
 		machine_registered_at: None,

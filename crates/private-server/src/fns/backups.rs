@@ -22,6 +22,7 @@ use commons_types::{
 	Uuid,
 	backup::{
 		BackupConfigStatus, BackupPlacement, BackupPurpose, BackupRepoMode, BackupType, RunOutcome,
+		ScheduleChain,
 		schedule::{
 			CronExpr, EffectiveSchedule, NextBackup, Schedule, ScheduleLayer, ZoneUsed,
 			resolve_zone, schedule_seed,
@@ -1806,6 +1807,10 @@ pub struct ScheduleHistoryArgs {
 	pub group_id: Option<Uuid>,
 	/// The machine, for the `machine` layer.
 	pub machine_id: Option<Uuid>,
+	/// Which chain's layer: the ordinary schedule (the default) or the one used
+	/// while WAL is archived.
+	#[serde(default)]
+	pub chain: ScheduleChain,
 }
 
 /// One change to a schedule layer.
@@ -1853,7 +1858,7 @@ pub async fn schedule_history(
 		}
 	};
 	let mut conn = state.db.get().await?;
-	let changes = ScheduleChange::list_for_layer(&mut conn, key, &args.r#type).await?;
+	let changes = ScheduleChange::list_for_layer(&mut conn, key, args.chain, &args.r#type).await?;
 	Ok(Json(
 		changes
 			.into_iter()
