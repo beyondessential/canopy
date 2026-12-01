@@ -4,108 +4,153 @@ id: INT
 
 # Restore intents
 
-pgro advertises four intents to Canopy.
-Each names what a replica restored for it is for, the semantics it opts into, and the parameters an operator fills in when declaring a replica (see [RST](../public-server/restore-replicas.md), "Consumer capabilities").
-Canopy dispatches only the intents pgro advertises, and applies the behaviour of the semantics it recognises.
+These requirements apply to the [intents](../public-server/restore-replicas.md#intent) [PGRO](overview.md) advertises to Canopy, the parameters of each, and how PGRO sizes, migrates and builds from the replicas of each.
 
 ## The intents
 
-The four intents are `verify`, `upgrade`, `analytics` and `reporting-schema`.
+PGRO MUST advertise these intents, each with these [semantics](../public-server/restore-replicas.md#semantics), and no other:
 
-`verify` restores a snapshot, proves it comes up healthy, and discards the replica.
-It takes no parameters.
+| intent | semantics | handling of a replica |
+| --- | --- | --- |
+| `verify` | `check`, `once` | restore the snapshot, prove it comes up healthy, discard the replica |
+| `upgrade` | `check`, `once`, `migrate` | restore the snapshot, apply the target version's schema migrations to it, discard the replica |
+| `analytics` | `check`, `url`, `redact` | keep a read-only query replica restored from the latest snapshot, following new snapshots as they arrive |
+| `reporting-schema` | `check`, `once`, `migrate`, `reporting-schema` | restore the snapshot, migrate it to the version Canopy names, build a Tamanu reporting schema against it, register the result with Canopy, discard the replica |
 
-`upgrade` restores a snapshot, applies a target version's schema migrations to it to prove the upgrade survives the group's own data, and discards the replica.
-It takes the starting state its migration runs against: the schemas dropped from the restore before the migration, and SQL run against it first.
-The defaults model what a real upgrade of a Tamanu application does before its migrations, dropping the reporting schema whose views block the migration and clearing the server identity and the values encrypted under another key that a copy cannot read.
+PGRO MUST report the tailnet address of an exposed `analytics` replica as the `url` member of its health data.
 
-`analytics` keeps a long-lived read-only query replica restored from the latest snapshot, following new snapshots as they arrive.
-It is parametrised by restore cadence, exposure on the tailnet, resource sizing, storage headroom and caps, extra users, persistent schemas, a migration target with the starting state its migration runs against, and how long to wait for the replica to become ready.
-Persistent schemas are migrated into each restore and kept across restores.
-An exposed replica is reachable on the tailnet under a host name derived from its name.
-Redaction is an option Canopy controls on a replica, and the parameters that locate the masking manifest and resolve its version are set by Canopy (see [RST](../public-server/restore-replicas.md), "Redaction").
+## Parameters
 
-`reporting-schema` restores a snapshot, migrates it to the version Canopy names, builds a Tamanu reporting schema against it, registers the result to Canopy, and discards the replica.
-It takes the image that runs the build as a parameter, and the same starting-state parameters as `upgrade`.
+`verify` takes no parameters.
 
-## Semantics
+`upgrade` takes:
 
-Each intent opts into the semantics below, whose behaviour Canopy defines (see [RST](../public-server/restore-replicas.md), "Semantics").
+| parameter | type | default | meaning |
+| --- | --- | --- | --- |
+| `pre_migrate_drop_schemas` | `text` | `reporting` | comma-separated schemas dropped from the restore before its migration |
+| `pre_migrate_sql` | `text` | SQL that clears the server identity and deletes the values encrypted under a key the copy does not hold | SQL run against the restore after those drops and before its migration |
 
-| Intent | Semantics |
-| --- | --- |
-| `verify` | `check`, `once` |
-| `upgrade` | `check`, `once`, `migrate` |
-| `analytics` | `check`, `url`, `redact` |
-| `reporting-schema` | `check`, `once`, `migrate`, `reporting-schema` |
+> [!NOTE]
+> The defaults give a restore the starting state an upgrade of a Tamanu application gives its database before the migrations run.
+> The views of the reporting schema block the migration, and a copy cannot read values encrypted under the key of the application it was copied from.
 
-A replica of an intent carrying `url` reports a link to itself, which for an exposed replica is its address on the tailnet.
+`reporting-schema` takes the two parameters of `upgrade`, with the same defaults, and:
+
+| parameter | type | default | meaning |
+| --- | --- | --- | --- |
+| `builder_image` | `text` | none | the image that runs the build |
+
+`analytics` takes:
+
+| parameter | type | default | meaning |
+| --- | --- | --- | --- |
+| `minimum_ttl` | `duration` | 2 hours | the shortest time between one restore completing and the next starting |
+| `switchover_grace` | `duration` | 2 minutes | the wait between a switchover and the deletion of the restore it replaced |
+| `expose` | `boolean` | `false` | whether the replica is reachable on the tailnet |
+| `storage_size_maximum` | `bytes` | none | the cap on the restore volume (see [Restore volume sizing](#restore-volume-sizing)) |
+| `storage_headroom_percent` | `integer` | `10` | the headroom on the restore volume |
+| `memory_request` | `bytes` | none | the Postgres memory request (see [Analytics resource sizing](#analytics-resource-sizing)) |
+| `memory_limit` | `bytes` | none | the Postgres memory limit |
+| `cpu_request` | `text` | none | the Postgres CPU request, as a Kubernetes quantity |
+| `cpu_limit` | `text` | none | the Postgres CPU limit, as a Kubernetes quantity |
+| `resources_maximum` | `bytes` | none | the cap on the memory derived from the snapshot |
+| `deployment_ready_timeout` | `duration` | none | how long a restore's Postgres may take to become ready before the restore fails |
+| `extra_users` | `text` | none | the extra users (see [USER](replica-users.md#extra-users)) |
+| `persistent_schemas` | `text` | none | comma-separated schemas kept across restores |
+| `migrate_to` | `text` | none | a Tamanu version each restore is migrated to (see [Migrated analytics replica](#migrated-analytics-replica)) |
+| `pre_migrate_drop_schemas` | `text` | none | as for `upgrade` |
+| `pre_migrate_sql` | `text` | none | as for `upgrade` |
+| `redaction_manifest_url` | `text` | none | set by Canopy (see [RST](../public-server/restore-replicas.md#redaction)) |
+| `redaction_version_query` | `text` | none | set by Canopy |
+| `redaction_version_fallback_to_base` | `boolean` | `false` | set by Canopy |
+
+PGRO MUST carry each persistent schema from the previous restore into each new restore.
+PGRO MUST make an exposed replica reachable on the tailnet under the host name `infra-replica-<name>`, where `<name>` is the name of the replica's declaration.
+PGRO MUST redact a replica whose `redaction_manifest_url` is set, and MUST NOT redact one whose `redaction_manifest_url` is unset.
 
 ## Analytics resource sizing
 
-An analytics replica's Postgres pod is sized from its snapshot unless the operator pins it, and the parameters that pin a resource touch only the resource they name.
-Postgres memory is derived from the snapshot size, floored by the intent's memory floor and capped by `resources_maximum`, and is requested and limited at the same value.
-The CPU request comes from the intent's floor, a fraction of a core sized for an idle query replica, and no CPU limit is set, so bursts draw on the node's spare CPU.
-`cpu_request` and `cpu_limit` set the Postgres CPU request and limit, and leave memory derived from the snapshot.
-`memory_request` and `memory_limit` pin Postgres memory in place of the derived value, and setting only one of them pins both request and limit to that value.
-A sizing change reaches the replica's running Postgres pod as soon as the replica's configuration carries it, restarting the pod, without waiting for the next restore.
+PGRO MUST derive an `analytics` replica's Postgres memory from the size of its snapshot, no lower than the intent's memory floor and no higher than `resources_maximum`.
+PGRO MUST request and limit the derived memory at the same value.
+PGRO MUST take the CPU request from the intent's floor, and MUST NOT set a CPU limit.
+
+`cpu_request` and `cpu_limit` MUST set the Postgres CPU request and limit, and MUST leave memory derived from the snapshot.
+`memory_request` and `memory_limit` MUST set Postgres memory in place of the derived value.
+Where only one of `memory_request` and `memory_limit` is set, PGRO MUST set both the request and the limit to that value.
+
+PGRO MUST apply a change of sizing to the replica's running Postgres pod as soon as the replica's configuration carries it, restarting the pod, and MUST NOT wait for the next restore.
 
 ## Restore volume sizing
 
-Each restore gets a volume of its own, sized when the restore is created from what is known to land on it.
-For a restore that nothing is written into, that is the snapshot.
-For one that carries persistent schemas or runs a migration, it is the snapshot together with the persistent schemas as measured when they were last migrated into a restore.
+PGRO MUST give each [restore](overview.md#restore) a volume of its own, sized when the restore is created.
+The contents the volume is sized for are:
 
-The volume is those contents plus a headroom that is a percentage of them, and a restore that is written into gets a further fixed 5Gi.
-The headroom is ten percent unless an analytics replica's `storage_headroom_percent` parameter sets another, so that a replica whose workload builds data in place between restores can be given the room it needs.
-Every intent has a smallest volume it will provision, and a restore whose computed size is below it gets that size instead.
+- the snapshot, for a restore nothing is written into;
+- the snapshot and the persistent schemas as measured when they were last carried into a restore, for a restore that carries persistent schemas or runs a migration.
 
-`storage_size_maximum` caps the volume.
-A restore whose contents do not fit under the cap at the default headroom fails rather than being given a volume it would fill partway through.
-Headroom asked for beyond the default is spare room rather than data, so where it would take the volume over the cap the volume is the cap, and so is a smallest volume that exceeds it.
+The volume's size MUST be those contents plus a headroom that is a percentage of them.
+The headroom MUST be ten percent, or the `storage_headroom_percent` of an `analytics` replica that sets one.
+A restore that is written into MUST get a further 5Gi.
+
+A restore whose computed size is below the smallest volume of its intent MUST get that smallest volume:
+
+| intent | smallest volume |
+| --- | --- |
+| `verify`, `upgrade`, `reporting-schema` | 20Gi |
+| `analytics` | 50Gi |
+
+The volume MUST NOT exceed its cap, which is `storage_size_maximum` where an `analytics` replica sets one and 2Ti otherwise.
+PGRO MUST fail a restore whose contents do not fit under the cap at ten percent headroom.
+Where headroom beyond ten percent would take the volume over the cap, the volume MUST be the cap.
+Where the smallest volume exceeds the cap, the volume MUST be the cap.
+
+> [!NOTE]
+> A volume smaller than its contents fills partway through the restore.
+> Headroom beyond the default is spare room, so trimming it loses no data.
 
 ## Migrating a restore to a target version
 
-A restore can apply a target version's schema migrations once its database is healthy and before any switchover.
-Two intents set a target, by different routes.
+PGRO MUST apply a restore's target version's schema migrations once the restore's database is healthy and before any [switchover](overview.md#switchover).
 
-The `upgrade` target is named by Canopy on the worklist entry, through the `migrate` semantic: the version Canopy computes the application should prove it can move to.
-The `analytics` target is the `migrate_to` parameter, a Tamanu version the operator chooses for that replica.
+The target of an `upgrade` or `reporting-schema` restore MUST be the version its worklist entry names.
+The target of an `analytics` restore MUST be the replica's `migrate_to`.
+An `analytics` restore whose replica has no `migrate_to` MUST NOT run a migration.
 
-`upgrade` reports the migration outcome to Canopy against the version it targeted, as a version-readiness signal.
-Backup health and version readiness stay separate signals: a restore whose backup came up healthy but whose migrations failed reports the failing migration as the verdict, and not a failed restore.
-
-The `analytics` migration outcome is not reported to Canopy.
-An analytics replica migrates to give an operator an upgraded database to work against, not to verify a version, so it carries no version-readiness signal.
+PGRO MUST report the outcome of an `upgrade` migration to Canopy against the version it targeted (see [RST](../public-server/restore-replicas.md#migration-test-report)).
+PGRO MUST NOT report the outcome of an `analytics` migration to Canopy.
 
 ## Building a reporting schema
 
-A reporting schema follows from a Tamanu version's own schema and from the configuration of the group's database together, so it can only be built against a database of that group at that version (see [RPT](../public-server/reporting-schemas.md)).
-pgro is where such a database exists.
+A `reporting-schema` restore MUST migrate to the version its worklist entry names, then run the build against the migrated database, before any switchover.
+PGRO MUST run the build as a Job from the image the `builder_image` parameter names.
+PGRO MUST give the build these environment variables:
 
-A `reporting-schema` restore migrates to the version Canopy named, then runs the build against the migrated database, before any switchover.
-The build runs as a Job from the image named by the `builder_image` parameter.
-pgro does not know how a schema is made: it hands the build a database and takes back what the build emits.
-It passes the build the connection to the restored database, the version it migrated to, and the group the snapshot came from.
+| variable | value |
+| --- | --- |
+| `TAMANU_DL_DB_URL` | the host of the restored database |
+| `TAMANU_DL_DB_USER` | the user to connect as |
+| `TAMANU_DL_DB_PASSWORD` | that user's password |
+| `TAMANU_DL_DB_DATABASE` | the database's name |
+| `TAMANU_VERSION` | the version the restore migrated to |
+| `SCHEMA_CALLBACK_URL` | the address the build sends the schema to |
+| `REPORTS_CALLBACK_URL` | the address the build sends the reports to |
 
-The build returns the schema to pgro over a callback, since the Job's termination message is too small to carry it.
-pgro registers the returned schema with Canopy as an artifact of the exact version, scoped to the group, sending the bytes over the connection it already holds.
-It is issued no credential to any store.
+A build MUST return the schema as the body of a `POST` to `SCHEMA_CALLBACK_URL`.
+A build MAY return the environment's reports, as one archive, as the body of a `POST` to `REPORTS_CALLBACK_URL`.
+PGRO MUST NOT depend on how a build produces a schema.
 
-The build may also return the group's reports, as one archive over a callback of their own that pgro names to the build beside the schema's.
-A build that is given no reports callback, or returns no reports, is built all the same: the schema is what the build is for, and the reports ride on it.
-pgro registers returned reports with Canopy beside the schema once the schema is registered, and names both in what it reports.
-Reports that Canopy does not take in leave the build reporting the schema alone rather than failing it.
+PGRO MUST register the returned schema with Canopy as an artifact of the exact version, scoped to the group and the environment the worklist entry names (see [RPT](../public-server/reporting-schemas.md#the-build-contract)).
+PGRO MUST send the schema's bytes to Canopy over the connection it already holds.
+PGRO MUST register returned reports the same way, once the schema is registered.
+PGRO MUST name every artifact it registered in its report.
+A build that returns no reports MUST still count as built.
+Where Canopy does not accept the reports, PGRO MUST report the schema alone and MUST NOT fail the build.
 
-pgro reports the build's outcome to Canopy alongside the replica's own health, as it reports a migration outcome: a replica that came up healthy but whose build failed reports a healthy restore and a failed build.
-A build that fails does not fail the restore, since the replica was sound and what failed is the schema, which Canopy grades separately.
+PGRO MUST report the build's outcome to Canopy with the replica's own health (see [RPT](../public-server/reporting-schemas.md#what-a-build-reports)).
+A failed build MUST NOT fail the restore: PGRO MUST report a replica that came up healthy and whose build failed as a healthy restore and a failed build.
 
 ## Migrated analytics replica
 
-An operator who wants an upgraded database to run read-only processes against sets `migrate_to` on an analytics replica.
-The result stays upgraded and queryable, where an `upgrade` replica is a throwaway check.
-
-An analytics replica with `migrate_to` set migrates each restore to that version and keeps the migrated replica running, reachable on the tailnet when the replica is exposed, as any analytics replica is.
-It follows new snapshots like any analytics replica, re-migrating each restore to the target version, with restore cadence throttled by the replica's minimum time to live.
-An analytics replica with `migrate_to` unset is a plain query replica with no migration step.
-A migrated analytics replica draws on the same parameters as any analytics replica for exposure and resource sizing, with no configuration surface of its own.
+An `analytics` replica with `migrate_to` set MUST migrate each restore to that version and keep the migrated replica running.
+Such a replica MUST follow new snapshots as any `analytics` replica does, migrating each new restore to the target version.
+Such a replica MUST take its exposure, its sizing and its restore cadence from the same parameters as any `analytics` replica.

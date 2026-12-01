@@ -4,101 +4,128 @@ id: FIG
 
 # Reported figures
 
-A machine's and an application's detail views, and their point-in-time status snapshots, each present a row of figures describing what they are running, and a fleet view presents how those figures are spread across the fleet.
-The figures are derived from the detail their sources report (see [STA](../public-server/statuses.md)), not from anything an operator enters.
+These requirements apply to the figures Canopy derives from reported detail, their presentation on a machine's and an application's pages and status snapshots, and their spread across the fleet.
+
+## Terminology
+
+### Reported figure
+
+A fact about a machine or an application, derived from the detail its check sources report.
 
 ## Sourcing
 
-Canopy keeps each source's detail as that source's current report on the target: an ingested push replaces what the source previously reported for it, and reports from other sources on the same target are untouched.
-Canopy's own generated statuses carry no reported detail and leave a target's reports unchanged.
-A source's current report is kept for as long as the target exists, so a figure remains available however long the target has been quiet, and is discarded with the target.
+Canopy MUST derive every [reported figure](#reported-figure) from the detail [check sources](../monitoring/checks.md#sources) report (see [STA](../public-server/statuses.md#health-and-detail)).
+Canopy MUST NOT offer an operator any means of entering a figure.
 
-The application version is the exception to a report replacing what came before: a report that carries no version keeps the version that source last reported.
-An agent omits the version when it cannot read it — the application is down, or mid-upgrade — which says nothing about what the application is installed to run.
+Canopy MUST keep each check source's detail as that check source's current report on the target.
+An ingested push MUST replace the detail its check source previously reported for the target.
+An ingested push MUST NOT change the reports of other check sources on the same target.
+A status Canopy generates itself carries no reported detail, and MUST NOT change a target's reports.
+Canopy MUST keep a check source's current report for as long as the target exists, however long the target has been quiet, and MUST discard the report with the target.
 
-Several sources report on one target, and they do not all report the same figures.
-Each figure is taken from the most recent source to report that figure, rather than from whichever source pushed most recently.
-So a figure holds its last reported value when the newest push comes from a source that does not carry it, and two figures presented together may come from different sources reporting at different times.
+A report that carries no application version MUST keep the application version its check source last reported.
 
-A figure that has never been reported is omitted rather than presented empty.
+> [!NOTE]
+> A machine agent omits the version when it cannot read it, as when the application is down or mid-upgrade.
+> The omission says nothing about the version the application is installed to run.
+
+Canopy MUST take each figure from the check source that most recently reported that figure, whichever check source pushed most recently.
+
+The operator interface MUST omit a figure that has never been reported, and MUST NOT present it empty.
 
 ## Machine figures
 
-The platform is the operating system the machine runs, as it reports it, qualified by the operating system version where one is reported.
-A machine that reports no operating system falls back to the family the database engine reported by an application on it gives away, which distinguishes Windows from anything else but nothing finer.
+A machine's page MUST present these figures:
 
-The operating system timezone is the machine's own configured timezone, presented so an operator can read the machine's local time.
-It is named for what it is, an application's own configured timezone being a separate figure.
+| figure | value |
+| --- | --- |
+| platform | the operating system the machine reports running, qualified by the operating system version where one is reported |
+| operating system timezone | the machine's own configured timezone |
+| hostname | the machine's own name, as the machine reports it |
+| bestool version | the version of bestool, as bestool reports it |
+| processor count, memory, filesystems, uptime, addresses | as reported |
 
-The hostname is the machine's own name as it reports it, which is a different thing from the DNS names an application serves at.
+Where a machine reports no operating system, Canopy MUST take the platform from the operating system family that the database engine version reported by an application on the machine reveals.
+That fallback distinguishes Windows from every other family, and nothing finer.
 
-The bestool version is the version of bestool, the first-party agent that reports on the machine, as it reports it.
-A machine reported on only by sources other than bestool presents no bestool version.
-
-The machine's hardware and capacity — its processor count, memory, filesystems, uptime and addresses — present as reported.
+The operator interface MUST name the operating system timezone as the operating system's, apart from an application's configured timezone.
 
 ## Application figures
 
-The application version is presented with how far behind the latest published version it is, and with the minimum embedded browser version that release requires.
-Both accompany the version only for an application whose type has a tracked release train, and how much of the version figure an application presents at all follows from its type (see [APP](../servers/application-types.md)).
+An application's page MUST present these figures:
 
-The database engine version and the runtime version are presented as reported.
-Each is an application's own even though both run on the machine, because each application has its own.
-When no source reports the runtime version, it falls back to the runtime named by the connection metadata of the identity reporting on the application's machine.
+| figure | value |
+| --- | --- |
+| application version | as [APP](../servers/application-types.md#versions) defines for the application's type |
+| database engine version | as reported |
+| runtime version | as reported |
+| configured timezone | the application's own configured timezone, as reported |
+| active mobile devices | for a Tamanu central, the count of mobile devices that synced to it in the last 30 days, as reported |
 
-The application's configured timezone presents as reported, and can differ from the timezone its machine's operating system is set to without either being wrong.
+For an application whose type has a [tracked release train](../servers/application-types.md#tracked-release-train), the operator interface MUST present the application version with its distance behind the latest published version, and with the minimum embedded browser version that release requires.
+The operator interface MUST NOT present either beside the version of an application of any other type.
 
-A central presents how many mobile devices synced to it in the last 30 days, as reported, zero included, since zero says nobody uses mobile there.
-An application whose sources report no such count presents none, which is not the same as zero.
+Canopy MUST hold the database engine version and the runtime version against the application, and MUST NOT hold either against the application's machine.
+Where no check source reports the runtime version, Canopy MUST take it from the runtime named by the connection metadata of the [device](../overview.md#device) belonging to the application's machine.
+
+The operator interface MUST present a reported count of active mobile devices of zero as zero.
+The operator interface MUST NOT present a count, zero included, for an application whose check sources report none.
 
 ## Fleet spread
 
-The fleet view presents how each figure is spread across the fleet: for every distinct value, how many report it, ordered by how many, and which they are.
-A machine figure spreads over machines and an application figure over applications, so a box running two applications is one machine in a platform spread.
-Targets reporting no value for a figure are counted together as a group of their own, so the size of the unreported population is visible rather than hidden by omission.
-The view covers every live machine and application; archived ones and canopy itself are not part of the fleet.
+The fleet view MUST present the spread of each figure across the fleet: each distinct value, the count of targets reporting it, and those targets.
+The fleet view SHOULD order the values of a spread by their counts.
+A machine figure MUST spread over machines, and an application figure over applications.
+The fleet view MUST count the targets reporting no value for a figure together, as a group of their own.
+The fleet view MUST cover every live machine and application, and MUST NOT cover an archived record or Canopy itself.
 
-The spread of the application version, and any crossing with it as an axis, cover only applications whose type has a tracked release train (see [APP](../servers/application-types.md)).
-One excluded that way is absent from the spread rather than counted among those reporting no value, and a crossing drops it from both axes rather than placing it in the unreported row.
+The spread of the application version, and any crossing with the application version as an axis, MUST cover only applications whose type has a tracked release train.
+An application excluded on that ground MUST be absent from the spread, and MUST NOT be counted among the targets reporting no value.
+A crossing MUST drop such an application from both axes, and MUST NOT place it in the unreported row.
 
-Each version figure is spread at the grain the fleet moves in rather than at the grain it reports: the application's release branch, and the database engine's own major version.
-The exact versions those group are figures in their own right, available like any other field, so an operator who needs the patch level can still reach it.
-The view leads with the coarse groupings, since a spread over exact versions splits the fleet finer than an operator can act on.
+The fleet view MUST spread the application version by release branch, and the database engine version by the engine's major version.
+The exact versions MUST remain available as figures in their own right.
+The fleet view SHOULD lead with the spreads by release branch and by major version.
 
-A spread can be ordered by its values instead of by how many report each, without changing which values a large spread collapses.
-The values compare as whatever they look like: as numbers where they are numbers, component by component where they are versions, and as text otherwise.
-The unreported group stays last in either order, being a population rather than a value.
+The fleet view MUST offer each spread ordered by its values, in place of by count.
+Ordering a spread by value MUST NOT change the values a large spread collapses.
+Values MUST compare as numbers where they are numbers, component by component where they are versions, and as text otherwise.
+The group of targets reporting no value SHOULD stay last in either order.
 
-Beyond the figures, an operator can name any field a source reports and see its spread the same way.
-The fields the fleet currently reports are offered as suggestions, so an operator can find a field without knowing its name in advance.
-A field whose values are near-unique across the fleet presents its largest groups with the remainder collapsed, rather than a line per target.
+The fleet view MUST offer the spread of any field a check source reports, named by the operator.
+The fleet view SHOULD suggest the fields the fleet currently reports.
+For a field whose values are near-unique across the fleet, the fleet view SHOULD present the largest groups and collapse the remainder.
 
-A field a source reports on one of its healthchecks rather than against the target itself is named through the check that reports it, as `check.field`, and spreads across the fleet the same way.
-A check's own graded result is available as one of those fields, so the fleet spread of a check's outcome reads like any other field.
-What presents here is what the target's own check list presents: a silenced check reads as skipped, and a decommissioned check doesn't present at all.
+A field that a check source reports on one of its checks, and not against the target itself, MUST be named through the check that reports it, as `check.field`.
+Such a field MUST spread as any other field does.
+A check's graded result MUST be available as one such field.
+The spread of a check's field MUST present the check as the target's own check list presents it: a silenced check as skipped, and a decommissioned check not at all (see [CHK](../monitoring/checks.md#presentation)).
 
 ## Crossings
 
-An operator can cross two fields, presenting a table of one against the other: for each combination of values, how many report both, with the targets behind each combination available.
-So "which platforms is this Tamanu version running on" is one crossing rather than a join an operator does in their head.
+The fleet view MUST offer the crossing of any two fields: a table of one against the other, giving for each combination of values the count reporting both, with the machines behind each combination available.
 
-A crossing counts machines, whatever figures are on its axes.
-One unit for every crossing reads more clearly than a unit that changes with what an operator picked, and the view names the unit it is counting.
+A crossing MUST count machines, whichever figures are on its axes.
+The fleet view MUST name the unit a crossing counts.
+A machine whose applications report differing values of an application figure MUST appear in the cell of each value.
 
-A machine whose applications disagree on an application figure has a value in more than one cell and appears in each, so a crossing's cells can sum to more than the fleet.
-
-Targets reporting no value for either field occupy their own row and column, so a combination is never silently dropped.
-The rows and columns order the same two ways a spread does, and the crossing opens on the coarse version figures against each other.
+Machines reporting no value for a field MUST occupy a row or a column of their own.
+The rows and columns of a crossing SHOULD offer the two orders a spread offers.
+The crossing SHOULD open on the application's release branch against the database engine's major version.
 
 ## Active versions
 
-The status view summarises which release branches the production fleet is actively running: how many distinct branches, which they are, and the range of exact versions across them.
-The summary covers the production applications whose type has a tracked release train (see [APP](../servers/application-types.md)).
+The status view MUST summarise the release branches the production fleet is running: the count of distinct branches, the branches themselves, and the range of exact versions across them.
+The summary MUST cover only the production applications whose type has a tracked release train.
 
-A production application counts once, at the version the most recent source to report one gave — a source reporting no version does not drop it from the summary by having pushed last.
-Unlike the figures elsewhere, this summary is bounded by recency: an application that has not reported within the last week is not running anything as far as the summary is concerned, so a decommissioned one that was never archived stops inflating the count.
+A production application MUST count once, at the version given by the check source that most recently reported a version.
+The summary MUST NOT count an application that has not reported within the last seven days.
+
+> [!NOTE]
+> The bound is particular to this summary.
+> Without it, a decommissioned application that was never archived stays in the count.
 
 ## Point in time
 
-The status snapshot presents the same figures as of the moment being viewed, from each source's most recent report at or before that moment.
-Reconstructing a moment reads the status history, which is bounded: a source silent for the thirty days before that moment contributes nothing to the snapshot.
+A status snapshot MUST present the same figures as of the moment viewed, taking each check source's most recent report at or before that moment.
+A check source silent for the thirty days before that moment MUST contribute nothing to the snapshot.
