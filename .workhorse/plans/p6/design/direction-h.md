@@ -1,32 +1,31 @@
 # Direction H: principals and roles
 
-The principals list is home, permissions live in roles, and Suspend is the cut-off. Seven files are in `.workhorse/design/mockups/p6/h-*.html`, built by `build/build_h.py`, with renders in `shots/r4/`.
+A principal holds any number of credentials, roles carry permissions and members, and Suspend is the cut-off. Nine files are in `.workhorse/design/mockups/p6/h-*.html`, built by `build/build_h.py`, with renders in `shots/r4/`.
 
 ## Hard cases, by file
 
 | File | Shows |
 |---|---|
-| `h-principals` | 1 (admins marked Tailscale policy), 2 (an unknown tailnet node, not authorised), 3 (twenty-three rows), 5 (a revoked token, a suspended admin), 7 (six fleet machines surfaced with their reason above the fleet row) |
-| `h-principal` | 5 (a revoked enrolled key beside the live trust), 6 (`releaser` scoped to `bestool` by the role), 8 (GitHub Actions trust) |
-| `h-suspend` | 9 (what stops at once, an optional reason, revoking the token too with its cost) |
-| `h-roles` | 3, 5 (a suspended role), 7 (`fleet-machine` with its count and Show) |
-| `h-role` | 6 (own-group scope, trusted by tailnet tag) |
-| `h-who-can` | 1, 7 (harbour's fleet machines as a count, and why they do not match), 9 (the suspended admin with who, when and why), 10 |
+| `h-principals` | 1 (admins held by Tailnet policy), 2 (an unknown tailnet node, refused), 3 (over twenty rows), 5 (a revoked token, a suspended admin), 7 (six fleet machines surfaced above the fleet row; people holding only `everyone` held back the same way) |
+| `h-principal` | 5 (a revoked enrolled key beside the live claim), 6 (`releaser` scoped to `bestool`), 8 (GitHub Actions claim) |
+| `h-suspend` | 9 |
+| `h-roles` | 3, 5 (`deploy-automation` suspended), 7 (`fleet-machine` with its count and Show) |
+| `h-role` | 6 (`restore-consumer`, scoped to `backup-sts` identity tokens) |
+| `h-query-permissions` | 1, 7 (harbour's 38 fleet machines as a count), 9 (the suspended admin struck through), 10 |
 | `h-token-minted` | 4 |
+| `h-matches-a`, `h-matches-b` | 1, as the two places a policy role could come from |
 
-## Decided since round 2
+## Restore operators
 
-- `restore-consumer` and `backup-verifier` are trusted by tailnet tag; their members authenticate as tailnet nodes.
-- A scope can be one named record of the noun: `bestool`, `syd-1`, `grafana-sso`.
+Every restore operator node carries one tag, so `restore-operators` is one Service principal with one Tailnet tag credential and the role `restore-consumer`. The audit record names the node. One Suspend cuts every node off.
 
 ## Departures from the brief
 
-- The release-publisher's old credential is a revoked enrolled key, not a disabled certificate: Revoke is the word for credentials.
-- The matrix gains Triage and Request verbs and Status and Identity tokens nouns, so every role summary is expressible in it.
-- Vulnerability reporting is part of `fleet-machine`'s default, so the fleet row's claim holds without listing dozens of machines.
+- Option a's custom matches all mint a principal per login. The "One principal" outcome shows in the open add form, so no row invents a principal the other files lack.
+- `ci-deploy-runner` holds only the suspended `deploy-automation`, so its status reads "role suspended" rather than staying empty.
 
 ## Unsure
 
-- Whether a direct credential's Roles column should list the principal's direct roles, as drawn, or stay empty.
-- The principals add form sits above its long table; the roles add forms sit under theirs, as the shipped Admins page does.
-- Whether Canopy can resolve tailnet group membership. No trust here relies on it.
+- Option b lists each group's logins, which needs the policy's groups resolved; autogroups would not resolve.
+- In option a, whether a turned-off match keeps its last-matched date or clears it. It keeps it here.
+- Whether `fleet-machine` belongs in a Query permissions answer for consuming restores. It shows as a non-matching count, which may read as noise.
