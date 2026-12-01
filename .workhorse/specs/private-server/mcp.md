@@ -207,8 +207,8 @@ It MUST tell the fleet query client that the model's suggestions were made witho
 | --- | --- | --- |
 | `add_issue_note` | `issue_id`, `body` | the note added |
 | `add_incident_note` | `incident_id`, `body` | the note added |
-| `edit_note` | `note_id`, `revision`, `body` | the note edited |
-| `delete_note` | `note_id` | the note deleted |
+| `edit_note` | `note_id`, `kind`? (`issue` or `incident`), `revision`, `body` | the note edited |
+| `delete_note` | `note_id`, `kind`? | the note deleted |
 | `replace_notes` | `id`, `kind`? (`group`, `machine` or `application`), `notes`, `revision` | the notes replaced, with their new revision |
 | `get_notes_history` | `id`, `kind`? | the record's notes revision log, newest first, each revision with its text, author, means and time |
 
@@ -221,6 +221,7 @@ Canopy MUST refuse `edit_note` where the note has changed since the revision giv
 
 `get_group`, `get_machine` and `get_server` return the record's notes with their revision.
 Where `kind` is absent and `id` names more than one record, `replace_notes` and `get_notes_history` MUST refuse the call, naming the kinds it names.
+Where `kind` is absent and `note_id` names a note on an issue and one on an incident, `edit_note` and `delete_note` MUST refuse the call, naming both.
 Canopy MUST refuse `replace_notes` where the notes have changed since the revision given, returning the current notes and revision.
 Canopy MUST record a change made through `replace_notes` in the record's revision log as made through the interface by its caller.
 

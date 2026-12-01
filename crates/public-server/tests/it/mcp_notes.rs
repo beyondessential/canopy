@@ -7,7 +7,7 @@ use database::{
 	audit::{self, Actor, Filter},
 	mcp_tokens::McpToken,
 	memory::{self, NewEntry},
-	notes::{AuthorKind, IncidentNote},
+	notes::{AuthorKind, IncidentNote, IssueNote},
 	notes_log::Author,
 };
 use diesel_async::{AsyncPgConnection, SimpleAsyncConnection as _};
@@ -675,6 +675,59 @@ async fn an_agent_amends_and_retires_an_entry_an_operator_recorded() {
 		)
 		.await;
 		assert!(!ok(&retired)["retired_at"].is_null());
+	})
+	.await
+}
+
+/// A note identifier is unique within its kind, not across kinds, so one that
+/// names a note on an issue and one on an incident needs a kind to edit or
+/// delete either.
+// spec: MCP#notes
+#[tokio::test(flavor = "multi_thread")]
+async fn a_note_id_shared_by_an_issue_and_an_incident_needs_a_kind() {
+	commons_tests::server::run(async |mut conn, public, _private| {
+		let s = seed(&mut conn).await;
+		let (_, token) = noting(&mut conn).await;
+		let shared = Uuid::new_v4();
+		conn.batch_execute(&format!(
+			"INSERT INTO issue_notes (id, issue_id, author, body, author_kind, revision) \
+				VALUES ('{shared}', '{i}', 'scribe', 'on the issue', 'agent', 1); \
+			 INSERT INTO incident_notes (id, incident_id, author, body, author_kind, revision) \
+				VALUES ('{shared}', '{inc}', 'scribe', 'on the incident', 'agent', 1);",
+			i = s.issue,
+			inc = s.incident,
+		))
+		.await
+		.expect("seed two notes under one id");
+
+		let ambiguous = call(
+			&public,
+			&token,
+			"edit_note",
+			json!({ "note_id": shared, "revision": 1, "body": "x" }),
+		)
+		.await;
+		assert!(refused(&ambiguous));
+		assert_eq!(
+			ambiguous["result"]["structuredContent"]["current"]["kinds"],
+			json!(["issue", "incident"])
+		);
+		let ambiguous = call(&public, &token, "delete_note", json!({ "note_id": shared })).await;
+		assert!(refused(&ambiguous));
+
+		let edited = call(
+			&public,
+			&token,
+			"edit_note",
+			json!({ "note_id": shared, "kind": "incident", "revision": 1, "body": "edited" }),
+		)
+		.await;
+		assert_eq!(ok(&edited)["body"], "edited");
+		let issue_note = IssueNote::get(&mut conn, shared).await.unwrap();
+		assert_eq!(
+			issue_note.body, "on the issue",
+			"the issue's note is untouched"
+		);
 	})
 	.await
 }

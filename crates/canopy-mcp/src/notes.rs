@@ -96,6 +96,9 @@ pub struct AddIncidentNoteArgs {
 pub struct EditNoteArgs {
 	/// The note's id, of a note on an issue or an incident.
 	pub note_id: String,
+	/// Whether the note is on an issue or an incident, where the id names both.
+	#[serde(default)]
+	pub kind: Option<NoteKind>,
 	/// The revision of the note you read.
 	pub revision: i64,
 	/// The note's new text.
@@ -106,6 +109,18 @@ pub struct EditNoteArgs {
 pub struct DeleteNoteArgs {
 	/// The note's id, of a note on an issue or an incident.
 	pub note_id: String,
+	/// Whether the note is on an issue or an incident, where the id names both.
+	#[serde(default)]
+	pub kind: Option<NoteKind>,
+}
+
+/// Which kind of record a note is on. Note identifiers are unique within a
+/// kind, not across kinds.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteKind {
+	Issue,
+	Incident,
 }
 
 /// Which kind of record carries the notes an identifier names. Identifiers are
@@ -215,16 +230,44 @@ enum AnyNote {
 }
 
 impl AnyNote {
-	async fn find(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Option<Self>, AppError> {
-		match IssueNote::get(conn, id).await {
-			Ok(note) => return Ok(Some(Self::Issue(note))),
-			Err(error) if is_not_found(&error) => {}
-			Err(error) => return Err(error),
+	/// Every note of `kind` (either kind, if `None`) the identifier names. An
+	/// identifier is unique within its table, not across them, so both kinds
+	/// are read rather than the first hit taken.
+	async fn find(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		kind: Option<NoteKind>,
+	) -> Result<Vec<Self>, AppError> {
+		let mut found = Vec::new();
+		if kind != Some(NoteKind::Incident) {
+			match IssueNote::get(conn, id).await {
+				Ok(note) => found.push(Self::Issue(note)),
+				Err(error) if is_not_found(&error) => {}
+				Err(error) => return Err(error),
+			}
 		}
-		match IncidentNote::get(conn, id).await {
-			Ok(note) => Ok(Some(Self::Incident(note))),
-			Err(error) if is_not_found(&error) => Ok(None),
-			Err(error) => Err(error),
+		if kind != Some(NoteKind::Issue) {
+			match IncidentNote::get(conn, id).await {
+				Ok(note) => found.push(Self::Incident(note)),
+				Err(error) if is_not_found(&error) => {}
+				Err(error) => return Err(error),
+			}
+		}
+		Ok(found)
+	}
+
+	/// The one note the identifier names, or the result to return instead: not
+	/// found for none, a refusal naming both kinds for two.
+	fn single(id: Uuid, mut found: Vec<Self>) -> Result<Self, CallToolResult> {
+		match found.len() {
+			0 => Err(not_found(format!("no note with id {id}"))),
+			1 => Ok(found.remove(0)),
+			_ => Err(refusal(
+				format!(
+					"the id {id} names a note on an issue and one on an incident; say which with `kind`"
+				),
+				json!({ "note_id": id, "kinds": ["issue", "incident"] }),
+			)),
 		}
 	}
 
@@ -481,8 +524,12 @@ impl CanopyMcp {
 		let mut conn = self.db_write.get().await.map_err(mcp_err)?;
 		let result = conn
 			.transaction::<_, AppError, _>(async |conn| {
-				let Some(held) = AnyNote::find(conn, note_id).await? else {
-					return Ok(Err(not_found(format!("no note with id {note_id}"))));
+				let held = match AnyNote::single(
+					note_id,
+					AnyNote::find(conn, note_id, args.kind).await?,
+				) {
+					Ok(held) => held,
+					Err(result) => return Ok(Err(result)),
 				};
 				if let Some(reason) = unchangeable(&held, &caller) {
 					return Ok(Err(refusal(
@@ -558,8 +605,12 @@ impl CanopyMcp {
 		let mut conn = self.db_write.get().await.map_err(mcp_err)?;
 		let result = conn
 			.transaction::<_, AppError, _>(async |conn| {
-				let Some(held) = AnyNote::find(conn, note_id).await? else {
-					return Ok(Err(not_found(format!("no note with id {note_id}"))));
+				let held = match AnyNote::single(
+					note_id,
+					AnyNote::find(conn, note_id, args.kind).await?,
+				) {
+					Ok(held) => held,
+					Err(result) => return Ok(Err(result)),
 				};
 				if held.deleted() {
 					return Ok(Err(not_found(format!("note {note_id} is already deleted"))));
