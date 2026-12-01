@@ -4,7 +4,7 @@ id: BAK
 
 # Device backups
 
-These requirements apply to the backup API, the section of the Canopy API through which a [machine agent](../overview.md#machine-agent) registers the backups it can run, obtains short-lived credentials and the repository coordinates for a run, reports the run's progress, and reports its outcome.
+These requirements apply to the endpoints of the backup API, the section of the Canopy API for backups and their restoration, through which a [machine agent](../overview.md#machine-agent) registers the backups it can run, obtains short-lived credentials and the repository coordinates for a run, reports the run's progress, and reports its outcome.
 
 ## Terminology
 
@@ -26,7 +26,8 @@ The moment a run froze the data it backs up, as distinct from the moment the run
 
 ## Authentication and resolution
 
-The backup API MUST admit only a request authenticated as a [device](../overview.md#device) holding the machine role or the admin role (see [DTR](../private-server/device-trust.md#authentication)).
+Canopy MUST admit a request to an endpoint of this specification only when it is authenticated as a [device](../overview.md#device) holding the machine role or the admin role (see [DTR](../private-server/device-trust.md#authentication)).
+The backup API's endpoints for a restore consumer are defined by [RST](restore-replicas.md#authorisation).
 
 Canopy MUST resolve every request from the authenticated device: the machine the device belongs to, that machine's group, and the group's [backup configuration](../private-server/backup.md#backup-configuration).
 Canopy MUST NOT take the device, the machine or the group from a request body.

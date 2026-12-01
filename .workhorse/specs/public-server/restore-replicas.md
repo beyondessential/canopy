@@ -4,7 +4,7 @@ id: RST
 
 # Managed restore replicas
 
-These requirements apply to the replicas Canopy declares and keeps restored from a group's latest backups through a restore consumer, the Canopy API endpoints a restore consumer calls, and the restore-verification, migration-test and redaction checks those replicas produce.
+These requirements apply to the replicas Canopy declares and keeps restored from a group's latest backups through a restore consumer, the endpoints of the [backup API](backup.md) a restore consumer calls, and the restore-verification, migration-test and redaction checks those replicas produce.
 
 ## Terminology
 
