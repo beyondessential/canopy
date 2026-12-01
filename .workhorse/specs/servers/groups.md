@@ -83,16 +83,15 @@ The ranks are ordered, `production` the highest, then `clone`, `demo`, `test` an
 
 A machine MUST carry at most one rank.
 Every application on a machine MUST carry its machine's rank.
-The applications in one namespace of a Kubernetes cluster MUST share one rank, as the applications on one machine do (see [K8S](../monitoring/kubernetes.md#the-shape-canopy-relies-on)).
 
 Canopy MUST offer an administrator to rank a machine and to rank an application.
 Ranking a machine, or any application on it, MUST rank the machine and every application on it.
+Ranking an application on a Kubernetes cluster MUST rank that application alone.
 Canopy MUST accept a rank for a machine on which no application has reported.
 A rank, once set, is changed and never cleared (see [FLT](overview.md#editing)).
 
 An application arriving on a ranked machine MUST take the machine's rank.
-An application arriving in a namespace whose applications carry a rank MUST take that rank.
-An application arriving on a machine with no rank, or in a namespace whose applications carry none, is pending.
+An application arriving on a machine with no rank, or on a Kubernetes cluster, is pending.
 A machine with no rank is pending, and so is every application on it.
 Canopy MUST keep a pending machine or application pending until an administrator ranks it.
 

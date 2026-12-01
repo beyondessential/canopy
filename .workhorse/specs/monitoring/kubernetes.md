@@ -28,7 +28,7 @@ A Kubernetes cluster relay's run of the Tamanu check suite against one applicati
 
 A namespace holds one environment: one group's applications at one rank.
 Separate ranks of one group are separate namespaces.
-An application arriving in a namespace MUST take the rank the applications in that namespace carry, or be pending where they carry none (see [GRP](../servers/groups.md#environments)).
+An application on a Kubernetes cluster is ranked on its own, and arrives pending (see [GRP](../servers/groups.md#environments)).
 
 Within a namespace, each central and each facility has its own Postgres instance and its own workloads per duty.
 No database and no workload is shared between duties or between applications.
