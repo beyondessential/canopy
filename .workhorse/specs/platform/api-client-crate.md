@@ -147,9 +147,8 @@ A transport MUST report a failure to obtain any response as distinct from a resp
 ## Unsuccessful responses
 
 The client MUST turn a response with an unsuccessful status into an error carrying that status and the response body.
-Where the body of a refusal is a problem document, the error's message MUST include the reason Canopy gave.
-The message of an error for a server fault MUST carry the status and MUST NOT carry any of the body.
-The error for a server fault MUST still carry the body.
+Where the status is a client error and the body is a problem document, the error's message MUST include the reason Canopy gave.
+For any other unsuccessful status, the error's message MUST carry the status and MUST NOT carry any of the body.
 
 ## Generated types
 
