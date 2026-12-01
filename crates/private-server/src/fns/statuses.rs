@@ -820,7 +820,7 @@ pub async fn snapshot(
 	// filed this push is only that push's provenance. It is the *latest*
 	// connection either way — that metadata isn't versioned in lockstep with
 	// status pushes, so looking it up "as of" a time would mostly mislead.
-	// spec: FIG#figures
+	// spec: FIG
 	let device_id = match server.machine_id {
 		Some(machine_id) => {
 			database::machines::Machine::get_by_id(&mut conn, machine_id)

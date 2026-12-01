@@ -1247,7 +1247,7 @@ async fn verification(
 				// unsettled and is dispatched again once the box is ranked,
 				// where refusing the report would lose the restore's health
 				// and fail the same way on every retry.
-				// spec: RST#what-a-restore-reports
+				// spec: RST#restore-health-reporting
 				tracing::warn!(
 					machine = %machine_id,
 					group = %args.group,

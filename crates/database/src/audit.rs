@@ -829,7 +829,7 @@ actions! {
 	/// A decision on a vulnerability stopped standing, because OSV revised the
 	/// advisory or a workspace package came to reach it that the decision does
 	/// not cover.
-	// spec: VTR#lapse
+	// spec: VTR#when-a-decision-lapses
 	VulnerabilityReopened = "vulnerability_reopened", "Vulnerability decision lapsed" {
 		records { advisory: Record }
 		detail { source: String, why: String }
@@ -845,7 +845,7 @@ actions! {
 	}
 
 	/// A note was added to an issue, by an operator or an agent.
-	// spec: CHK#state-handling
+	// spec: INC#resolution
 	IssueNoteAdded = "issue_note_added", "Add issue note" {
 		records { issue: Record, note: Record }
 		detail { author_kind: String }

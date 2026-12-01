@@ -790,7 +790,7 @@ pub async fn get_detail(
 		// names a runtime is the one reporting on the application's machine,
 		// already fetched above. Whichever identity filed any one push is that
 		// push's provenance and says nothing about what the box runs.
-		// spec: FIG#figures
+		// spec: FIG
 		let connection = device_with_info
 			.as_ref()
 			.and_then(|d| d.latest_connection.clone());

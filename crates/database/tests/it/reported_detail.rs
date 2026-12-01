@@ -470,7 +470,7 @@ async fn reported_detail_is_deleted_with_its_server() {
 
 /// The platform is what the server says it runs; only a server that reports
 /// no operating system falls back to what the database engine gives away.
-// spec: FIG#figures
+// spec: FIG
 #[tokio::test(flavor = "multi_thread")]
 async fn platform_prefers_the_reported_operating_system() {
 	commons_tests::db::TestDb::run(async |mut conn, _| {

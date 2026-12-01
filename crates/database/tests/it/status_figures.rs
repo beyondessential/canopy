@@ -133,7 +133,7 @@ async fn newest_report_wins_per_figure() {
 }
 
 /// A server no bestool reports on presents no bestool version.
-// spec: FIG#figures
+// spec: FIG
 #[tokio::test(flavor = "multi_thread")]
 async fn bestool_version_absent_when_no_source_reports_it() {
 	commons_tests::db::TestDb::run(async |mut conn, _| {

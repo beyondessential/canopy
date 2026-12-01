@@ -987,7 +987,7 @@ impl MergedDetail {
 	/// distinguishes a Windows build from any other but says nothing finer.
 	/// So an unreported platform degrades to the family rather than to
 	/// nothing.
-	// spec: FIG#figures
+	// spec: FIG
 	pub fn platform(&self) -> Option<String> {
 		self.os_platform()
 			.or_else(|| self.pg_version_banner().map(platform_family_of))
@@ -1045,7 +1045,7 @@ impl MergedDetail {
 
 	/// Version of bestool itself, which it reports alongside the rest of its
 	/// server-wide detail. Absent for a server no bestool reports on.
-	// spec: FIG#figures
+	// spec: FIG
 	pub fn bestool_version(&self) -> Option<String> {
 		self.string("bestoolVersion")
 	}

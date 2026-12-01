@@ -1305,7 +1305,7 @@ async fn snapshot_figures_include_the_machines_own_rows() {
 }
 
 /// A server no bestool reports on presents no bestool version.
-// spec: FIG#figures
+// spec: FIG
 #[tokio::test(flavor = "multi_thread")]
 async fn snapshot_has_no_bestool_version_when_unreported() {
 	commons_tests::server::run(async |mut conn, _, private| {
