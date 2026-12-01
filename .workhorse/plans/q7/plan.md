@@ -25,17 +25,17 @@ There is no link, anchor or citation check in CI.
 - [ ] Voice rewrite, one spec per commit
 - [ ] Final check per the spec voice checklist; report gaps resolved and open
 
-## Open decisions
+## Decisions
 
-1. Root spec id and whether canopy wants the root at `.workhorse/specs/overview.md`.
-2. Keyword calibration for a product with one implementation: which UI and presentation requirements are MUST.
-3. ~~Id renames~~ Settled: family prefixes stay (bliti's `provisioning/` precedent: `PBL`, `PWEB`, `PCON`); `INV` becomes `ANS` to join its family and drop "inventory". No hyphens in ids.
-4. Terminology: settled for "box" (cut; say machine) and "operator" (always a person; the restore operator is PGRO, capitalised). Still to bring after the pilot: "device" against machine, agent against reporter against source.
-5. Public API shapes: tables in specs, or the OpenAPI document cited as the shape contract.
-6. Folder overviews: `monitoring/` (6 specs) and `private-server/` (17) have none; `servers/overview.md` is a spec about the fleet model, not an overview.
-7. Full-review findings where spec and code disagree: resolve against code, or file.
-8. Pilot spec.
-9. Areas named after servers (`public-server/`, `private-server/`, `jobs/`) split one subject across folders (backup lives in three); reorganise by subject or keep.
+1. Root spec at `.workhorse/specs/overview.md`, id `CNP`: notation, external documents, terminology.
+2. MUST for data-model invariants, access and security, audit, alert grading and escalation, the public API contract, and information an operator needs in order to act; SHOULD for page layout, ordering and grouping; MAY for options.
+3. Family prefixes stay (bliti's `provisioning/` precedent); `INV` becomes `ANS`. No hyphens in ids.
+4. "Machine", never "box"; "operator" is a person and the restore operator is PGRO. "Device" against machine, and agent against reporter against source, come back after the pilot.
+5. The public (device) API's request and response shapes go in tables in the specs; the private API is described by behaviour.
+6. Folder overviews only where the rewrite finds a claim no sibling owns.
+7. Where spec and code disagree and the code decided, the spec follows the code; plain bugs are fixed on this card, one commit each; questions of intent go to the user.
+8. Pilot: "Machines, applications, and identities" (FLT).
+9. Areas are reorganised by subject, as one sweep with the id renames; a family moved into a folder of its own takes a shared prefix, proposed with the layout.
 
 ## Conventions settled
 
