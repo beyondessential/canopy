@@ -31,7 +31,6 @@ Canopy MUST write the current state on a cadence, to the one object `canopy-reco
 The storage's versioning is the escrow's history.
 
 The state each area escrows is defined by that area's spec.
-The audit log's archive, which the same storage holds under a prefix of its own, is not part of the escrow (see [AUD](../platform/audit-log.md#archive)).
 
 ## Recovery requirements
 

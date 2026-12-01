@@ -23,16 +23,6 @@ A condition that has no automatic recovery MUST stay active until an operator re
 
 The spec that owns the operation a condition reports on defines when the condition holds, how it is graded, what it names and when it clears.
 
-### Kubernetes cluster relay version
-
-Canopy MUST raise a condition when one or more Kubernetes cluster relays are not running the version of the check suite Canopy has named for them (see [K8S](../monitoring/kubernetes.md#kubernetes-cluster-relay-version)).
-Each registered Kubernetes cluster MUST be an instance of the check, its detail carrying the version its Kubernetes cluster relay runs and the version named for it.
-The condition MUST clear when every Kubernetes cluster relay runs the version named for it.
-
-> [!NOTE]
-> A Kubernetes cluster relay whose update did not take grades the conditions it files differently from the rest of the fleet.
-> A Kubernetes cluster relay left on an older version means either an update that did not complete or a Kubernetes cluster relay that does not accept the version named, and both need an operator.
-
 ## Notification
 
 Self-alerts notify through incidents: an effective failure MUST open an incident on the Canopy target, which notifies the operator channel under the grace period, escalation and recovery notice of any incident (see [INC](../monitoring/incidents.md#notification)).

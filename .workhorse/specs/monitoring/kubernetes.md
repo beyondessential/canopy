@@ -20,10 +20,6 @@ The component Canopy runs inside a Kubernetes cluster to determine that Kubernet
 
 The handling a Kubernetes cluster gives the workloads scheduled on it, at any grain other than one application.
 
-### Harvest
-
-A Kubernetes cluster relay's run of the Tamanu check suite against one application on its Kubernetes cluster.
-
 ## The shape Canopy relies on
 
 A namespace holds one environment: one group's applications at one rank.
@@ -42,9 +38,6 @@ The machine facts of an application on a Kubernetes cluster are defined by [FLT]
 
 An application on a Kubernetes cluster MUST take its group from the namespace it is deployed in.
 
-Canopy MUST learn the applications on a Kubernetes cluster from the reports of its Kubernetes cluster relay, under the rules of [FLT](../servers/overview.md#application-creation).
-A Kubernetes cluster relay MUST name each application by a key of its own choosing that is stable across its reports.
-Canopy MUST correlate the application by its Kubernetes cluster, that key and its type, as it correlates an application reported on a machine (see [STA](../public-server/statuses.md#identifying-an-application)).
 
 ## Kubernetes cluster relay connection
 
@@ -70,43 +63,10 @@ A Kubernetes cluster relay MUST refile every check it holds periodically.
 A Kubernetes cluster relay MUST NOT send Canopy anything other than a filed check, an answer to one named question, or the outcome of an action Canopy asked for.
 A Kubernetes cluster relay MUST NOT send Canopy an object of its Kubernetes cluster.
 
-Canopy MUST NOT ask anything of a Kubernetes cluster relay other than:
-
-- whether it is connected and answering, for [registration](#registration);
-- the version of the check suite it runs (see [SELF](../private-server/self-alerts.md#conditions));
-- to run a named version (see [Kubernetes cluster relay version](#kubernetes-cluster-relay-version));
-- to put an environment to sleep, or to wake it (see [Putting an environment to sleep](#putting-an-environment-to-sleep)).
+Canopy MUST NOT ask anything of a Kubernetes cluster relay other than whether it is connected and answering, for [registration](#registration).
 
 > [!NOTE]
 > Canopy's authority over a Kubernetes cluster is this set of requests, each scoped to the needs of a check or of an operator action, and no set of permissions over the Kubernetes cluster's objects.
-
-### Kubernetes cluster relay version
-
-Canopy MUST name, for each Kubernetes cluster relay, the version of the check suite it is to run.
-A Kubernetes cluster relay MUST update itself to the version named for it.
-
-Canopy MUST name a version, and MUST NOT supply code.
-A Kubernetes cluster relay MUST obtain its code from where its versions are published.
-The Kubernetes cluster carries out the update, and a version that does not start MUST leave the Kubernetes cluster relay already serving in place.
-Canopy MAY name a version earlier than the one a Kubernetes cluster relay runs.
-
-A Kubernetes cluster relay MUST refuse a version below the floor it carries.
-Canopy MUST NOT supply or change that floor.
-
-> [!NOTE]
-> A floor Canopy could set is a floor Canopy could lower, so the floor would not hold against a Canopy sending a Kubernetes cluster relay back to a release known to be bad.
-
-### Putting an environment to sleep
-
-Canopy MUST offer an administrator putting an environment on a Kubernetes cluster to sleep, and waking it.
-Canopy MUST audit each (see [AUD](../platform/audit-log.md)).
-Canopy MUST gate the action on the environment it is asked of, as it gates any action against production.
-
-Putting an environment to sleep MUST cover every application in its namespace together.
-A Kubernetes cluster relay MUST refuse to put to sleep an environment that has no scheduled expiry.
-
-Canopy MUST present whether an environment is asleep on the environment, and MUST NOT hold it as a check.
-Each application in a sleeping environment MUST carry the sleep as the reason its checks are skipped (see [Absent and skipped checks](#absent-and-skipped-checks)).
 
 ## Kubernetes cluster registry
 
@@ -163,37 +123,6 @@ The subject of the `kubernetes` check source is the substrate.
 A substrate condition is coarser than one application, such as a namespace or the Kubernetes cluster, or finer, such as a pod that cannot be scheduled or a volume that does not bind.
 A condition of a whole Kubernetes cluster MUST be filed at that grain, and MUST NOT be filed against the applications running there.
 
-## Checks harvested for the application
-
-Under the `alertd` check source, a Kubernetes cluster relay MUST determine an application's checks by running against it the Tamanu check suite that runs for Tamanu applications on machines.
-The Kubernetes cluster relay MUST run the harvest inside the Kubernetes cluster and file the results it produces.
-The harvest MUST cover the conditions an application derives from its own database, such as the sync system, FHIR processing and migrations, whether its duties are running and on the version they are to run, whether its API answers, its storage headroom, and its HTTP error rate.
-
-A check harvested for an application on a Kubernetes cluster and the same check pushed for an application on a machine MUST share one catalogue entry and one policy (see [CHK](checks.md#policy)).
-A check's thresholds MUST come from the check suite on either kind of host.
-Canopy MUST NOT hold a threshold configuration per application.
-
-A Kubernetes cluster relay MUST obtain each application's database credentials from the namespace, which holds the databases and the secret backing each.
-Canopy MUST NOT hold those credentials.
-A database credential, and the queries a check runs with it, MUST NOT leave the Kubernetes cluster.
-
-### Absent and skipped checks
-
-A Kubernetes cluster relay MUST NOT file a check that has no meaning for an application on a Kubernetes cluster.
-A Kubernetes cluster relay MUST file as skipped a check that applies to the application and could not be read on that pass.
-
-While an environment is scaled to zero with its database hibernated, the Kubernetes cluster relay MUST file its applications' checks as skipped.
-The Kubernetes cluster relay MUST keep reporting the applications of a hibernated namespace, and those applications remain reachable (see [Reachability](#reachability)).
-
-### Harvest subject
-
-A harvest filing MUST describe the application it names and nothing else.
-Its detail MUST NOT carry anything that describes the process that produced it: that process's host, operating system, uptime, network or version.
-
-Where nothing on a Kubernetes cluster supplies a figure for an application, that figure MUST NOT be reported, and [FIG](../private-server/figures.md) defines the treatment of a figure nothing reports.
-Canopy MUST NOT present a bestool version for an application on a Kubernetes cluster.
-The version of the check suite a harvest runs is a property of the Kubernetes cluster relay (see [SELF](../private-server/self-alerts.md#conditions)), and MUST NOT be reported as a property of an application.
-
 ## Checks determined about the substrate
 
 Under the `kubernetes` check source, a Kubernetes cluster relay MUST determine checks about the substrate, and MUST file each at the grain its condition holds for.
@@ -234,7 +163,7 @@ This check is the Kubernetes cluster's own condition, and MUST NOT be derived fr
 The share MUST be counted against the replicas each workload asks for, so a workload whose pods cannot be created counts as not running.
 The share MUST leave out of both sides:
 
-- a workload scaled to zero, whether an operator scaled it or it was put to sleep with its environment;
+- a workload scaled to zero;
 - a hibernated database cluster, which still names its instances while none is running;
 - Jobs, which run to completion.
 
@@ -261,4 +190,4 @@ A filing of this check stands on its own, and Canopy MUST NOT read it as part of
 ## Reachability
 
 A Kubernetes cluster is reachable while its Kubernetes cluster relay is reporting on it, and an application on it is reachable while the Kubernetes cluster relay is reporting on that application, as [CHK](checks.md#reachability) defines for every target.
-Reachability MUST NOT stand for whether an application is serving, which its harvested checks carry.
+Reachability MUST NOT stand for whether an application is serving, which its checks carry.

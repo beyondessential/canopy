@@ -4,7 +4,7 @@ id: AUD
 
 # Audit log
 
-These requirements apply to Canopy's record of the actions taken through the operator interface, the device API and the fleet query interface and by its own background work, and to the archive of that record.
+These requirements apply to Canopy's record of the actions taken through the operator interface, the device API and the fleet query interface and by its own background work.
 
 ## Terminology
 
@@ -75,7 +75,7 @@ An action's name MUST NOT change, including when the operator interface or an AP
 An action MUST be recorded the same way whichever interface it is taken through.
 
 > [!NOTE]
-> A search by action reaches the whole audit log, the archive included, only while the action's name stays the same.
+> A search by action reaches the whole audit log only while the action's name stays the same.
 
 Every action MUST be either important or routine.
 A routine action is one taken at high volume that a reader of the audit log does not look for by default, such as issuing credentials to a backup run or serving an environment to an Ansible run.
@@ -141,48 +141,16 @@ Canopy MUST store the audit log in its database as a history (see [HST](history-
 Canopy MUST keep an entry in its database for ninety days.
 An action MAY set the retention of its entries to one year, where its entries are few and matter long after the fact.
 
-Canopy MUST NOT remove an entry from its database until the entry's retention has passed and the entry's week has been archived.
-Canopy MUST NOT remove an unarchived week from its database, however old.
-
-## Archive
-
-Canopy MUST write the archive to the recovery escrow's storage (see [ESC](../jobs/escrow.md)), under a prefix of its own.
-Canopy MUST NOT encrypt the archive to the escrow recipients.
-
-> [!NOTE]
-> Canopy reads the archive back.
-
-Canopy MUST write the archive one closed week at a time, as one object per week.
-Canopy MUST archive every entry exactly once.
-Canopy MUST NOT write a week while an entry in it is pending and can still be settled.
-A week's object MUST hold every entry recorded in that week, whatever the entry's retention in the database.
-Canopy MUST write an object for a week with no entries.
-A week's object MUST be in Parquet format.
-
-A week is archived once its object has been written, read back and checked against the bytes sent, and is under object lock.
-
-Each week's object MUST record the hash of the previous week's object.
-The first week's object MUST record that it has no previous week.
-Before writing a week, Canopy MUST read back the previous week's object and check that it is unchanged since it was archived.
-Canopy MUST raise a self-alert for a previous week that is missing or substituted (see [Self-alerts](#self-alerts)).
-Canopy MUST check each archived week it loads for the log page against the hash the following week's object records, and the log page MUST show a break at the week where it falls.
-
-Canopy MUST keep archived weeks indefinitely.
-Each archived week MUST be under object lock for the same retention as the recovery escrow's own versions, and MUST remain after the lock expires.
+Canopy MUST NOT remove an entry from its database until the entry's retention has passed.
 
 ## Reading the log
 
 Reading the audit log in the operator interface MUST require the admin access level.
-The operator interface MUST offer an administrator the whole audit log.
 
 The log page MUST list the entries of the last ninety days from Canopy's database alone, and SHOULD list them newest first.
 The log page MUST offer filters by actor, by action, by time within those ninety days, and by the records acted on.
 The log page MUST list important actions only, unless the reader asks for routine actions too.
 Where the reader filters by a routine action, the log page MUST list that action.
-
-Canopy MUST read entries older than ninety days from the archive.
-Canopy MUST NOT load entries from the archive other than at an operator's request.
-Each such request MUST load entries further back, within the filters in force.
 
 The fleet query interface MUST offer the last ninety days of the audit log to every fleet query client it serves, on the same terms for routine actions (see [MCP](../private-server/mcp.md#audit-log)).
 
@@ -192,12 +160,3 @@ The audit log's weekly ranges are provisioned ahead and alerted on as [HST](hist
 
 > [!NOTE]
 > With no weekly range to write an entry into, no audited action can be carried out.
-
-Canopy MUST raise a self-alert (see [SELF](../private-server/self-alerts.md)) as a warning when a closed week has gone one day without being archived.
-Canopy MUST raise that self-alert as a failure once the earliest entries of an unarchived week are ninety days old.
-The self-alert MUST name the weeks outstanding.
-Canopy MUST clear the self-alert once every closed week is archived.
-
-Canopy MUST raise a self-alert as a failure when an archived week reads back missing or changed since it was archived.
-That self-alert MUST name the week.
-Canopy MUST clear that self-alert once the week reads back as it was archived.
