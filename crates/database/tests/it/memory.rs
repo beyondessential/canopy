@@ -470,3 +470,84 @@ async fn the_index_shows_what_is_known_and_where_trouble_has_no_memory() {
 	})
 	.await
 }
+
+/// A link names a check by its presented name, which carries the application
+/// type for a check in an application's namespace, and either separator reads
+/// the same.
+// spec: MEM#entry-contents, CHK#names
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_link_is_matched_by_its_presented_name() {
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		let s = seed(&mut conn).await;
+		let by = Author::operator("alice");
+		conn.batch_execute(&format!(
+			"INSERT INTO check_policies (source, check_name, ceiling, escalates, subject, application_type) \
+				VALUES ('alertd', 'sync', 'failed', false, 'application', 'tamanu-central'); \
+			 INSERT INTO issues \
+				(id, application_id, source, ref, check_name, observed_result, effective_result, message, active, first_seen, last_seen) \
+			   SELECT '{issue}', a.id, 'alertd', 'sync', 'sync', 'failed', 'failed', 'm', true, NOW(), NOW() \
+			   FROM applications a WHERE a.type = 'tamanu-central' LIMIT 1; \
+			 INSERT INTO incident_issues (incident_id, issue_id, joined_at) VALUES ('{i}', '{issue}', NOW());",
+			issue = Uuid::new_v4(),
+			i = s.incident,
+		))
+		.await
+		.expect("seed a namespaced check");
+
+		assert!(
+			memory::record(
+				&mut conn,
+				entry(
+					"bare",
+					Some(Link::Check {
+						source: "alertd".into(),
+						name: "sync".into()
+					})
+				),
+				by
+			)
+			.await
+			.is_err(),
+			"the bare name is not the check's presented name"
+		);
+		memory::record(
+			&mut conn,
+			entry(
+				"dotted",
+				Some(Link::Check {
+					source: "alertd".into(),
+					name: "tamanu-central.sync".into(),
+				}),
+			),
+			by,
+		)
+		.await
+		.expect("the dotted presented name is accepted");
+
+		let by_check = memory::find(
+			&mut conn,
+			&Find {
+				check: Some(("alertd".into(), "tamanu-central:sync".into())),
+				limit: 50,
+				..Default::default()
+			},
+		)
+		.await
+		.unwrap();
+		assert_eq!(by_check.total, 1, "stored in the canonical form");
+
+		let relevant = memory::find(
+			&mut conn,
+			&Find {
+				relevant_to_incident: Some(s.incident),
+				link_kind: Some(LinkKind::Check),
+				limit: 50,
+				..Default::default()
+			},
+		)
+		.await
+		.unwrap();
+		assert_eq!(relevant.total, 1, "relevant to the incident its issue is in");
+	})
+	.await
+}

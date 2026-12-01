@@ -342,6 +342,94 @@ fn columns(link: Option<&Link>) -> Columns {
 	}
 }
 
+/// A check's presented name from its stored name and namespace columns: the
+/// form a memory entry links it by.
+// spec: CHK#names
+fn presented(name: &str, subject: Option<&str>, application_type: Option<&str>) -> String {
+	commons_types::namespace::Namespace::from_columns(subject, application_type)
+		.map(|namespace| namespace.qualified_name(name))
+		.unwrap_or_else(|_| name.to_owned())
+}
+
+/// A filed check: its source, its name, and the application or machine it is
+/// filed against.
+type FiledCheck = (String, String, Option<Uuid>, Option<Uuid>);
+
+/// The presented name of each filed check, from the catalogue entry that grades
+/// it: a check state records its target and not its namespace, so the entry is
+/// the one whose namespace the target falls in.
+// spec: CHK#names
+async fn presented_of_filed(
+	conn: &mut AsyncPgConnection,
+	filed: &[FiledCheck],
+) -> Result<Vec<String>> {
+	use crate::schema::applications;
+	use commons_types::namespace::Namespace;
+
+	let names: Vec<&str> = filed.iter().map(|(_, name, _, _)| name.as_str()).collect();
+	let entries: Vec<(String, String, Option<String>, Option<String>)> = check_policies::table
+		.filter(check_policies::check_name.eq_any(&names))
+		.select((
+			check_policies::source,
+			check_policies::check_name,
+			check_policies::subject,
+			check_policies::application_type,
+		))
+		.load(conn)
+		.await
+		.map_err(AppError::from)?;
+	let application_ids: Vec<Uuid> = filed.iter().filter_map(|(_, _, app, _)| *app).collect();
+	let application_types: HashMap<Uuid, String> = applications::table
+		.filter(applications::id.eq_any(&application_ids))
+		.select((applications::id, applications::type_))
+		.load::<(Uuid, String)>(conn)
+		.await
+		.map_err(AppError::from)?
+		.into_iter()
+		.collect();
+
+	Ok(filed
+		.iter()
+		.map(|(source, name, application, machine)| {
+			entries
+				.iter()
+				.filter(|(s, n, _, _)| s == source && n == name)
+				.filter_map(|(_, _, subject, ty)| {
+					Namespace::from_columns(subject.as_deref(), ty.as_deref()).ok()
+				})
+				.find(|namespace| match namespace {
+					Namespace::Flat => true,
+					Namespace::Machine => machine.is_some(),
+					Namespace::Application(ty) => application
+						.and_then(|id| application_types.get(&id))
+						.is_some_and(|held| *held == ty.to_string()),
+				})
+				.map(|namespace| namespace.qualified_name(name))
+				.unwrap_or_else(|| name.clone())
+		})
+		.collect())
+}
+
+/// A link with a check's presented name in its canonical form, `<type>:<check>`
+/// where a type prefixes it, so `<type>.<check>` is read the same.
+// spec: CHK#names
+fn canonical(link: Link) -> Link {
+	match link {
+		Link::Check { source, name } => Link::Check {
+			name: canonical_name(&name),
+			source,
+		},
+		link => link,
+	}
+}
+
+fn canonical_name(name: &str) -> String {
+	match commons_types::namespace::Namespace::split_presented(name) {
+		Some((ty, check)) => format!("{ty}:{check}"),
+		None => name.to_owned(),
+	}
+}
+
 async fn check_link(conn: &mut AsyncPgConnection, link: &Link) -> Result<()> {
 	match link {
 		Link::Group { id } => {
@@ -356,15 +444,29 @@ async fn check_link(conn: &mut AsyncPgConnection, link: &Link) -> Result<()> {
 				.map(drop)
 				.map_err(|error| named_not_found(error, || format!("no incident with id {id}")))?;
 		}
+		// The link names the check by its presented name, which carries its
+		// namespace where that is an application type, so it is matched
+		// against each catalogue entry's presented name, never its bare one.
+		// spec: MEM#entry-contents
 		Link::Check { source, name } => {
-			let known: i64 = check_policies::table
+			let mut candidates = vec![name.clone()];
+			if let Some((_, check)) = commons_types::namespace::Namespace::split_presented(name) {
+				candidates.push(check.to_owned());
+			}
+			let known: Vec<(String, Option<String>, Option<String>)> = check_policies::table
 				.filter(check_policies::source.eq(source))
-				.filter(check_policies::check_name.eq(name))
-				.select(count_star())
-				.first(conn)
+				.filter(check_policies::check_name.eq_any(&candidates))
+				.select((
+					check_policies::check_name,
+					check_policies::subject,
+					check_policies::application_type,
+				))
+				.load(conn)
 				.await
 				.map_err(AppError::from)?;
-			if known == 0 {
+			if !known.iter().any(|(check, subject, application_type)| {
+				presented(check, subject.as_deref(), application_type.as_deref()) == *name
+			}) {
 				return Err(AppError::BadRequest(format!(
 					"no check {name:?} from source {source:?}"
 				)));
@@ -432,6 +534,8 @@ pub async fn record(
 	let title = check_title(&new.title)?;
 	let body = check_body(&new.body)?;
 	let (author_name, via) = (author.name.to_owned(), author.via);
+	let mut new = new;
+	new.link = new.link.map(canonical);
 	conn.transaction::<_, AppError, _>(async move |conn| {
 		if let Some(link) = &new.link {
 			check_link(conn, link).await?;
@@ -486,7 +590,7 @@ pub async fn amend(
 		let new_title = title.unwrap_or_else(|| held.title.clone());
 		let new_body = body.unwrap_or_else(|| held.body.clone());
 		let new_link = match amendment.link {
-			Some(link) => link,
+			Some(link) => link.map(canonical),
 			None => held.link(),
 		};
 		if new_title == held.title && new_body == held.body && new_link == held.link() {
@@ -728,15 +832,26 @@ pub async fn relevance(conn: &mut AsyncPgConnection, incident_id: Uuid) -> Resul
 		IncidentTarget::Environment(group, _) => Some(group),
 		IncidentTarget::Global => None,
 	};
-	let checks: Vec<(String, String)> = incident_issues::table
+	let checks: Vec<FiledCheck> = incident_issues::table
 		.inner_join(issues::table)
 		.filter(incident_issues::incident_id.eq(incident_id))
 		.filter(issues::check_name.is_not_null())
-		.select((issues::source, issues::check_name.assume_not_null()))
+		.select((
+			issues::source,
+			issues::check_name.assume_not_null(),
+			issues::application_id,
+			issues::machine_id,
+		))
 		.distinct()
-		.load(conn)
+		.load::<FiledCheck>(conn)
 		.await
 		.map_err(AppError::from)?;
+	let presented = presented_of_filed(conn, &checks).await?;
+	let checks: Vec<(String, String)> = checks
+		.into_iter()
+		.zip(presented)
+		.map(|((source, _, _, _), name)| (source, name))
+		.collect();
 	Ok(Relevance {
 		incident_id,
 		group_id,
@@ -849,7 +964,7 @@ fn find_predicate(find: &Find, relevance: Option<&Relevance>) -> Predicate {
 			predicate.and(
 				memory_entries::check_source
 					.eq(source.clone())
-					.and(memory_entries::check_name.eq(name.clone()))
+					.and(memory_entries::check_name.eq(canonical_name(name)))
 					.nullable(),
 			),
 		);
@@ -1149,7 +1264,7 @@ pub async fn index(
 	let members: Vec<(Uuid, String, String)> = if ids.is_empty() {
 		Vec::new()
 	} else {
-		incident_issues::table
+		let rows = incident_issues::table
 			.inner_join(issues::table)
 			.filter(incident_issues::incident_id.eq_any(&ids))
 			.filter(issues::check_name.is_not_null())
@@ -1157,11 +1272,22 @@ pub async fn index(
 				incident_issues::incident_id,
 				issues::source,
 				issues::check_name.assume_not_null(),
+				issues::application_id,
+				issues::machine_id,
 			))
 			.distinct()
-			.load(conn)
+			.load::<(Uuid, String, String, Option<Uuid>, Option<Uuid>)>(conn)
 			.await
-			.map_err(AppError::from)?
+			.map_err(AppError::from)?;
+		let filed: Vec<FiledCheck> = rows
+			.iter()
+			.map(|(_, source, name, app, machine)| (source.clone(), name.clone(), *app, *machine))
+			.collect();
+		let presented = presented_of_filed(conn, &filed).await?;
+		rows.into_iter()
+			.zip(presented)
+			.map(|((incident, source, _, _, _), name)| (incident, source, name))
+			.collect()
 	};
 
 	let mut check_incidents: BTreeMap<(String, String), BTreeSet<Uuid>> = BTreeMap::new();
