@@ -48,7 +48,6 @@ An upgrade plan holds:
 
 Canopy MUST NOT record a plan other than at an [administrator](../overview.md#administrator)'s request.
 Canopy MUST refuse to amend or withdraw a plan for any operator other than an administrator.
-Canopy MUST refuse to serve plans through the private API to any operator other than an administrator.
 Canopy MUST NOT start, schedule or trigger an upgrade on account of a plan.
 
 Canopy MUST refuse a target version that is not published, or that is not newer than the version the environment runs (see [APP](../servers/application-types.md#versions)).

@@ -103,6 +103,59 @@ async fn archiving_a_machine_releases_its_identity_and_takes_its_applications() 
 	.await;
 }
 
+/// Binding another device to a machine revokes the one it held, as enrolment
+/// does, so the device the machine let go of cannot authenticate.
+// spec: DTR#tailnet-attachment
+#[tokio::test(flavor = "multi_thread")]
+async fn replacing_a_machines_device_revokes_the_previous_one() {
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		let previous = Device::create(&mut conn, b"key-bytes-old".to_vec())
+			.await
+			.unwrap();
+		let next = Device::create(&mut conn, b"key-bytes-new".to_vec())
+			.await
+			.unwrap();
+		let machine = Machine::create(&mut conn, NewMachine::named("box"))
+			.await
+			.unwrap();
+		Machine::bind_device(&mut conn, machine.id, previous.id)
+			.await
+			.unwrap();
+
+		Machine::replace_device(&mut conn, machine.id, next.id)
+			.await
+			.unwrap();
+
+		let after = Machine::get_by_id(&mut conn, machine.id).await.unwrap();
+		assert_eq!(after.device_id, Some(next.id));
+		assert!(
+			Device::from_key(&mut conn, b"key-bytes-old")
+				.await
+				.unwrap()
+				.is_none(),
+			"the previous device no longer authenticates"
+		);
+		assert!(
+			Device::from_key(&mut conn, b"key-bytes-new")
+				.await
+				.unwrap()
+				.is_some()
+		);
+
+		// Re-binding the device a machine already holds revokes nothing.
+		Machine::replace_device(&mut conn, machine.id, next.id)
+			.await
+			.unwrap();
+		assert!(
+			Device::from_key(&mut conn, b"key-bytes-new")
+				.await
+				.unwrap()
+				.is_some()
+		);
+	})
+	.await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn archiving_an_application_hides_the_row_and_leaves_the_identity_alone() {
 	commons_tests::db::TestDb::run(async |mut conn, _url| {

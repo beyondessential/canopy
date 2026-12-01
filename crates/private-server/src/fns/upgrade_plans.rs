@@ -4,7 +4,10 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{audit::Audit, tailscale_auth::TailscaleAdmin};
+use commons_servers::{
+	audit::Audit,
+	tailscale_auth::{TailscaleAdmin, TailscaleUser},
+};
 use commons_types::server::rank::ServerRank;
 use database::{
 	audit::{Action, Record},
@@ -105,7 +108,7 @@ pub struct PlannedUpgrade {
 	path = "/fleet",
 	operation_id = "upgrade_plans_fleet",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	responses(
 		(status = 200, description = "One row per environment of each live group.", body = Vec<PlannedUpgrade>),
 		(status = 401, body = ProblemDetailsSchema),
@@ -114,7 +117,7 @@ pub struct PlannedUpgrade {
 )]
 pub async fn fleet(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 ) -> Result<Json<Vec<PlannedUpgrade>>> {
 	let mut conn = state.db.get().await?;
 	// Late is judged against the server's own day; nothing depends on it beyond
@@ -394,7 +397,7 @@ pub struct PastPlan {
 	path = "/history",
 	operation_id = "upgrade_plans_history",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	responses(
 		(status = 200, description = "Closed plans, most recently closed first.", body = Vec<PastPlan>),
 		(status = 401, body = ProblemDetailsSchema),
@@ -403,7 +406,7 @@ pub struct PastPlan {
 )]
 pub async fn history(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 ) -> Result<Json<Vec<PastPlan>>> {
 	let mut conn = state.db.get().await?;
 	let plans = UpgradePlan::closed_recent(&mut conn, HISTORY_LIMIT).await?;
@@ -459,7 +462,7 @@ pub struct PlansForGroupArgs {
 	path = "/for_group",
 	operation_id = "upgrade_plans_for_group",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	request_body = PlansForGroupArgs,
 	responses(
 		(status = 200, description = "Every plan the group has had, newest first.", body = Vec<UpgradePlan>),
@@ -469,7 +472,7 @@ pub struct PlansForGroupArgs {
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 	Json(args): Json<PlansForGroupArgs>,
 ) -> Result<Json<Vec<UpgradePlan>>> {
 	let mut conn = state.db.get().await?;
@@ -511,7 +514,7 @@ pub struct TargetsArgs {
 	path = "/targets",
 	operation_id = "upgrade_plans_targets",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	request_body = TargetsArgs,
 	responses(
 		(status = 200, description = "Plannable versions, newest first.", body = Vec<PlannableVersion>),
@@ -521,7 +524,7 @@ pub struct TargetsArgs {
 )]
 pub async fn targets(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 	Json(args): Json<TargetsArgs>,
 ) -> Result<Json<Vec<PlannableVersion>>> {
 	let mut conn = state.db.get().await?;

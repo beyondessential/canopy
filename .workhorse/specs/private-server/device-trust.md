@@ -122,6 +122,7 @@ Canopy MUST refuse to attach to a device a tailnet identity that another device 
 Attaching a tailnet node to a machine MUST bind to the machine the device that holds the node's tailnet identity.
 Where no device holds it, Canopy MUST create a device at the `machine` role that holds it, and MUST bind that device to the machine.
 Canopy MUST refuse to attach a tailnet node to a machine where the device holding the node's tailnet identity belongs to another live machine.
+Where the machine already has another device, the attachment MUST revoke that device, as [enrolment](#enrolment) does.
 
 ## Device administration
 

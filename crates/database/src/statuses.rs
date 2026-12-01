@@ -464,14 +464,28 @@ impl Status {
 		let now = Timestamp::now();
 		let mut filed = 0usize;
 		for machine in machines {
-			let graded = grade_reachability(
-				"Machine",
-				&machine.name,
-				machine.alert_when_down_for.0,
-				expected.get(&machine.id).map(Vec::as_slice).unwrap_or(&[]),
-				last_reported.get(&machine.id).copied(),
-				now,
-			);
+			let expected = expected.get(&machine.id).map(Vec::as_slice).unwrap_or(&[]);
+			let last_reported = last_reported.get(&machine.id).copied();
+			// A machine nothing has reported about is awaiting check-in, which
+			// is not an error: its reachability stays ungraded, and a failure
+			// filed before it was is closed.
+			// spec: FLT#machine-creation
+			let graded = if expected.is_empty() && last_reported.is_none() {
+				(
+					CheckResult::Passed,
+					format!("Machine {} is awaiting check-in", machine.name),
+					crate::check_detail! { "threshold_secs": machine.alert_when_down_for.0.as_secs() },
+				)
+			} else {
+				grade_reachability(
+					"Machine",
+					&machine.name,
+					machine.alert_when_down_for.0,
+					expected,
+					last_reported,
+					now,
+				)
+			};
 			if !worth_filing(&graded.0, open.get(&machine.id).copied()) {
 				continue;
 			}

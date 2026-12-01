@@ -858,10 +858,13 @@ async fn a_machine_is_graded_on_its_own_threshold() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bare_box_has_reachability_of_its_own() {
 	commons_tests::db::TestDb::run(async |mut conn, _| {
-		let machine: RowId = sql_query("INSERT INTO machines (name) VALUES ('bare') RETURNING id")
-			.get_result(&mut conn)
-			.await
-			.expect("insert machine");
+		let machine: RowId = sql_query(
+			"INSERT INTO machines (name, alert_when_down_for) VALUES ('bare', '10 minutes') RETURNING id",
+		)
+		.get_result(&mut conn)
+		.await
+		.expect("insert machine");
+		insert_machine_detail_at(&mut conn, machine.id, 30).await;
 
 		let filed = Status::sweep_staleness(&mut conn).await.expect("sweep");
 		assert_eq!(filed, 1);
@@ -870,10 +873,57 @@ async fn a_bare_box_has_reachability_of_its_own() {
 			.expect("machine reachability issue");
 		assert_eq!(issue.effective_result, Some(CheckResult::Failed));
 		assert!(
-			issue.message.contains("Machine bare has never reported"),
+			issue
+				.message
+				.contains("Machine bare has not reported for 30m"),
 			"got: {}",
 			issue.message
 		);
+	})
+	.await
+}
+
+/// A machine nothing has reported about is awaiting check-in, not
+/// unreachable, and a failure filed for it before is closed.
+// spec: CHK#reachability, FLT#machine-creation
+#[tokio::test(flavor = "multi_thread")]
+async fn a_machine_awaiting_check_in_is_not_unreachable() {
+	commons_tests::db::TestDb::run(async |mut conn, _| {
+		let machine: RowId = sql_query(
+			"INSERT INTO machines (name, rank) VALUES ('new', 'production') RETURNING id",
+		)
+		.get_result(&mut conn)
+		.await
+		.expect("insert machine");
+
+		let filed = Status::sweep_staleness(&mut conn).await.expect("sweep");
+		assert_eq!(filed, 0);
+		assert!(issue_for_machine(&mut conn, machine.id).await.is_none());
+
+		database::issues::file_check(
+			&mut conn,
+			database::issues::CheckFiling {
+				source: "canopy",
+				scope: database::issues::Scope::Machine(machine.id),
+				device_id: None,
+				check: "reachability",
+				observed: CheckResult::Failed,
+				title: Some("Machine reachability"),
+				message: "Machine new has never reported",
+				detail: None,
+				default_ceiling: CheckResult::Failed,
+				default_escalates: false,
+				documentation: None,
+			},
+		)
+		.await
+		.expect("file the earlier failure");
+
+		Status::sweep_staleness(&mut conn).await.expect("sweep");
+		let issue = issue_for_machine(&mut conn, machine.id)
+			.await
+			.expect("the earlier failure is still on record");
+		assert!(!issue.active, "the failure is closed");
 	})
 	.await
 }

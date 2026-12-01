@@ -796,7 +796,7 @@ pub async fn attach_tailscale_device(
 		)));
 	}
 
-	Machine::bind_device(&mut conn, args.machine_id, device_id).await?;
+	Machine::replace_device(&mut conn, args.machine_id, device_id).await?;
 	Ok(Json(device_id))
 }
 

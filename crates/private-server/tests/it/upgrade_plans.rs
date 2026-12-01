@@ -1052,3 +1052,23 @@ async fn a_schema_build_alone_does_not_test_the_plan() {
 	})
 	.await;
 }
+
+/// Every operator reads the fleet's plans; only an administrator changes them.
+// spec: ADM#the-levels
+#[tokio::test(flavor = "multi_thread")]
+async fn every_operator_reads_the_plans() {
+	crate::access_levels::trust_headers();
+
+	crate::access_levels::run_with_policy(None, async |_conn, private, _| {
+		for path in ["/api/upgrade_plans/fleet", "/api/upgrade_plans/history"] {
+			private
+				.post(path)
+				.add_header("Tailscale-User-Login", "stranger@example.com")
+				.add_header("Tailscale-User-Name", "Someone")
+				.json(&json!({}))
+				.await
+				.assert_status_ok();
+		}
+	})
+	.await;
+}

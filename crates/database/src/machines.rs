@@ -384,6 +384,28 @@ impl Machine {
 		Ok(())
 	}
 
+	/// Bind a device to this machine in place of the one it held, revoking that
+	/// one as enrolment does, so a machine never leaves a device it has let go
+	/// of still able to authenticate.
+	// spec: DTR#tailnet-attachment
+	pub async fn replace_device(
+		db: &mut AsyncPgConnection,
+		machine_id: Uuid,
+		device_id: Uuid,
+	) -> Result<()> {
+		use diesel_async::AsyncConnection;
+		db.transaction::<_, AppError, _>(async |conn| {
+			let machine = Self::get_by_id(conn, machine_id).await?;
+			if let Some(previous) = machine.device_id
+				&& previous != device_id
+			{
+				crate::devices::Device::revoke(conn, previous).await?;
+			}
+			Self::bind_device(conn, machine_id, device_id).await
+		})
+		.await
+	}
+
 	/// Bind an identity to this machine and mark it enrolled. Idempotent on
 	/// `registered_at`: a re-enrolment does not restart the clock a backup
 	/// deadline counts from.
