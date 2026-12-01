@@ -990,8 +990,9 @@ struct WalArchiveTargetQuery {
 /// `system_identifier`, returns the destination of that archive for a restore
 /// that replays it, which may be another machine's archive in the same group;
 /// the machine's restore window must be open, as for restore credentials. S3
-/// credentials are obtained separately via `POST /backup-credentials`, with
-/// purpose `archive` or a `restore` naming the same archive.
+/// credentials are obtained separately: `POST /wal-archive-credentials` to
+/// archive, or `POST /backup-credentials` with a `restore` naming the same
+/// archive to read it.
 ///
 /// Errors: 400 when only one of `machine_id` and `system_identifier` is given;
 /// 409 when the machine is not in a group, the group's backup configuration is

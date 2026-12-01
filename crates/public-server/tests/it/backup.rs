@@ -69,7 +69,11 @@ pub(crate) async fn make_config(conn: &mut AsyncPgConnection, group_id: Uuid, st
 	.expect("insert config");
 }
 
-pub(crate) async fn enable_capability(conn: &mut AsyncPgConnection, machine_id: Uuid, r#type: &str) {
+pub(crate) async fn enable_capability(
+	conn: &mut AsyncPgConnection,
+	machine_id: Uuid,
+	r#type: &str,
+) {
 	sql_query(
 		"INSERT INTO machine_backup_capabilities (machine_id, type, enabled) VALUES ($1, $2, true)",
 	)
@@ -82,7 +86,11 @@ pub(crate) async fn enable_capability(conn: &mut AsyncPgConnection, machine_id: 
 
 /// Register a capability that is declared but *not* on the schedule (`enabled =
 /// false`) — only an on-demand request can drive a backup of it.
-pub(crate) async fn declare_capability_disabled(conn: &mut AsyncPgConnection, machine_id: Uuid, r#type: &str) {
+pub(crate) async fn declare_capability_disabled(
+	conn: &mut AsyncPgConnection,
+	machine_id: Uuid,
+	r#type: &str,
+) {
 	sql_query(
 		"INSERT INTO machine_backup_capabilities (machine_id, type, enabled) VALUES ($1, $2, false)",
 	)
@@ -610,13 +618,21 @@ pub(crate) async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uu
 }
 
 pub(crate) fn assume_role_rule(policy_expectation: Option<&'static str>) -> aws_smithy_mocks::Rule {
+	assume_role_rule_matching(move |policy| match policy_expectation {
+		// No session policy expected.
+		None => policy.is_none(),
+		// A session policy that names `needle` (the bucket) was sent.
+		Some(needle) => policy.is_some_and(|p| p.contains(needle)),
+	})
+}
+
+/// An STS rule answering only an assume-role whose session policy passes
+/// `accepts`.
+pub(crate) fn assume_role_rule_matching(
+	accepts: impl Fn(Option<&str>) -> bool + Send + Sync + 'static,
+) -> aws_smithy_mocks::Rule {
 	mock!(aws_sdk_sts::Client::assume_role)
-		.match_requests(move |req| match policy_expectation {
-			// No session policy expected.
-			None => req.policy().is_none(),
-			// A session policy that names `needle` (the bucket) was sent.
-			Some(needle) => req.policy().map(|p| p.contains(needle)).unwrap_or(false),
-		})
+		.match_requests(move |req| accepts(req.policy()))
 		.then_output(|| {
 			AssumeRoleOutput::builder()
 				.credentials(

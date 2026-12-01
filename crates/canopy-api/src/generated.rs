@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.0.1";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "300e27d3b2a0bde79af07fdb4f265584faa586682529b3c3f3a7d189edd34293";
+pub const OPENAPI_BLAKE3: &str = "fbcf23ab29552b51dfd4d7cc2cfeeefabc1c5d98a823d36d622bb14d08b787cd";
 
 /// Error types.
 pub mod error {
@@ -5731,8 +5731,9 @@ impl<T: crate::CanopyTransport> crate::CanopyClient<T> {
     /// `system_identifier`, returns the destination of that archive for a restore
     /// that replays it, which may be another machine's archive in the same group;
     /// the machine's restore window must be open, as for restore credentials. S3
-    /// credentials are obtained separately via `POST /backup-credentials`, with
-    /// purpose `archive` or a `restore` naming the same archive.
+    /// credentials are obtained separately: `POST /wal-archive-credentials` to
+    /// archive, or `POST /backup-credentials` with a `restore` naming the same
+    /// archive to read it.
     ///
     /// Errors: 400 when only one of `machine_id` and `system_identifier` is given;
     /// 409 when the machine is not in a group, the group's backup configuration is
