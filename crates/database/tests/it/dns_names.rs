@@ -114,8 +114,13 @@ async fn a_name_has_one_holder_across_both_kinds() {
 			.await
 			.expect_err("another application cannot hold it for certificates");
 		assert!(
-			refusal.to_string().contains("the-holder"),
-			"the refusal names the holder, but said: {refusal}"
+			refusal.to_string().contains("the-holder on box"),
+			"the refusal names the holder and its machine, but said: {refusal}"
+		);
+		// spec: FLT#naming
+		assert!(
+			!refusal.to_string().contains(&holder.to_string()),
+			"never by its identifier: {refusal}"
 		);
 
 		ApplicationName::release(&mut conn, holder, NAME)
