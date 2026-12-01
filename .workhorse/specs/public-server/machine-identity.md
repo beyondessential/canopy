@@ -2,7 +2,7 @@
 id: DID
 ---
 
-# Machine self-identity
+# Device self-query
 
 These requirements apply to the device API endpoints by which a machine agent reads its own device and the machine that device belongs to.
 
