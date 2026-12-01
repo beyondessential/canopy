@@ -469,6 +469,7 @@ async fn the_tool_leaves_routine_actions_out_unless_asked_for() {
 				backup_type: "tamanu-postgres".into(),
 				purpose: "backup".into(),
 				run_id: None,
+				archive: None,
 			},
 		)
 		.await
