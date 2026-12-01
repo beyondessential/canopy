@@ -115,8 +115,20 @@ async fn publish_addresses(
 		}
 	}
 
+	// A family Canopy has not published at this name may already hold a set
+	// someone else made, which Canopy does not replace: it is created, and the
+	// creation fails where a set is already there.
+	// spec: ADR#registering
+	let published_kinds: HashSet<RecordKind> = RecordSet::addresses(&row.name, &row.published())
+		.iter()
+		.map(|set| set.kind)
+		.collect();
 	for set in &wanted_sets {
-		dns.upsert(zone, set).await?;
+		if published_kinds.contains(&set.kind) {
+			dns.upsert(zone, set).await?;
+		} else {
+			dns.create(zone, set).await?;
+		}
 	}
 
 	if row.is_withdrawing() {
