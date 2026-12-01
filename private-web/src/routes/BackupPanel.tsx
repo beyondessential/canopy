@@ -1900,10 +1900,7 @@ function ServersPanel({
 		return [...set].sort();
 	};
 	const pendingFor = (machineId: string, type: string) =>
-		pending.find(
-			(p) =>
-				p.machine_id === machineId && p.type === type,
-		);
+		pending.find((p) => p.machine_id === machineId && p.type === type);
 	const capFor = (machineId: string, type: string) =>
 		capabilities.find((c) => c.machine_id === machineId && c.type === type);
 

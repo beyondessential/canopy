@@ -542,9 +542,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a pending one-off backup or restore request.
-         * @description Removes the pending request matching the given server, type, and
-         *     purpose. Cancelling when nothing is pending succeeds without effect.
+         * Cancel a pending one-off backup request.
+         * @description Removes the pending request matching the given machine and type.
+         *     Cancelling when nothing is pending succeeds without effect.
          */
         post: operations["backups_cancel_request"];
         delete?: never;
@@ -953,9 +953,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request a one-off backup or restore for a server.
-         * @description Idempotent per server, type, and purpose — re-requesting refreshes the
-         *     existing pending request rather than creating a duplicate.
+         * Request a one-off backup of a type for a machine.
+         * @description Idempotent per machine and type: re-requesting refreshes the existing
+         *     pending request rather than creating a duplicate.
          */
         post: operations["backups_request_now"];
         delete?: never;
@@ -12149,18 +12149,13 @@ export interface components {
             /** @description Why it was set. */
             reason?: string | null;
         };
-        /** @description A pending one-off backup or restore request. */
+        /** @description A pending one-off backup request. */
         PendingRequestRow: {
             /**
              * Format: uuid
              * @description The box the request is for.
              */
             machine_id: string;
-            /**
-             * @description Why this run was requested: `backup` to write new data, or `restore`
-             *     to read existing data.
-             */
-            purpose: string;
             /**
              * Format: date-time
              * @description When the request was made.
@@ -12994,18 +12989,13 @@ export interface components {
             /** @description The variable's name. */
             name: string;
         };
-        /** @description Identifies a one-off backup or restore request for a server. */
+        /** @description Identifies a one-off backup request for a machine. */
         RequestArgs: {
             /**
              * Format: uuid
-             * @description The box to back up or restore.
+             * @description The machine to back up.
              */
             machine_id: string;
-            /**
-             * @description Why this run is requested: `backup` to write new data, or `restore` to
-             *     read existing data.
-             */
-            purpose: string;
             /** @description Backup type to run. */
             type: string;
         };
