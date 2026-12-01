@@ -46,6 +46,10 @@ Defined in [ADM](private-server/access-levels.md).
 The Kubernetes operator Canopy drives to restore backups into replicas.
 Defined in [PGRO](restore-operator/overview.md).
 
+### Machine agent
+
+The software on a machine that authenticates as the machine's device, reports on the machine and its applications, and acts on the answers Canopy gives it.
+
 ### Canopy instance
 
 An installation of Canopy.

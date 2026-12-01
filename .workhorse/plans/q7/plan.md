@@ -20,10 +20,11 @@ There is no link, anchor or citation check in CI.
 - [x] Add the root spec: notation, external documents, terminology
 - [x] Add CI: offline link and anchor check over specs, and a code citation check; fix the six broken citations
 - [ ] Add the spec style check (ids, em-dashes, keywords in notes) once the rewrite has cleared the corpus
-- [ ] Pilot one spec and iterate on the voice until signed off; record each convention below (FLT drafted, awaiting sign-off)
-- [ ] Terminology sweep across all specs, including each remaining "identity" that means a device
-- [ ] Id and heading renames as one sweep across specs, code citations, AGENTS.md files
-- [ ] Voice rewrite, one spec per commit
+- [x] Pilot one spec and iterate on the voice until signed off; record each convention below (FLT, signed off)
+- [ ] Voice rewrite by family, one spec per commit, carrying the terminology with it (each remaining "box", bare "agent", "reporter", "relay", "cluster" and "source", and each "identity" that means a device)
+- [ ] Sweep code citations and links to the headings the rewrite renamed
+- [ ] Reorganise the areas by subject and rename ids, as one sweep across specs, code citations and AGENTS.md files (layout to propose)
+- [ ] PGRO in prose in `crates/pgro/AGENTS.md`
 - [ ] Final check per the spec voice checklist; report gaps resolved and open
 
 ## Decisions
@@ -31,7 +32,7 @@ There is no link, anchor or citation check in CI.
 1. Root spec at `.workhorse/specs/overview.md`, id `CNP`: notation, external documents, terminology.
 2. MUST for data-model invariants, access and security, audit, alert grading and escalation, the public API contract, and information an operator needs in order to act; SHOULD for page layout, ordering and grouping; MAY for options.
 3. Family prefixes stay (bliti's `provisioning/` precedent); `INV` becomes `ANS`. No hyphens in ids.
-4. "Machine", never "box"; "operator" is a person and the restore operator is PGRO. Device and identity are two concepts (a device has an identity), and the device API is a section of the Canopy API beside the backup and healthchecks APIs; both names stay. Agent against reporter against source is still open.
+4. "Machine", never "box"; "operator" is a person and the restore operator is PGRO. Device and identity are two concepts (a device has an identity), and the device API is a section of the Canopy API beside the backup and healthchecks APIs; both names stay. The software on a machine is the machine agent; a named reporter of checks is a check source; the others are the Kubernetes cluster relay, the triage agent and the fleet query client.
 5. The public (device) API's request and response shapes go in tables in the specs; the private API is described by behaviour.
 6. Folder overviews only where the rewrite finds a claim no sibling owns.
 7. Where spec and code disagree and the code decided, the spec follows the code; plain bugs are fixed on this card, one commit each; questions of intent go to the user.
@@ -54,6 +55,7 @@ There is no link, anchor or citation check in CI.
 - The "admin" role is kept apart from an administrator, who is an operator.
 - A term is as many words as it takes to be specific, and a generic word never carries a specific meaning: "Kubernetes cluster", "Kubernetes cluster relay", "check source", never "cluster", "relay" or "source" alone.
 - Device and identity are two concepts, and a device has an identity; neither word stands in for the other.
+- "Machine agent" (root glossary), "Kubernetes cluster relay" (K8S), "check source" (CHK), "triage agent" (TRI), "fleet query client" (MCP); never a bare "agent", "reporter", "relay" or "source". bestool is named only where the product is meant (its version figure, the tracked repository).
 
 ## Gaps
 
