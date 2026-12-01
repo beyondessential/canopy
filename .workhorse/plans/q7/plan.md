@@ -29,7 +29,7 @@ There is no link, anchor or citation check in CI.
 
 1. Root spec id and whether canopy wants the root at `.workhorse/specs/overview.md`.
 2. Keyword calibration for a product with one implementation: which UI and presentation requirements are MUST.
-3. Id renames: `INV` (Ansible overview, against the "inventory" naming rule), the `ANS*` family prefix, `APIC`, `DID`, `ADM`.
+3. ~~Id renames~~ Settled: family prefixes stay (bliti's `provisioning/` precedent: `PBL`, `PWEB`, `PCON`); `INV` becomes `ANS` to join its family and drop "inventory". No hyphens in ids.
 4. Terminology: "box" as a synonym of machine, "device" against machine, "operator" (person) against the restore operator.
 5. Public API shapes: tables in specs, or the OpenAPI document cited as the shape contract.
 6. Folder overviews: `monitoring/` (6 specs) and `private-server/` (17) have none; `servers/overview.md` is a spec about the fleet model, not an overview.
@@ -39,7 +39,7 @@ There is no link, anchor or citation check in CI.
 
 ## Conventions settled
 
-(Filled as the pilot settles them.)
+- Ids may carry a family prefix shared by the specs of one folder (`ANS`, `ANSIMP`, `ANSRUN`, `ANSVAR`), letters and digits only.
 
 ## Gaps
 
