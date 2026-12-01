@@ -97,7 +97,7 @@ pub struct ServerDetailData {
 	// spec: APP#billing-attribution
 	pub billing_labels: Vec<super::server_groups::BillingTag>,
 	/// Sign-in beside the application link, where it can be chosen there.
-	// spec: TSI#where-it-is-offered
+	// spec: TSI#sign-in-offer
 	pub sign_in: Option<super::tamanu_sign_in::SignInOffer>,
 }
 

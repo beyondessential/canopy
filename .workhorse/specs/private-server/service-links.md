@@ -12,7 +12,7 @@ An application's address is its configured URL or, where it has none, the tailne
 Where an application has an address, the application's page MUST offer a link that opens the address in a new tab.
 The application's page MUST NOT offer an application link for an application with no address.
 
-Beside the link to a Tamanu central or facility, the application's page MUST offer sign-in wherever [TSI](tamanu-sign-in.md#where-it-is-offered) offers it.
+Beside the link to a Tamanu central or facility, the application's page MUST offer sign-in wherever [TSI](tamanu-sign-in.md#sign-in-offer) offers it.
 
 ## Munin link
 

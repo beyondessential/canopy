@@ -37,7 +37,7 @@ On a page that is the operator's homepage by default alone, the home toggle MUST
 The home toggle's label MUST state the effect of activating it or, where activating it changes nothing, that the page is the operator's default homepage.
 
 Choosing or clearing a homepage MUST change the acting operator's own homepage and no other operator's.
-The safety grade of choosing and of clearing a homepage is defined by [SAFE](safety-modes.md#grading-the-operator-surface).
+The safety grade of choosing and of clearing a homepage is defined by [SAFE](safety-modes.md#handler-grades).
 
 ## The default homepage
 

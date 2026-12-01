@@ -72,7 +72,7 @@ The form MUST accept any login or email address typed in.
 > Editing is open to every PM, and not to the PM in charge alone: a group with no PM in charge needs someone to name one, and PMs cover for each other.
 > The form holds nothing a PM cannot change, so editing the details leads a PM to no control of an administrator's.
 
-Canopy MUST grade the editing of project details as a write (see [SAFE](../private-server/safety-modes.md#grading-the-operator-surface)).
+Canopy MUST grade the editing of project details as a write (see [SAFE](../private-server/safety-modes.md#handler-grades)).
 Canopy MUST audit a change to a group's project details, and the audit entry's detail MUST hold each detail changed with its value before and after (see [AUD](../platform/audit-log.md)).
 A save that leaves the project details unchanged MUST NOT record an audit entry.
 

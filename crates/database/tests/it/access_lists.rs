@@ -5,7 +5,7 @@ const UP: &str = include_str!("../../../../migrations/2026-11-27-051442-0000_acc
 const DOWN: &str =
 	include_str!("../../../../migrations/2026-11-27-051442-0000_access_lists/down.sql");
 
-// spec: ADM#how-a-level-is-held
+// spec: ADM#sources-of-a-level
 #[tokio::test(flavor = "multi_thread")]
 async fn a_list_holds_a_login_lowercased_and_matches_it_whatever_its_case() {
 	commons_tests::db::TestDb::run(async |mut conn, _| {
@@ -120,7 +120,7 @@ async fn the_highest_list_a_login_is_on_wins_and_removal_is_per_list() {
 
 /// Replays the migration over an `admins` table holding the same login in two
 /// cases.
-// spec: ADM#how-a-level-is-held
+// spec: ADM#sources-of-a-level
 #[tokio::test(flavor = "multi_thread")]
 async fn existing_admins_are_still_admins_after_the_migration() {
 	commons_tests::db::TestDb::run(async |mut conn, _| {

@@ -325,7 +325,7 @@ fn every_operation_tag_is_registered() {
 /// through the macro. A grade the enforcement layer cannot parse is an
 /// unenforced handler.
 ///
-/// spec: SAFE#grading-the-operator-surface
+/// spec: SAFE#handler-grades
 #[test]
 fn every_operation_declares_a_safety_mode() {
 	let spec = build_spec();
@@ -361,7 +361,7 @@ fn every_operation_declares_a_safety_mode() {
 /// Every danger operation says why it is danger, with reasons the interface
 /// knows how to word, and no other operation carries any.
 ///
-/// spec: SAFE#grading-the-operator-surface
+/// spec: SAFE#handler-grades
 #[test]
 fn every_danger_operation_declares_known_reasons() {
 	let spec = build_spec();

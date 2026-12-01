@@ -73,7 +73,7 @@ impl TailscaleUser {
 	/// [`crate::tailnet_directory`]), and all where neither gives one. The lists
 	/// are read whatever the policy says, so an unreachable control plane
 	/// never withdraws a listed level.
-	// spec: ADM#how-a-level-is-held
+	// spec: ADM#sources-of-a-level
 	pub async fn level(
 		&self,
 		db: &mut AsyncPgConnection,

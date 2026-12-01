@@ -862,7 +862,7 @@ pub struct ProjectTamanu {
 	// spec: SVC
 	pub tailnet_name: Option<String>,
 	/// The addresses sign-in can be chosen beside.
-	// spec: TSI#where-it-is-offered
+	// spec: TSI#sign-in-offer
 	pub sign_in: Vec<super::tamanu_sign_in::SignInOffer>,
 }
 

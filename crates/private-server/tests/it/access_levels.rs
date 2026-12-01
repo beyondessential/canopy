@@ -90,7 +90,7 @@ async fn add(conn: &mut AsyncPgConnection, level: ListLevel, login: &str) {
 		.expect("add to list");
 }
 
-// spec: ADM#how-a-level-is-held
+// spec: ADM#sources-of-a-level
 // spec: ADM#reporting-a-level-to-a-caller
 #[tokio::test(flavor = "multi_thread")]
 async fn a_listed_login_holds_its_lists_level_and_anyone_else_holds_all() {

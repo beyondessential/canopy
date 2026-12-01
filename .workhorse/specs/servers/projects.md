@@ -46,7 +46,7 @@ Each application presented MUST carry two addresses, each a link opening in a ne
 
 The projects view MUST present an address that is not known as none.
 An application on a Kubernetes cluster has no machine, and so no tailnet address.
-Beside each address, the projects view MUST offer sign-in to that Tamanu wherever [TSI](../private-server/tamanu-sign-in.md#where-it-is-offered) offers it.
+Beside each address, the projects view MUST offer sign-in to that Tamanu wherever [TSI](../private-server/tamanu-sign-in.md#sign-in-offer) offers it.
 
 > [!NOTE]
 > A machine can be off the tailnet and an application can lack a configured URL, so either address can be missing while the other is present.
