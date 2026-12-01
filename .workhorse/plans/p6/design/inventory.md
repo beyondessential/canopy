@@ -56,3 +56,12 @@ Every route declares a grade: `read_only`, `write`, `danger(reasons)` or `public
 ## Specs that cover this ground
 
 `private-server/admin-access.md` (ADM), `private-server/device-trust.md` (DTR), `private-server/provisioned-credentials.md` (DPK), `private-server/safety-modes.md` (SAFE), `private-server/mcp.md` (MCP), `private-server/identity-provider.md` (IDP), `public-server/identity-tokens.md` (IDT), `public-server/machine-identity.md` (DID), `public-server/restore-replicas.md` (RST), `platform/audit-log.md` (AUD).
+
+## Access levels on main
+
+Main has since replaced admin-or-not with three access levels (`private-server/access-levels.md`, ADM): admin, PM and all, a ladder where a caller's level is the highest any source gives.
+- **All:** every tailnet user holds it.
+- **Admin and PM:** each is held through its own list in Canopy, or through the tailnet policy's `bes.au/cap/canopy` grant with the level's key (`admin` or `pm`) set true and `tag:server-canopy` among the destinations.
+- **Grant sources** resolve to logins: groups to their members, `autogroup:member` and `*` to every user, and any other autogroup to no one.
+- **Policy outages:** the lists stay authoritative when the policy cannot be read.
+- **Default homepage:** the same capability value may carry `home`, a person's default page.
