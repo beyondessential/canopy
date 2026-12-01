@@ -9,7 +9,7 @@ use commons_errors::Result;
 use commons_types::{
 	Uuid,
 	backup::{
-		BackupConfigStatus, BackupPurpose, BackupType,
+		BackupConfigStatus, BackupType,
 		schedule::{Schedule, schedule_seed},
 	},
 	server::{app_type::ApplicationType, rank::ServerRank, tags::TagMap},
