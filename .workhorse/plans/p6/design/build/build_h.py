@@ -263,7 +263,8 @@ def principals_table(added=False):
     R.append(row([name_cell("relay-syd-1", "Service"), "Enrolled key",
                   roles(role("relay")), "1 minute ago" + cap("connect cluster relay"), ""]))
     R.append(row([name_cell("ci-deploy-runner", "Automation"), "Enrolled key",
-                  roles(role("deploy-automation", struck=True)), "11 Oct 2026" + cap("edit Ansible variable"), ""]))
+                  roles(role("deploy-automation", struck=True)), "11 Oct 2026" + cap("edit Ansible variable"),
+                  status("role suspended") + cap("deploy-automation, 12 Oct 2026")]))
     outliers = [
         row([name_cell("tamanu-prod-db-3", "Fleet machine, tamanu-prod"), "Enrolled key",
              roles(role("fleet-machine")), "2 minutes ago" + cap("report status"),
@@ -285,7 +286,7 @@ def principals_table(added=False):
              "2 minutes ago" + cap("report status"), cap("also holds sso-grafana")]),
     ]
     # Warnings first (not authorised, expiring, exception), then settled states (suspended, revoked).
-    attention = ["tamanu-iti-kiosk-14", "status-digest-bot", "jonas.keller", "tomas.wiremu", "vuln-review-2025"]
+    attention = ["tamanu-iti-kiosk-14", "status-digest-bot", "jonas.keller", "tomas.wiremu", "vuln-review-2025", "ci-deploy-runner"]
     first = [r for n in attention for r in R if f">{n}" in r]
     R = first + [r for r in R if r not in first]
     assert sum("Tailnet login" in r for r in R) == PEOPLE_LISTED
