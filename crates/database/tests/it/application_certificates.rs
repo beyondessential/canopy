@@ -1350,7 +1350,7 @@ async fn declaring_a_name_another_application_holds_names_the_holder() {
 			.expect_err("the second is refused");
 		let message = refusal.to_string();
 		assert!(
-			message.contains("the-holder") && message.contains(&holder.to_string()),
+			message.contains("the-holder on box") && !message.contains(&holder.to_string()),
 			"the refusal names the holder so an operator can see what to release \
 			 first, but said: {message}"
 		);
