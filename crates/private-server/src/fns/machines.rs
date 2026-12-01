@@ -724,6 +724,13 @@ async fn resolve_tailnet_device(
 
 	Ok(
 		match Device::from_tailscale_node_id(conn, &entry.node_id).await? {
+			// spec: FLT#cardinality
+			Some(existing) if existing.role != DeviceRole::Machine => {
+				return Err(AppError::Conflict(format!(
+					"the device on that tailnet node holds the {} role, and only a device at the machine role belongs to a machine",
+					existing.role
+				)));
+			}
 			Some(existing) => existing.id,
 			None => {
 				Device::create_with_tailscale(

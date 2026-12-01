@@ -114,7 +114,7 @@ pub enum AppError {
 	#[error("another device already claims this tailscale node id")]
 	DeviceTailscaleNodeAlreadyClaimed,
 
-	#[error("cannot merge devices: conflict on tailscale identity or server attachment")]
+	#[error("cannot merge devices: conflict on tailnet identity, machine, or role")]
 	DeviceMergeConflict,
 
 	#[error("no tailnet identity could be resolved for this request")]

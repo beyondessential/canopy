@@ -307,3 +307,49 @@ async fn revoke_invalidates_the_active_token() {
 	})
 	.await;
 }
+
+/// A device that belongs to a machine holds the machine role: a role change or
+/// a merge that would leave it at another role is refused.
+// spec: FLT#cardinality
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_belonging_to_a_machine_keeps_the_machine_role() {
+	use commons_types::device::DeviceRole;
+
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		let bound = Device::create(&mut conn, b"key-bytes-bound".to_vec())
+			.await
+			.unwrap();
+		let machine = Machine::create(&mut conn, NewMachine::named("box"))
+			.await
+			.unwrap();
+		Machine::bind_device(&mut conn, machine.id, bound.id)
+			.await
+			.unwrap();
+
+		assert!(
+			Device::trust(&mut conn, bound.id, DeviceRole::Releaser)
+				.await
+				.is_err(),
+			"a bound device's role change away from machine is refused"
+		);
+		Device::trust(&mut conn, bound.id, DeviceRole::Machine)
+			.await
+			.expect("the machine role itself is accepted");
+
+		let releaser = Device::create(&mut conn, b"key-bytes-releaser".to_vec())
+			.await
+			.unwrap();
+		Device::trust(&mut conn, releaser.id, DeviceRole::Releaser)
+			.await
+			.unwrap();
+		assert!(
+			Device::merge_into(&mut conn, bound.id, releaser.id)
+				.await
+				.is_err(),
+			"merging a bound device into a releaser is refused"
+		);
+		let after = Machine::get_by_id(&mut conn, machine.id).await.unwrap();
+		assert_eq!(after.device_id, Some(bound.id));
+	})
+	.await;
+}

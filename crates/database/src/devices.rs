@@ -329,6 +329,14 @@ impl Device {
 			if source_machine_count > 0 && target_machine_count > 0 {
 				return Err(AppError::DeviceMergeConflict);
 			}
+			// The remaining device keeps its role, and a device that belongs to
+			// a machine holds the machine role.
+			// spec: FLT#cardinality
+			if (source_machine_count > 0 || target_machine_count > 0)
+				&& target.role != DeviceRole::Machine
+			{
+				return Err(AppError::DeviceMergeConflict);
+			}
 
 			// Adopt source's tailscale identity onto target if target
 			// has none. (We don't need to clear source first; deleting
@@ -541,6 +549,19 @@ impl Device {
 		new_role: DeviceRole,
 	) -> Result<()> {
 		use crate::schema::devices::dsl;
+
+		// A device that belongs to a machine is that machine's, so it holds the
+		// machine role while it does.
+		// spec: FLT#cardinality
+		if new_role != DeviceRole::Machine
+			&& crate::machines::Machine::get_by_device_id(db, device_id)
+				.await?
+				.is_some()
+		{
+			return Err(AppError::Conflict(format!(
+				"device {device_id} belongs to a machine, so it holds the machine role"
+			)));
+		}
 
 		diesel::update(dsl::devices.filter(dsl::id.eq(device_id)))
 			.set(dsl::role.eq(new_role))
