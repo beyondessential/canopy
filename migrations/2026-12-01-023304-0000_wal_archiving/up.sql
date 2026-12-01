@@ -56,6 +56,9 @@ CREATE TABLE wal_archives (
 	newest_segment        TEXT,
 	newest_landed_at      TIMESTAMPTZ,
 	history_timelines     BIGINT[] NOT NULL DEFAULT '{}',
+	-- The latest inspection's gaps, recoverable ranges and base backups, as
+	-- the jobs worked them out from the listing.
+	analysis              JSONB,
 	UNIQUE (group_id, machine_id, system_identifier)
 );
 CREATE INDEX wal_archives_machine ON wal_archives (machine_id) WHERE current;
@@ -110,3 +113,11 @@ CREATE TABLE machine_schedule_chain (
 	since      TIMESTAMPTZ NOT NULL DEFAULT now(),
 	PRIMARY KEY (machine_id, type)
 );
+
+-- Where replay from a base backup starts, from its snapshot's tags; null for a
+-- snapshot that does not carry all four.
+ALTER TABLE backup_repo_observed_snapshots
+	ADD COLUMN system_identifier TEXT,
+	ADD COLUMN wal_timeline      BIGINT,
+	ADD COLUMN wal_start         TEXT,
+	ADD COLUMN wal_segment_size  BIGINT;

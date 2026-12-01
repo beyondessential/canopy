@@ -21,7 +21,6 @@ use diesel::{
 use serde::{Deserialize, Serialize};
 
 pub mod schedule;
-pub mod wal;
 
 /// Generate a closed string-valued enum stored as Postgres `TEXT`, with the
 /// `Display`/`FromStr`/`FromSql`/`ToSql` plumbing the `Severity` pattern uses.

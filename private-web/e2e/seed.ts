@@ -1748,6 +1748,15 @@ export interface SeedWalSpan {
 	landedAt: Date;
 }
 
+/** A run of segments an inspection found missing, on timeline 1. */
+export interface SeedWalGap {
+	firstMissing: string;
+	lastMissing: string;
+	count: number;
+	from: Date;
+	to: Date;
+}
+
 /** Seed one archive a machine reported, with what an inspection found when
  * `spans` is given. */
 export async function seedWalArchive(
@@ -1762,6 +1771,8 @@ export async function seedWalArchive(
 		lastArchivedSegment?: string;
 		stalledSince?: Date;
 		spans?: SeedWalSpan[];
+		/** Gaps the inspection found, the newest of them uncovered. */
+		gaps?: SeedWalGap[];
 		sizeBytes?: number;
 	},
 ): Promise<string> {
@@ -1771,8 +1782,8 @@ export async function seedWalArchive(
 		`INSERT INTO wal_archives
 		 (group_id, machine_id, system_identifier, base_type, major_version, state,
 		  not_ready_reason, timeline, written_lsn, last_archived_segment, stalled_since,
-		  inspected_at, size_bytes, newest_segment, newest_landed_at)
-		 VALUES ($1, $2, $3, $4, 17, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		  inspected_at, size_bytes, newest_segment, newest_landed_at, analysis)
+		 VALUES ($1, $2, $3, $4, 17, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
 		 RETURNING id`,
 		[
 			opts.groupId,
@@ -1789,6 +1800,7 @@ export async function seedWalArchive(
 			opts.spans ? (opts.sizeBytes ?? 16777216 * opts.spans.length) : null,
 			newest?.last ?? null,
 			newest?.landedAt ?? null,
+			opts.spans ? JSON.stringify(walAnalysis(opts.gaps ?? [])) : null,
 		],
 	);
 	const id = rows[0].id;
@@ -1801,6 +1813,24 @@ export async function seedWalArchive(
 		);
 	}
 	return id;
+}
+
+/** The analysis an inspection stores, with no base backups. */
+function walAnalysis(gaps: SeedWalGap[]) {
+	const stored = gaps.map((g) => ({
+		timeline: 1,
+		first_missing: g.firstMissing,
+		last_missing: g.lastMissing,
+		count: g.count,
+		from: g.from.toISOString(),
+		to: g.to.toISOString(),
+	}));
+	return {
+		gaps: stored,
+		ranges: [],
+		base_backups: [],
+		uncovered_gap: stored[stored.length - 1] ?? null,
+	};
 }
 
 /** Put a machine on a schedule chain for a type, as its archives would. */

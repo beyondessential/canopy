@@ -316,7 +316,7 @@
         "type": "object"
       },
       "Analysis": {
-        "description": "What an archive's inventory and its base backups add up to.",
+        "description": "What an archive's listing and its base backups add up to.",
         "properties": {
           "base_backups": {
             "description": "The snapshot moments of the archive's base backups, oldest first.",
@@ -326,7 +326,7 @@
             "type": "array"
           },
           "gaps": {
-            "description": "Every gap, oldest first.",
+            "description": "Every gap replay from the oldest segment held meets, in replay order.",
             "items": {
               "$ref": "#/components/schemas/Gap"
             },
@@ -346,7 +346,7 @@
               },
               {
                 "$ref": "#/components/schemas/Gap",
-                "description": "The newest gap, while none of the archive's base backups follows it."
+                "description": "The newest gap, while no base backup replays past it to the archive's\nend."
               }
             ]
           }
@@ -1047,7 +1047,7 @@
         "description": "One archive on a machine, as the operator sees it."
       },
       "ArchiveView": {
-        "description": "An archive with what inspection and its base backups say of it, as the\noperator's views and the detections read it.",
+        "description": "An archive with what its latest inspection made of it, as the operator's\nviews and the detections read it.",
         "properties": {
           "analysis": {
             "$ref": "#/components/schemas/Analysis"
@@ -4655,18 +4655,24 @@
         "type": "object"
       },
       "Gap": {
-        "description": "A run of segments missing between two an archive holds on one timeline,\nand the stretch of time it covers by when its neighbours landed.",
+        "description": "A run of segments replay needs that the archive does not hold, on the\ntimeline replay reads them from, and the stretch of time between when the\nsegments either side of it landed.",
         "properties": {
-          "after_segment": {
-            "description": "The last segment held before the gap.",
-            "type": "string"
+          "count": {
+            "description": "How many segments are missing.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
-          "before_segment": {
-            "description": "The first segment held after it.",
+          "first_missing": {
+            "description": "The first segment missing.",
             "type": "string"
           },
           "from": {
             "format": "date-time",
+            "type": "string"
+          },
+          "last_missing": {
+            "description": "The last segment missing.",
             "type": "string"
           },
           "timeline": {
@@ -4680,8 +4686,9 @@
         },
         "required": [
           "timeline",
-          "after_segment",
-          "before_segment",
+          "first_missing",
+          "last_missing",
+          "count",
           "from",
           "to"
         ],

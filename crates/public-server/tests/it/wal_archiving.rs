@@ -205,11 +205,14 @@ async fn malformed_clusters_are_refused() {
 			bad_segment["last_archived_segment"] = "not-a-segment".into();
 			let mut unknown = cluster("ready");
 			unknown["surprise"] = true.into();
+			let mut bad_size = cluster("ready");
+			bad_size["segment_size"] = 1000.into();
 			for clusters in [
 				vec![hex],
 				vec![cluster("ready"), cluster("archiving")],
 				vec![bad_segment],
 				vec![unknown],
+				vec![bad_size],
 			] {
 				let resp = push(
 					&public,

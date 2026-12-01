@@ -1,3 +1,8 @@
+ALTER TABLE backup_repo_observed_snapshots
+	DROP COLUMN system_identifier,
+	DROP COLUMN wal_timeline,
+	DROP COLUMN wal_start,
+	DROP COLUMN wal_segment_size;
 DROP TABLE machine_schedule_chain;
 ALTER TABLE backup_schedule_history DROP COLUMN chain;
 DROP TABLE backup_archiving_schedules;

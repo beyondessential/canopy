@@ -309,10 +309,10 @@ function ArchiveTableRow({ row }: { row: ArchiveRow }) {
 					<Stack spacing={0.25}>
 						{gaps.map((g) => (
 							<Typography
-								key={`${g.timeline}:${g.after_segment}`}
+								key={`${g.timeline}:${g.first_missing}`}
 								variant="caption"
 								color={
-									uncovered_gap?.after_segment === g.after_segment
+									uncovered_gap?.first_missing === g.first_missing
 										? "warning.main"
 										: "text.secondary"
 								}

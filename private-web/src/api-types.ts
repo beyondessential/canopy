@@ -6477,11 +6477,11 @@ export interface components {
             note?: string | null;
             target?: null | components["schemas"]["MaintenanceTarget"];
         };
-        /** @description What an archive's inventory and its base backups add up to. */
+        /** @description What an archive's listing and its base backups add up to. */
         Analysis: {
             /** @description The snapshot moments of the archive's base backups, oldest first. */
             base_backups: string[];
-            /** @description Every gap, oldest first. */
+            /** @description Every gap replay from the oldest segment held meets, in replay order. */
             gaps: components["schemas"]["Gap"][];
             /** @description The points the archive can recover to, merged, oldest first. */
             ranges: components["schemas"]["RecoverableRange"][];
@@ -6899,8 +6899,8 @@ export interface components {
             not_named_because?: string | null;
         };
         /**
-         * @description An archive with what inspection and its base backups say of it, as the
-         *     operator's views and the detections read it.
+         * @description An archive with what its latest inspection made of it, as the operator's
+         *     views and the detections read it.
          */
         ArchiveView: {
             analysis: components["schemas"]["Analysis"];
@@ -9033,16 +9033,22 @@ export interface components {
             group_id: string;
         };
         /**
-         * @description A run of segments missing between two an archive holds on one timeline,
-         *     and the stretch of time it covers by when its neighbours landed.
+         * @description A run of segments replay needs that the archive does not hold, on the
+         *     timeline replay reads them from, and the stretch of time between when the
+         *     segments either side of it landed.
          */
         Gap: {
-            /** @description The last segment held before the gap. */
-            after_segment: string;
-            /** @description The first segment held after it. */
-            before_segment: string;
+            /**
+             * Format: int64
+             * @description How many segments are missing.
+             */
+            count: number;
+            /** @description The first segment missing. */
+            first_missing: string;
             /** Format: date-time */
             from: string;
+            /** @description The last segment missing. */
+            last_missing: string;
             /** Format: int64 */
             timeline: number;
             /** Format: date-time */

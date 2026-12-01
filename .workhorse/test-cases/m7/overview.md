@@ -33,14 +33,21 @@ Ticked cases are covered by automated tests; the unticked ones need a real bucke
 
 ## Inspection, retention and detection
 
-- [x] A listing folds into runs of segments with the gaps between them, and retention keeps what the oldest base backup needs (verifies spec: BKJ)
+- [x] A listing folds into runs of full segments; a partial segment, one under an unreadable compression, a backup history file and a foreign object never count as held (verifies spec: BKJ)
+- [x] A base backup's snapshot tags give where replay from it starts, and a snapshot missing any of the four, or with one that does not read, is no base backup (verifies spec: BAK)
+- [x] An archive's base backups are its machine's snapshots of its base type tagged for its cluster, not another cluster's, type's or machine's (verifies spec: BKJ)
+- [x] Replay follows a promotion onto the new timeline without reporting a gap, and segments missing before a switch are a gap (verifies spec: BKJ)
+- [x] A base backup recovers to the first gap after it, one after the gap covers it, and one whose start is missing recovers nowhere (verifies spec: BKJ)
+- [x] Retention cuts at the segment holding the oldest base backup's start, deleting late-uploaded older WAL and earlier timelines' history, and never a foreign object or anything without a base backup (verifies spec: BKJ)
+- [x] A pushed segment size that is not a WAL segment size is refused (verifies spec: BAK)
 - [x] A stall is raised as a warning that does not escalate, and clears on catching up (verifies spec: BKJ)
 - [x] An inspection finding a gap no base backup follows raises the gap, and one missing the segment reported archived raises the reconcile; both clear when the archive is whole (verifies spec: BKJ)
 - [x] A cluster switched on but not ready for over a day is raised as pending, and clears when ready (verifies spec: BKJ)
 - [x] Findings clear when a machine's archive is no longer reported (verifies spec: BKJ)
 - [x] The recovery snapshot carries the switch and the archiving schedules (verifies spec: BKJ)
-- [ ] Against a real bucket with a device archiving: inspection after a repository inspection records the archive's spans, size and newest segment, and the daily inspection runs between them (verifies spec: BKJ)
-- [ ] Against a real bucket: maintenance deletes segments older than the oldest retained base backup and the history files no kept segment needs, and leaves an archiving cluster's archive with no base backup yet (verifies spec: BKJ)
+- [ ] Against a real bucket with a device archiving through bestool: inspection after a repository inspection records the archive's runs, size, newest segment and analysis, reads the latest timeline's history file, and the daily inspection runs between them (verifies spec: BKJ)
+- [ ] A base backup taken by bestool carries the four replay-start tags, and shows as recoverable from its moment on the archive (verifies spec: BAK, BKJ)
+- [ ] Against a real bucket: maintenance deletes what replay from the oldest retained base backup does not need, and leaves an archiving cluster's archive with no base backup yet (verifies spec: BKJ)
 
 ## Operator views
 

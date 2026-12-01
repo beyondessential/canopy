@@ -18,7 +18,7 @@ use crate::{
 	backup::{
 		refs,
 		staleness::label_list,
-		wal::{ArchiveView, WalArchive, WalArchivingSwitch},
+		wal::{ArchiveView, WalArchive, WalArchivingSwitch, barman::SegmentName},
 	},
 	issues::{CheckInstance, CheckOutcome, InstancedCheckFiling, Scope, file_check_instances},
 };
@@ -72,20 +72,20 @@ fn reported_segment_missing(
 	if inspected <= archived_at {
 		return false;
 	}
-	let per_log = a.segments_per_log();
-	let at = segment.position(per_log);
+	let size = a.size();
+	let Some(at) = size.segment_number(segment) else {
+		return false;
+	};
 	!spans.iter().any(|s| {
 		let (Ok(first), Ok(last)) = (
-			s.first_segment
-				.parse::<commons_types::backup::wal::Segment>(),
-			s.last_segment
-				.parse::<commons_types::backup::wal::Segment>(),
+			s.first_segment.parse::<SegmentName>(),
+			s.last_segment.parse::<SegmentName>(),
 		) else {
 			return false;
 		};
-		i64::from(segment.timeline) == s.timeline
-			&& first.position(per_log) <= at
-			&& at <= last.position(per_log)
+		i64::from(segment.timeline.get()) == s.timeline
+			&& size.segment_number(first).is_some_and(|n| n <= at)
+			&& size.segment_number(last).is_some_and(|n| at <= n)
 	})
 }
 

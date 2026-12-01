@@ -2138,7 +2138,7 @@
             ]
           },
           "segment_size": {
-            "description": "The cluster's WAL segment size in bytes. Absent means postgres's default\nof 16MiB.",
+            "description": "The cluster's WAL segment size in bytes, a power of two from 1MiB to\n1GiB. Absent means postgres's default of 16MiB.",
             "format": "int64",
             "type": [
               "integer",

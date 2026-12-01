@@ -149,8 +149,8 @@ pub struct WalArchiveReport {
 	pub base_backup_type: BackupType,
 	/// The cluster's postgres major version.
 	pub major_version: i32,
-	/// The cluster's WAL segment size in bytes. Absent means postgres's default
-	/// of 16MiB.
+	/// The cluster's WAL segment size in bytes, a power of two from 1MiB to
+	/// 1GiB. Absent means postgres's default of 16MiB.
 	pub segment_size: Option<i64>,
 	/// Where the cluster stands with archiving.
 	pub state: ArchiveState,
@@ -187,7 +187,8 @@ impl WalArchiveReport {
 }
 
 /// `wal_archives`: a list of clusters, each named by a system identifier that
-/// is a decimal number and appears once, with segment names that are names.
+/// is a decimal number and appears once, with segment names that are names
+/// and a segment size that is one.
 // spec: BAK#archivable-clusters
 fn parse_wal_archives(value: serde_json::Value) -> Result<Vec<WalArchiveReport>> {
 	let list: Vec<WalArchiveReport> = serde_json::from_value(value)
@@ -210,8 +211,18 @@ fn parse_wal_archives(value: serde_json::Value) -> Result<Vec<WalArchiveReport>>
 			.flatten()
 		{
 			segment
-				.parse::<commons_types::backup::wal::Segment>()
+				.parse::<database::backup::wal::barman::SegmentName>()
 				.map_err(|e| AppError::BadRequest(format!("`wal_archives`: {e}")))?;
+		}
+		if let Some(size) = cluster.segment_size {
+			u64::try_from(size)
+				.ok()
+				.and_then(|b| database::backup::wal::barman::SegmentSize::new(b).ok())
+				.ok_or_else(|| {
+					AppError::BadRequest(format!(
+						"`wal_archives[].segment_size` {size} is not a power of two from 1MiB to 1GiB"
+					))
+				})?;
 		}
 	}
 	Ok(list)

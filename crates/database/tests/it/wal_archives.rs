@@ -9,7 +9,11 @@ use commons_types::backup::{
 use database::backup::{
 	refs,
 	schedules::{self, ARCHIVING_FLEET_DEFAULT, LayerKey, ScheduleBook},
-	wal::{Inventory, ReportedCluster, WalArchive, WalArchiveSpan},
+	wal::{
+		Analysis, Gap, Inventory, ReplayStart, ReportedCluster, WalArchive, WalArchiveSpan,
+		barman::{SegmentSize, WalPosition},
+		base_backups,
+	},
 	wal_detection,
 };
 use database::diesel_async::AsyncPgConnection;
@@ -413,6 +417,17 @@ async fn inspection_raises_gaps_and_missing_segments() {
 					hours_ago(now, 3),
 				),
 			],
+			analysis: Analysis {
+				uncovered_gap: Some(Gap {
+					timeline: 1,
+					first_missing: "000000010000000000000004".into(),
+					last_missing: "000000010000000000000005".into(),
+					count: 2,
+					from: hours_ago(now, 5),
+					to: hours_ago(now, 3),
+				}),
+				..Default::default()
+			},
 			..Default::default()
 		};
 		WalArchiveSpan::record(&mut conn, id, &gapped, now)
@@ -521,6 +536,82 @@ async fn findings_clear_when_the_archive_is_no_longer_reported() {
 			.unwrap();
 		wal_detection::sweep(&mut conn).await.unwrap();
 		assert_cleared(issue(&mut conn, machine, refs::WAL_STALLED).await);
+	})
+	.await;
+}
+
+/// An archive's base backups are its machine's retained snapshots of its base
+/// type whose tags name its cluster.
+// spec: BKJ#inspection
+#[tokio::test(flavor = "multi_thread")]
+async fn base_backups_are_the_snapshots_tagged_for_the_cluster() {
+	TestDb::run(|mut conn, _url| async move {
+		let group = insert_group(&mut conn).await;
+		let machine = insert_machine(&mut conn, group).await;
+		let other = insert_machine(&mut conn, group).await;
+		observe(
+			&mut conn,
+			machine,
+			group,
+			cluster(ArchiveState::Archiving, "000000010000000000000003", None),
+			now(),
+		)
+		.await;
+		let archive = archive(&mut conn, machine).await;
+
+		for (source, owner, ty) in [
+			("canopy@m:tamanu-postgres", machine, "tamanu-postgres"),
+			("canopy@m:tamanu-files", machine, "tamanu-files"),
+			("canopy@o:tamanu-postgres", other, "tamanu-postgres"),
+		] {
+			sql_query(
+				"INSERT INTO backup_repo_snapshots (group_id, source, machine_id, type) \
+				 VALUES ($1, $2, $3, $4)",
+			)
+			.bind::<sql_types::Uuid, _>(group)
+			.bind::<sql_types::Text, _>(source)
+			.bind::<sql_types::Uuid, _>(owner)
+			.bind::<sql_types::Text, _>(ty)
+			.execute(&mut conn)
+			.await
+			.unwrap();
+		}
+		let start = |sysid: &str| {
+			Some(ReplayStart {
+				system_identifier: sysid.into(),
+				timeline: 1,
+				position: WalPosition(0x3000028),
+				size: SegmentSize::DEFAULT,
+			})
+		};
+		let snapshot = |id: &str, source: &str, replay_start| database::NewObservedSnapshot {
+			snapshot_id: id.into(),
+			source: source.into(),
+			snapshot_at: Some(hours_ago(now(), 1)),
+			replay_start,
+		};
+		database::BackupRepoObservedSnapshot::replace_for_group(
+			&mut conn,
+			group,
+			&[
+				snapshot("ours", "canopy@m:tamanu-postgres", start(SYSID)),
+				snapshot("untagged", "canopy@m:tamanu-postgres", None),
+				snapshot(
+					"another-cluster",
+					"canopy@m:tamanu-postgres",
+					start("7409999999999999999"),
+				),
+				snapshot("another-type", "canopy@m:tamanu-files", start(SYSID)),
+				snapshot("another-machine", "canopy@o:tamanu-postgres", start(SYSID)),
+			],
+		)
+		.await
+		.unwrap();
+
+		let bases = base_backups(&mut conn, &archive).await.unwrap();
+		assert_eq!(bases.len(), 1);
+		assert_eq!(bases[0].start.position, WalPosition(0x3000028));
+		assert_eq!(bases[0].size, SegmentSize::DEFAULT);
 	})
 	.await;
 }

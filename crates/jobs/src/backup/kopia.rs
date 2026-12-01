@@ -230,6 +230,19 @@ pub struct Manifest {
 	/// upload time), so it's the field to cross-check a device report against.
 	#[serde(rename = "rootEntry", default)]
 	root_entry: KRootEntry,
+	/// The snapshot's tags, keyed `tag:<name>` as kopia records them.
+	#[serde(default)]
+	tags: BTreeMap<String, String>,
+}
+
+impl Manifest {
+	/// A tag's value by its name, as given to `snapshot create --tags`.
+	fn tag(&self, name: &str) -> Option<&str> {
+		self.tags
+			.get(&format!("tag:{name}"))
+			.or_else(|| self.tags.get(name))
+			.map(String::as_str)
+	}
 }
 
 impl KSource {
@@ -281,6 +294,8 @@ pub struct SnapshotEntry {
 	pub snapshot_at: Option<String>,
 	/// Logical size (`rootEntry.summ.size`), the figure a device reports.
 	pub logical_bytes: i64,
+	/// Where replay from the snapshot starts, when its tags say so.
+	pub replay_start: Option<database::backup::wal::ReplayStart>,
 }
 
 /// Reduced view of a snapshot-manifest list, used by the inspect kind.
@@ -330,6 +345,7 @@ pub fn inspect_manifests(manifests: &[Manifest]) -> Inspected {
 			source: m.source.full(),
 			snapshot_at: m.start_time.clone(),
 			logical_bytes: m.root_entry.summ.size,
+			replay_start: database::backup::wal::ReplayStart::from_tags(|name| m.tag(name)),
 		})
 		.collect();
 
@@ -801,6 +817,7 @@ mod tests {
 			root_entry: KRootEntry {
 				summ: KSummary { size },
 			},
+			tags: BTreeMap::new(),
 		}
 	}
 
@@ -863,6 +880,50 @@ mod tests {
 		assert!(got.snapshots.is_empty());
 	}
 
+	// spec: BAK#base-backups
+	#[test]
+	fn a_base_backups_tags_give_where_replay_starts() {
+		let json = r#"[
+			{
+				"id": "base",
+				"source": {"host": "srv-1", "userName": "canopy", "path": "tamanu-postgres"},
+				"startTime": "2026-06-18T13:00:00Z",
+				"tags": {
+					"tag:canopy-type": "tamanu-postgres",
+					"tag:pg-system-identifier": "7401234567890123456",
+					"tag:pg-timeline": "2",
+					"tag:pg-wal-start": "0/3000028",
+					"tag:pg-wal-segment-size": "16777216"
+				}
+			},
+			{
+				"id": "partial",
+				"source": {"host": "srv-1", "userName": "canopy", "path": "tamanu-postgres"},
+				"startTime": "2026-06-18T14:00:00Z",
+				"tags": {
+					"tag:pg-system-identifier": "7401234567890123456",
+					"tag:pg-timeline": "2",
+					"tag:pg-wal-start": "0/3000028",
+					"tag:pg-wal-segment-size": "1000"
+				}
+			}
+		]"#;
+		let manifests: Vec<Manifest> = serde_json::from_str(json).unwrap();
+		let got = inspect_manifests(&manifests);
+		let start = got.snapshots[0]
+			.replay_start
+			.as_ref()
+			.expect("a replay start");
+		assert_eq!(start.system_identifier, "7401234567890123456");
+		assert_eq!(start.timeline, 2);
+		assert_eq!(start.position.to_string(), "0/3000028");
+		assert_eq!(start.size.bytes(), 16 << 20);
+		assert!(
+			got.snapshots[1].replay_start.is_none(),
+			"a segment size that is not one reads as no replay start"
+		);
+	}
+
 	#[test]
 	fn parses_id_and_root_entry_size_for_matching() {
 		// The manifest id (what bestool reports as snapshot_id) and
@@ -886,6 +947,7 @@ mod tests {
 				source: "canopy@srv-1:tamanu-postgres".to_string(),
 				snapshot_at: Some("2026-06-18T13:00:00Z".to_string()),
 				logical_bytes: 1490,
+				replay_start: None,
 			}]
 		);
 	}

@@ -276,6 +276,10 @@ diesel::table! {
 		source -> Text,
 		snapshot_at -> Nullable<Timestamptz>,
 		observed_at -> Timestamptz,
+		system_identifier -> Nullable<Text>,
+		wal_timeline -> Nullable<Int8>,
+		wal_start -> Nullable<Text>,
+		wal_segment_size -> Nullable<Int8>,
 	}
 }
 
@@ -1460,6 +1464,7 @@ diesel::table! {
 		newest_segment -> Nullable<Text>,
 		newest_landed_at -> Nullable<Timestamptz>,
 		history_timelines -> Array<Nullable<Int8>>,
+		analysis -> Nullable<Jsonb>,
 	}
 }
 

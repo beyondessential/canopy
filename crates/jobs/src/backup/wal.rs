@@ -2,22 +2,26 @@
 //! than from what devices report.
 //!
 //! An archive lives at `barman/<machine id>/<system identifier>/wals/` in the
-//! group's bucket. Inspection lists it whole and records it as contiguous runs
-//! of segments per timeline, from which the gaps, base backups and recoverable
-//! ranges follow (see [`database::backup::wal::analyse`]). Maintenance deletes
-//! what the archive's oldest retained base backup does not need.
+//! group's bucket. Inspection lists it whole, classifies each key by the
+//! shared barman library's layout, and records the runs of full segments it
+//! holds and the analysis that follows by replay from its oldest segment and
+//! from each base backup (see [`database::backup::wal::analyse`]). Maintenance
+//! deletes what replay from the archive's oldest retained base backup does not
+//! need.
 
-use std::time::Duration;
+use std::{io::Read, time::Duration};
 
 use anyhow::{Context, Result};
-use commons_types::backup::{
-	ArchiveState,
-	wal::{Segment, WalObject, segments_per_log},
-};
+use commons_types::backup::ArchiveState;
 use database::{
 	BackupRepoSnapshot, ServerGroupBackupConfig,
 	backup::wal::{
-		ArchiveView, Inventory, WalArchive, WalArchiveSpan, analyse, base_backup_moments,
+		BaseBackup, Inventory, WalArchive, WalArchiveSpan, analyse,
+		barman::{
+			ArchivedObject, Classified, Compression, SegmentName, SegmentSize, ServerRoot,
+			Timeline, TimelineHistory, WalFile, classify, decoder, latest_timeline,
+		},
+		base_backups,
 	},
 	diesel_async::AsyncPgConnection,
 };
@@ -32,69 +36,62 @@ use super::worker::Worker;
 // spec: BKJ#inspection
 pub const INSPECT_EVERY: Duration = Duration::from_secs(24 * 3600);
 
-/// One object listed under an archive's `wals/` directory.
-#[derive(Debug, Clone)]
-pub struct Listed {
-	pub key: String,
-	pub landed: Timestamp,
-	pub size: i64,
-}
-
-impl Listed {
-	fn file_name(&self) -> &str {
-		self.key.rsplit('/').next().unwrap_or(&self.key)
-	}
-}
-
-/// Where an archive's WAL lives in the bucket.
-pub fn wals_prefix(archive: &WalArchive) -> String {
-	format!(
-		"barman/{}/{}/wals/",
-		archive.machine_id, archive.system_identifier
-	)
-}
-
-/// Fold a listing into an inventory: segments into contiguous runs per
+/// Fold a classified listing into the runs of full segments held on each
 /// timeline, the history files' timelines, the total size, and the newest
-/// segment.
+/// segment. Only a full segment under a compression the library reads counts
+/// as held.
 // spec: BKJ#inspection
-pub fn fold_listing(archive_id: Uuid, objects: &[Listed], per_log: u64) -> Inventory {
-	let mut segments: Vec<(Segment, Timestamp)> = Vec::new();
+pub fn fold_listing(archive_id: Uuid, objects: &[ArchivedObject], size: SegmentSize) -> Inventory {
+	let mut segments: Vec<(u64, SegmentName, Timestamp)> = Vec::new();
 	let mut history_timelines = Vec::new();
 	let mut size_bytes = 0;
 	for object in objects {
-		size_bytes += object.size;
-		match WalObject::classify(object.file_name()) {
-			WalObject::Segment(segment) => segments.push((segment, object.landed)),
-			WalObject::History(tli) => history_timelines.push(i64::from(tli)),
-			WalObject::Other => {}
+		size_bytes += i64::try_from(object.size).unwrap_or(i64::MAX);
+		match object.classified {
+			Classified::Wal {
+				file: WalFile::Segment(segment),
+				compression,
+			} if compression.is_supported() => {
+				if let Some(n) = size.segment_number(segment) {
+					segments.push((n, segment, object.uploaded));
+				}
+			}
+			Classified::Wal {
+				file: WalFile::TimelineHistory(timeline),
+				..
+			} => history_timelines.push(i64::from(timeline.get())),
+			_ => {}
 		}
 	}
-	segments.sort_by_key(|(s, _)| (s.timeline, s.position(per_log)));
-	segments.dedup_by_key(|(s, _)| *s);
+	segments.sort_by_key(|(n, s, landed)| (s.timeline, *n, *landed));
+	segments.dedup_by_key(|(_, s, _)| *s);
 	history_timelines.sort();
 	history_timelines.dedup();
 
-	let mut spans: Vec<(Segment, Segment, Timestamp, Timestamp)> = Vec::new();
-	for (segment, landed) in &segments {
+	// (first, last, first number, last number, first landed, last landed)
+	let mut spans: Vec<(SegmentName, SegmentName, u64, Timestamp, Timestamp)> = Vec::new();
+	for (n, segment, landed) in &segments {
 		match spans.last_mut() {
-			Some((_, last, first_landed, last_landed)) if last.is_followed_by(segment, per_log) => {
+			Some((first, last, last_n, first_landed, last_landed))
+				if first.timeline == segment.timeline && *last_n + 1 == *n =>
+			{
 				*last = *segment;
+				*last_n = *n;
 				*first_landed = (*first_landed).min(*landed);
 				*last_landed = (*last_landed).max(*landed);
 			}
-			_ => spans.push((*segment, *segment, *landed, *landed)),
+			_ => spans.push((*segment, *segment, *n, *landed, *landed)),
 		}
 	}
 
-	let newest = segments.iter().max_by_key(|(_, landed)| *landed);
+	let newest = segments.iter().max_by_key(|(_, _, landed)| *landed);
 	Inventory {
 		spans: spans
 			.into_iter()
 			.map(
-				|(first, last, first_landed_at, last_landed_at)| WalArchiveSpan {
+				|(first, last, _, first_landed_at, last_landed_at)| WalArchiveSpan {
 					archive_id,
-					timeline: i64::from(first.timeline),
+					timeline: i64::from(first.timeline.get()),
 					first_segment: first.to_string(),
 					last_segment: last.to_string(),
 					first_landed_at,
@@ -104,41 +101,58 @@ pub fn fold_listing(archive_id: Uuid, objects: &[Listed], per_log: u64) -> Inven
 			.collect(),
 		history_timelines,
 		size_bytes,
-		newest_segment: newest.map(|(s, _)| s.to_string()),
-		newest_landed_at: newest.map(|(_, landed)| *landed),
+		newest_segment: newest.map(|(_, s, _)| s.to_string()),
+		newest_landed_at: newest.map(|(_, _, landed)| *landed),
+		analysis: Default::default(),
 	}
 }
 
-/// What retention deletes from an archive whose oldest retained base backup
-/// was taken at `keep_from`: every segment that landed before then, and the
-/// history files of timelines older than any segment kept, since a kept
-/// timeline's own history file names its ancestry.
+/// What retention deletes from an archive given the base backups retention
+/// keeps: every segment, partial segment and backup history file before the
+/// segment holding where replay from the oldest of them starts, and every
+/// timeline history file before that base backup's timeline. Nothing is
+/// deleted without a base backup to measure from, and a foreign object is
+/// never deleted.
 // spec: BKJ#maintenance
-pub fn expired(objects: &[Listed], keep_from: Timestamp) -> Vec<String> {
-	let kept_timelines = objects
+pub fn expired(objects: &[ArchivedObject], bases: &[BaseBackup]) -> Vec<String> {
+	let Some(oldest) = bases
 		.iter()
-		.filter_map(|o| match WalObject::classify(o.file_name()) {
-			WalObject::Segment(s) if o.landed >= keep_from => Some(s.timeline),
-			_ => None,
-		});
-	let oldest_kept = kept_timelines.min();
+		.min_by_key(|b| b.size.segment_number_at(b.start.position))
+	else {
+		return Vec::new();
+	};
+	let size = oldest.size;
+	let cut = size.segment_number_at(oldest.start.position);
+	let from_timeline = oldest.start.timeline;
 	objects
 		.iter()
-		.filter(|o| match WalObject::classify(o.file_name()) {
-			WalObject::Segment(_) => o.landed < keep_from,
-			WalObject::History(tli) => oldest_kept.is_some_and(|kept| tli < kept),
-			WalObject::Other => false,
+		.filter(|o| match o.classified {
+			Classified::Wal {
+				file: WalFile::TimelineHistory(timeline),
+				..
+			} => timeline < from_timeline,
+			Classified::Wal { file, .. } => file
+				.segment()
+				.and_then(|s| size.segment_number(s))
+				.is_some_and(|n| n < cut),
+			Classified::Foreign => false,
 		})
 		.map(|o| o.key.clone())
 		.collect()
 }
 
-async fn list(s3: &aws_sdk_s3::Client, bucket: &str, prefix: &str) -> Result<Vec<Listed>> {
+/// List an archive's `wals/` whole, classifying each key by the layout.
+async fn list(
+	s3: &aws_sdk_s3::Client,
+	bucket: &str,
+	root: &ServerRoot,
+) -> Result<Vec<ArchivedObject>> {
+	let prefix = format!("{root}wals/");
 	let mut out = Vec::new();
 	let mut pages = s3
 		.list_objects_v2()
 		.bucket(bucket)
-		.prefix(prefix)
+		.prefix(&prefix)
 		.into_paginator()
 		.send();
 	while let Some(page) = pages.next().await {
@@ -147,16 +161,68 @@ async fn list(s3: &aws_sdk_s3::Client, bucket: &str, prefix: &str) -> Result<Vec
 			let (Some(key), Some(modified)) = (object.key(), object.last_modified()) else {
 				continue;
 			};
-			let landed = Timestamp::from_second(modified.secs())
+			let uploaded = Timestamp::from_second(modified.secs())
 				.context("an object's modification time is out of range")?;
-			out.push(Listed {
+			out.push(ArchivedObject {
 				key: key.to_string(),
-				landed,
-				size: object.size().unwrap_or_default(),
+				classified: classify(root, key),
+				size: u64::try_from(object.size().unwrap_or_default()).unwrap_or_default(),
+				uploaded,
 			});
 		}
 	}
 	Ok(out)
+}
+
+/// Fetch and parse the history file of the listing's latest timeline, where
+/// that timeline is past the first. `None` when the archive holds no readable
+/// copy of it, which leaves replay to the timelines it can follow without it.
+async fn latest_history(
+	s3: &aws_sdk_s3::Client,
+	bucket: &str,
+	objects: &[ArchivedObject],
+) -> Result<Option<TimelineHistory>> {
+	let Some(target) = latest_timeline(objects.iter().map(|o| &o.classified)) else {
+		return Ok(None);
+	};
+	if target == Timeline::FIRST {
+		return Ok(None);
+	}
+	let Some((key, compression)) = objects.iter().find_map(|o| match o.classified {
+		Classified::Wal {
+			file: WalFile::TimelineHistory(t),
+			compression,
+		} if t == target && compression.is_supported() => Some((o.key.clone(), compression)),
+		_ => None,
+	}) else {
+		warn!(%target, "WAL archive holds no readable history file for its latest timeline");
+		return Ok(None);
+	};
+	let body = s3
+		.get_object()
+		.bucket(bucket)
+		.key(&key)
+		.send()
+		.await
+		.with_context(|| format!("get {key}"))?
+		.body
+		.collect()
+		.await
+		.with_context(|| format!("read {key}"))?
+		.into_bytes();
+	Ok(decode_history(target, compression, &body)
+		.inspect_err(|e| warn!(%key, "unreadable timeline history file: {e:#}"))
+		.ok())
+}
+
+fn decode_history(
+	target: Timeline,
+	compression: Compression,
+	body: &[u8],
+) -> Result<TimelineHistory> {
+	let mut content = String::new();
+	decoder(compression, body)?.read_to_string(&mut content)?;
+	Ok(TimelineHistory::parse(target, &content)?)
 }
 
 async fn delete(s3: &aws_sdk_s3::Client, bucket: &str, keys: &[String]) -> Result<()> {
@@ -232,24 +298,29 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 		.s3_client(&config.maintenance_role_arn, config.region.as_deref())
 		.await;
 	for archive in archives {
-		let objects = list(&s3, &config.bucket, &wals_prefix(&archive)).await?;
-		let per_log = segments_per_log(archive.segment_size.max(0) as u64);
-		let inventory = fold_listing(archive.id, &objects, per_log);
+		let Some(root) = archive.root() else {
+			warn!(archive = %archive.id, "WAL archive has no readable key root");
+			continue;
+		};
+		let objects = list(&s3, &config.bucket, &root).await?;
+		let history = latest_history(&s3, &config.bucket, &objects).await?;
 		let mut conn = db(worker).await?;
+		let bases = base_backups(&mut conn, &archive)
+			.await
+			.map_err(|e| anyhow::anyhow!(e))?;
+		let size = archive.size();
+		let mut inventory = fold_listing(archive.id, &objects, size);
+		inventory.analysis = analyse(&objects, history.as_ref(), &bases, size);
 		WalArchiveSpan::record(&mut conn, archive.id, &inventory, Timestamp::now())
 			.await
 			.map_err(|e| anyhow::anyhow!(e))?;
-		if archive.current && archive.state() == ArchiveState::Archiving {
-			let view = ArchiveView::of(&mut conn, vec![archive])
+		if archive.current
+			&& archive.state() == ArchiveState::Archiving
+			&& let Some(gap) = &inventory.analysis.uncovered_gap
+		{
+			WalArchive::mark_base_due(&mut conn, archive.id, gap.to)
 				.await
 				.map_err(|e| anyhow::anyhow!(e))?;
-			if let Some(view) = view.first()
-				&& let Some(gap) = &view.analysis.uncovered_gap
-			{
-				WalArchive::mark_base_due(&mut conn, view.archive.id, gap.to)
-					.await
-					.map_err(|e| anyhow::anyhow!(e))?;
-			}
 		}
 	}
 	info!(group = %config.group_id, "WAL archive inspection complete");
@@ -257,8 +328,8 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 }
 
 /// Keep each of a group's archives to what its base backups need: delete what
-/// landed before the oldest of them, or the whole archive and its record when
-/// none is left and the cluster is not archiving to it.
+/// replay from the oldest of them does not reach, or the whole archive and its
+/// record when none is left and the cluster is not archiving to it.
 ///
 /// Nothing is pruned before the group's repository has been inspected, since
 /// until then Canopy cannot tell which base backups are retained.
@@ -284,50 +355,43 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 		.s3_client(&config.maintenance_role_arn, config.region.as_deref())
 		.await;
 	for archive in archives {
-		let objects = list(&s3, &config.bucket, &wals_prefix(&archive)).await?;
-		let per_log = segments_per_log(archive.segment_size.max(0) as u64);
-		let inventory = fold_listing(archive.id, &objects, per_log);
+		let Some(root) = archive.root() else {
+			continue;
+		};
+		let objects = list(&s3, &config.bucket, &root).await?;
 		let mut conn = db(worker).await?;
-		let moments = base_backup_moments(
-			&mut conn,
-			archive.group_id,
-			archive.machine_id,
-			&archive.base_type,
-		)
-		.await
-		.map_err(|e| anyhow::anyhow!(e))?;
-		let analysis = analyse(&inventory.spans, &moments);
-		match analysis.base_backups.first() {
-			Some(&oldest) => {
-				let expired = expired(&objects, oldest);
-				if !expired.is_empty() {
-					delete(&s3, &config.bucket, &expired).await?;
-					info!(
-						group = %config.group_id,
-						archive = %archive.id,
-						deleted = expired.len(),
-						"WAL archive retention applied",
-					);
-				}
-			}
-			None if !(archive.current && archive.state() == ArchiveState::Archiving) => {
-				let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
-				delete(&s3, &config.bucket, &keys).await?;
-				WalArchive::delete(&mut conn, archive.id)
-					.await
-					.map_err(|e| anyhow::anyhow!(e))?;
+		let bases = base_backups(&mut conn, &archive)
+			.await
+			.map_err(|e| anyhow::anyhow!(e))?;
+		if !bases.is_empty() {
+			let expired = expired(&objects, &bases);
+			if !expired.is_empty() {
+				delete(&s3, &config.bucket, &expired).await?;
 				info!(
 					group = %config.group_id,
 					archive = %archive.id,
-					"WAL archive with no base backups left deleted",
+					deleted = expired.len(),
+					"WAL archive retention applied",
 				);
 			}
+		} else if !(archive.current && archive.state() == ArchiveState::Archiving) {
+			let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
+			delete(&s3, &config.bucket, &keys).await?;
+			WalArchive::delete(&mut conn, archive.id)
+				.await
+				.map_err(|e| anyhow::anyhow!(e))?;
+			info!(
+				group = %config.group_id,
+				archive = %archive.id,
+				"WAL archive with no base backups left deleted",
+			);
+		} else {
 			// Archiving, and its first base backup not yet retained: keep it all.
-			None => warn!(
+			warn!(
 				group = %config.group_id,
 				archive = %archive.id,
 				"WAL archive has no base backup yet; keeping everything",
-			),
+			);
 		}
 	}
 	Ok(())
@@ -335,7 +399,7 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 
 #[cfg(test)]
 mod tests {
-	use commons_types::backup::wal::DEFAULT_SEGMENTS_PER_LOG;
+	use database::backup::wal::barman::{ServerName, Start, WalPosition};
 
 	use super::*;
 
@@ -343,61 +407,128 @@ mod tests {
 		s.parse().unwrap()
 	}
 
-	fn obj(name: &str, landed: &str) -> Listed {
-		Listed {
-			key: format!("barman/m/7001/wals/0000000100000000/{name}"),
-			landed: ts(landed),
+	fn root() -> ServerRoot {
+		ServerRoot::new("barman/m", &ServerName::new("7001").unwrap())
+	}
+
+	fn obj(file: &str, landed: &str) -> ArchivedObject {
+		let key = if file.len() > 16 && !file.ends_with(".history") && !file.starts_with('x') {
+			format!("{}wals/{}/{file}", root(), &file[..16])
+		} else {
+			format!("{}wals/{file}", root())
+		};
+		ArchivedObject {
+			classified: classify(&root(), &key),
+			key,
 			size: 10,
+			uploaded: ts(landed),
 		}
 	}
 
+	fn file_names(keys: &[String]) -> Vec<&str> {
+		keys.iter().map(|k| k.rsplit('/').next().unwrap()).collect()
+	}
+
+	// spec: BKJ#inspection
 	#[test]
-	fn a_listing_folds_into_runs_and_gaps() {
+	fn a_listing_folds_into_runs_of_full_readable_segments() {
 		let objects = [
 			obj("000000010000000000000001", "2026-12-01T01:00:00Z"),
 			obj("000000010000000000000002.gz", "2026-12-01T02:00:00Z"),
-			obj("000000010000000000000003", "2026-12-01T03:00:00Z"),
+			obj("000000010000000000000003.zst", "2026-12-01T03:00:00Z"),
+			obj("000000010000000000000004.bz2", "2026-12-01T04:00:00Z"),
+			obj("000000010000000000000005.partial", "2026-12-01T05:00:00Z"),
 			obj("000000010000000000000006", "2026-12-01T06:00:00Z"),
 			obj("00000002.history", "2026-12-01T06:30:00Z"),
 			obj(
 				"000000010000000000000003.00000028.backup",
 				"2026-12-01T03:00:00Z",
 			),
+			obj("xnotes.txt", "2026-12-01T07:00:00Z"),
 		];
-		let inv = fold_listing(Uuid::nil(), &objects, DEFAULT_SEGMENTS_PER_LOG);
-		assert_eq!(inv.spans.len(), 2);
-		assert_eq!(inv.spans[0].first_segment, "000000010000000000000001");
-		assert_eq!(inv.spans[0].last_segment, "000000010000000000000003");
-		assert_eq!(inv.spans[1].first_segment, "000000010000000000000006");
+		let inv = fold_listing(Uuid::nil(), &objects, SegmentSize::DEFAULT);
+		let runs: Vec<(&str, &str)> = inv
+			.spans
+			.iter()
+			.map(|s| (s.first_segment.as_str(), s.last_segment.as_str()))
+			.collect();
+		assert_eq!(
+			runs,
+			vec![
+				("000000010000000000000001", "000000010000000000000003"),
+				("000000010000000000000006", "000000010000000000000006"),
+			]
+		);
 		assert_eq!(inv.history_timelines, vec![2]);
-		assert_eq!(inv.size_bytes, 60);
+		assert_eq!(inv.size_bytes, 90);
 		assert_eq!(
 			inv.newest_segment.as_deref(),
 			Some("000000010000000000000006")
 		);
 	}
 
+	/// Retention cuts at the segment holding where the oldest base backup's
+	/// replay starts, whatever the timeline and whenever a segment landed.
+	// spec: BKJ#maintenance
 	#[test]
-	fn retention_keeps_what_the_oldest_base_backup_needs() {
+	fn retention_keeps_what_replay_from_the_oldest_base_backup_needs() {
 		let objects = [
 			obj("00000001.history", "2026-11-01T00:00:00Z"),
 			obj("000000010000000000000001", "2026-11-01T01:00:00Z"),
+			obj("000000010000000000000002.partial", "2026-11-02T00:00:00Z"),
 			obj("00000002.history", "2026-11-02T00:00:00Z"),
 			obj("000000020000000000000002", "2026-11-02T01:00:00Z"),
+			obj(
+				"000000020000000000000002.00000028.backup",
+				"2026-11-02T01:00:00Z",
+			),
+			// Uploaded late, after an outage, but older WAL than the cut.
 			obj("000000020000000000000003", "2026-12-01T01:00:00Z"),
+			obj("000000020000000000000004", "2026-11-20T01:00:00Z"),
+			obj("00000003.history", "2026-11-25T00:00:00Z"),
+			obj("xnotes.txt", "2026-11-01T00:00:00Z"),
 		];
-		let expired = expired(&objects, ts("2026-11-15T00:00:00Z"));
-		let names: Vec<&str> = expired
-			.iter()
-			.map(|k| k.rsplit('/').next().unwrap())
-			.collect();
+		let base = |tl: u32, n: u64| BaseBackup {
+			moment: ts("2026-11-20T00:00:00Z"),
+			start: Start {
+				timeline: Timeline::new(tl).unwrap(),
+				position: WalPosition(n * SegmentSize::DEFAULT.bytes() + 40),
+			},
+			size: SegmentSize::DEFAULT,
+		};
+		let expired = expired(&objects, &[base(2, 6), base(2, 4)]);
 		assert_eq!(
-			names,
+			file_names(&expired),
 			vec![
 				"00000001.history",
 				"000000010000000000000001",
-				"000000020000000000000002"
+				"000000010000000000000002.partial",
+				"000000020000000000000002",
+				"000000020000000000000002.00000028.backup",
+				"000000020000000000000003",
 			]
 		);
+		assert!(
+			super::expired(&objects, &[]).is_empty(),
+			"nothing without a base backup"
+		);
+	}
+
+	#[test]
+	fn a_history_file_reads_under_each_compression() {
+		let content = "1\t0/B000000\tno recovery target specified\n";
+		let target = Timeline::new(2).unwrap();
+		let mut zst = Vec::new();
+		database::backup::wal::barman::zstd_encoder(content.as_bytes())
+			.unwrap()
+			.read_to_end(&mut zst)
+			.unwrap();
+		for (compression, body) in [
+			(Compression::None, content.as_bytes().to_vec()),
+			(Compression::Zstd, zst),
+		] {
+			let history = decode_history(target, compression, &body).unwrap();
+			assert_eq!(history.switch_points().len(), 1);
+		}
 	}
 }

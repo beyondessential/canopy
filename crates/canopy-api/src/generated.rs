@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.0.1";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "fbcf23ab29552b51dfd4d7cc2cfeeefabc1c5d98a823d36d622bb14d08b787cd";
+pub const OPENAPI_BLAKE3: &str = "b21682c37640eb0b56ef064f75a55d5163ffad0e2236cd00614df1beb6ba5dd0";
 
 /// Error types.
 pub mod error {
@@ -4523,7 +4523,7 @@ archive in the status response.*/
 ///      ]
 ///    },
 ///    "segment_size": {
-///      "description": "The cluster's WAL segment size in bytes. Absent means postgres's default\nof 16MiB.",
+///      "description": "The cluster's WAL segment size in bytes, a power of two from 1MiB to\n1GiB. Absent means postgres's default of 16MiB.",
 ///      "type": [
 ///        "integer",
 ///        "null"
@@ -4583,8 +4583,8 @@ pub struct WalArchiveReport {
     ///Why the cluster cannot archive, when it is `not-ready`.
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub not_ready_reason: ::std::option::Option<::std::string::String>,
-    /**The cluster's WAL segment size in bytes. Absent means postgres's default
-of 16MiB.*/
+    /**The cluster's WAL segment size in bytes, a power of two from 1MiB to
+1GiB. Absent means postgres's default of 16MiB.*/
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub segment_size: ::std::option::Option<i64>,
     ///Where the cluster stands with archiving.

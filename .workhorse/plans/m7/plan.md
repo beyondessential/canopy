@@ -156,11 +156,11 @@ Canopy reads archives with the barman layer of `bestool-kopia` (feature `barman`
 
 ### Rework onto the shared library
 
-- [ ] `bestool-kopia` 0.5.6 with `barman` in the workspace; drop `commons_types::backup::wal` for the library's names and sizes in the push parsing, stall tracking and reconcile.
-- [ ] Migration: the four tag columns on `backup_repo_observed_snapshots`, and `analysis` on `wal_archives`.
-- [ ] Jobs: read the tags off kopia's manifests into the inventory.
-- [ ] `database::backup::wal`: `BaseBackup` loading from the tagged snapshots, `analyse` over a classified listing with `reachability`, the stored analysis on `ArchiveView`, and retention's cut-off.
-- [ ] Jobs: list and classify, fetch the latest timeline's history, fold spans, store the analysis, and prune by position.
-- [ ] Views: gaps keyed by their first missing segment.
-- [ ] Tests: analysis and retention unit tests over listings with gaps, timeline switches, partial segments and unsupported compressions; the database, public-server and e2e tests on the new shapes.
+- [x] `bestool-kopia` 0.5.6 with `barman` in the workspace; drop `commons_types::backup::wal` for the library's names and sizes in the push parsing, stall tracking and reconcile.
+- [x] Migration: the four tag columns on `backup_repo_observed_snapshots`, and `analysis` on `wal_archives`.
+- [x] Jobs: read the tags off kopia's manifests into the inventory.
+- [x] `database::backup::wal`: `BaseBackup` loading from the tagged snapshots, `analyse` over a classified listing with `reachability`, the stored analysis on `ArchiveView`, and retention's cut-off.
+- [x] Jobs: list and classify, fetch the latest timeline's history, fold spans, store the analysis, and prune by position.
+- [x] Views: gaps keyed by their first missing segment.
+- [x] Tests: analysis and retention unit tests over listings with gaps, timeline switches, partial segments and unsupported compressions; the database, public-server and e2e tests on the new shapes.
 

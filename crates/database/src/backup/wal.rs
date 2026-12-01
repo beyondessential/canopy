@@ -11,11 +11,15 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use commons_errors::{AppError, Result};
-use commons_types::backup::{
-	ArchiveState, BackupType, ScheduleChain,
-	wal::{Segment, segments_per_log},
+use barman::{
+	ArchivedObject, Classified, Reachability, SegmentName, SegmentSize, Start, Timeline,
+	TimelineHistory, WalFile, WalPosition, latest_timeline, reachability,
 };
+/// The barman-layout WAL archive library Canopy reads archives with, shared
+/// with bestool and pgro (bestool's WAL spec).
+pub use bestool_kopia::barman;
+use commons_errors::{AppError, Result};
+use commons_types::backup::{ArchiveState, BackupType, ScheduleChain};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use jiff::{SignedDuration, Timestamp};
@@ -329,20 +333,29 @@ impl Tracking {
 /// the segment being written is never counted, and a cluster that writes
 /// nothing completes nothing.
 fn holds_unarchived(rep: &ReportedCluster) -> Option<bool> {
-	let writing: Segment = rep.writing_segment.as_deref()?.parse().ok()?;
-	let per_log = segments_per_log(rep.segment_size.unwrap_or(0).max(0) as u64);
+	let writing: SegmentName = rep.writing_segment.as_deref()?.parse().ok()?;
+	let size = segment_size(rep.segment_size);
 	// Positions carry on across a timeline switch, so they compare across one.
-	let writing_at = writing.position(per_log);
+	let writing_at = size.segment_number(writing)?;
 	match rep
 		.last_archived_segment
 		.as_deref()
-		.and_then(|s| s.parse::<Segment>().ok())
+		.and_then(|s| s.parse::<SegmentName>().ok())
 	{
-		Some(archived) => Some(archived.position(per_log) + 1 < writing_at),
+		Some(archived) => Some(size.segment_number(archived)? + 1 < writing_at),
 		// Nothing archived yet: anything before the segment being written was
 		// completed and is waiting. A fresh cluster writes its first segment.
-		None => Some(writing_at > 0),
+		None => Some(writing_at > 1),
 	}
+}
+
+/// A cluster's WAL segment size from what it reported, postgres's default
+/// where it reported none or one that is not a segment size.
+pub fn segment_size(bytes: Option<i64>) -> SegmentSize {
+	bytes
+		.and_then(|b| u64::try_from(b).ok())
+		.and_then(|b| SegmentSize::new(b).ok())
+		.unwrap_or(SegmentSize::DEFAULT)
 }
 
 /// Move an archive's tracking forward by one report.
@@ -427,12 +440,23 @@ impl WalArchive {
 		self.state.parse().unwrap_or_default()
 	}
 
-	pub fn segment(&self, s: &Option<String>) -> Option<Segment> {
+	pub fn segment(&self, s: &Option<String>) -> Option<SegmentName> {
 		s.as_deref().and_then(|s| s.parse().ok())
 	}
 
-	pub fn segments_per_log(&self) -> u64 {
-		segments_per_log(self.segment_size.max(0) as u64)
+	/// The cluster's WAL segment size.
+	pub fn size(&self) -> SegmentSize {
+		segment_size(Some(self.segment_size))
+	}
+
+	/// The key root of the archive in its group's bucket:
+	/// `barman/<machine id>/<system identifier>/`.
+	pub fn root(&self) -> Option<barman::ServerRoot> {
+		let server = barman::ServerName::new(self.system_identifier.clone()).ok()?;
+		Some(barman::ServerRoot::new(
+			&format!("barman/{}", self.machine_id),
+			&server,
+		))
 	}
 
 	pub async fn get(db: &mut AsyncPgConnection, id: Uuid) -> Result<Option<Self>> {
@@ -576,10 +600,7 @@ impl WalArchive {
 					now,
 				);
 				let seen: Vec<Option<i64>> = t.timelines_seen.iter().copied().map(Some).collect();
-				let segment_size = rep
-					.segment_size
-					.filter(|s| *s > 0)
-					.unwrap_or(commons_types::backup::wal::DEFAULT_SEGMENT_SIZE as i64);
+				let segment_size = segment_size(rep.segment_size).bytes() as i64;
 				let values = (
 					dsl::base_type.eq(rep.base_type.as_str()),
 					dsl::major_version.eq(rep.major_version),
@@ -744,6 +765,7 @@ pub struct Inventory {
 	pub size_bytes: i64,
 	pub newest_segment: Option<String>,
 	pub newest_landed_at: Option<Timestamp>,
+	pub analysis: Analysis,
 }
 
 impl WalArchiveSpan {
@@ -823,6 +845,8 @@ impl WalArchiveSpan {
 					wa::newest_landed_at
 						.eq(inventory.newest_landed_at.map(jiff_diesel::Timestamp::from)),
 					wa::history_timelines.eq(history),
+					wa::analysis.eq(serde_json::to_value(&inventory.analysis)
+						.map_err(|e| AppError::Custom(e.to_string()))?),
 				))
 				.execute(conn)
 				.await?;
@@ -836,16 +860,19 @@ impl WalArchiveSpan {
 // Analysis
 // ---------------------------------------------------------------------------
 
-/// A run of segments missing between two an archive holds on one timeline,
-/// and the stretch of time it covers by when its neighbours landed.
+/// A run of segments replay needs that the archive does not hold, on the
+/// timeline replay reads them from, and the stretch of time between when the
+/// segments either side of it landed.
 // spec: BKJ#inspection
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Gap {
 	pub timeline: i64,
-	/// The last segment held before the gap.
-	pub after_segment: String,
-	/// The first segment held after it.
-	pub before_segment: String,
+	/// The first segment missing.
+	pub first_missing: String,
+	/// The last segment missing.
+	pub last_missing: String,
+	/// How many segments are missing.
+	pub count: u64,
 	#[schema(value_type = String, format = DateTime)]
 	pub from: Timestamp,
 	#[schema(value_type = String, format = DateTime)]
@@ -861,77 +888,183 @@ pub struct RecoverableRange {
 	pub to: Timestamp,
 }
 
-/// What an archive's inventory and its base backups add up to.
+/// What an archive's listing and its base backups add up to.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Analysis {
-	/// Every gap, oldest first.
+	/// Every gap replay from the oldest segment held meets, in replay order.
 	pub gaps: Vec<Gap>,
 	/// The points the archive can recover to, merged, oldest first.
 	pub ranges: Vec<RecoverableRange>,
 	/// The snapshot moments of the archive's base backups, oldest first.
 	#[schema(value_type = Vec<String>)]
 	pub base_backups: Vec<Timestamp>,
-	/// The newest gap, while none of the archive's base backups follows it.
+	/// The newest gap, while no base backup replays past it to the archive's
+	/// end.
 	pub uncovered_gap: Option<Gap>,
 }
 
-/// Work out an archive's gaps, base backups and recoverable ranges from its
-/// inventory and the snapshot moments of the retained snapshots of its base
-/// backup type from its machine.
-///
-/// A base backup is the archive's when the archive holds WAL from its moment:
-/// its moment is no earlier than the first segment the archive holds. It can
-/// recover from its moment up to the first gap after it, or to the newest
-/// segment; one taken while the archive was in a gap recovers to no point,
-/// since the WAL from its moment is missing. A base backup follows a gap when
-/// its moment is no earlier than the gap's end.
-// spec: BKJ#inspection
-pub fn analyse(spans: &[WalArchiveSpan], retained_moments: &[Timestamp]) -> Analysis {
-	let Some(earliest) = spans.iter().map(|s| s.first_landed_at).min() else {
-		return Analysis::default();
-	};
-	let newest = spans
-		.iter()
-		.map(|s| s.last_landed_at)
-		.max()
-		.unwrap_or(earliest);
+/// One of an archive's base backups: its snapshot moment and where replay
+/// from it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BaseBackup {
+	pub moment: Timestamp,
+	pub start: Start,
+	pub size: SegmentSize,
+}
 
-	let mut sorted: Vec<&WalArchiveSpan> = spans.iter().collect();
-	sorted.sort_by(|a, b| (a.timeline, &a.first_segment).cmp(&(b.timeline, &b.first_segment)));
-	let mut gaps: Vec<Gap> = sorted
-		.windows(2)
-		.filter(|w| w[0].timeline == w[1].timeline)
-		.map(|w| Gap {
-			timeline: w[0].timeline,
-			after_segment: w[0].last_segment.clone(),
-			before_segment: w[1].first_segment.clone(),
-			from: w[0].last_landed_at,
-			to: w[1].first_landed_at,
+/// Where replay from a base backup starts, as its snapshot's tags give it.
+// spec: BAK#base-backups
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplayStart {
+	pub system_identifier: String,
+	pub timeline: u32,
+	pub position: WalPosition,
+	pub size: SegmentSize,
+}
+
+impl ReplayStart {
+	/// Read the four tags, by name; `None` when any is missing or does not
+	/// read.
+	pub fn from_tags<'a>(tag: impl Fn(&str) -> Option<&'a str>) -> Option<Self> {
+		let system_identifier = tag("pg-system-identifier")?;
+		if system_identifier.is_empty() || !system_identifier.bytes().all(|b| b.is_ascii_digit()) {
+			return None;
+		}
+		let timeline: u32 = tag("pg-timeline")?.parse().ok()?;
+		Timeline::new(timeline)?;
+		Some(Self {
+			system_identifier: system_identifier.to_string(),
+			timeline,
+			position: tag("pg-wal-start")?.parse().ok()?,
+			size: SegmentSize::new(tag("pg-wal-segment-size")?.parse().ok()?).ok()?,
+		})
+	}
+}
+
+/// Follow replay from `start`: to the archive's latest timeline, or, for a
+/// start off the path to it, to the end of the start's own timeline.
+fn follow(
+	listing: &[ArchivedObject],
+	start: Start,
+	target: Timeline,
+	history: Option<&TimelineHistory>,
+	size: SegmentSize,
+) -> Option<Reachability> {
+	let history = history.filter(|h| h.timeline() == target);
+	reachability(listing, start, target, history, size)
+		.or_else(|_| reachability(listing, start, start.timeline, None, size))
+		.ok()
+}
+
+/// Work out an archive's gaps, recoverable ranges and uncovered gap from its
+/// listing, the latest timeline's history (where the archive is past its
+/// first timeline), and its base backups.
+// spec: BKJ#inspection
+pub fn analyse(
+	listing: &[ArchivedObject],
+	history: Option<&TimelineHistory>,
+	bases: &[BaseBackup],
+	size: SegmentSize,
+) -> Analysis {
+	let mut held: Vec<(u64, SegmentName, Timestamp)> = listing
+		.iter()
+		.filter_map(|o| match o.classified {
+			Classified::Wal {
+				file: WalFile::Segment(segment),
+				compression,
+			} if compression.is_supported() => Some((size.segment_number(segment)?, segment, o.uploaded)),
+			_ => None,
 		})
 		.collect();
-	gaps.sort_by_key(|g| (g.from, g.to));
+	held.sort_by_key(|(n, s, _)| (*n, s.timeline));
+	let Some(target) = latest_timeline(listing.iter().map(|o| &o.classified)) else {
+		return Analysis::default();
+	};
 
-	let mut base_backups: Vec<Timestamp> = retained_moments
+	// The archive's own gaps, by replay from the oldest segment it holds that
+	// lies on the path to the latest timeline.
+	let start_of = |segment: SegmentName, n: u64| Start {
+		timeline: segment.timeline,
+		position: WalPosition(n * size.bytes()),
+	};
+	let history_for_target = history.filter(|h| h.timeline() == target);
+	let archive = held
 		.iter()
-		.copied()
-		.filter(|t| *t >= earliest)
-		.collect();
-	base_backups.sort();
-	base_backups.dedup();
+		.find_map(|(n, segment, _)| {
+			reachability(
+				listing,
+				start_of(*segment, *n),
+				target,
+				history_for_target,
+				size,
+			)
+			.ok()
+		})
+		.or_else(|| {
+			let (n, segment, _) = <[_]>::first(&held)?;
+			follow(listing, start_of(*segment, *n), target, history, size)
+		});
+	let Some(archive) = archive else {
+		return Analysis::default();
+	};
 
+	let landed_before = |n: u64| {
+		held.iter()
+			.rev()
+			.find(|(m, _, _)| *m < n)
+			.map(|(_, _, t)| *t)
+	};
+	let landed_after = |n: u64| held.iter().find(|(m, _, _)| *m > n).map(|(_, _, t)| *t);
+	let gaps: Vec<Gap> = archive
+		.gaps
+		.iter()
+		.filter_map(|g| {
+			let first = size.segment_number(g.first)?;
+			let last = size.segment_number(g.last)?;
+			let to = landed_after(last);
+			let from = landed_before(first).or(to)?;
+			Some(Gap {
+				timeline: i64::from(g.timeline.get()),
+				first_missing: g.first.to_string(),
+				last_missing: g.last.to_string(),
+				count: g.count,
+				from,
+				to: to.unwrap_or(from),
+			})
+		})
+		.collect();
+
+	// The archive's end: its newest segment on the latest timeline.
+	let end = held
+		.iter()
+		.filter(|(_, s, _)| s.timeline == target)
+		.map(|(n, _, _)| *n)
+		.max();
+
+	let mut bases: Vec<&BaseBackup> = bases.iter().collect();
+	bases.sort_by_key(|b| b.moment);
 	let mut ranges: Vec<RecoverableRange> = Vec::new();
-	for &base in &base_backups {
-		if gaps.iter().any(|g| g.from < base && base < g.to) {
+	let mut covered = false;
+	for base in &bases {
+		let Some(reach) = follow(listing, base.start, target, history, base.size) else {
 			continue;
+		};
+		if let Some(last) = reach.last {
+			if last.uploaded >= base.moment {
+				ranges.push(RecoverableRange {
+					from: base.moment,
+					to: last.uploaded,
+				});
+			}
+			covered |= reach.gaps.is_empty()
+				&& end.is_some_and(|end| {
+					base.size
+						.segment_number(last.segment)
+						.is_some_and(|n| n >= end)
+				});
 		}
-		let to = gaps
-			.iter()
-			.filter(|g| g.from >= base)
-			.map(|g| g.from)
-			.min()
-			.unwrap_or(newest);
-		ranges.push(RecoverableRange { from: base, to });
 	}
+	ranges.sort_by_key(|r| r.from);
 	let mut merged: Vec<RecoverableRange> = Vec::new();
 	for range in ranges {
 		match merged.last_mut() {
@@ -940,41 +1073,42 @@ pub fn analyse(spans: &[WalArchiveSpan], retained_moments: &[Timestamp]) -> Anal
 		}
 	}
 
-	let uncovered_gap = gaps
-		.iter()
-		.max_by_key(|g| g.to)
-		.filter(|g| !base_backups.iter().any(|b| *b >= g.to))
-		.cloned();
-
+	let uncovered_gap = if covered { None } else { gaps.last().cloned() };
 	Analysis {
 		gaps,
 		ranges: merged,
-		base_backups,
+		base_backups: bases.iter().map(|b| b.moment).collect(),
 		uncovered_gap,
 	}
 }
 
 #[derive(QueryableByName)]
-struct Moment {
+struct BaseRow {
 	#[diesel(sql_type = diesel::sql_types::Timestamptz)]
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	moment: Timestamp,
+	#[diesel(sql_type = diesel::sql_types::BigInt)]
+	wal_timeline: i64,
+	#[diesel(sql_type = diesel::sql_types::Text)]
+	wal_start: String,
+	#[diesel(sql_type = diesel::sql_types::BigInt)]
+	wal_segment_size: i64,
 }
 
-/// The snapshot moments of the retained snapshots of a base backup type from
-/// one machine, by the group's latest repository inventory: the moment the
-/// run that made each one reported, or the snapshot's own time where none
+/// An archive's base backups, by the group's latest repository inventory: the
+/// retained snapshots of its base backup type from its machine whose tags name
+/// its cluster and where replay from them starts. A snapshot's moment is the
+/// one the run that made it reported, or the snapshot's own time where none
 /// did.
 // spec: BKJ#inspection
-pub async fn base_backup_moments(
+pub async fn base_backups(
 	db: &mut AsyncPgConnection,
-	group_id: Uuid,
-	machine_id: Uuid,
-	base_type: &BackupType,
-) -> Result<Vec<Timestamp>> {
+	archive: &WalArchive,
+) -> Result<Vec<BaseBackup>> {
 	use diesel::sql_types::{Text, Uuid as SqlUuid};
-	let rows: Vec<Moment> = diesel::sql_query(
-		"SELECT COALESCE(r.snapshot_taken_at, o.snapshot_at) AS moment
+	let rows: Vec<BaseRow> = diesel::sql_query(
+		"SELECT COALESCE(r.snapshot_taken_at, o.snapshot_at) AS moment,
+		        o.wal_timeline, o.wal_start, o.wal_segment_size
 		 FROM backup_repo_observed_snapshots o
 		 JOIN backup_repo_snapshots s ON s.group_id = o.group_id AND s.source = o.source
 		 LEFT JOIN LATERAL (
@@ -983,19 +1117,35 @@ pub async fn base_backup_moments(
 		   ORDER BY reported_at LIMIT 1
 		 ) r ON true
 		 WHERE o.group_id = $1 AND s.machine_id = $2 AND s.type = $3
+		   AND o.system_identifier = $4
+		   AND o.wal_timeline IS NOT NULL AND o.wal_start IS NOT NULL
+		   AND o.wal_segment_size IS NOT NULL
 		   AND COALESCE(r.snapshot_taken_at, o.snapshot_at) IS NOT NULL
 		 ORDER BY moment",
 	)
-	.bind::<SqlUuid, _>(group_id)
-	.bind::<SqlUuid, _>(machine_id)
-	.bind::<Text, _>(base_type.as_str())
+	.bind::<SqlUuid, _>(archive.group_id)
+	.bind::<SqlUuid, _>(archive.machine_id)
+	.bind::<Text, _>(archive.base_type.as_str())
+	.bind::<Text, _>(&archive.system_identifier)
 	.load(db)
 	.await?;
-	Ok(rows.into_iter().map(|r| r.moment).collect())
+	Ok(rows
+		.into_iter()
+		.filter_map(|r| {
+			Some(BaseBackup {
+				moment: r.moment,
+				start: Start {
+					timeline: Timeline::new(u32::try_from(r.wal_timeline).ok()?)?,
+					position: r.wal_start.parse().ok()?,
+				},
+				size: SegmentSize::new(u64::try_from(r.wal_segment_size).ok()?).ok()?,
+			})
+		})
+		.collect())
 }
 
-/// An archive with what inspection and its base backups say of it, as the
-/// operator's views and the detections read it.
+/// An archive with what its latest inspection made of it, as the operator's
+/// views and the detections read it.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ArchiveView {
 	pub archive: WalArchive,
@@ -1003,19 +1153,29 @@ pub struct ArchiveView {
 }
 
 impl ArchiveView {
-	/// Every archive in the list with its analysis.
+	/// Every archive in the list with its analysis; an archive never inspected
+	/// has an empty one.
 	pub async fn of(db: &mut AsyncPgConnection, archives: Vec<WalArchive>) -> Result<Vec<Self>> {
+		use crate::schema::wal_archives::dsl;
 		let ids: Vec<Uuid> = archives.iter().map(|a| a.id).collect();
-		let mut spans = WalArchiveSpan::for_archives(db, &ids).await?;
-		let mut out = Vec::with_capacity(archives.len());
-		for archive in archives {
-			let moments =
-				base_backup_moments(db, archive.group_id, archive.machine_id, &archive.base_type)
-					.await?;
-			let analysis = analyse(&spans.remove(&archive.id).unwrap_or_default(), &moments);
-			out.push(Self { archive, analysis });
-		}
-		Ok(out)
+		let stored: HashMap<Uuid, serde_json::Value> = dsl::wal_archives
+			.filter(dsl::id.eq_any(&ids))
+			.filter(dsl::analysis.is_not_null())
+			.select((dsl::id, dsl::analysis.assume_not_null()))
+			.load::<(Uuid, serde_json::Value)>(db)
+			.await?
+			.into_iter()
+			.collect();
+		Ok(archives
+			.into_iter()
+			.map(|archive| {
+				let analysis = stored
+					.get(&archive.id)
+					.and_then(|v| serde_json::from_value(v.clone()).ok())
+					.unwrap_or_default();
+				Self { archive, analysis }
+			})
+			.collect())
 	}
 }
 
@@ -1190,14 +1350,7 @@ mod tests {
 
 	#[test]
 	fn a_busy_server_one_segment_behind_never_stalls() {
-		let seg = |n: u32| {
-			Segment {
-				timeline: 1,
-				log: 0,
-				seg: n,
-			}
-			.to_string()
-		};
+		let seg = |n: u32| format!("0000000100000000{n:08X}");
 		let mut now = ts("2026-12-01T00:00:00Z");
 		let mut t = advance(
 			None,
@@ -1268,94 +1421,208 @@ mod tests {
 		assert_eq!(t.stalled_since, None);
 	}
 
-	fn span(tl: i64, first: u32, last: u32, from: &str, to: &str) -> WalArchiveSpan {
-		let name = |n: u32| {
-			Segment {
-				timeline: tl as u32,
-				log: 0,
-				seg: n,
-			}
-			.to_string()
+	/// An hour into the day, as an upload time.
+	fn hour(h: u32) -> Timestamp {
+		ts("2026-12-01T00:00:00Z") + SignedDuration::from_mins(i64::from(h) * 60)
+	}
+
+	fn root() -> barman::ServerRoot {
+		barman::ServerRoot::new("barman/m", &barman::ServerName::new("7001").unwrap())
+	}
+
+	fn name(tl: u32, n: u32) -> String {
+		format!("{tl:08X}00000000{n:08X}")
+	}
+
+	/// An object in the archive under `wals/`, uploaded at `at`.
+	fn obj(file: &str, at: Timestamp) -> ArchivedObject {
+		let key = if file.ends_with(".history") {
+			format!("{}wals/{file}", root())
+		} else {
+			format!("{}wals/{}/{file}", root(), &file[..16])
 		};
-		WalArchiveSpan {
-			archive_id: Uuid::nil(),
-			timeline: tl,
-			first_segment: name(first),
-			last_segment: name(last),
-			first_landed_at: ts(from),
-			last_landed_at: ts(to),
+		ArchivedObject {
+			classified: barman::classify(&root(), &key),
+			key,
+			size: 1,
+			uploaded: at,
 		}
 	}
 
+	/// Full segments `first..=last` on a timeline, each uploaded at its own
+	/// hour.
+	fn run(tl: u32, first: u32, last: u32) -> Vec<ArchivedObject> {
+		(first..=last).map(|n| obj(&name(tl, n), hour(n))).collect()
+	}
+
+	fn base(tl: u32, n: u32, moment: Timestamp) -> BaseBackup {
+		BaseBackup {
+			moment,
+			start: Start {
+				timeline: Timeline::new(tl).unwrap(),
+				position: WalPosition(u64::from(n) * SegmentSize::DEFAULT.bytes() + 40),
+			},
+			size: SegmentSize::DEFAULT,
+		}
+	}
+
+	/// Timeline 2's history, branching from timeline 1 at the start of segment
+	/// `n`.
+	fn history_2(n: u32) -> TimelineHistory {
+		let at = WalPosition(u64::from(n) * SegmentSize::DEFAULT.bytes());
+		TimelineHistory::parse(
+			Timeline::new(2).unwrap(),
+			&format!("1\t{at}\tno recovery target specified\n"),
+		)
+		.unwrap()
+	}
+
+	fn analysed(
+		listing: &[ArchivedObject],
+		history: Option<&TimelineHistory>,
+		bases: &[BaseBackup],
+	) -> Analysis {
+		analyse(listing, history, bases, SegmentSize::DEFAULT)
+	}
+
+	// spec: BKJ#inspection
 	#[test]
 	fn a_base_backup_recovers_to_the_first_gap_after_it() {
-		let spans = [
-			span(1, 1, 10, "2026-12-01T00:00:00Z", "2026-12-01T10:00:00Z"),
-			span(1, 15, 20, "2026-12-01T15:00:00Z", "2026-12-01T20:00:00Z"),
-		];
-		let a = analyse(&spans, &[ts("2026-12-01T02:00:00Z")]);
+		let listing = [run(1, 1, 10), run(1, 15, 20)].concat();
+		let a = analysed(&listing, None, &[base(1, 2, hour(2))]);
 		assert_eq!(a.gaps.len(), 1);
+		let gap = &a.gaps[0];
+		assert_eq!(
+			(gap.first_missing.as_str(), gap.count),
+			(name(1, 11).as_str(), 4)
+		);
+		assert_eq!((gap.from, gap.to), (hour(10), hour(15)));
 		assert_eq!(
 			a.ranges,
 			vec![RecoverableRange {
-				from: ts("2026-12-01T02:00:00Z"),
-				to: ts("2026-12-01T10:00:00Z"),
+				from: hour(2),
+				to: hour(10),
 			}]
 		);
-		assert_eq!(
-			a.uncovered_gap.as_ref().map(|g| g.to),
-			Some(ts("2026-12-01T15:00:00Z"))
-		);
+		assert_eq!(a.uncovered_gap.as_ref(), Some(gap));
 	}
 
+	// spec: BKJ#inspection
 	#[test]
 	fn a_base_backup_after_the_gap_covers_it() {
-		let spans = [
-			span(1, 1, 10, "2026-12-01T00:00:00Z", "2026-12-01T10:00:00Z"),
-			span(1, 15, 20, "2026-12-01T15:00:00Z", "2026-12-01T20:00:00Z"),
-		];
-		let a = analyse(
-			&spans,
-			&[ts("2026-12-01T02:00:00Z"), ts("2026-12-01T16:00:00Z")],
+		let listing = [run(1, 1, 10), run(1, 15, 20)].concat();
+		let a = analysed(
+			&listing,
+			None,
+			&[base(1, 2, hour(2)), base(1, 16, hour(16))],
 		);
 		assert_eq!(a.uncovered_gap, None);
 		assert_eq!(a.ranges.len(), 2);
-		assert_eq!(a.ranges[1].to, ts("2026-12-01T20:00:00Z"));
+		assert_eq!(a.ranges[1].to, hour(20));
 	}
 
+	// spec: BKJ#inspection
 	#[test]
-	fn a_base_backup_in_a_gap_recovers_nowhere_and_does_not_follow_it() {
-		let spans = [
-			span(1, 1, 10, "2026-12-01T00:00:00Z", "2026-12-01T10:00:00Z"),
-			span(1, 15, 20, "2026-12-01T15:00:00Z", "2026-12-01T20:00:00Z"),
-		];
-		let a = analyse(&spans, &[ts("2026-12-01T12:00:00Z")]);
+	fn a_base_backup_whose_start_is_missing_recovers_nowhere() {
+		let listing = [run(1, 1, 10), run(1, 15, 20)].concat();
+		let a = analysed(&listing, None, &[base(1, 12, hour(12))]);
 		assert!(a.ranges.is_empty());
 		assert!(a.uncovered_gap.is_some());
 	}
 
+	/// After a promotion, the switch-point segment is read from the new
+	/// timeline and the old timeline's copy is only a partial segment: none of
+	/// it is a gap.
+	// spec: BKJ#inspection
 	#[test]
-	fn a_base_backup_before_the_archive_is_not_its() {
-		let spans = [span(
-			1,
-			1,
-			10,
-			"2026-12-01T00:00:00Z",
-			"2026-12-01T10:00:00Z",
-		)];
-		let a = analyse(&spans, &[ts("2026-11-30T00:00:00Z")]);
-		assert!(a.base_backups.is_empty());
-		assert!(a.ranges.is_empty());
+	fn replay_follows_a_promotion_onto_the_new_timeline() {
+		let listing = [
+			run(1, 1, 10),
+			vec![
+				obj(&format!("{}.partial", name(1, 11)), hour(11)),
+				obj("00000002.history", hour(11)),
+			],
+			run(2, 11, 20),
+		]
+		.concat();
+		let history = history_2(11);
+		let a = analysed(&listing, Some(&history), &[base(1, 2, hour(2))]);
+		assert!(a.gaps.is_empty(), "{:?}", a.gaps);
+		assert_eq!(a.ranges[0].to, hour(20));
+		assert_eq!(a.uncovered_gap, None);
+	}
+
+	/// Segments missing at the end of a timeline before a switch are a gap,
+	/// though nothing on that timeline follows them.
+	// spec: BKJ#inspection
+	#[test]
+	fn segments_missing_before_a_switch_are_a_gap() {
+		let listing = [
+			run(1, 1, 7),
+			vec![obj("00000002.history", hour(11))],
+			run(2, 11, 20),
+		]
+		.concat();
+		let history = history_2(11);
+		let a = analysed(&listing, Some(&history), &[base(1, 2, hour(2))]);
+		assert_eq!(a.gaps.len(), 1);
+		assert_eq!(a.gaps[0].first_missing, name(1, 8));
+		assert_eq!(a.gaps[0].last_missing, name(1, 10));
+		assert_eq!(a.ranges[0].to, hour(7));
+		assert!(a.uncovered_gap.is_some());
+	}
+
+	/// Only a full segment under a compression the library reads fills its
+	/// place in replay.
+	// spec: BKJ#inspection
+	#[test]
+	fn a_partial_or_unreadable_segment_does_not_fill_a_gap() {
+		let listing = [
+			run(1, 1, 5),
+			vec![
+				obj(&format!("{}.bz2", name(1, 6)), hour(6)),
+				obj(&format!("{}.partial", name(1, 7)), hour(7)),
+			],
+			run(1, 8, 10),
+		]
+		.concat();
+		let a = analysed(&listing, None, &[base(1, 2, hour(2))]);
+		assert_eq!(a.gaps.len(), 1);
+		assert_eq!(
+			(a.gaps[0].first_missing.clone(), a.gaps[0].count),
+			(name(1, 6), 2)
+		);
 	}
 
 	#[test]
-	fn a_new_timeline_is_not_a_gap() {
-		let spans = [
-			span(1, 1, 10, "2026-12-01T00:00:00Z", "2026-12-01T10:00:00Z"),
-			span(2, 11, 20, "2026-12-01T11:00:00Z", "2026-12-01T20:00:00Z"),
+	fn an_empty_archive_has_nothing_to_say() {
+		assert_eq!(
+			analysed(&[], None, &[base(1, 2, hour(2))]),
+			Analysis::default()
+		);
+	}
+
+	// spec: BAK#base-backups
+	#[test]
+	fn a_replay_start_needs_all_four_tags() {
+		let tags = [
+			("pg-system-identifier", "7401234567890123456"),
+			("pg-timeline", "3"),
+			("pg-wal-start", "1/A0000028"),
+			("pg-wal-segment-size", "16777216"),
 		];
-		let a = analyse(&spans, &[ts("2026-12-01T01:00:00Z")]);
-		assert!(a.gaps.is_empty());
-		assert_eq!(a.ranges[0].to, ts("2026-12-01T20:00:00Z"));
+		let read = |without: Option<&str>| {
+			ReplayStart::from_tags(|n| {
+				(Some(n) != without)
+					.then(|| tags.iter().find(|(k, _)| *k == n).map(|(_, v)| *v))
+					.flatten()
+			})
+		};
+		let start = read(None).expect("all four");
+		assert_eq!(start.timeline, 3);
+		assert_eq!(start.position, WalPosition(0x1_A000_0028));
+		for (missing, _) in tags {
+			assert!(read(Some(missing)).is_none(), "{missing}");
+		}
 	}
 }

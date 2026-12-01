@@ -2467,6 +2467,9 @@ pub struct NewObservedSnapshot {
 	pub snapshot_id: String,
 	pub source: String,
 	pub snapshot_at: Option<Timestamp>,
+	/// Where replay from the snapshot starts, for a base backup of an archived
+	/// cluster whose tags say so.
+	pub replay_start: Option<crate::backup::wal::ReplayStart>,
 }
 
 impl BackupRepoObservedSnapshot {
@@ -2503,6 +2506,13 @@ impl BackupRepoObservedSnapshot {
 						dsl::source.eq(&s.source),
 						dsl::snapshot_at.eq(jiff_diesel::NullableTimestamp::from(s.snapshot_at)),
 						dsl::observed_at.eq(stamp),
+						dsl::system_identifier
+							.eq(s.replay_start.as_ref().map(|r| r.system_identifier.clone())),
+						dsl::wal_timeline
+							.eq(s.replay_start.as_ref().map(|r| i64::from(r.timeline))),
+						dsl::wal_start.eq(s.replay_start.as_ref().map(|r| r.position.to_string())),
+						dsl::wal_segment_size
+							.eq(s.replay_start.as_ref().map(|r| r.size.bytes() as i64)),
 					)
 				})
 				.collect();
@@ -2514,6 +2524,10 @@ impl BackupRepoObservedSnapshot {
 					dsl::source.eq(excluded(dsl::source)),
 					dsl::snapshot_at.eq(excluded(dsl::snapshot_at)),
 					dsl::observed_at.eq(stamp),
+					dsl::system_identifier.eq(excluded(dsl::system_identifier)),
+					dsl::wal_timeline.eq(excluded(dsl::wal_timeline)),
+					dsl::wal_start.eq(excluded(dsl::wal_start)),
+					dsl::wal_segment_size.eq(excluded(dsl::wal_segment_size)),
 				))
 				.execute(db)
 				.await

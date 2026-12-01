@@ -139,6 +139,15 @@ test.describe("WAL archiving", () => {
 					landedAt: hoursAgo(1),
 				},
 			],
+			gaps: [
+				{
+					firstMissing: "000000010000000000000004",
+					lastMissing: "000000010000000000000005",
+					count: 2,
+					from: hoursAgo(5),
+					to: hoursAgo(1),
+				},
+			],
 		});
 
 		await page.goto(`/fleet/groups/${group.id}/backups`);

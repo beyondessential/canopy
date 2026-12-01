@@ -279,6 +279,7 @@ async fn record_observed_snapshots(
 			snapshot_id: (*id).into(),
 			source: "canopy@repo:/data".into(),
 			snapshot_at: None,
+			replay_start: None,
 		})
 		.collect();
 	BackupRepoObservedSnapshot::replace_for_group(conn, group_id, &observed)
