@@ -4,180 +4,263 @@ id: DNS
 
 # Application DNS names
 
-An application reaches Canopy for the two things it cannot do for itself about its own DNS names: publishing the address records that make a DNS name resolve (see [ADR](addresses.md)), and obtaining a TLS certificate for it (see [CRT](certificates.md)).
-Both are confined to DNS names within the domains the application's group controls, and both are refused unless an operator has granted that application the matching permission (see [DOM](../servers/domains.md)).
+These requirements apply to the DNS names applications act on through the device API, common to [address registration](addresses.md) and [certificate requests](certificates.md): the declaration of a DNS name for an application, the resolution and authorisation of a request about one, the recording and denial of requests that resolve to no application, an application's entitlements, pausing, and their presentation.
 
-Canopy is the only holder of DNS write access and of the certificate authority account.
-An application holds neither, which is the point: a fleet where every application carried zone credentials would put the whole zone at the mercy of its least-defended member.
+## Terminology
 
-The two are separate features that share infrastructure, since both end in a write to the zone.
-Each has its own declarations, requests, undeclared records, denials, and presentation, so that an application may use either without the other, and an operator can decide about one without deciding about the other.
-This spec is what they have in common: the DNS name as the unit both act on, the one application that is allowed to hold it, how a request is resolved to that application, what is recorded when it cannot be, and how both are presented.
-Everything that differs by kind is in the spec for that kind.
-Throughout, a *kind* is addresses or certificates.
+### Kind
+
+Addresses or certificates: the feature a request, a declaration, an undeclared request or a denial is about.
+
+### Declaration
+
+The record that an application holds a DNS name for one kind.
+
+### Holder
+
+The application that holds a DNS name, for one kind or both.
+
+### Undeclared request
+
+The record of a machine's request about a DNS name, of one kind, that resolved to no application.
+
+### Denial
+
+An administrator's decision that a machine is not to be served a DNS name for one kind.
+
+### Pause
+
+The state of an application on whose behalf Canopy makes no new change to addresses or certificates.
+
+## Credentials
+
+Canopy MUST NOT give an application write access to a [managed zone](../servers/domains.md#managed-zone), or the use of Canopy's certificate authority account.
+
+> [!NOTE]
+> An application holding zone credentials can change any record in the zone, and a fleet whose applications all held them would leave the zone to its least-defended member.
 
 ## Declared DNS names
 
-An operator declares the DNS names an application serves, separately for addresses and for certificates, and a request about a DNS name declares it for the application the request resolves to, for the kind the request is (see "Resolving the application").
-A declaration is what ties a DNS name to the software that answers on it, and it is what a request is resolved against: an address registration against the DNS names declared for addresses, and a certificate request against the DNS names declared for certificates.
-The two kinds of declaration are independent.
-Declaring a DNS name for addresses neither requires nor implies declaring it for certificates, and each kind is declared, released, refused, and presented on its own.
+Canopy MUST hold each [declaration](#declaration) for one [kind](#kind), apart from any declaration of the other kind.
+Canopy MUST resolve an address registration against the declarations for addresses, and a certificate request against the declarations for certificates.
 
-A DNS name is held by at most one application across the whole fleet, whichever kinds it is declared for.
-An application may hold a DNS name for addresses alone, for certificates alone, or for both, but two applications never hold the same DNS name, one for each kind.
-Declaring a DNS name another application already holds, for either kind, is refused, and the refusal names the application holding it, so an operator can see what to release first.
-Exclusivity is what makes a DNS name resolve to one application without Canopy having to guess which of a machine's workloads a request is about, and what stops a DNS name pointing at one application while a certificate for it sits with another.
+A DNS name MUST have at most one [holder](#holder) across the fleet, whichever kinds it is declared for.
+An application MAY hold a DNS name for addresses, for certificates, or for both.
 
-An operator may declare a DNS name that lies outside every domain the application's group controls, since the group may be about to claim the domain it sits under.
-Such a declaration routes requests like any other, and every request about it is then refused for want of a domain until the group controls one covering it (see "Identity and authorisation").
+Canopy MUST offer an administrator to declare a DNS name for an application, for a kind, and to release that declaration.
+Canopy MUST refuse an administrator's declaration of a DNS name that another application holds, for either kind, and the refusal MUST name the holder.
+Canopy MUST accept a declaration of a DNS name that lies within no [group domain](../servers/domains.md#group-domain) of the application's group.
+Such a declaration routes requests as any other does, and a request about it is refused as [Identity and authorisation](#identity-and-authorisation) describes until the group controls a domain covering it.
 
-An application may declare several DNS names, each held exclusively.
-Releasing a DNS name for a kind ends the application's hold on it for that kind and leaves the records and certificates already in place, as revoking a grant does.
-Releasing it for the last kind it was held for frees the DNS name to be declared by another application.
-What was published stays published and what was issued stays held and collectable until it expires.
-What stops is Canopy acting on that DNS name for that kind for that application: after a release for certificates its certificates are no longer renewed and no longer raised as running out, since renewing past a release would order for a DNS name another application may now serve, and reporting a deliberate release as a fault is noise.
+An application MAY hold any number of DNS names.
+Releasing a declaration MUST end the application's hold on the DNS name for that kind, and MUST NOT remove a record published or withdraw a certificate issued for it.
+Releasing the last kind a DNS name is held for MUST free it to be declared for another application.
+The certificates of a released DNS name are renewed as [CRT](certificates.md#renewal) defines, and alerted on as [CRT](certificates.md#issuance-failures) defines.
 
 ## Identity and authorisation
 
-A certificate or address request authenticates as the machine the requesting application runs on, by either transport Canopy already accepts for devices (see [DID](machine-identity.md)).
-A device belongs to a machine rather than to the software on it (see [FLT](../servers/overview.md#machine-resolution)), so which application a request concerns is resolved from the DNS name it asks about, and from what the request says about itself, rather than from the credential it presents.
-Because a DNS name is held by one application, a declared DNS name resolves unambiguously however many applications the machine hosts.
+Canopy MUST authenticate a request about a DNS name as a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST resolve the application a request concerns from the DNS name it asks about and from the application type it names, and MUST NOT resolve it from the calling device.
 
-Every request is checked in the same order, and each check is reported distinctly so a misconfiguration is diagnosable from the refusal alone:
+Canopy MUST check a request in this order, and MUST refuse it at the first check it fails:
 
-1. The caller authenticates as an identity belonging to a live machine.
-2. The request resolves to one application on that machine (see "Resolving the application").
-3. That application has the grant the request needs — DNS management for addresses, certificate issuance for certificates.
-4. The requested DNS name lies at or beneath a domain the application's *own group* controls.
-5. A managed zone covers that domain, so Canopy can act on the DNS name at all.
+1. The calling device belongs to a live machine.
+2. The requested DNS name is a valid domain name.
+3. The DNS name is not denied to the machine for the request's kind (see [Denied DNS names](#denied-dns-names)).
+4. The request resolves to one application on the machine (see [Resolving the application](#resolving-the-application)).
+5. That application is not paused (see [Pausing an application](#pausing-an-application)).
+6. That application holds the grant the request needs (see [DOM](../servers/domains.md#permission-for-an-application-to-manage-its-own-dns-names)): the DNS records grant for addresses, the TLS certificates grant for certificates.
+7. The DNS name lies at or beneath a group domain of that application's own group (see [DOM](../servers/domains.md#application-reach)).
+8. A managed zone covers the DNS name.
 
-A DNS name within another group's domain is refused as if unclaimed: the refusal says the application's group does not control it, and never that another group does, so the endpoint is not a directory of other groups' DNS names.
+Canopy MUST normalise the requested DNS name as a claimed domain is normalised (see [DOM](../servers/domains.md#claiming-and-releasing)), and MUST refuse a DNS name that is not a syntactically valid domain name of at least two labels.
+Each check MUST refuse with its own status and problem type:
+
+| status | problem type | refused because |
+| --- | --- | --- |
+| 412 | `device-has-no-server` | the calling device belongs to no live machine |
+| 400 | `bad-request` | the DNS name is not a valid domain name |
+| 403 | `dns-name-denied` | the DNS name is denied to the machine for the request's kind |
+| 409 | `dns-name-type-mismatch` | the request names an application type the machine contradicts |
+| 403 | `dns-name-undeclared` | the request resolves to no application, or to several |
+| 409 | `name-management-paused` | the application is paused |
+| 403 | `auth-insufficient-permissions` | the application does not hold the grant the request needs |
+| 403 | `name-not-entitled` | the DNS name lies within no group domain of the application's group |
+| 409 | `conflict` | no managed zone covers the DNS name |
+
+A problem type is the last path segment of the problem's `type`, which reads `/errors/{problem type}`.
 
 ### Resolving the application
 
-A request about a DNS name denied to the machine for the kind of the request is refused as denied before it is resolved (see "Denied DNS names"), so a denial holds however the request would otherwise have resolved.
+Before narrowing, Canopy MUST refuse a request that names an application type the machine contradicts: a type other than the type of the application on the machine that holds the DNS name, or a type no application on the machine is.
+The refusal MUST name the holder's type, or the types of the machine's applications.
 
-A request starts from every application on the machine and is narrowed in this order, stopping as soon as one application remains:
+Canopy MUST start from every application on the machine and narrow in this order, stopping as soon as one application remains:
 
 1. Where an application on the machine holds the requested DNS name, for either kind, to that application.
-2. Where the request names an application type, to the applications of that type.
-3. To the applications holding the grant the request needs whose group controls a domain covering the DNS name.
+2. Where the machine carries exactly one application, to that application.
+3. Where the request names an application type, to the applications of that type.
+4. To the applications that hold the grant the request needs and whose group controls a group domain covering the DNS name.
 
-A request left with no application, or with several, is refused as undeclared for its kind.
+Canopy MUST refuse a request left with no application, or with several, as undeclared.
 
-A machine hosting exactly one application resolves to it before anything narrows, unless the request contradicts it (see below), and its requests go on to the checks that follow, so a missing grant or an uncovered domain is refused as that rather than as undeclared.
-Naming a type is optional, because an agent on a single-application machine has nothing to tell apart, and an agent that cannot tell which of its workloads serves a DNS name may still be resolved by the grants alone.
+A request that passes every check MUST declare its DNS name for the application it resolved to, for the request's kind, where that application does not already hold that declaration.
+Where another application holds the DNS name, Canopy MUST refuse the request as undeclared in place of declaring it.
 
-A request naming a type the machine contradicts is refused before it is narrowed: one other than the type of the application on the machine holding the DNS name, or one none of the machine's applications is.
-The refusal names the holding application's type, or the types the machine's applications are, and is distinguishable from every other refusal, since its remedy is correcting the agent or registering the application rather than waiting.
-That is the machine's own business, already in its entitlements, and following the request silently would leave an agent serving a certificate attributed to the workload it said it was not, and declare the DNS name for that workload.
+Canopy MUST narrow a request about a DNS name held by an application on another machine exactly as it narrows one about a DNS name nobody holds.
+The undeclared refusal MUST read the same in both cases.
 
-A request that resolves declares its DNS name for the application it resolved to, for the kind the request is, so later requests and renewals resolve from the declaration.
-A request for one kind about a DNS name the resolved application holds only for the other kind declares it for this kind as well, the grant check having passed.
-A DNS name another application holds cannot be declared that way, and the request is refused as undeclared.
-
-The undeclared refusal is distinguishable from every other refusal.
-Its remedy is an operator declaring the DNS name for the kind asked about, or the agent naming the type, so an agent can tell a DNS name waiting on that from one it is not entitled to, and wait rather than report a fault.
-
-The refusal reads the same whether the DNS name is held by an application elsewhere or by nobody, so the endpoint is not a directory of what other machines serve.
-A DNS name an application on another machine holds narrows exactly as one nobody holds, so its request meets the same checks in the same order, and is refused as undeclared only where it would otherwise have declared the DNS name.
+> [!NOTE]
+> A refusal that told a DNS name held elsewhere apart from one held by nobody would let a machine learn which DNS names other machines serve.
 
 ### Undeclared requests
 
-A request refused as undeclared is recorded against the machine that made it, so an operator learns that a declaration is wanted from Canopy rather than from the agent's alerts.
-The record holds the DNS name, whether it was asked about for addresses or for a certificate, and when the machine last asked.
-The two kinds are recorded separately, so a machine that asks about one DNS name both ways has two records, each presented with the kind it is for.
-A machine asking again about the same DNS name for the same kind updates the one record rather than adding another.
-A machine's records are bounded, since the DNS name is the machine's own input: past the bound a new record is refused as usual without being recorded, and the records already held stand.
+Canopy MUST record each request it refuses as undeclared as an [undeclared request](#undeclared-request) against the machine that made it.
+An undeclared request carries:
 
-The record reads the same whether the DNS name is declared by an application on another machine or by nobody.
-It is presented to operators alone, who already see the whole fleet, so it tells the asking machine nothing it was not already told.
+| field | meaning |
+| --- | --- |
+| DNS name | the DNS name asked about, normalised |
+| kind | addresses or certificates |
+| first asked | when the machine first asked |
+| last asked | when the machine last asked |
 
-An operator disposes of an undeclared request by declaring the DNS name for its kind on one of the machine's applications, or by denying that kind to the machine.
+Canopy MUST hold at most one undeclared request per machine, DNS name and kind.
+A machine asking again about the same DNS name for the same kind MUST update the last-asked time of that one record.
+Canopy MUST hold at most 100 undeclared requests per machine.
+Past that bound, Canopy MUST refuse a request about a new DNS name or kind as undeclared without recording it, and MUST keep the records already held.
 
-A record lasts only as long as it describes something an operator should act on.
-It goes when an application on the machine declares the DNS name for that kind, when that kind is denied to the machine for the DNS name, when the machine's next request of that kind about it is accepted, and when a day passes without the machine asking about it that way, so a DNS name the agent has stopped wanting drops off without anyone acting.
+Canopy MUST end an undeclared request when an application on the machine declares the DNS name for its kind, when its kind is denied to the machine for the DNS name, when the machine's next request of its kind about the DNS name is accepted, and when a day passes without the machine asking about the DNS name for its kind.
+
+Canopy MUST NOT disclose an undeclared request through the device API.
+An undeclared request MUST read the same whether the DNS name is held by an application on another machine or by nobody.
 
 ### Denied DNS names
 
-An operator can deny a DNS name to a machine for a kind of request, for a DNS name the machine asks about that none of its applications should serve that way.
-A denial is of one kind: denying address requests about a DNS name leaves certificate requests about it as they were, and the reverse, and denying both is two denials.
-A denial records who made it, when, and an optional note saying why, which is for operators and stays in Canopy.
+Canopy MUST offer an administrator to deny a DNS name to a machine for one kind, and to lift that [denial](#denial).
+A denial of one kind MUST leave requests of the other kind unaffected.
+A denial carries the administrator who made it, when it was made, and an optional note.
+Canopy MUST NOT disclose the note through the device API.
+Denying a DNS name already denied for that kind MUST replace the administrator, the time and the note.
+Canopy MUST refuse to deny a DNS name for a kind while a live application on the machine declares it for that kind.
 
-A request about a DNS name denied to the machine for the kind of the request is refused as denied, naming the DNS name, distinguishably from every other refusal, so an agent can tell a decision against it from a declaration it is waiting on.
-Such a request is not recorded as undeclared, so a machine that keeps asking raises nothing however often it asks.
+Canopy MUST NOT record a request refused as denied as an undeclared request.
 
-A denial stands until an operator lifts it, or until an operator declares the DNS name for that kind on one of the machine's applications, which is the opposite decision and ends it.
-Nothing the machine does lifts a denial, and it outlasts the machine ceasing to ask, since it records a decision rather than an observation.
-Lifting a denial and declaring are administrative actions, as denying is.
+A denial MUST stand until an administrator lifts it, or until an administrator declares the DNS name for its kind on one of the machine's applications, which ends it.
+Canopy MUST NOT end a denial on anything the machine does or stops doing.
 
-## What an application may act on
+## Entitlements
 
-An agent can ask Canopy what DNS names the applications on its machine are entitled to, rather than discovering the boundary by being refused.
-The answer is given per application, since the grants and the declared DNS names are each an application's own: for every application on the machine, the domains its group controls, the DNS names it declares for addresses and for certificates, kept apart, which of the two grants it holds, and the DNS names it already has addresses registered or certificates issued for, each with when the certificate expires.
+Canopy MUST serve `GET /names/entitlements` to a device at the `machine` role or the `admin` role, authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST answer for every live application on the machine the calling device belongs to.
 
-Answering for every application on the machine is what lets one agent serve a box running several: it learns what each of its workloads may do without knowing in advance which of them Canopy holds a grant for.
+The response is a JSON object:
 
-That is enough for an agent to work ahead of demand: knowing the domains it may use and what it already holds, it can request a certificate before anything asks for one, and renew before expiry, instead of discovering at handshake time that it has nothing to serve.
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `applications` | array of application entitlements | no | one entry per live application on the machine |
+| `may_manage_dns` | boolean | yes | the sole application's DNS records grant |
+| `may_manage_tls` | boolean | yes | the sole application's TLS certificates grant |
+| `paused` | boolean | yes | whether the sole application is paused |
+| `domains` | array of string | yes | the sole application's domains |
+| `registered_names` | array of string | yes | the DNS names the sole application declares for addresses |
+| `certificate_names` | array of string | no | the DNS names the sole application declares for certificates |
+| `certificates` | array of held certificate | yes | the certificates Canopy holds for the sole application |
 
-The answer is available both on its own and on the response to a status push, so an agent that already reports status learns of a new domain or a newly granted permission without asking separately (see [STA](statuses.md)).
-Both carry the same content, the standalone form being for an agent that wants it without pushing.
+The sole application is the machine's one live application where it carries exactly one.
+Where the machine carries none or several, Canopy MUST set each member describing the sole application to `false` or empty, and `applications` alone answers.
 
-An application with no grants, or whose group controls no domain, is told so plainly: its entry is empty rather than an error, since asking what one may do is not itself a privileged act.
-A machine with no applications is answered the same way, with nothing in it.
+An application entitlements object:
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `type` | string | yes | the application's type (see [APP](../servers/application-types.md)) |
+| `may_manage_dns` | boolean | yes | whether the application holds the DNS records grant |
+| `may_manage_tls` | boolean | yes | whether the application holds the TLS certificates grant |
+| `paused` | boolean | yes | whether the application is paused |
+| `domains` | array of string | yes | the group domains of the application's group that a configured managed zone covers |
+| `registered_names` | array of string | yes | the DNS names the application declares for addresses |
+| `certificate_names` | array of string | no | the DNS names the application declares for certificates, whether or not a certificate has been issued |
+| `certificates` | array of held certificate | yes | the certificates and orders Canopy holds for the application |
+
+A held certificate object:
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | the DNS name it covers |
+| `key_fingerprint` | string | yes | the lower-case hexadecimal SHA-256 digest of the certified key's subject public key info |
+| `profile` | string or null | no | the profile it was issued under, where the authority named one |
+| `not_after` | timestamp or null | no | when it expires |
+| `usable` | boolean | yes | whether its chain can be served: issued, not revoked and not expired |
+| `revoked` | boolean | yes | whether an administrator revoked it |
+| `key_must_be_replaced` | boolean | yes | whether it was revoked for key compromise (see [CRT](certificates.md#revocation)) |
+
+The response MUST NOT carry Canopy's identifier for an application.
+Canopy MUST answer an application that holds no grant, or whose group controls no group domain, with its entry, and MUST NOT refuse the request for it.
+Canopy MUST answer a machine that carries no live application with an empty `applications`.
+Canopy MUST refuse the request with 412 and problem type `device-has-no-server` where the calling device belongs to no machine.
+
+Canopy MUST carry the same object on the response to a status push (see [STA](statuses.md#response)).
 
 ## Pausing an application
 
-An application can be paused, and while it is, Canopy makes no new changes on its behalf: no certificate is ordered or renewed for it, and no address record of its is changed.
+Canopy MUST offer an administrator to [pause](#pause) an application, recording a reason, and to unpause it.
+A pause carries the administrator who set it, when it was set, and the reason.
+Pausing an application already paused MUST leave the existing pause unchanged.
+Revoking a certificate MUST pause its application, as [CRT](certificates.md#revocation) defines.
 
-Pausing withdraws nothing already in place.
-The records published stand, the certificates held stay held and collectable until they expire, and the group keeps working exactly as it did — a pause being for looking into something, and taking a group off the air not being a neutral act to perform while looking.
-What stops is Canopy doing anything *new* on that application's behalf.
+> [!NOTE]
+> A key revoked as compromised would otherwise have its replacement requested within minutes by a machine agent, and if the key leaked because the machine was compromised, the replacement hands the same attacker a fresh certificate.
 
-Revoking one of an application's certificates pauses that application, without being asked (see [CRT](certificates.md), "Revocation").
-Revocation and re-issuance would otherwise chase each other: a key revoked as compromised has its replacement requested within minutes by an agent doing exactly what it was built to do, and if the key leaked because the host was compromised, that replacement hands the same attacker a fresh certificate.
-So revoking stops the machinery rather than merely redirecting it, and an operator decides when it is safe to start again.
-An operator can also pause an application for any other reason, recording why.
+Canopy MUST NOT unpause an application other than at an administrator's request.
 
-Unpausing is an operator's alone: Canopy never lifts a pause itself, however long it has been in place and however much is expiring under it.
-Work resumes where it left off — orders already recorded are worked, renewals fall due again, and address changes waiting to be published are published.
+While an application is paused, Canopy MUST NOT order or renew a certificate for it, and MUST NOT publish, change or withdraw an address record of it.
+Pausing MUST NOT withdraw a record already published, and MUST leave a certificate already issued collectable until it expires.
+On unpausing, Canopy MUST work the orders already recorded, renew the certificates that fell due, and publish the address changes waiting.
 
-A request from a paused application is refused distinguishably, so an agent can tell being paused apart from being unentitled or misconfigured, and wait rather than hammer.
-A pause is not a permission: it says *not now*, where a grant withheld says *not you*.
+Canopy MUST NOT file the `certificate-expiry`, `certificate-issuance` or `dns-records` check of a paused application (see [CRT](certificates.md#issuance-failures) and [ADR](addresses.md#publishing-failures)).
 
-Because a pause suppresses the alerting that would otherwise chase a certificate running out, the pause itself has to be what is visible.
-A paused application presents as paused wherever its DNS names or certificates are presented, with who paused it, when, and why.
-And a pause old enough that something has lapsed underneath it is reported against Canopy, since a pause everyone has forgotten is how certificates quietly expire; what wants surfacing is the forgetting rather than the expiry it caused.
+Canopy MUST raise a self-alert against itself, check `name-management-pause-forgotten` under the `canopy` check source (see [SELF](../private-server/self-alerts.md#conditions)), while a paused application holds a certificate past the point Canopy would have renewed it:
+
+| condition | result |
+| --- | --- |
+| a paused application holds a certificate past its renewal point, none expired | warning |
+| a paused application holds a certificate that has expired | failed |
+
+The self-alert MUST NOT count a certificate whose application is archived or no longer holds the TLS certificates grant, or whose DNS name the application no longer declares for certificates or no longer lies within a group domain of the application's group.
+The self-alert MUST name each paused application and certificate it counts.
+The self-alert MUST recover once no paused application holds such a certificate.
 
 ## Presentation
 
-DNS names and TLS certificates are presented in separate sections wherever they appear, and each section carries only its own kind.
-A DNS names section never shows a certificate or a request for one, and a TLS certificates section never shows an address or a request for one.
-An application, a machine, and a group each present the two sections the same way, differing only in which names the section covers and in the detail the spec for the kind gives it, so the two kinds read alike wherever they are met.
-A section with nothing to show is absent.
+The operator interface SHOULD present DNS names and TLS certificates in separate sections wherever they appear, each section carrying only its own kind.
+An application, a machine and a group SHOULD each present the two sections alike, differing in the DNS names a section covers and in the detail [ADR](addresses.md#presentation) and [CRT](certificates.md#presentation) give it.
+The operator interface SHOULD NOT present a section with nothing to show.
+
+Wherever the operator interface presents a paused application's DNS names or certificates, it MUST present the pause with its administrator, time and reason.
 
 ### On an application
 
-An application presents the DNS names it declares for each kind in that kind's section.
-An operator declares and releases an application's DNS names for a kind from the same place.
-A declared DNS name outside every domain the group controls presents flagged as such, since nothing can be published or certified for it until a covering domain is claimed.
+An application's page MUST present the DNS names the application declares for each kind, and SHOULD present them in that kind's section.
+The operator interface MUST offer an administrator to declare and to release an application's DNS names for each kind, and SHOULD offer it in that kind's section.
+The operator interface MUST flag a declared DNS name that lies within no group domain of the application's group.
+The operator interface MUST offer an administrator to pause and to unpause the application.
 
 ### On a group
 
-A group presents, under each domain it controls, the DNS names declared for each kind beneath it, in that kind's section, with the state the spec for the kind names, so whether a group's DNS names are healthy is answerable without visiting each of its applications.
+A group's page MUST present, under each group domain of the group, the DNS names declared for each kind beneath it, in that kind's section, with the state [ADR](addresses.md#presentation) or [CRT](certificates.md#presentation) gives each.
 
 ### On a machine
 
-A machine hosting several applications presents the DNS names declared for a kind together, in that kind's section, since that is where a request of that kind is resolved to one of them.
-Each shows the application declaring it.
-Any machine with undeclared requests of a kind presents them in that kind's section, each with when it was last asked, with a control to declare the DNS name for that kind on one of the machine's applications and a control to deny that kind of request about it.
-A machine hosting one application has them only for a DNS name another application holds, and declaring there is refused with the holder named, which is what an operator needs to release it first.
-Declaring from the machine is the same declaration as declaring from the application, refused the same way.
-A machine presents the DNS names denied to it for a kind, in that kind's section, each with who denied it, when, and the note, and a control to lift the denial.
+A machine's page MUST present, in each kind's section, the DNS names its applications declare for that kind, each with the application declaring it.
+A machine's page MUST present, in each kind's section, the machine's undeclared requests of that kind, each with when it was last asked.
+The operator interface MUST offer an administrator, for each undeclared request, to declare its DNS name for its kind on one of the machine's applications, and to deny its kind to the machine for the DNS name.
+Canopy MUST treat a declaration made from a machine's page as the same declaration made from the application's page, refused the same way.
+A machine's page MUST present, in each kind's section, the DNS names denied to the machine for that kind, each with the administrator, the time and the note, and MUST offer an administrator to lift each denial.
 
 ### Notices
 
-Undeclared requests are surfaced as a notice rather than as a check: it is shown to whoever reads the pages it appears on and reaches no notification channel, since what it asks for is an operator's decision rather than a response to something down.
-A group presents a notice while any of its machines has an undeclared request, saying how many there are, of which kind, and on which machines, and leading to each machine.
-The Status page presents one notice across the fleet while any machine has an undeclared request, saying how many there are, of which kind, and in which groups, and leading to each group.
-A notice goes once the requests it counts are declared, denied, or drop off.
+Canopy MUST NOT file an undeclared request as a check, and MUST NOT send one to a notification channel.
+A group's page MUST present a notice while any of the group's machines holds an undeclared request, giving how many there are, of which kind, and on which machines, and leading to each machine.
+The status page MUST present one notice across the fleet while any machine holds an undeclared request, giving how many there are, of which kind, and in which groups, and leading to each group.
+A notice MUST go once the undeclared requests it counts have ended.

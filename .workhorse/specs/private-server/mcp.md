@@ -4,237 +4,275 @@ id: MCP
 
 # Fleet query interface
 
-A query interface to the Canopy fleet, exposed for AI agents and other automated clients that operators run.
+These requirements apply to the fleet query interface, through which a fleet query client reads Canopy's records of the fleet and writes triage decisions, notes and incident memory, and to the access tokens that admit a fleet query client from outside the tailnet.
 
-## Why it exists
+## Terminology
 
-Operators increasingly investigate the fleet through AI agents rather than by hand.
-The operator web UI answers these questions for a human, and the operator API answers them for the web UI, but neither is a surface an agent can discover and call on its own: the agent would have to be told each endpoint and its request shape out of band.
-This interface gives an agent a single, self-describing entry point: it advertises the questions it can answer and the inputs each takes, so a client can enumerate the available queries and call them without prior knowledge of the fleet's internals.
+### Fleet query client
 
-## Access and identity
+Software an operator runs that calls the fleet query interface.
 
-The interface speaks the Model Context Protocol over HTTP, and is reachable over two paths with distinct authentication.
+### Fleet query access token
 
-On the operator-facing surface, alongside the operator API and web UI, it is served at `/api/mcp`.
-Every caller there is identified by a tailnet user identity, the same identity the rest of the operator surface uses.
-That path is available to any human tailnet user, not only to administrators, and is not reachable by tagged automation devices.
-Its writes are available only to administrators.
+A bearer credential an administrator mints to admit a fleet query client to the fleet query interface from outside the tailnet.
 
-On the internet-facing surface it is served at `/mcp`, for agents that operators run outside the tailnet.
-A caller there authenticates with a bearer access token in the standard authorization header.
-Device identity plays no part on this path: a device credential grants no access to the interface, and an access token grants no access to the device API.
-Requests without a valid token are refused without revealing whether the token is unknown, revoked, or expired, and repeated failures from one origin are rate limited.
+### Grant
 
-Each query a caller makes is attributable to its identity: the tailnet user on the operator path, the token's name on the token path.
-A write is recorded as its caller's: an operator's on the operator path, the token's on the token path.
+A write a fleet query access token is permitted, fixed when the token is minted.
+
+## Borrowed terms
+
+| term | meaning |
+| --- | --- |
+| tool | a named operation a server exposes, with an input schema, as defined by the [Model Context Protocol](https://modelcontextprotocol.io/specification) |
+| prompt | a named message template a server offers, as defined by the Model Context Protocol |
+| instructions | the guidance a server returns to a client on initialisation, as defined by the Model Context Protocol |
+| Streamable HTTP | the HTTP transport defined by the Model Context Protocol |
+
+## Access
+
+Canopy MUST serve the fleet query interface over the Model Context Protocol's Streamable HTTP transport, at two paths with distinct authentication.
+Canopy MUST answer each request on its own, and MUST NOT require a fleet query client to keep a session.
+
+> [!NOTE]
+> A Canopy instance can run several replicas behind one address, and a session held by one replica is unknown to the next request's.
+
+On the operator path, `/api/mcp` beside the private API, Canopy MUST authenticate every caller by tailnet user identity, as the rest of the operator interface does.
+Canopy MUST admit every operator to the operator path, and MUST NOT admit a tagged tailnet device to it.
+
+On the internet-facing path, `/mcp`, Canopy MUST authenticate every caller by a fleet query access token presented as a bearer token in the `Authorization` header.
+Canopy MUST NOT admit a request to the fleet query interface on the strength of a device's [identity](../overview.md#identity), and MUST NOT admit a fleet query access token to the device API.
+Canopy MUST refuse a missing, malformed, unknown, revoked or expired token alike, with 401 and a `Bearer` challenge, and MUST NOT disclose which it was.
+Canopy MUST rate limit failed authentications from one source address.
+
+Canopy MUST attribute each request to its caller: the operator on the operator path, the access token's name on the internet-facing path.
 
 ## Access tokens
 
-Access tokens are minted, listed, and revoked by administrators on the operator surface.
-Each token has an operator-chosen name, records who minted it and when, and carries a fixed lifetime of one year from minting that cannot be extended or chosen at mint time.
-The token secret is shown exactly once, at minting; the system persists only a digest of it, and never logs or re-displays the secret.
-A token can be revoked at any time, taking effect immediately.
-Each token records when it was last used, so idle tokens are visible.
+Canopy MUST offer an administrator to mint, list and revoke [fleet query access tokens](#fleet-query-access-token).
+A token carries an administrator-chosen name, the administrator who minted it, when it was minted, its grants, and when it was last used.
+Canopy MUST refuse a blank name.
+A token MUST expire one year after it is minted, and Canopy MUST NOT offer a means of choosing or extending a token's lifetime.
 
-A token carries the grants chosen when it is minted, which cannot be changed afterwards; a token minted without one never gains it.
-The **triage grant** allows the token to record, withdraw and edit vulnerability triage decisions.
-The **notes grant** allows the token to add notes to issues and incidents and to edit and delete the notes agents wrote, to replace the notes of a group, machine or application, and to record, amend, retire and restore [incident memory](../monitoring/incident-memory.md) entries.
-A token is minted with no grants unless the administrator chooses one, so every token reads only unless minted to write.
-The token list shows each token's grants.
+Canopy MUST present a token's secret once, at minting, and MUST NOT present or log it again.
+Canopy MUST store a digest of the secret, and MUST NOT store the secret.
+Revoking a token MUST take effect on the token's next request.
+Canopy MUST record when each token was last used.
 
-From fifteen days before a token's expiry until that token expires or is revoked, a [self-alert](self-alerts.md) is raised, so rotation happens on schedule rather than as an outage.
+A token carries the [grants](#grant) chosen when it is minted, out of:
+
+| grant | permits |
+| --- | --- |
+| `triage` | recording, withdrawing and editing vulnerability triage decisions |
+| `notes` | adding notes to issues and incidents, editing and deleting notes written through an access token, replacing the notes of a group, machine or application, and recording, amending, retiring and restoring [incident memory](../monitoring/incident-memory.md) entries |
+
+A token MUST be minted with no grant unless the administrator chooses one.
+Canopy MUST NOT change a token's grants after minting.
+The token list MUST present each token's grants.
+
+Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-expiry` under the `canopy` check source, from fifteen days before an unrevoked token expires until the token is revoked.
 
 ## Reads and writes
 
-Most of the surface is reads, as that's the safe set. Writes are deliberately added where it makes sense, with some safeguards:
-- A write is refused to a caller not allowed it, without effect: on the operator path, a caller who is not an administrator; on the token path, a token without the grant that holds the write.
-- Each write is audited as the action it takes, recorded the same way as when it is taken in the operator interface (see [AUD](../platform/audit-log.md)).
+Every tool MUST only read, except the tools this spec names as writes.
+Canopy MUST refuse a write, without effect, to a caller not permitted it: on the operator path, a caller who is not an administrator; on the internet-facing path, a token without the grant that holds the write.
+Canopy MUST audit each write as the action it takes, as when the action is taken in the operator interface (see [AUD](../platform/audit-log.md)), with the caller as its actor.
 
 ## Queries
 
-The interface advertises a fixed catalogue of named queries, each with a described set of inputs and a structured result.
-A client can enumerate the catalogue and read each query's description and inputs before calling it.
-Results carry resolved human-readable labels (such as group, machine and application names) alongside the identifiers they correspond to, so a result is legible on its own without a follow-up lookup.
+Canopy MUST offer exactly the tools and the prompt this section names, each describing its inputs and returning a structured result.
+In the tables below, an input marked `?` is optional.
+An identifier input or output is a UUID unless named otherwise.
 
-Machines and applications are distinct throughout: a query about what a box is doing answers about a machine, and a query about what software is running answers about an application (see [FLT](../servers/overview.md)).
-A result naming one carries the identifier of the other where the two are related, so a client can move between them without a search.
+Wherever a result carries the identifier of a group, machine or application, it MUST carry that record's name beside it, as [FLT](../servers/overview.md#naming) defines.
+Where a result is a list cut short by its bound, it MUST say so.
+
+The interface's instructions MUST tell a fleet query client that machines and applications are distinct, which tools answer about each, and that a machine's checks are read on the machine.
 
 ### Discovery
 
-**Find applications** takes an optional free-text term (matched against name, URL, or identifier) and optional filters for type, rank, and group, plus a flag to include archived applications.
-It returns a bounded list of matching applications in compact form — identifier, name, URL, type, rank, owning group, the machine it runs on, when each was last seen, its last known version, and its current health.
-An application whose type has no version carries no version here (see [APP](../servers/application-types.md)).
-When the result is truncated to its bound, the result says so, so the client does not mistake a partial list for the whole.
+| tool | inputs | result |
+| --- | --- | --- |
+| `find_servers` | `query`?, `type`?, `rank`?, `group_id`?, `include_archived`? (default false), `limit`? (default 200) | applications whose name, URL or identifier contains `query`, each with its identifier, name, URL, type, rank, group, monitored and archived flags, when it was last seen, its last known version, its reachability and its health, with how many matched and how many were returned |
+| `find_machines` | `query`?, `group_id`?, `platform`?, `cloud`?, `include_archived`? (default false), `limit`? (default 200) | machines whose name, reported hostname or identifier contains `query`, each with its identifier, name, group, cloud-hosted, monitored and archived flags, platform, how many applications run on it, and its health, with how many matched and how many were returned |
+| `find_groups` | `query`?, `limit`? (default 200, at most 200) | groups whose name, identifier or [project details](../servers/groups.md#project-details) contain `query`, each with its live member count, effective version, highest rank among its members, backup configuration state, and when it last backed up |
 
-**Find machines** takes an optional free-text term (matched against name, reported hostname, or identifier) and optional filters for group, platform, and whether the machine is cloud-hosted, plus a flag to include archived machines.
-It returns a bounded list of matching machines in compact form — identifier, name, reported hostname, platform, owning group, how many applications run on it, when each was last seen, and its current health — and says so when truncated, as the application search does.
-
-**Find groups** takes an optional free-text term, matched against each group's name, identifier and project details, and returns a bounded list of the matching groups, each with its live member count, its effective version, the highest rank among its members, its backup configuration state, and when it last backed up, and says so when truncated.
+`find_servers` MUST NOT carry a version for an application whose type has no version (see [APP](../servers/application-types.md#versions)).
 
 ### Detail
 
-**Get application** takes an application identifier and returns the full record for one application: its own fields (type, rank, name, public name, URL, tags), its reported figures (version, database engine version, runtime version, configured timezone), its overall health and per-check health, its reachability, when it was last seen, its owning group, the count of its siblings in that group, and the machine it runs on.
-Its per-check health is its own checks as the operator UI presents them (see [CHK](../monitoring/checks.md), "Presentation"); its machine's checks are read with **Get machine**.
+| tool | inputs | result |
+| --- | --- | --- |
+| `get_server` | `server_id` | one application: its type, rank, name, URL, cloud-hosted, monitored and archived flags, notes and notes revision, group, how many other applications share its group, the machine or Kubernetes cluster it runs on, its reported figures (platform, database engine version, runtime version, bestool version, timezone), its reachability, its health, and its latest status with its own checks |
+| `get_machine` | `machine_id` | one machine: its name, group, cloud-hosted flag, geolocation, monitored and archived flags, notes and notes revision, tags, its reported figures (platform, hostname, operating system timezone, bestool version, processor count, memory, uptime, filesystems, addresses), its health, the applications on it each with its health, and for each backup type it can run whether it is enabled, its effective schedule with the layer it comes from, its next backup and its most recent successful backup |
+| `get_group` | `group_id` | one group: its name, notes and notes revision, tags, project details, effective version, its members each with its version and health, its backup configuration, per-type schedules, its machines' schedule overrides, repository statistics and snapshots, recent backup and maintenance runs, and when its repository was last inspected |
 
-**Get machine** takes a machine identifier and returns the full record for one machine: its own fields (name, group, whether it is cloud-hosted, geolocation, tags), its reported figures (platform, operating system timezone, hostname, bestool version, processor count, memory, filesystems, uptime, addresses), its overall health and per-check health, its reachability, when it was last seen, the applications running on it in compact form, which backup types it is capable of, and for each its effective schedule with the layer it comes from, its next scheduled backup, and its most recent successful backup.
-
-Backup capability and history are the machine's rather than any application's, so a box hosting two workloads reports one set (see [BAK](../public-server/backup.md)).
-
-**Get group** takes a group identifier and returns the full record for one group: its own fields, its project details (see [GRP](../servers/groups.md), "Project details"), its members in compact form with each member's version and health, its backup configuration, per-type schedules, and its machines' schedule overrides, its repository statistics, its recent backup and maintenance activity, and when its repository was last inspected.
+`get_server`'s checks MUST be the application's own checks as the operator interface presents them (see [CHK](../monitoring/checks.md#presentation)), and MUST NOT include its machine's.
+A machine's backup capability and history MUST be reported on the machine, once however many applications run on it (see [BAK](../public-server/backup.md)).
 
 ### Versions
 
-**List versions** optionally includes drafts and returns the known Tamanu versions, each with its number, release status, head release date, a changelog summary, and how many live applications currently report running it.
-
-**Get version** takes a version and returns its detail: its changelog, its known issues, the later versions available as updates from it, and which applications and groups currently run it.
+| tool | inputs | result |
+| --- | --- | --- |
+| `list_versions` | `include_drafts`? (default false) | the known Tamanu versions, each with its number, release status, head release date, changelog summary, and how many live applications report running it |
+| `get_version` | `version` | one Tamanu version: its changelog, known issues, the later versions available as updates from it, and the applications that run it, with their count |
 
 ### Planned upgrades
 
-**List upgrade plans** takes no input and returns where every environment is going (see [UPG](upgrade-plans.md)): each open plan, named by its group and environment, with the version that environment runs now, the version it plans to move to, the planned date where there is one, and whether that date has passed unmet.
-Separately it returns each group's headline environment that runs behind the newest published version with nothing recorded, and how far behind it is, since pre-upgrade testing does not cover it.
-
-**Get upgrade plan history** takes a group identifier and returns every plan that group's environments have had, newest first, each with the environment it was for, its target, planned date, note, and how it stands: open, met, replaced by a later plan, or withdrawn.
-It returns the group's environments alongside, each with what it runs now and how far behind the newest published version that is.
-A plan carries the operator who recorded it, who last amended it, and who withdrew it, with the times of each.
+| tool | inputs | result |
+| --- | --- | --- |
+| `list_upgrade_plans` | none | each open [upgrade plan](upgrade-plans.md), named by its group and rank, with the version the environment runs, its target, its planned date and time, whether the date has passed unmet, its note, and who recorded it and when; and each group's headline environment that runs behind the newest published version with no plan, with how far behind it is |
+| `get_upgrade_plan_history` | `group_id` | every plan the group's environments have had, newest first, each with its rank, target, planned date and time, note, outcome (open, met, replaced or withdrawn), who recorded, amended and withdrew it and when; and the group's environments, each with the version it runs and how far behind the newest published version that is |
 
 ### Fleet triage
 
-**Fleet summary** takes no input and returns a fleet-wide overview: application counts by type and rank, machine counts, the distribution of deployed versions, a rollup of application health, the number of groups, and a rollup of backup health.
+| tool | inputs | result |
+| --- | --- | --- |
+| `fleet_summary` | none | application counts by type, by software and by rank, the distribution of running versions, a rollup of application health, the number of groups, and a rollup of backup health |
+| `find_backup_problems` | `group_id`? | the current backup problems, fleet-wide or in one group, graded by urgency: machine and backup type pairs overdue against their schedule, types that have never reported a backup, groups whose backup repository is in an error state, recent failed backup runs, and maintenance runs that appear stuck |
 
-**Find backup problems** optionally narrows to one group, otherwise scans the whole fleet, and returns the current backup problems graded by urgency: machine-and-type pairs whose last successful backup is overdue against its schedule, types that have never reported a backup, groups whose backup repository is in an error state, recent failed backup runs, and maintenance runs that appear stuck.
+### Backups
+
+| tool | inputs | result |
+| --- | --- | --- |
+| `list_backup_runs` | `group_id`?, `machine_id`?, `outcome`? (`success` or `failure`), `since_days`?, `limit`? (default 50, at most 200) | backup runs, each with its group, machine, device, backup type, purpose, outcome, error, bytes uploaded and transferred, snapshot and its logical size, and when it was reported |
+| `list_maintenance_runs` | `group_id`?, `kind`? (`quick` or `full`), `outcome`? (`success`, `failure` or `running`), `since_days`?, `limit`? (default 50, at most 200) | repository maintenance runs, each with its group, kind, start and finish, outcome, error and bytes reclaimed |
+| `get_backup_defaults` | none | for each backup type, the Canopy-wide default schedule and retention, whether it is enabled automatically, and whether a schedule below the floor is allowed |
+
+### Restore replicas
+
+| tool | inputs | result |
+| --- | --- | --- |
+| `find_restore_replicas` | `group_id`?, `consumer_device_id`?, `enabled_only`? (default false) | [restore replica](../public-server/restore-replicas.md) declarations, each with its consumer device and its name, group, machine, backup type, intent, name, overdue threshold, whether it is enabled, whether the consumer advertises its intent, and when a restore of it was last verified healthy |
+| `get_restore_replica` | `replica_id` | one declaration, with its consumer's intent descriptor and its recent restore checks |
 
 ### Incidents and issues
 
-An issue is a degraded check state (see [CHK](../monitoring/checks.md)): a condition on an application, a machine, a group, or Canopy itself, reported by a known source under a stable check name, carrying its observed and effective results and a current active state; an incident aggregates the issues active on a target over a span of time, from when it opened until it closes or an operator resolves it (see [INC](../monitoring/incidents.md)).
+| tool | inputs | result |
+| --- | --- | --- |
+| `find_incidents` | `since_days`? (default 7), `group_id`?, `status`? (`open`, `resolved` or `all`, default `all`), `limit`? (default 100) | the [incidents](../monitoring/incidents.md) open at any point in the window, each with its group and rank, status (open, closed or resolved), when it opened, closed and was resolved, who resolved it and why, whether it escalated, whether it was published, how long it was open, and how many issues it covers; with how many were returned and how many of those were published |
+| `get_incident` | `incident_id` | one incident, with its notes and the issues attached to it, each issue with its observed and effective results, check source, check name, message, the scope it is filed at and the record that scope names, whether it is active, and when it joined and left the incident |
+| `find_issues` | `active_only`? (default true), `results`?, `group_id`?, `machine_id`?, `application_id`?, `since_days`?, `limit`? (default 100) | issues across the fleet, each with the scope it is filed at and the record that scope names, its check source, check name, observed and effective results, message, degraded instances, whether it is active, when it was first and last seen, resolved and snoozed until |
+| `get_issue` | `issue_id` | one issue, with its detail and instances, its resolution, its notes, and the incidents it is or was part of |
+| `get_check_documentation` | `source`, `check_name` | the check's [documentation](../monitoring/checks.md#documentation) and its current policy |
+| `get_check_stability` | `checks` (1 to 32 pairs of `source` and `check_name`), `application_id`?, `group_id`? | each matching check state's [stability](../monitoring/checks.md#stability) record and derived flap statistics, with the state's target, check source, check name, observed and effective results, and whether it is active |
 
-**Find incidents** takes a look-back window (in days, defaulting to a week) and optionally one group, and returns the incidents that were open at any point within that window — those still open, plus those that closed no earlier than the window start.
-Each is returned with its target, its status (open, closed, or operator-resolved), when it opened, closed, and was resolved, who resolved it and why, whether it ever escalated, how long it was open, whether it was published, and how many issues it covers.
-A status filter can narrow the result to only open or only resolved incidents.
+`find_incidents` MUST return each incident open at any point in the window: one still open, and one closed no earlier than the window's start.
+The interface's instructions MUST tell a fleet query client to count published incidents (see [INC](../monitoring/incidents.md#notification)) when it summarises or ranks incidents.
 
-The window includes incidents that flapped open and shut within their group's grace period and so never surfaced to anyone.
-Each incident therefore carries a **published** flag — true when it actually notified operators, which happens only when it stayed open past its target's grace period or it escalated (an escalating check's failure joined, which bypasses the grace) — and the result reports how many of the returned incidents were published.
-A summary or ranking of incidents should count published incidents rather than raw rows unless raw activity is explicitly wanted.
+`find_issues` filtered by application MUST return the application's own issues, as the application presents them, and MUST NOT return its machine's.
 
-**Get incident** takes an incident identifier and returns the incident with the issues attached to it: each issue's effective result, source, check name, message, the scope it is filed at and what that scope names, active state, and when it joined and (if applicable) left the incident.
-So an issue about a box reads as the machine's and an issue about software as the application's, and a client can tell which of a group's grains a failure belongs to.
+`get_issue` and `get_incident` MUST return each note newest first, with its author, whether it was written by an operator or through an access token, its revision and its time.
 
-**Find issues** returns issues across the fleet, filtered by active state, by effective result, by group, by machine, by application, and by recency (issues last seen within a look-back window).
-Filtering by application returns the application's own issues, matching what that application presents; its machine's are found by filtering by machine.
-
-**Get issue** takes an issue identifier and returns the issue, with the scope it is filed at and what that scope names, and the incidents it is or was part of.
-
-**Get check documentation** takes a source and a check's presented name and returns the check's operator-authored markdown documentation (see [CHK](../monitoring/checks.md), "Documentation"), which by convention covers what the check observes, what each result means, and how to solve a failure.
-The presented name is the one every other tool returns (see [CHK](../monitoring/checks.md), "Names"): `<type>:<check>` for an application type's check, with `<type>.<check>` accepted too, and the bare name for a machine's or Canopy's own.
-A prefix is read as an application type only when it names one, so a check name that happens to contain the separator is read whole.
-A bare name that matches only application types' checks is an error listing the presented names it could mean, so the client asks again with one of them.
-A client investigating an issue consults this before deriving a check's meaning from other sources.
-
-**Get check stability** takes a set of (source, check) pairs — optionally narrowed to one machine, one application, or one group — and returns each matching state's full stability record (see [CHK](../monitoring/checks.md), "Stability"): the observation counts, the transition ring, and the hour-of-week degradation profile, together with the derived flap statistics (recent flap counts, typical degraded-run and healthy-gap durations).
-This is the raw material for analysing whether a check's noise is a flap, a load-dependent pattern, or a real change in behaviour.
+`get_check_documentation` MUST take a check's presented name as other tools return it (see [CHK](../monitoring/checks.md#names)).
+It MUST read a prefix as an application type only where it names one, and otherwise MUST read the name whole.
+Where a bare name matches only application types' checks, it MUST refuse the call, listing the presented names it could mean.
+Its description MUST tell a fleet query client to prefer the documentation over inferring a check's meaning from its name.
 
 ### Vulnerabilities
 
-An item is a vulnerability within one source, a tracked repository or Linux, as the operator interface presents it (see [VUL](../security/vulnerabilities.md)).
+| tool | inputs | result |
+| --- | --- | --- |
+| `find_vulnerabilities` | `source`?, `status`?, `min_severity`?, `scope`?, `package`?, `workspace_package`?, `has_suggestion`?, `include_closed`? (default false), `search`?, `sort`?, `cursor`?, `page_size`? (default 50, at most 200), `fields`?, `include_details`?, `group_by`? | a page of items, with how many match in all and a cursor for the next page; or, with `group_by`, each group with how many matching items fall in it |
+| `get_vulnerability` | `id`, `source` | one item in full |
+| `record_vulnerability_decisions` | `decisions` (at most 100, each an `id`, a `source` and its `entries`) | the outcome for each item, in the order given |
+| `withdraw_vulnerability_decisions` | `items` (at most 100, each an `id` and a `source`), `reason` | the outcome for each item, in the order given |
+| `edit_vulnerability_decision` | `id`, `source`, `workspace_package`?, `reason`?, `issue_url`? | the edited decision |
 
-**Find vulnerabilities** takes optional filters and a free-text search, and returns a page of items.
-The filters are source, triage status, minimum severity, scope, affected package, workspace package, and whether the item has a suggestion, plus a flag to include closed items.
-The search and the scope filter match as they do in the operator interface, and the order is the one the operator interface gives its list, or by relevance for a search.
-Each item carries its identifier and aliases, summary, severity, source, affected packages with their scopes and minimum fix versions, how many machines it exposes for a Linux item, its triage status with the current decision and whether that decision was withdrawn or edited, whether it is closed, and the model's suggestion where there is one.
-A caller may name the fields it wants with `fields`, and receives only those, with the item's identifier and source always included.
-The advisory's long details text is left out unless the caller names it in `fields`.
-A result is a page with the number of items matching in all and a cursor for the next page, so the client does not mistake a partial list for the whole.
+An item is a vulnerability within one source, as [VUL](../security/vulnerabilities.md) defines.
 
-A caller may also ask for the result `group_by` affected package, workspace package, scope, source or status.
-The result is then each group with how many items fall in it, and no items, so an agent can size the work and then fetch a group by filtering on it.
-An item that falls in several groups, such as one with several scopes or workspace packages, is counted in each, so the groups can add up to more than the items matching.
+`find_vulnerabilities` MUST filter, search and order as the operator interface's list does, and MUST order a search by relevance.
+Each item carries its identifier and aliases, summary, severity, source, affected packages with their scopes and minimum fix versions, the number of machines it exposes for a Linux item, its triage status with the current decision and whether that decision was withdrawn or edited, whether it is closed, and the model's suggestion where there is one.
+Where `fields` names fields, the result MUST carry only those, with the identifier and source always included.
+The result MUST NOT carry an advisory's details unless `fields` names them or `include_details` is set.
+`group_by` MUST be one of `package`, `workspace_package`, `scope`, `source` and `status`, and Canopy MUST count an item in each group it falls in.
 
-**Get vulnerability** takes an item's identifier and source and returns the item in full: the advisory's details and affected ranges with the versions that fix it; for a repository, the affected packages on the default branch with each one's version and minimum fix version, the workspace packages that reach it, whether directly, the scope and shortest chain of packages of each path, and the commit of the default branch they were read at; for Linux, the exposed machines with each one's group, installed version and minimum fix version; its decision history; and the model's suggestion with its reasoning and basis (see [VTR](../security/vulnerability-triage.md)).
+`get_vulnerability` MUST return the advisory's details and affected ranges with the versions that fix it; for a repository, the affected packages on the default branch with each one's version and minimum fix version, the workspace packages that reach it, whether directly, the scope and shortest chain of packages of each path, and the commit they were read at; for Linux, the exposed machines with each one's group, installed version and minimum fix version; its decision history; and the model's suggestion with its reasoning and basis (see [VTR](../security/vulnerability-triage.md)).
 
-The model's suggestion is made without access to source code, and every place the interface presents one says so, in the description of the queries that return it and in the suggestion itself.
-It is an inference from the advisory and the package's place in the dependency tree, and a caller with the source is expected to check it.
+Every description of a tool that returns a model's suggestion, and every suggestion it returns, MUST say that the suggestion was made without access to source code.
 
-**Record vulnerability decisions** takes a list of items, each an identifier and source with a decision, whole or split, carrying the fields its outcome requires (see [VTR](../security/vulnerability-triage.md), "Decisions").
-A decision may replace any current decision, an operator's included, and the history keeps the one it replaced.
-Each item is judged on its own: those that are valid are recorded, each audited as its own decision, and those that are not, such as an unknown item or a split that leaves a workspace package uncovered, are refused with the reason.
-The result lists the outcome for every item in the order given.
-The decisions are presented as made through this interface by their caller.
+`record_vulnerability_decisions`, `withdraw_vulnerability_decisions` and `edit_vulnerability_decision` are writes held by the `triage` grant, with the rules of [VTR](../security/vulnerability-triage.md#decisions) and [VTR](../security/vulnerability-triage.md#changing-a-decision).
+A recorded decision MAY replace any current decision, an operator's included.
+Canopy MUST judge each item of a batch on its own, record and audit each valid one, and refuse each invalid one with the reason.
+Canopy MUST present a decision made through the interface as made through it by its caller.
 
-**Withdraw vulnerability decisions** takes a list of items and a reason, and withdraws each item's current decision on the same terms, so each needs triage again.
-**Edit vulnerability decision** takes one item, and corrects the reason or issue link of its current decision, or of one entry of its split, named by a workspace package the entry covers or as the catch-all (see [VTR](../security/vulnerability-triage.md), "Changing a decision").
-
-All three writes are held by the triage grant.
-
-**Triage vulnerabilities** is a prompt the interface offers, which takes a repository and guides an agent that has that repository's source through triage.
-The agent lists the repository's items that need triage, groups and orders them as it finds easiest for a person to review, and reads how the code uses each vulnerable package.
-It then puts its proposed decisions to the user in batches of ten, each with a reason that says what was checked, and records a batch only once the user has confirmed it, so a person approves every decision.
-The prompt tells the agent that the model's suggestions were made without source and are to be checked, and that an advisory it cannot verify from the code is left for a person.
-It also tells the agent that an item needing a fix is will fix whether or not it has an issue to link, and never accepted risk.
+The prompt `triage_vulnerabilities` takes a tracked `repository`, and MUST refuse a repository Canopy does not track, naming those it does.
+It MUST guide a fleet query client that holds the repository's source to list the repository's items needing triage, group and order them for a person to review, and read how the code uses each vulnerable package.
+It MUST tell the fleet query client to put its proposed decisions to the person running it in batches of ten, each with a reason naming the checks made, and to record a batch only once the person confirms it.
+It MUST tell the fleet query client that the model's suggestions were made without source and are to be checked, that an advisory it cannot verify from the code is left for a person, and that an item needing a fix is `will_fix` whether or not it has an issue to link, and never `accepted_risk`.
 
 ### Notes
 
-**Add issue note** and **Add incident note** take an issue or incident identifier and the note's text, and add a note attributed to the caller (see [CHK](../monitoring/checks.md), "Notes", and [INC](../monitoring/incidents.md), "Resolution").
-**Edit note** takes a note's identifier, the revision of the note the caller read, and the new text, and **Delete note** takes a note's identifier.
-Both are refused for a note an operator wrote, naming that as the reason, unless the caller is that operator on the operator surface, and **Edit note** is refused if the note has changed since the revision given.
-**Get issue** and **Get incident** return the notes, newest first, each with its author, whether an agent or an operator wrote it, its revision, and its time.
+| tool | inputs | result |
+| --- | --- | --- |
+| `add_issue_note` | `issue_id`, `body` | the note added |
+| `add_incident_note` | `incident_id`, `body` | the note added |
+| `edit_note` | `note_id`, `revision`, `body` | the note edited |
+| `delete_note` | `note_id` | the note deleted |
+| `replace_notes` | `id`, `kind`? (`group`, `machine` or `application`), `notes`, `revision` | the notes replaced, with their new revision |
+| `get_notes_history` | `id`, `kind`? | the record's notes revision log, newest first, each revision with its text, author, means and time |
 
-**Get group**, **Get machine** and **Get application** return the record's notes with their revision (see [FLT](../servers/overview.md#notes)).
-**Replace notes** takes a group, machine or application identifier, the new text, and the revision the caller read, and replaces the record's notes with the text.
-An identifier is unique within its kind, not across kinds, since an application can share its machine's.
-The tool takes an optional kind (group, machine or application), and an identifier that names more than one record is refused, naming the kinds, until the caller gives one.
-It is refused if the notes have changed since that revision, and the result says so and returns the current notes and revision, so the caller can reconcile and try again.
-The change is recorded in the record's revision log as made through this interface by its caller.
-**Get notes history** takes the same identifier and optional kind, refuses an ambiguous identifier in the same way, and returns the revision log newest first, each revision with its text, author, how it was made, and when.
+`add_issue_note`, `add_incident_note`, `edit_note`, `delete_note` and `replace_notes` are writes held by the `notes` grant.
+Issue and incident notes are defined by [CHK](../monitoring/checks.md) and [INC](../monitoring/incidents.md#resolution), and record notes by [FLT](../servers/overview.md#notes).
 
-All of these writes are held by the notes grant.
+A note added through the interface MUST be attributed to its caller.
+Canopy MUST refuse `edit_note` and `delete_note` on a note an operator wrote, naming that as the reason, unless the caller is that operator on the operator path.
+Canopy MUST refuse `edit_note` where the note has changed since the revision given, returning the note as it stands.
+
+`get_group`, `get_machine` and `get_server` return the record's notes with their revision.
+Where `kind` is absent and `id` names more than one record, `replace_notes` and `get_notes_history` MUST refuse the call, naming the kinds it names.
+Canopy MUST refuse `replace_notes` where the notes have changed since the revision given, returning the current notes and revision.
+Canopy MUST record a change made through `replace_notes` in the record's revision log as made through the interface by its caller.
 
 ### Incident memory
 
-These tools read and write the [incident memory](../monitoring/incident-memory.md).
+| tool | inputs | result |
+| --- | --- | --- |
+| `find_memory` | `query`?, `link_kind`? (`fleet`, `group`, `check` or `incident`), `group_id`?, `check_source`? with `check_name`?, `incident_id`?, `include_retired`?, `limit`? (default 50, at most 200) | matching entries, newest amended first, each with its identifier, title, body, link resolved to a name beside its identifier, revision and when it was last amended |
+| `get_memory_entry` | `id` | one entry, with its history |
+| `get_memory_index` | `group_id`?, `window_days`? (default 90) | the index described below |
+| `record_memory_entry` | `title` (at most 512 characters), `body` (at most 16,384 characters), `link`? (a group, an incident, or a check by source and presented name) | the entry recorded |
+| `amend_memory_entry` | `id`, `revision`, `title`?, `body`?, `link`?, `clear_link`? | the entry amended |
+| `retire_memory_entry` | `id`, `reason` (at most 500 characters) | the entry retired |
+| `restore_memory_entry` | `id`, `revision`, `to_revision` | the entry restored |
 
-**Find memory** takes optional free-text matched against titles and bodies, an optional link kind, an optional group, check or incident the entries link to, and a flag to include retired entries.
-It returns a bounded list of matching entries, newest amended first, each with its identifier, title, body, link resolved to a name alongside its identifier, revision, and when it was last amended, and says so when truncated.
-**Get memory entry** takes an identifier and returns the entry with its history.
+`get_memory_index` MUST return:
 
-**Get memory index** takes an optional group and a look-back window in days, defaulting to ninety, and returns what an agent needs to start an investigation with the context of past incidents:
+- every current entry in compact form (identifier, title, link resolved to a name, when last amended), grouped as fleet-wide, per group, per check and per incident;
+- the checks that have been part of the most incidents in the window, each with how many incidents, how many were published, when the latest was, the groups they were on, and how many entries link to the check;
+- the groups with the most incidents in the window, each with how many incidents, how many were published, and how many entries link to the group;
+- the incidents in the window that carry notes, each with its target, status, how many notes, and when the latest was written.
 
-- every current entry in compact form (identifier, title, link resolved to a name, when last amended), grouped as fleet-wide, per group, per check and per incident, so the agent can choose which to read in full;
-- the checks that have been part of the most incidents in the window, each with how many incidents, how many were published, when the latest was, which groups they were on, and how many memory entries are linked to it;
-- the groups with the most incidents in the window, each with how many incidents, how many were published, and how many memory entries are linked to it;
-- the incidents in the window that carry operator or agent notes, each with its target, status, how many notes, and when the latest was written, so the agent can find where a person has already said something worth reading.
+Narrowing to a group MUST narrow the second, third and fourth lists to that group's incidents, and the first to entries that are fleet-wide or link to the group, one of its incidents, or a check it has had incidents on.
+`get_memory_index` MUST list a check or group that has had incidents and has no entry linked, with no entry.
 
-Narrowing to one group narrows the second, third and fourth lists to that group's incidents and the first to the entries that are fleet-wide or link to that group, one of its incidents, or a check it has had incidents on.
-A check or group that has had trouble but has no entry linked is shown as such rather than left out, so a gap in what is known is visible.
-Incident counts follow the same rule as **Find incidents**, counting published incidents separately from raw ones.
-
-**Record memory entry** takes a title, a body and optionally a link, and returns the entry.
-**Amend memory entry** takes an identifier, the revision read, and any of title, body and link to change, and is refused as **Replace notes** is when the entry has changed since.
-**Retire memory entry** takes an identifier and a reason.
-**Restore memory entry** takes an identifier, the revision read, and the earlier version to restore, and is refused as an amendment is when the entry has changed since.
-All four are held by the notes grant, and each is audited as the action it takes (see [AUD](../platform/audit-log.md)).
+`record_memory_entry`, `amend_memory_entry`, `retire_memory_entry` and `restore_memory_entry` are writes held by the `notes` grant.
+Canopy MUST refuse `amend_memory_entry` and `restore_memory_entry` where the entry has changed since the revision given.
 
 ### Alert triage
 
-**Get alert triage guidance** returns the guidance an agent triages an incident notification by, as [alert triage](../monitoring/alert-triage.md#how-the-agent-decides) describes.
-It reads only, and the interface's instructions tell an agent to read it before triaging an alert.
-The agent reads the incident through the other tools and records its verdict with **Add incident note**.
+| tool | inputs | result |
+| --- | --- | --- |
+| `get_alert_triage_guidance` | none | the guidance by which a [triage agent](../monitoring/alert-triage.md#how-the-agent-decides) triages an incident notification |
+
+The interface's instructions MUST tell a fleet query client to read the guidance before triaging an alert, and to record its verdict with `add_incident_note`.
 
 ### Audit log
 
-**Find audit entries** takes a look-back window of up to ninety days and optional filters for actor, action, and a record acted on, and an option to include routine actions, which are left out unless asked for or named; it returns matching entries of the audit log newest first, as a bounded list (see [AUD](../platform/audit-log.md)).
-Each entry carries when it happened, its actor, its action, the records it acted on, its detail, and, for an entry committed ahead of its action, whether it was done, failed, or is unconfirmed.
-It reaches back ninety days and no further, even for entries Canopy keeps longer, and its description says so; older entries are read from the operator interface, which reaches into the archive.
-A longer window is refused, naming the limit.
+| tool | inputs | result |
+| --- | --- | --- |
+| `find_audit_entries` | `window_days`? (1 to 90, default 7), `actor`?, `action`?, `record`?, `include_routine`? (default false), `limit`? (default 50, at most 200) | matching entries of the [audit log](../platform/audit-log.md), newest first, each with when it happened, its actor, its action, the records it acted on, its detail, and, for an entry committed ahead of its action, whether it was done, failed or is unconfirmed |
+
+`find_audit_entries` MUST leave out routine actions unless `include_routine` is set or `action` names one.
+It MUST NOT reach back further than ninety days, and its description MUST say so.
+Canopy MUST refuse a longer window, naming the limit.
 
 ## Result semantics
 
-A machine's or an application's reported status reflects reports received within that target's own down threshold; one silent beyond it reads as unreachable rather than as a stale "up" (see [CHK](../monitoring/checks.md), "Reachability").
-An application's last known version is retained without that window, so a long-offline application still reports the last version it ran.
+An application's reachability MUST be as [CHK](../monitoring/checks.md#reachability) defines.
+An application's last known version MUST be retained however long the application has been silent.
 
-The health classifications this interface reports — a healthy / warning / unhealthy / unreachable state, and a backup's overdue, never-reported, failed, or stuck classifications — are the same classifications the operator web UI presents for the same data.
-A client and an operator looking at the same machine, application or group reach the same conclusion about whether it is healthy and whether its backups are in good order.
-An application's health is its own checks and a machine's is the box's, so a client and the UI agree on which of the two a box's disk filling is trouble for.
+The health and reachability states and the backup classifications (overdue, never reported, failed, stuck) the interface reports MUST be those the operator interface presents for the same records.
+An application's health MUST be its own checks', and a machine's its own checks'.
 
-Version adoption counts and the version distribution count live applications by the version each currently reports, so they reflect what is deployed now rather than what has ever been seen.
-
-An incident counts as open within a look-back window if it was open at any point in that window, not only if it opened within it: a long-running incident that opened earlier and is still open, or that closed during the window, is included.
+Version adoption counts and the version distribution MUST count live applications by the version each currently reports.
