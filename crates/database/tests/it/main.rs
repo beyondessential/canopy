@@ -99,3 +99,4 @@ mod version_known_issue_provenance;
 mod version_updates_view;
 mod versions;
 mod vulnerabilities;
+mod wal_archives;

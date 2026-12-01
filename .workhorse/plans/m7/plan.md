@@ -13,11 +13,12 @@ All public API changes are additive (`just gen-openapi && just gen-api`).
   Each entry carries `system_identifier` (string, since it is a u64 postgres prints in decimal), `base_backup_type`, `major_version`, `segment_size` (optional, default 16MiB), `state` (`not-ready` / `ready` / `waiting-restart` / `archiving`), `not_ready_reason`, and, while waiting or archiving, `timeline`, `written_lsn`, `writing_segment` (the WAL file name being written), `last_archived_segment` and `last_archived_at`.
   The field is read only from `alertd`, and leaving it out keeps the stored set unchanged.
 - **Response:** `wal_archive`, a list of system identifiers to archive, sent only to `alertd` beside `backup_now`.
-- **Credentials:** `BackupPurpose::Archive = "archive"`, with `type` naming the base backup type.
-  Restore requests gain an optional `archive: { machine_id, system_identifier }`.
+- **Credentials:** a separate `POST /wal-archive-credentials`, taking `type` (the base backup type), since adding a variant to the public `BackupPurpose` would break the published client's semver.
+  Issuances record an internal `IssuancePurpose` (backup, restore, archive). Archive issuances are left out of the rotation interlock and run pairing, since a machine holds them continuously and no run is reported for them.
+  Restore requests on `POST /backup-credentials` gain an optional `archive: { machine_id, system_identifier }`.
 - **Target:** a new `GET /wal-archive-target` endpoint, taking an optional `machine_id` and `system_identifier` for a restore, and returning `storage`, `bucket`, `region` and `prefix` (`barman/<machine id>/`).
   It is a separate endpoint because the archive target carries no passphrase, and `BackupTarget` requires one.
-- **Assumption about bestool:** it reports `writing_segment` beside the LSN, and `segment_size` when the cluster's is not the default, since consecutive segment numbers across a log boundary depend on it.
+- **Assumption about bestool:** it reports `writing_segment` beside the LSN, and `segment_size` when the cluster's is not the default, since consecutive segment numbers across a log boundary depend on it; it mints archive credentials from `/wal-archive-credentials`.
 
 ### Session policies
 
@@ -75,8 +76,8 @@ Recoverable ranges run from each base backup's moment to the first gap after it 
 
 ### Types and storage
 
-- [ ] Add `Archive` to `BackupPurpose`, and an `ArchiveState` text enum, in `crates/commons-types/src/backup.rs`.
-- [ ] Add a WAL segment name type with parse, ordering (by timeline, then log, then seg) and successor, with unit tests. Segment names are 24 hex digits; history files are `<TLI>.history`.
+- [x] Add `IssuancePurpose` (with `archive`) beside the public `BackupPurpose`, and an `ArchiveState` text enum, in `crates/commons-types/src/backup.rs`.
+- [x] Add a WAL segment name type with parse, ordering (by timeline, then log, then seg) and successor, with unit tests. Segment names are 24 hex digits; history files are `<TLI>.history`.
 - [x] `just migration wal_archiving`: create `wal_archiving_switch`, `wal_archives`, `wal_archive_spans`, `backup_archiving_schedules` and `machine_schedule_chain`, add `chain` to `backup_schedule_history`, and admit `archive` to the issuance purposes.
 - [x] Database models in `crates/database/src/backup/wal.rs`:
   - [x] the switch: get and set per layer, and resolve with the layer it came from;
@@ -93,9 +94,9 @@ Recoverable ranges run from each base backup's moment to the first gap after it 
 - [x] `backup.rs`: `archive_session_policy`, `archive_restore_session_policy`, and the `barman/` deny on `backup_session_policy` and `restore_session_policy`, with unit tests in the existing style.
 - [x] `backup.rs` `credentials`: the archive purpose gate (the type is the base type of a named cluster), and a restore naming an archive (same group, any machine, window open, archive record exists).
 - [x] `GET /wal-archive-target`, with its 409s matching the credential gates.
-- [x] Refuse the archive purpose on `/backup-progress`, `/backup-report` and the operator's one-off requests, which would otherwise fail on their tables' purpose constraints.
+- [x] `POST /wal-archive-credentials` for archive credentials, leaving `BackupPurpose`, and so `/backup-progress`, `/backup-report` and the operator's one-off requests, unchanged.
 - [x] ERRORS.md: no new error type (400 and 409 are existing ones).
-- [ ] `just gen-openapi && just gen-api`, and commit the document and the client.
+- [x] `just gen-openapi && just gen-api`, and commit the document and the client.
 
 ### Scheduling
 
@@ -128,21 +129,21 @@ Recoverable ranges run from each base backup's moment to the first gap after it 
   - [x] list each machine's archives with their state, positions, ranges, gaps, newest segment age and size, and why a current one is not named;
   - [x] list and edit each type's archiving schedule at each layer, with what a machine follows now.
 - [x] `fns/backups.rs`: `schedule_history` takes a `chain`.
-- [ ] `just gen-openapi`, and add the re-exports in `types.ts`.
-- [ ] `WalArchiving.tsx`, placed on `BackupDefaults.tsx` (fleet switch and archiving schedules), `BackupPanel.tsx` (group switch, each machine's switch and archives, group archiving schedules) and `MachineBackupSection.tsx` (machine switch, archives and archiving schedule overrides).
-- [ ] `EffectiveScheduleLine` marks a schedule from the archiving chain.
+- [x] `just gen-openapi`, and add the re-exports in `types.ts`.
+- [x] `WalArchiving.tsx`, placed on `BackupDefaults.tsx` (fleet switch and archiving schedules), `BackupPanel.tsx` (group switch, each machine's switch and archives, group archiving schedules) and `MachineBackupSection.tsx` (machine switch, archives and archiving schedule overrides).
+- [x] `EffectiveScheduleLine` marks a schedule from the archiving chain.
 
 ### Tests
 
-- [ ] Public server (`tests/it/`):
-  - [ ] the push upserts only from `alertd`, and leaving the field out keeps the set;
-  - [ ] `wal_archive` is named or not across switch, capability and state;
-  - [ ] archive credentials and the target endpoint's gates;
-  - [ ] a restore naming another machine's archive in the group, and one in another group refused.
-- [ ] Database (`tests/it/backup_detection.rs` and a new `wal_archives.rs`):
+- [x] Public server (`tests/it/wal_archiving.rs`):
+  - [x] the push upserts only from `alertd`, and leaving the field out keeps the set;
+  - [x] `wal_archive` is named or not across switch, capability and state;
+  - [x] archive credentials and the target endpoint's gates;
+  - [x] a restore naming another machine's archive in the group, and one in another group refused.
+- [x] Database (`tests/it/wal_archives.rs`):
   - [x] the stall timing, including the busy-server case (unit tests on `advance`);
   - [x] `base_due_since` triggers (unit tests on `advance`);
-  - [ ] chain selection and `chain_since`;
-  - [ ] each detection raised and cleared.
+  - [x] chain selection and when the machine moved between chains;
+  - [x] each detection raised and cleared.
 - [x] Jobs: folding a listing into spans and the retention cut-off; ranges across gaps and timelines are unit-tested in the database crate.
 - [ ] e2e (`private-web/e2e/backup-schedules.spec.ts`, `backups.spec.ts`): the switch at each layer with its refusal, the archiving schedule editor, and the archive display, with seed helpers for `wal_archives` and spans.
