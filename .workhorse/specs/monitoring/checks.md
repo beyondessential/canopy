@@ -197,7 +197,7 @@ Canopy MUST derive issues, incidents and health from the effective result.
 ## Policy
 
 Policy maps each check's observed result to its effective result, and is expressed in results.
-The policy Canopy tells a check source for each check it reports (see [STA](../public-server/statuses.md#response)) MUST be the check's policy itself.
+Canopy MUST tell a check source the treatment of each check it reports, a projection of the check's ceiling and silences that leaves out its rules (see [STA](../public-server/statuses.md#response)).
 
 Canopy MUST hold fleet-wide policy in a catalogue entry for each check, keyed by the check's identity.
 A catalogue entry carries:
