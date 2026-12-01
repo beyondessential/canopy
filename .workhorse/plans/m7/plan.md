@@ -146,4 +146,4 @@ Recoverable ranges run from each base backup's moment to the first gap after it 
   - [x] chain selection and when the machine moved between chains;
   - [x] each detection raised and cleared.
 - [x] Jobs: folding a listing into spans and the retention cut-off; ranges across gaps and timelines are unit-tested in the database crate.
-- [ ] e2e (`private-web/e2e/backup-schedules.spec.ts`, `backups.spec.ts`): the switch at each layer with its refusal, the archiving schedule editor, and the archive display, with seed helpers for `wal_archives` and spans.
+- [x] e2e (`private-web/e2e/wal-archiving.spec.ts`): the switch at each layer with its refusal, the archiving schedule editor, and the archive display, with seed helpers for `wal_archives` and spans.

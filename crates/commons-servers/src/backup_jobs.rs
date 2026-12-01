@@ -1115,4 +1115,104 @@ mod tests {
 		assert!(t.contains(&("billing.deployment".to_string(), "custom-dep".to_string())));
 		assert!(t.contains(&("billing.stage".to_string(), "staging".to_string())));
 	}
+
+	fn ts(s: &str) -> Timestamp {
+		s.parse().unwrap()
+	}
+
+	/// An archiving cluster in `group` with no stall and nothing due.
+	fn archiving(group: Uuid) -> WalArchive {
+		let at = ts("2026-11-01T00:00:00Z");
+		WalArchive {
+			id: Uuid::new_v4(),
+			group_id: group,
+			machine_id: Uuid::new_v4(),
+			system_identifier: "7401234567890123456".into(),
+			base_type: BackupType::TamanuPostgres,
+			major_version: 17,
+			segment_size: 16 * 1024 * 1024,
+			state: ArchiveState::Archiving.to_string(),
+			not_ready_reason: None,
+			timeline: Some(1),
+			written_lsn: None,
+			writing_segment: None,
+			last_archived_segment: None,
+			last_archived_at: None,
+			current: true,
+			first_reported_at: at,
+			last_reported_at: at,
+			state_since: at,
+			timelines_seen: vec![Some(1)],
+			pending_segment: None,
+			pending_since: None,
+			stalled_since: None,
+			base_due_since: None,
+			inspected_at: None,
+			size_bytes: None,
+			newest_segment: None,
+			newest_landed_at: None,
+			history_timelines: Vec::new(),
+		}
+	}
+
+	// spec: BKO#when-a-backup-is-due
+	#[test]
+	fn an_event_since_the_latest_success_makes_the_base_type_due() {
+		let group = Uuid::new_v4();
+		let pg = BackupType::TamanuPostgres;
+		let now = ts("2026-11-10T12:00:00Z");
+		let mut a = archiving(group);
+		a.base_due_since = Some(ts("2026-11-10T06:00:00Z"));
+
+		let wants = |a: &WalArchive, last: Option<&str>| {
+			archive_wants_base_backup(std::slice::from_ref(a), group, &pg, now, last.map(ts))
+		};
+		assert!(wants(&a, None), "never backed up");
+		assert!(
+			wants(&a, Some("2026-11-10T05:00:00Z")),
+			"success before the event"
+		);
+		assert!(
+			!wants(&a, Some("2026-11-10T07:00:00Z")),
+			"success after the event"
+		);
+
+		assert!(
+			!archive_wants_base_backup(
+				std::slice::from_ref(&a),
+				group,
+				&BackupType::from("tamanu-files"),
+				now,
+				None,
+			),
+			"another type"
+		);
+		assert!(
+			!archive_wants_base_backup(std::slice::from_ref(&a), Uuid::new_v4(), &pg, now, None),
+			"an archive in the machine's previous group"
+		);
+		let mut gone = a.clone();
+		gone.current = false;
+		assert!(!wants(&gone, None), "no longer reported");
+		let mut waiting = a.clone();
+		waiting.state = ArchiveState::WaitingRestart.to_string();
+		assert!(!wants(&waiting, None), "not archiving");
+	}
+
+	// spec: BKO#when-a-backup-is-due
+	#[test]
+	fn a_stalled_archive_makes_the_base_type_due_daily() {
+		let group = Uuid::new_v4();
+		let pg = BackupType::TamanuPostgres;
+		let now = ts("2026-11-10T12:00:00Z");
+		let mut a = archiving(group);
+		a.stalled_since = Some(ts("2026-11-08T00:00:00Z"));
+		a.base_due_since = a.stalled_since;
+
+		let wants = |last: &str| {
+			archive_wants_base_backup(std::slice::from_ref(&a), group, &pg, now, Some(ts(last)))
+		};
+		assert!(!wants("2026-11-10T01:00:00Z"), "backed up within the day");
+		assert!(wants("2026-11-09T11:00:00Z"), "a day since the last");
+	}
 }
