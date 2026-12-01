@@ -31,7 +31,7 @@ There is no link, anchor or citation check in CI.
 1. Root spec at `.workhorse/specs/overview.md`, id `CNP`: notation, external documents, terminology.
 2. MUST for data-model invariants, access and security, audit, alert grading and escalation, the public API contract, and information an operator needs in order to act; SHOULD for page layout, ordering and grouping; MAY for options.
 3. Family prefixes stay (bliti's `provisioning/` precedent); `INV` becomes `ANS`. No hyphens in ids.
-4. "Machine", never "box"; "operator" is a person and the restore operator is PGRO. "Device" is the data-model record that authenticates (keys or a tailnet identity, and a role), and the device API is a section of the Canopy API beside the backup and healthchecks APIs; both keep their names. Agent against reporter against source is still open.
+4. "Machine", never "box"; "operator" is a person and the restore operator is PGRO. Device and identity are two concepts (a device has an identity), and the device API is a section of the Canopy API beside the backup and healthchecks APIs; both names stay. Agent against reporter against source is still open.
 5. The public (device) API's request and response shapes go in tables in the specs; the private API is described by behaviour.
 6. Folder overviews only where the rewrite finds a claim no sibling owns.
 7. Where spec and code disagree and the code decided, the spec follows the code; plain bugs are fixed on this card, one commit each; questions of intent go to the user.
@@ -47,16 +47,16 @@ There is no link, anchor or citation check in CI.
 - The scope sentence opens "These requirements apply to …".
 - A creation rule is a prohibition on the creator: "Canopy MUST NOT create a machine other than at an operator's request".
 - A justification inline on a requirement ("…, since enrolment binds it") is cut, or moved to a note where it constrains a re-implementer.
-- A claim another spec owns is linked, not restated: ranks and environments in GRP, DNS name exclusivity in DNS, type tags in APP, device roles in DTR.
+- A claim another spec owns is linked, not restated: ranks and environments in GRP, DNS name exclusivity in DNS, type tags in APP, roles in DTR.
 - History notes (how something used to be shown) are cut.
 - "Operator interface", never "operator surface" or "operator UI".
-- The device role is "the admin role", kept apart from an administrator, who is an operator.
+- The "admin" role is kept apart from an administrator, who is an operator.
 - A term is as many words as it takes to be specific, and a generic word never carries a specific meaning: "Kubernetes cluster", "Kubernetes cluster relay", "check source", never "cluster", "relay" or "source" alone.
-- "Device" names the record that authenticates; "identity" is kept for a tailnet identity and identity tokens, never for a device.
+- Device and identity are two concepts, and a device has an identity; neither word stands in for the other.
 
 ## Gaps
 
 - FLT said every machine sits in a group; the code and GRP let a machine belong to none. Resolved against the code.
 - FLT said a machine without a name stays editable; the database requires a non-blank name on every machine. Resolved against the code.
 - Issue notes have no spec home: MCP cites a "Notes" section of CHK that does not exist, and the issue-note audit action cited a heading that never existed (re-pointed to INC "Resolution"). Open.
-- FLT called the device an "identity"; DTR, DPK, DID and the code call it a device. Resolved: device.
+- The pilot and the root glossary define identity with a role, where the data model puts the role on the device; FLT's uses of "identity" need checking against which of the two each means. Open: definitions to confirm.

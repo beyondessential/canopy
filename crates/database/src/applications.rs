@@ -724,7 +724,7 @@ impl Application {
 	/// An identity belongs to a machine, so the answer is what runs on that
 	/// machine. A box with two workloads answers with both, which is the
 	/// point: one agent reports for everything on its box.
-	// spec: FLT#device-resolution
+	// spec: FLT#identity-resolution
 	pub async fn live_by_device_id(db: &mut AsyncPgConnection, dev_id: Uuid) -> Result<Vec<Self>> {
 		use crate::schema::{applications, machines};
 		applications::table
@@ -851,7 +851,7 @@ impl Application {
 	}
 
 	/// Every application this identity speaks for, archived ones included.
-	// spec: FLT#device-resolution
+	// spec: FLT#identity-resolution
 	pub async fn get_by_device_id(db: &mut AsyncPgConnection, dev_id: Uuid) -> Result<Vec<Self>> {
 		use crate::schema::{applications, machines};
 		applications::table

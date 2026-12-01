@@ -2,7 +2,7 @@
 id: FLT
 ---
 
-# Machines, applications, and devices
+# Machines, applications, and identities
 
 These requirements apply to the records that make up the [fleet](../overview.md#fleet), how each comes to exist and relates to the others, and how operators name, edit, annotate, archive and browse them.
 
@@ -20,9 +20,9 @@ A piece of software running on a host, known to Canopy through reports.
 
 The machine or [Kubernetes cluster](../monitoring/kubernetes.md) an application runs on.
 
-### Device
+### Identity
 
-The record that authenticates to Canopy, holding one of the roles defined in [DTR](../private-server/device-trust.md).
+A credential that authenticates to Canopy, holding one of the roles defined in [DTR](../private-server/device-trust.md).
 
 ## Cardinality
 
@@ -32,9 +32,9 @@ A host MAY carry any number of applications, including none.
 Canopy MUST hold each fact about a machine against the machine, once, however many applications run on it.
 An application on a Kubernetes cluster has no machine, and Canopy MUST NOT present machine facts for it.
 
-A machine MUST have at most one device.
-A device MUST belong to at most one machine.
-A device of any role other than machine belongs to no machine.
+A machine MUST have at most one identity.
+An identity MUST belong to at most one machine.
+An identity of any role other than machine belongs to no machine.
 
 ## Machine creation
 
@@ -81,7 +81,7 @@ A machine's name is distinct from the hostname its operating system reports, whi
 | field | held on | meaning |
 | --- | --- | --- |
 | name | machine, application | as defined under [Naming](#naming) |
-| device | machine | the device bound by enrolment |
+| identity | machine | the identity bound by enrolment |
 | group | machine, application | as defined under [Groups](#groups) |
 | rank | machine, application | the environment tier (see [GRP](groups.md#environments)) |
 | type | application | the application's type and the software and role it decomposes into (see [APP](application-types.md)) |
@@ -115,7 +115,7 @@ Canopy MUST refuse to change the rank of an archived machine with nothing live o
 
 The operator interface MUST list archived machines and applications, and MUST offer to restore each from that list.
 Canopy MUST refuse to restore a machine whose group is archived until the group is restored.
-A restored machine MUST return to the live fleet at the rank it kept, with no device (see [DTR](../private-server/device-trust.md#revocation)).
+A restored machine MUST return to the live fleet at the rank it kept, with no identity (see [DTR](../private-server/device-trust.md#revocation)).
 Restoring a machine MUST NOT restore the applications archived with it.
 A restored application MUST take its machine's rank.
 
@@ -127,7 +127,7 @@ Editing an application MUST lead to its machine's form.
 The machine's section MUST offer its group and its rank, whether or not anything on the machine has reported.
 Setting the rank MUST rank the machine and every application on it.
 Canopy MUST refuse to clear a rank once set.
-The form MUST NOT offer a device.
+The form MUST NOT offer an identity.
 
 ## Notes
 
@@ -182,7 +182,7 @@ A group's page MUST present its machines and, under each, the applications on it
 A machine that has not reported SHOULD appear under its rank, or apart from the environments where it has none, marked as awaiting check-in.
 A pending machine that has reported SHOULD appear apart from the environments, marked as awaiting a rank.
 
-## Device resolution
+## Identity resolution
 
-Canopy MUST resolve the machine a device belongs to only for a request authenticated at the machine role.
+Canopy MUST resolve the machine an identity belongs to only for a request authenticated at the machine role.
 A request authenticated at any other role MUST resolve no machine.
