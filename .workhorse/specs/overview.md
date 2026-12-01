@@ -34,12 +34,12 @@ A person who uses Canopy to run the fleet.
 ### Administrator
 
 An operator at the admin access level.
-Defined in [ADM](private-server/access-levels.md).
+Defined in [ADM](private-server/access-levels.md#administrator).
 
 ### PM
 
 An operator at the PM access level.
-Defined in [ADM](private-server/access-levels.md).
+Defined in [ADM](private-server/access-levels.md#pm).
 
 ### PGRO
 
@@ -49,6 +49,21 @@ Defined in [PGRO](restore-operator/overview.md).
 ### Machine agent
 
 The software on a machine that authenticates as the machine's device, reports on the machine and its applications, and acts on the answers Canopy gives it.
+
+### Kubernetes cluster relay
+
+The component Canopy runs inside a Kubernetes cluster to determine that Kubernetes cluster's checks and file them with Canopy.
+Defined in [K8S](monitoring/kubernetes.md#kubernetes-cluster-relay).
+
+### Restore consumer
+
+A device that restores backups into replicas as Canopy directs.
+Defined in [RST](public-server/restore-replicas.md#restore-consumer).
+
+### Fleet query client
+
+Software an operator runs that calls the fleet query interface.
+Defined in [MCP](private-server/mcp.md#fleet-query-client).
 
 ### Canopy instance
 
@@ -71,7 +86,7 @@ Defined in [FLT](servers/overview.md#machine).
 ### Kubernetes cluster
 
 A Kubernetes cluster whose applications Canopy monitors.
-Defined in [K8S](monitoring/kubernetes.md).
+Defined in [K8S](monitoring/kubernetes.md#kubernetes-cluster).
 
 ### Host
 
@@ -83,6 +98,11 @@ Defined in [FLT](servers/overview.md#host).
 A piece of software running on a host, known to Canopy through reports.
 Defined in [FLT](servers/overview.md#application).
 
+### Type
+
+The slug naming the software an application is an instance of, together with the role the application plays within that software.
+Defined in [APP](servers/application-types.md#type).
+
 ### Device
 
 A record that authenticates to Canopy, holding a role.
@@ -93,37 +113,132 @@ Defined in [DTR](private-server/device-trust.md#device).
 The active keys and tailnet identity a device authenticates by.
 Defined in [DTR](private-server/device-trust.md#identity).
 
+### Tamanu
+
+An application of type `tamanu-central` or `tamanu-facility`.
+Defined in [TSI](private-server/tamanu-sign-in.md#tamanu).
+
 ### Group
 
 The unit Canopy holds shared state against.
-Defined in [GRP](servers/groups.md).
+Defined in [GRP](servers/groups.md#group).
 
 ### Rank
 
 The environment tier of a machine and the applications on it.
-Defined in [GRP](servers/groups.md).
+Defined in [GRP](servers/groups.md#rank).
 
 ### Environment
 
 A group's members at one rank.
-Defined in [GRP](servers/groups.md).
+Defined in [GRP](servers/groups.md#environment).
 
 ### Pending
 
 The state of a machine or application that has no rank yet.
-Defined in [GRP](servers/groups.md).
+Defined in [GRP](servers/groups.md#pending).
+
+### Group domain
+
+A domain within a managed zone that a group controls.
+Defined in [DOM](servers/domains.md#group-domain).
+
+### Managed zone
+
+A DNS zone Canopy can create and change records in.
+Defined in [DOM](servers/domains.md#managed-zone).
+
+### Status
+
+One check source's complete current picture of a machine and the applications on it.
+Defined in [STA](public-server/statuses.md#status).
+
+### Reported figure
+
+A fact about a machine or an application, derived from the detail its check sources report.
+Defined in [FIG](private-server/figures.md#reported-figure).
 
 ### Check
 
 A named condition on a target, carrying a result.
+Defined in [CHK](monitoring/checks.md#check).
+
+### Check source
+
+A named component that reports checks to Canopy, identified by a short string.
+Defined in [CHK](monitoring/checks.md#check-source).
+
+### Check state
+
+The record Canopy keeps of one check source's check on one target.
 Defined in [CHK](monitoring/checks.md).
 
 ### Issue
 
-A check whose effective result is warning or failed.
-Defined in [CHK](monitoring/checks.md).
+A check state whose effective result is warning or failed.
+Defined in [CHK](monitoring/checks.md#issue).
+
+### Self-alert
+
+A Canopy-wide check by which Canopy reports a problem with its own operation.
+Defined in [SELF](private-server/self-alerts.md#self-alert).
 
 ### Incident
 
-The issues active on one target over a span of time.
-Defined in [INC](monitoring/incidents.md).
+A span of trouble on one incident target, aggregating the issues active on it over that span.
+Defined in [INC](monitoring/incidents.md#incident).
+
+### Incident target
+
+The environment, or Canopy as a whole, an incident is on.
+Defined in [INC](monitoring/incidents.md#incident-target).
+
+### Incident memory
+
+The store of short titled entries that carry knowledge from past incidents to later investigations.
+Defined in [MEM](monitoring/incident-memory.md).
+
+### Maintenance window
+
+An operator's declaration, bounded in time, that an application, one or several machines, a group, or one of a group's environments is being worked on.
+Defined in [MNT](monitoring/maintenance.md#maintenance-window).
+
+### Upgrade plan
+
+The record that one of a group's environments intends to move to a version.
+Defined in [UPG](private-server/upgrade-plans.md#upgrade-plan).
+
+### Backup type
+
+A name under which a machine agent registers a kind of backup it can run.
+Defined in [BAK](public-server/backup.md#backup-type).
+
+### Backup configuration
+
+The record of where a group's backup repository lives and how Canopy reaches it.
+Defined in [BKO](private-server/backup.md#backup-configuration).
+
+### Replica
+
+A database restored from one machine's backup of one backup type.
+Defined in [RST](public-server/restore-replicas.md#replica).
+
+### Reporting schema
+
+The set of database views a Tamanu application's reports read from.
+Defined in [RPT](public-server/reporting-schemas.md#reporting-schema).
+
+### Identity token
+
+A token Canopy issues to a machine naming the machine or one of its applications.
+Defined in [IDT](public-server/identity-tokens.md#identity-token).
+
+### Safety mode
+
+The extent of change a session may make at a given moment.
+Defined in [SAFE](private-server/safety-modes.md#safety-mode).
+
+### Fleet query access token
+
+A bearer credential an administrator mints to admit a fleet query client from outside the tailnet.
+Defined in [MCP](private-server/mcp.md#fleet-query-access-token).
