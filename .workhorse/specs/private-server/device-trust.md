@@ -21,6 +21,7 @@ The active keys and tailnet identity a device authenticates by.
 Every device MUST hold exactly one role, which is one of `admin`, `machine`, `releaser`, `backup-restore` and `relay`.
 Canopy MUST record a device at its role from the moment it creates the device.
 Canopy MUST read `server`, given to it as a role, as the `machine` role, and MUST store and present that role as `machine`.
+Wherever Canopy admits a device by its role, it MUST also admit a device of the `admin` role, except on the [Kubernetes cluster relay connection](../monitoring/kubernetes.md#kubernetes-cluster-relay-connection), which MUST admit the `relay` role alone.
 
 The machine a device belongs to is governed by [FLT](../servers/overview.md#cardinality), and the resolution of that machine for a request by [FLT](../servers/overview.md#machine-resolution).
 

@@ -59,7 +59,7 @@ The document a product publishes for one of its versions, naming the columns to 
 ## Authorisation
 
 A restore consumer authenticates as a device holding the `backup-restore` [role](../private-server/device-trust.md#roles) (see [DTR](../private-server/device-trust.md#authentication)).
-Canopy MUST refuse a request to an endpoint of this specification from a device of any other role.
+Canopy MUST refuse a request to an endpoint of this specification from a device of any role other than `backup-restore` and `admin` (see [DTR](../private-server/device-trust.md#roles)).
 A device comes to hold that role as [DTR](../private-server/device-trust.md#device-creation) specifies.
 A device of the `backup-restore` role belongs to no machine and to no group.
 
