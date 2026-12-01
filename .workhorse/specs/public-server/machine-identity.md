@@ -4,20 +4,45 @@ id: DID
 
 # Machine self-identity
 
-A machine authenticates to the device API by presenting its enrolled certificate, and Canopy resolves its identity from that certificate rather than from any identifier the machine sends.
-A machine therefore never needs to know its own identifiers to make authenticated calls, but it is assigned them when it completes enrollment (see [STA](statuses.md) for the enrolled contract).
-A machine that has lost track of them can recover them from the device API.
+These requirements apply to the device API endpoints by which a machine agent reads its own device and the machine that device belongs to.
 
 ## Query
 
-A machine asks the device API for its own identity by calling `GET /machines/self`.
-The caller presents its enrolled certificate, or a certificate holding the admin role.
+Canopy MUST serve `GET /machines/self` to a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST resolve the calling device, and the machine it belongs to (see [FLT](../servers/overview.md#cardinality)), from the request's authentication, and MUST NOT read either from an identifier the caller sends.
 
-The response carries the identity's own identifier, the machine it is enrolled as, and the applications Canopy currently holds for that machine.
+The response is a JSON object:
 
-An identity belongs to at most one machine (see [FLT](../servers/overview.md#cardinality)), so the answer is never ambiguous.
-The request is refused only when the caller presents no recognised certificate, or when the resolved identity belongs to no machine.
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `device_id` | UUID | yes | the calling device |
+| `machine_id` | UUID | yes | the machine the calling device belongs to |
+| `applications` | array of string | yes | the type of each live application Canopy holds on that machine (see [APP](../servers/application-types.md)) |
+| `issuer` | string | no | the Canopy instance's issuer (see [IDP](../private-server/identity-provider.md#configuration)) |
 
-`GET /servers/self` is kept for callers that predate the machine model, and is deprecated.
-It asks which application the caller is rather than which box, so it answers with one application's identifier and is refused when the box carries more than one — which is the case the machine endpoint exists to answer.
-Its response keeps the shape it has always had, so a caller on it is unaffected (see [API](../platform/api-compatibility.md)).
+`applications` MUST be empty for a machine no application has been reported on.
+The response MUST NOT carry Canopy's identifier for an application.
+`issuer` MUST be absent where the Canopy instance has no issuer and signing key configured.
+
+Canopy MUST refuse the request with one of:
+
+| status | condition |
+| --- | --- |
+| 401 | the request authenticates as no device |
+| 403 | the calling device holds a role other than `machine` and `admin` |
+| 412 | the calling device belongs to no machine |
+
+## Deprecated query
+
+Canopy MUST serve `GET /servers/self`, and MUST serve `GET /applications/self` with the same answer.
+`GET /servers/self` is deprecated in favour of `GET /machines/self`.
+Each is authenticated, and refused, as `GET /machines/self` is.
+
+The response is a JSON object:
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `server_id` | UUID | yes | the machine the calling device belongs to |
+| `device_id` | UUID | yes | the calling device |
+
+The compatibility of this response is governed by [API](../platform/api-compatibility.md).

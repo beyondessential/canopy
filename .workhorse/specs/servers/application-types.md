@@ -4,115 +4,176 @@ id: APP
 
 # Application types
 
-Every application has a type, which says what it is.
-The type is the axis that decides which of Canopy's per-application features apply to an application at all.
+These requirements apply to an application's type: its form and origin, the capabilities a type confers, the presentation and derivation of versions by type, public listing, and billing attribution.
 
-A type names the software and the role it plays together, so a Tamanu central and a Tamanu facility are two types rather than one type in two configurations.
-They are different types because they are different things: a large set of checks exists only on centrals and another only on facilities, which is not how two instances of one thing behave.
+## Terminology
+
+### Type
+
+The slug naming the software an application is an instance of, together with the role the application plays within that software.
+
+### Known type
+
+A type Canopy holds built-in handling for.
+
+### Tracked release train
+
+The releases of a type's software that Canopy tracks, and against which it grades a reported version.
+
+## Type form
+
+A type names the software and the role together, so `tamanu-central` and `tamanu-facility` are two types.
+Software whose instances hold no role relative to each other has one type, named for the software alone.
+
+A type MUST be a slug: lowercase letters and digits in hyphen-separated segments, beginning with a letter.
+Canopy MUST lower-case a reported type before reading it.
+Canopy MUST refuse a reported type that is not a slug, and MUST NOT adopt it as a new type.
 
 The set of types is open.
-A report is the only thing that creates an application and it carries the type, so a group brings a new kind of application to Canopy without Canopy being changed and released.
-Software whose instances hold no role relative to each other has a single type named for the software alone.
+Canopy MUST accept a reported type that is not a known type.
+Canopy MUST monitor the reachability and health of every application, whatever its type (see [CHK](../monitoring/checks.md)).
+Canopy MUST present the reported figures of every application, whatever its type (see [FIG](../private-server/figures.md)).
 
-Canopy holds built-in handling for the types it knows — `tamanu-central`, `tamanu-facility`, `senaite` and `canopy` — and a type it does not know carries none of that handling.
-Such an application is monitored like any other: it is reachable or not, its checks are graded, its box is backed up, its figures are presented.
-What it does not get is the per-type behaviour below, which exists only where Canopy has something specific to do.
+Types carry no ordering among them.
+Wherever Canopy lists or sorts types, it SHOULD sort them alphabetically.
 
-A type is a slug: lowercase letters and digits in hyphen-separated segments, beginning with a letter.
-Being open is not being unconstrained — a type is presented, stored, and used to address reported material — so a reported value that is not a slug is a reporting error and is refused rather than adopted as a new type.
+## Type origin
 
-Types are a flat set with no ordering among them.
-Wherever types are listed or sorted, they sort alphabetically; there is no precedence between them to consult, and an invented one would be surprising to read and would have nothing to say about a type Canopy has never seen.
+An application's type is the type carried by the report that creates the application (see [FLT](overview.md#application-creation)).
+Canopy MUST NOT change an application's type.
+A report carrying another type under a key already in use names another application (see [STA](../public-server/statuses.md#identifying-an-application)).
 
-## Where a type comes from
+Canopy MUST return these reserved tags among the effective tags of every application (see [STA](../public-server/statuses.md#response)):
 
-An application's type is reported, never entered.
-The software running on a machine is what an application is, and the report that creates an application is what tells Canopy its type (see [FLT](overview.md#application-creation)).
+| tag | value |
+| --- | --- |
+| `canopy:type` | the application's type |
+| `canopy:product` | the software the type is an instance of |
+| `canopy:kind` | the role the type plays within that software |
 
-Canopy adopts a reported type silently, whether or not it knows that type.
+Canopy MUST derive the software and the role from the type, and MUST NOT store either apart from it:
 
-An application does not change type.
-A reporter that reports a different type for an application it was already reporting has, as far as Canopy can tell, stopped reporting one application and started reporting another: the first becomes unreachable and the second is created beside it (see [STA](../public-server/statuses.md), "Identifying an application").
-An operator resolves that by archiving whichever of the two is wrong.
+| type | software | role |
+| --- | --- | --- |
+| `tamanu-central` | `tamanu` | `central` |
+| `tamanu-facility` | `tamanu` | `facility` |
+| any other type | the type itself | `standalone` |
 
-A type appears among the reserved read-only tags in the effective tags Canopy returns to a reporter, so an agent can read the classification Canopy holds for the application it reports on (see [STA](../public-server/statuses.md)).
+Canopy MUST NOT return any of the three tags among a machine's effective tags.
+Each of the three keys is held to the compatibility rule of [API](../platform/api-compatibility.md#surfaces-the-definition-does-not-reach).
 
-The software the type is an instance of, and the role it plays within that software, are each served as a reserved tag of their own beside the type.
-Both are derived from the type rather than stored, so the three always agree.
-They are served because a tag key is not part of the API's schema and a consumer reading one cannot tell a withdrawn key from an absent value (see [API](../platform/api-compatibility.md)).
+The operator interface MUST present an application's type wherever it presents the application.
+An interface that filters a listing of applications by rank MUST filter by type on the same footing (see [MCP](../private-server/mcp.md#discovery)).
 
 ## Capabilities
 
-A type determines how Canopy treats an application's version, and whether the application is eligible for public listing.
+A type confers these capabilities:
 
-Canopy tracks Tamanu's releases, so a Tamanu application's version is graded against the releases Canopy knows.
-A Canopy instance reports a version that Canopy does not track as a release train, so its version stands as reported and is graded against nothing.
-A SENAITE application has no version at all.
+| type | version tracking | public listing | masking manifest |
+| --- | --- | --- | --- |
+| `tamanu-central` | tracked | eligible | published |
+| `tamanu-facility` | tracked | not eligible | published |
+| `canopy` | reported | not eligible | none |
+| `senaite` | absent | not eligible | none |
+| any other type | reported | not eligible | none |
 
-Applications of type `tamanu-central` are eligible for public listing, and no other type is.
+The known types are `tamanu-central`, `tamanu-facility`, `canopy` and `senaite`.
 
-A type Canopy does not know has no capabilities: its version stands as reported and is graded against nothing, it is not eligible for public listing, and it publishes no masking manifest, so a redacting replica of one is withheld rather than served unmasked.
-Anywhere a capability decides which applications a query covers, the types considered are the ones Canopy knows, since a capability is something Canopy has handling for and an unknown type has none.
+Version tracking is one of:
 
-Reachability and health monitoring apply to every application whatever its type, since an application's checks are graded by the source that reports them rather than by the software beneath them (see [CHK](../monitoring/checks.md)).
-Backups apply to every machine whatever its applications: a machine backs up the types its agent advertises, and which types those are is a property of the agent (see [BAK](../public-server/backup.md)).
-Managed restore replicas are eligible by intent and backup type rather than by application type, so a group-scoped declaration expands over the group's members whatever each member runs (see [RST](../public-server/restore-replicas.md)).
+| value | meaning |
+| --- | --- |
+| tracked | the type has a [tracked release train](#tracked-release-train), and Canopy grades the application's version against it |
+| reported | the application's version stands as reported, and Canopy grades it against nothing |
+| absent | the type has no application version |
 
-Group membership carries no type constraint, so a group's applications stay in one group whatever each of them runs.
+Canopy MUST withhold a redacting replica of an application whose type publishes no masking manifest, and MUST NOT serve that replica unmasked (see [RST](../public-server/restore-replicas.md#the-masking-manifest)).
 
-An application's type is presented wherever the application is, so it is classified the same way in a listing as on its own page.
-The interfaces that filter a listing by rank filter by type on the same footing (see [MCP](../private-server/mcp.md)).
+Where a capability selects the applications a query covers, Canopy MUST select among the known types only.
+
+Canopy MUST NOT restrict backups by application type.
+A machine backs up the backup types its machine agent advertises (see [BAK](../public-server/backup.md#capabilities)).
+Canopy MUST NOT restrict a managed restore replica by application type (see [RST](../public-server/restore-replicas.md#declared-replicas)).
 
 ## Versions
 
-Canopy records whatever version a source reports for an application, whatever its type.
-What varies by type is what Canopy presents, and how it grades what it presents.
+Canopy MUST record the version a check source reports for an application, whatever the application's type.
 
-An application whose type has a tracked release train presents its version together with how far behind the latest release it is, the updates available from it, and the known issues affecting it (see [FIG](../private-server/figures.md)).
-An application whose type reports a version Canopy does not track presents that version alone, with no distance, no available update, and no known-issue list, there being no release train to measure it against.
-An application whose type has no version presents no version at all.
+The operator interface MUST present an application's version according to the version tracking of its type:
 
-An application whose type has a tracked release train but which has not reported a version presents its version as unknown, because there is a version to learn and Canopy has not learnt it.
-An application whose type has no version presents nothing rather than an unknown, because there is nothing to learn.
+| version tracking | presentation |
+| --- | --- |
+| tracked | the version, its distance behind the latest release, the updates available from it, and the known issues affecting it (see [FIG](../private-server/figures.md#application-figures)) |
+| reported | the version alone, with no distance, available update or known-issue list |
+| absent | no version |
+
+Where an application whose type has a version has reported none, the operator interface MUST present its version as unknown.
+The operator interface MUST NOT present a version, or an unknown version, for an application whose type has no version.
 
 A group's headline version is the version reported by its highest-ranked live `tamanu-central`.
-There is no fallback, a group's version being something its central has and nothing else standing in for, so a group with no central has no headline version.
+A group with no live `tamanu-central` has no headline version, and Canopy MUST NOT derive one from any other application.
+The operator interface MUST present a group's headline version as the group's version.
 
-An environment's version is the same derivation confined to one rank: the version reported by the `tamanu-central` among the group's live applications at that rank, and none where that rank holds no central (see [GRP](groups.md), "Environments").
-
-An environment's version is what an upgrade plan measures its current version from, and a group's headline version is what the group presents (see [UPG](../private-server/upgrade-plans.md)).
-
-The fleet's active-version summary, and the fleet spread and crossings of the application version, cover only applications whose type has a tracked release train.
+An environment's version is the version reported by the `tamanu-central` among the group's live applications at that environment's rank (see [GRP](groups.md#environments)).
+An environment with no live `tamanu-central` has no version.
+An upgrade plan measures an environment's current version from the environment's version (see [UPG](../private-server/upgrade-plans.md)).
 
 ## Public listing
 
-An application is offered to end-user-facing clients only when its type is eligible for public listing and an operator has given it a public name.
-An operator is offered the public name field only for an application whose type makes it eligible.
-A public name already set is kept when an application stops being eligible, and takes effect again if the application becomes eligible once more.
+Canopy MUST offer an application to end-user-facing clients only when all of these hold:
 
-Clients read the listing from the device API at `GET /servers`, without authentication, and it is the only unauthenticated listing of applications the device API serves.
+- its type is eligible for public listing;
+- it has a public name;
+- it has a URL;
+- it is live.
+
+The operator interface MUST offer an administrator the public name only for an application whose type is eligible for public listing.
+Canopy MUST keep a public name held by an application whose type is not eligible, and that name MUST take effect once the type is eligible.
+
+The device API MUST serve the listing at `GET /servers` without authentication.
+The device API MUST NOT serve any other unauthenticated listing of applications.
+
+The response is an array, each element describing one listed application:
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `name` | string | yes | the application's public name |
+| `host` | string, a URI | yes | the application's URL, without a trailing slash |
+| `rank` | string or null | no | the application's rank, as [GRP](groups.md#environments) spells it |
+
+The listing SHOULD be ordered by rank, highest first with unranked applications last, and then by name.
 
 > [!NOTE]
-> The path keeps its name from before applications and machines were separate, because the Tamanu mobile app reads it to offer a user the servers they can connect to.
+> The Tamanu mobile app reads this path to offer a user the servers they can connect to, which is why the path is named `/servers`.
 
 ## Billing attribution
 
-Each grain's billing labels carry what that grain knows, and nothing inferred from what sits inside it.
+Canopy attributes cost through three billing labels:
 
-An application's labels name the software its type is an instance of, its stage from its own rank, and `billing.deployment` from its group's name.
-Cost allocation groups by software rather than by software-in-a-role, so a central and a facility of one group attribute to the same product.
-That label keeps its spelling because cloud cost allocation reads it, and every device reads its own effective tags.
+| label | derived value |
+| --- | --- |
+| `billing.product` | the software cost is attributed to |
+| `billing.deployment` | the group's name in lower case, with each run of characters other than ASCII letters and digits replaced by one hyphen, and leading and trailing hyphens removed |
+| `billing.stage` | `prod` for the `production` rank, and the rank's own name for every other rank |
 
-A machine's labels carry a stage and a group and no type, a box not being a piece of software.
-Its stage is its rank (see [GRP](groups.md), "Environments"), and a pending machine carries none.
-Its group is its own.
+Canopy MUST derive each record's billing labels as follows, and MUST omit a label the table omits:
 
-A group's labels carry a stage, its own name, and a product only when its live applications all run one software.
-A group whose applications span two attributes no product at all, since naming one of several would attribute the group's shared cost to the wrong place.
-A group holding a central and a facility names Tamanu, the pair being one software in two roles.
+| record | `billing.product` | `billing.deployment` | `billing.stage` |
+| --- | --- | --- | --- |
+| application | the software its type is an instance of | from its group's name | from its own rank, omitted while it is pending |
+| machine | omitted | from its group's name | from the rank of the environment it serves, omitted while it serves none |
+| group | the software its live applications run, omitted unless they all run one software | from its own name | from its [headline rank](groups.md#a-groups-headline-rank), omitted where it has none |
 
-A billing label an operator sets explicitly is honoured as given.
-The resources Canopy owns on a group's behalf are the exception: a group's backup storage attributes to Canopy's own backup product whatever labels the group carries, so backup spend is never charged to an application of that group.
+A machine or application that belongs to no group MUST carry no derived billing label.
 
-Recombining the grains is the agent's work rather than the data model's.
-The agent's billing-tags check reads the labels of the machine and of every application on it, and derives from both what the underlying instance should be tagged as.
+Where a record carries a stored tag under a billing label's key, Canopy MUST use the stored value, as given, in place of the derived value.
+A machine's or application's own stored tag MUST take precedence over its group's.
+
+Canopy MUST label a group's backup storage with `billing.product` set to `backups`, whatever labels the group carries.
+
+Canopy MUST return an application's billing labels among the effective tags of that application (see [STA](../public-server/statuses.md#response)).
+Canopy MUST NOT combine the billing labels of a machine with those of the applications on it.
+The machine agent's billing-tags check derives the tags of the underlying instance from the labels of the machine and of every application on it.
+
+> [!NOTE]
+> `billing.deployment` names a group and keeps the spelling of its key, because cloud cost allocation and every machine agent read the label by that key.

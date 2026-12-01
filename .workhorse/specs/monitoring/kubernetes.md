@@ -4,217 +4,260 @@ id: K8S
 
 # Kubernetes monitoring
 
-Canopy monitors the Tamanu applications running on Kubernetes through one relay in each cluster, which determines their checks and files them, rather than through an agent on each box reporting its own (see [STA](../public-server/statuses.md)).
-An application on a cluster is an ordinary application in the fleet, carrying the same check state, health, incidents, and operator controls as any other (see [CHK](checks.md)), monitored through its cluster rather than by an agent of its own.
+These requirements apply to the monitoring of the applications that run on Kubernetes clusters, to the Kubernetes cluster relay in each Kubernetes cluster, and to the registry of Kubernetes clusters.
+
+## Terminology
+
+### Kubernetes cluster
+
+A Kubernetes cluster whose applications Canopy monitors.
+
+### Kubernetes cluster relay
+
+The component Canopy runs inside a Kubernetes cluster to determine that Kubernetes cluster's checks and file them with Canopy.
+
+### Substrate
+
+The handling a Kubernetes cluster gives the workloads scheduled on it, at any grain other than one application.
+
+### Harvest
+
+A Kubernetes cluster relay's run of the Tamanu check suite against one application on its Kubernetes cluster.
 
 ## The shape Canopy relies on
 
-A namespace holds one environment: a group's applications at one rank, so the Nauru group at the demo rank is one namespace, and separate ranks are separate namespaces.
-So the applications in a namespace share one rank as the applications on a box do, and one arriving in a namespace takes the rank its applications carry, or is pending where they carry none (see [GRP](../servers/groups.md), "Environments").
-Within a namespace each central and each facility has its own Postgres instance and its own workloads per duty, with no database or workload shared between duties or between applications.
-So a namespace's contents map onto applications one for one, each with its own set of workloads and its own database.
+A namespace holds one environment: one group's applications at one rank.
+Separate ranks of one group are separate namespaces.
+An application arriving in a namespace MUST take the rank the applications in that namespace carry, or be pending where they carry none (see [GRP](../servers/groups.md#environments)).
 
-## A cluster is a host
+Within a namespace, each central and each facility has its own Postgres instance and its own workloads per duty.
+No database and no workload is shared between duties or between applications.
+A namespace's contents map onto applications one for one, each with its own set of workloads and its own database.
 
-A cluster hosts the applications scheduled across it, standing where a machine stands for an application installed on a box (see [FLT](../servers/overview.md#cardinality)).
-An application on a cluster has no machine, so it reports and presents no machine facts, and the checks about what it runs on are the cluster's rather than a box's.
+## Kubernetes cluster as host
 
-One cluster carries applications of many groups at once, so a cluster belongs to no group itself.
-An application on a cluster takes its group from the namespace it is deployed in, a namespace being one group at one rank.
+A Kubernetes cluster is a [host](../servers/overview.md#host).
+Canopy MUST hold an application on a Kubernetes cluster as it holds any application, with the same check state, health, incidents and operator controls (see [CHK](checks.md)).
+The machine facts of an application on a Kubernetes cluster are defined by [FLT](../servers/overview.md#cardinality), and the target of a check about its host by [CHK](checks.md#targets).
 
-Canopy learns a cluster's applications from what its relay reports, as it learns every application (see [FLT](../servers/overview.md#application-creation)).
-The relay names each by a key of its own choosing which is stable across its reports, and Canopy correlates the application by its cluster, that key and its type, exactly as it correlates an application reported on a machine (see [STA](../public-server/statuses.md), "Identifying an application").
-So an operator never enters a cluster's applications, and there is no picker to keep in step with what is deployed.
+An application on a Kubernetes cluster MUST take its group from the namespace it is deployed in.
 
-A namespace that goes away takes its applications' reports with it, so they become unreachable and remain until an operator archives them, which is what happens to any application that stops being reported.
+Canopy MUST learn the applications on a Kubernetes cluster from the reports of its Kubernetes cluster relay, under the rules of [FLT](../servers/overview.md#application-creation).
+A Kubernetes cluster relay MUST name each application by a key of its own choosing that is stable across its reports.
+Canopy MUST correlate the application by its Kubernetes cluster, that key and its type, as it correlates an application reported on a machine (see [STA](../public-server/statuses.md#identifying-an-application)).
 
-## The relay in each cluster
+## Kubernetes cluster relay connection
 
-Canopy reads a cluster through a relay Canopy runs inside that cluster, rather than by reaching the cluster's Kubernetes API itself.
-The relay holds the permissions for its cluster, and it opens its connection to Canopy outward, so Canopy holds no credential to the cluster and the cluster accepts no connection from Canopy.
-Canopy's authority over a cluster is therefore the set of requests its relay answers, each scoped to what a check or an operator action needs, rather than a set of permissions over the cluster's objects.
+Canopy MUST read a Kubernetes cluster only through the Kubernetes cluster relay running inside it.
+Canopy MUST NOT reach a Kubernetes cluster's API itself.
+The Kubernetes cluster relay holds the permissions over its Kubernetes cluster's objects.
+Canopy MUST NOT hold a credential to a Kubernetes cluster.
+A Kubernetes cluster relay MUST open its connection to Canopy outward.
+Canopy MUST NOT open a connection to a Kubernetes cluster.
 
-A relay's connection is continuous, so Canopy observes the loss of a relay directly rather than inferring it from a request failing.
-A relay is enrolled as an identity carrying the relay role and belongs to no machine, so it is created, authenticated, tracked, and revoked as any other identity is (see [DTR](../private-server/device-trust.md)).
+A Kubernetes cluster relay's connection is continuous.
+Canopy MUST observe the loss of a Kubernetes cluster relay from the connection itself, without waiting for a request to fail.
 
-### What crosses the connection
+A Kubernetes cluster relay authenticates as a [device](../overview.md#device) at the relay role, and that device belongs to no machine.
+Canopy MUST create, authenticate, track and revoke that device as it does any other (see [DTR](../private-server/device-trust.md)).
 
-The relay determines the checks of the cluster and of the applications on it, under both sources, and files the results upward.
-Everything crossing the connection is a filed check, an answer to one named question, or an action on an environment, so the cluster's objects stay in the cluster and what Canopy learns of a cluster is what its relay has already made a check of.
+### Connection content
 
-The relay holds the current state of what it watches and files a check when that check's result changes, so a condition surfaces when it arises rather than on the next turn of a polling loop.
-It also refiles what it holds periodically, so a check's state is re-established after an observation the relay missed, a relay restart, or a reconnection, rather than resting on a change it may never see.
+A Kubernetes cluster relay MUST determine the checks of its Kubernetes cluster and of the applications on it, under both of its [check sources](#check-source-subjects), and file the results with Canopy.
+A Kubernetes cluster relay MUST file a check when that check's result changes.
+A Kubernetes cluster relay MUST refile every check it holds periodically.
 
-Beyond filings, Canopy asks a relay only for what is not a check: whether the relay is connected and answering, for cluster registration, and the version of the check suite it runs (see [SELF](../private-server/self-alerts.md)).
-Each is a named answer to one question rather than a means of reading the cluster.
+A Kubernetes cluster relay MUST NOT send Canopy anything other than a filed check, an answer to one named question, or the outcome of an action Canopy asked for.
+A Kubernetes cluster relay MUST NOT send Canopy an object of its Kubernetes cluster.
 
-### Keeping a relay current
+Canopy MUST NOT ask anything of a Kubernetes cluster relay other than:
 
-Canopy names the version of the check suite each relay should be running, and a relay updates itself to the version named for it.
-So the fleet of relays follows Canopy's account of where they should be rather than being rolled cluster by cluster, which is what keeps a change to a check reaching every cluster it applies to.
+- whether it is connected and answering, for [registration](#registration);
+- the version of the check suite it runs (see [SELF](../private-server/self-alerts.md#conditions));
+- to run a named version (see [Kubernetes cluster relay version](#kubernetes-cluster-relay-version));
+- to put an environment to sleep, or to wake it (see [Putting an environment to sleep](#putting-an-environment-to-sleep)).
 
-What Canopy names is a version and never the code itself: a relay obtains its code from where its versions are published, so the most Canopy can ask of a relay is which published version to run.
-The cluster carries out the update, so a version that will not start leaves the relay already serving in place and Canopy can name an earlier one to recover from a bad release.
-A relay refuses a version below the floor it carries, so it cannot be sent back to a release already known to be bad.
-The floor is the relay's own rather than something Canopy supplies, because a floor Canopy could set is a floor Canopy could lower.
+> [!NOTE]
+> Canopy's authority over a Kubernetes cluster is this set of requests, each scoped to the needs of a check or of an operator action, and no set of permissions over the Kubernetes cluster's objects.
+
+### Kubernetes cluster relay version
+
+Canopy MUST name, for each Kubernetes cluster relay, the version of the check suite it is to run.
+A Kubernetes cluster relay MUST update itself to the version named for it.
+
+Canopy MUST name a version, and MUST NOT supply code.
+A Kubernetes cluster relay MUST obtain its code from where its versions are published.
+The Kubernetes cluster carries out the update, and a version that does not start MUST leave the Kubernetes cluster relay already serving in place.
+Canopy MAY name a version earlier than the one a Kubernetes cluster relay runs.
+
+A Kubernetes cluster relay MUST refuse a version below the floor it carries.
+Canopy MUST NOT supply or change that floor.
+
+> [!NOTE]
+> A floor Canopy could set is a floor Canopy could lower, so the floor would not hold against a Canopy sending a Kubernetes cluster relay back to a release known to be bad.
 
 ### Putting an environment to sleep
 
-Canopy can put an environment to sleep and wake it again.
-An environment is a namespace, so the action covers every application in it together and there is no sleeping one application within a namespace.
+Canopy MUST offer an administrator putting an environment on a Kubernetes cluster to sleep, and waking it.
+Canopy MUST audit each (see [AUD](../platform/audit-log.md)).
+Canopy MUST gate the action on the environment it is asked of, as it gates any action against production.
 
-An environment that has no scheduled expiry cannot be put to sleep, and its relay is what refuses the request, so the restriction holds where the expiry is known rather than resting on Canopy asking correctly.
-Canopy gates the action by what the environment is, as it gates any action against production.
-Sleeping and waking are available to admins and are audited (see [AUD](../platform/audit-log.md)).
+Putting an environment to sleep MUST cover every application in its namespace together.
+A Kubernetes cluster relay MUST refuse to put to sleep an environment that has no scheduled expiry.
 
-Whether an environment is asleep is a fact Canopy presents on the environment rather than a check, an environment asleep on purpose being nothing to grade.
-Each of its applications already carries it as the reason that application's checks are skipped (see "Checks that cannot run there").
+Canopy MUST present whether an environment is asleep on the environment, and MUST NOT hold it as a check.
+Each application in a sleeping environment MUST carry the sleep as the reason its checks are skipped (see [Absent and skipped checks](#absent-and-skipped-checks)).
 
-## Cluster registry
+## Kubernetes cluster registry
 
-Clusters are registered in Canopy through a settings page and managed in-app, not through environment variables the process reads at startup.
-A registered cluster is its relay's identity and a name: Canopy stores no connection credential for a cluster, so it holds no cluster secret to protect or rotate.
-Canopy supports several clusters at once, and reads the cluster it runs in itself through a relay like any other.
+Canopy MUST register and manage Kubernetes clusters through the operator interface, on a settings page, and MUST NOT take a registration from its own startup configuration.
+A registered Kubernetes cluster is a name and the device of its Kubernetes cluster relay.
+Canopy MUST support several registered Kubernetes clusters at once.
+Canopy MUST read the Kubernetes cluster it runs in through a Kubernetes cluster relay, as it reads any other.
 
-### Registering a cluster
+### Registration
 
-An operator names the cluster, and Canopy mints its relay's credential and returns the private key once for the operator to install into the cluster, as it does for any provisioned credential (see [DPK](../private-server/provisioned-credentials.md)).
-Registering a cluster is therefore what enrols its relay, and an operator reaches both from the one page rather than creating the identity separately.
+Canopy MUST offer an administrator the registration of a Kubernetes cluster by naming it.
+Canopy MUST trim the name and MUST refuse a blank one.
+On registration Canopy MUST mint the credential of the Kubernetes cluster's relay and return its private key once, for the administrator to install into the Kubernetes cluster, as it does for any provisioned credential (see [DPK](../private-server/provisioned-credentials.md)).
+Registration MUST create the device of the Kubernetes cluster relay, and Canopy MUST NOT require that device to be created apart from it.
 
-Canopy confirms the relay is connected and answering before the cluster is registered, so a cluster Canopy cannot read is caught as the operator adds it.
-What that confirms is that Canopy can reach the cluster's relay.
-A relay that answers while its access to the cluster is still incomplete registers, and reports what it cannot do as checks, so registration turns on the connection rather than on the cluster's permissions being right yet.
+Canopy MUST confirm that the Kubernetes cluster relay is connected and answering before it registers the Kubernetes cluster.
+Registration MUST NOT depend on the Kubernetes cluster relay's access to its Kubernetes cluster being complete.
+A Kubernetes cluster relay whose access is incomplete MUST report each thing it cannot do as a check (see [Checks determined about the substrate](#checks-determined-about-the-substrate)).
 
-### An unfinished registration is kept as a draft
+### Draft registrations
 
-A registration waits on the operator installing the credential and the relay dialling in, so it spans a gap Canopy cannot close on its own.
-An unconfirmed registration is kept as a draft, carrying the cluster's name and its relay's identity, and becomes a registered cluster when that relay connects and answers.
-The draft is what accounts for the minted identity in the meantime, so an abandoned registration leaves a record of what the identity was for rather than an identity alone.
+Canopy MUST keep an unconfirmed registration as a draft, holding the Kubernetes cluster's name and the device of its Kubernetes cluster relay.
+A draft MUST become a registered Kubernetes cluster when that Kubernetes cluster relay connects and answers.
+A draft MUST NOT host applications, be offered as an application's host, or carry checks.
 
-Only a registered cluster hosts applications, is offered as an application's host, and carries checks.
+Canopy MUST offer an administrator the re-issue of a draft's credential, and a re-issue MUST retire the credential before it.
+Canopy MUST keep a draft until an administrator removes it.
 
-## A cluster's page
+## Kubernetes cluster page
 
-A registered cluster has a page of its own, addressed beneath the fleet beside its machines (see [FLT](../servers/overview.md#navigation)).
-It presents the cluster's health, its reachability, and the checks filed against it, with the controls each check carries (see [CHK](checks.md), "Operator controls"), and it lists the applications the cluster hosts.
-A cluster's checks are read here and on no application, a cluster carrying the applications of many groups (see [CHK](checks.md), "Targets").
+The operator interface MUST give each registered Kubernetes cluster a page of its own, addressed as [FLT](../servers/overview.md#navigation) defines.
+The page MUST present the Kubernetes cluster's health, its reachability, the checks filed against it with the controls each check carries (see [CHK](checks.md#operator-controls)), and the applications the Kubernetes cluster hosts.
+The operator interface MUST NOT present a Kubernetes cluster's checks on an application (see [CHK](checks.md#each-check-is-held-at-one-grain)).
 
-The page shows how long the cluster may go unheard before it reads as unreachable, and an admin sets that there.
-A cluster's reachability is graded against that threshold like any other target's (see [CHK](checks.md), "Reachability").
+The page MUST present how long the Kubernetes cluster may go unheard before it is unreachable, and MUST offer an administrator to set it.
+Canopy MUST refuse a threshold that is not positive.
+A Kubernetes cluster's reachability is graded against that threshold as [CHK](checks.md#reachability) defines.
 
-The registry links each registered cluster to its page, and an application hosted on a cluster names the cluster on its own page, as one on a box names its machine.
-Registering a cluster and re-issuing its credential stay on the registry, which is administration rather than monitoring.
+The registry SHOULD link each registered Kubernetes cluster to its page.
+An application's page MUST name the Kubernetes cluster the application runs on.
+The operator interface SHOULD offer the registration of a Kubernetes cluster and the re-issue of its credential on the registry, apart from the Kubernetes cluster's page.
 
-An operator can re-issue a draft's credential, retiring the one before it, for a credential lost before it reached the cluster.
-A draft remains until an operator removes it.
+## Check source subjects
 
-## What each source reports
+A Kubernetes cluster relay files under two [check sources](checks.md#check-source), `alertd` and `kubernetes`.
+A check MUST belong to one of them by its subject, whether or not it has a counterpart on other hosts.
 
-A cluster's checks and its applications' checks come from two sources, divided by what each check asserts something about rather than by how Canopy comes to observe it.
+The subject of the `alertd` check source is one application: its database, its version, its API, its sync state and the duties it is to run.
+A condition about that subject MUST be the same check on a Kubernetes cluster as on a machine running the Tamanu services directly.
+A check about one application that is expressible only in Kubernetes MUST be filed under `alertd`.
 
-The `alertd` source's subject is one application: the thing that has a database, a version, an API, sync state, and a set of duties that ought to be running.
-That subject is a coherent assemblage of processes or containers however they happen to be run, so it is the same subject on a cluster as on a box running the Tamanu services directly, and a condition about it is the same check on both.
-
-The `kubernetes` source's subject is the substrate: what the cluster does with those workloads, at grains other than one application.
-Coarser than an application, such as a namespace or the cluster itself, or finer, such as a single pod that cannot be scheduled or a volume that will not bind.
-
-A check belongs to a source by its subject, not by whether it has a counterpart on other hosts.
-So a check that asserts something about one application and is only expressible in Kubernetes is an application check, reported under `alertd`, and a condition that touches a whole cluster is reported at that grain rather than against the applications that happen to run there.
+The subject of the `kubernetes` check source is the substrate.
+A substrate condition is coarser than one application, such as a namespace or the Kubernetes cluster, or finer, such as a pod that cannot be scheduled or a volume that does not bind.
+A condition of a whole Kubernetes cluster MUST be filed at that grain, and MUST NOT be filed against the applications running there.
 
 ## Checks harvested for the application
 
-Under the `alertd` source, Canopy files a cluster application's checks by running the same Tamanu check suite that Tamanu applications run elsewhere, against that application, and filing the results itself.
-The suite covers the conditions an application derives from its own database (the sync system, FHIR processing, migrations, and the rest), whether its duties are running and on the version they should be, whether its API answers, how much storage headroom it has, and its HTTP error rate.
+Under the `alertd` check source, a Kubernetes cluster relay MUST determine an application's checks by running against it the Tamanu check suite that runs for Tamanu applications on machines.
+The Kubernetes cluster relay MUST run the harvest inside the Kubernetes cluster and file the results it produces.
+The harvest MUST cover the conditions an application derives from its own database, such as the sync system, FHIR processing and migrations, whether its duties are running and on the version they are to run, whether its API answers, its storage headroom, and its HTTP error rate.
 
-Because it is the same check implementation, an application on a cluster and one that pushes its own reports share one catalog entry and one policy per check, are graded identically, and cannot drift into subtly different checks (see [CHK](checks.md), "Policy").
-A check's thresholds come from that implementation on either host, so there is no per-application threshold configuration to hold and no way for one host's thresholds to drift from another's; operators grade a check through its policy instead.
+A check harvested for an application on a Kubernetes cluster and the same check pushed for an application on a machine MUST share one catalogue entry and one policy (see [CHK](checks.md#policy)).
+A check's thresholds MUST come from the check suite on either kind of host.
+Canopy MUST NOT hold a threshold configuration per application.
 
-The relay runs the harvest inside the cluster and reports the results it produces.
-It obtains each application's database credentials from the cluster rather than from configuration Canopy holds: the namespace holds the databases and the secret backing each, and the relay reads them there.
-So a database credential and the queries the checks run against it stay within the cluster, and what crosses to Canopy is check results.
+A Kubernetes cluster relay MUST obtain each application's database credentials from the namespace, which holds the databases and the secret backing each.
+Canopy MUST NOT hold those credentials.
+A database credential, and the queries a check runs with it, MUST NOT leave the Kubernetes cluster.
 
-### Checks that cannot run there
+### Absent and skipped checks
 
-A check that has no meaning for an application on a cluster is absent from what the relay files, rather than reported as anything.
-A check is skipped where it applies to the application but could not be read on this pass, which is a different thing an operator reads differently: absent says the condition does not exist here, skipped says it exists and is currently unknown.
+A Kubernetes cluster relay MUST NOT file a check that has no meaning for an application on a Kubernetes cluster.
+A Kubernetes cluster relay MUST file as skipped a check that applies to the application and could not be read on that pass.
 
-An environment scaled to zero with its database hibernated is deliberately asleep rather than in trouble, so its applications' checks are skipped for as long as it stays that way.
-A hibernated namespace is still present and its relay still reports, so its applications stay reachable (see "Reachability").
+While an environment is scaled to zero with its database hibernated, the Kubernetes cluster relay MUST file its applications' checks as skipped.
+The Kubernetes cluster relay MUST keep reporting the applications of a hibernated namespace, and those applications remain reachable (see [Reachability](#reachability)).
 
-### The harvest reports on the application, never on the harvester
+### Harvest subject
 
-What the harvest files describes the application it names and nothing else.
-The detail it carries omits anything that describes the process which produced it: the harvester's host, operating system, uptime, network, and its own version are not the application's, and presenting one as the other would state something false about the application rather than leave a gap.
+A harvest filing MUST describe the application it names and nothing else.
+Its detail MUST NOT carry anything that describes the process that produced it: that process's host, operating system, uptime, network or version.
 
-So a figure an application on a cluster has no source for is simply not reported, and the rules for a figure nothing reports apply as they do anywhere (see [FIG](../private-server/figures.md)).
-In particular such an application presents no bestool version, having no such agent installed for it, and the version of the check suite the harvest runs is a property of the relay rather than of any application it serves (see [SELF](../private-server/self-alerts.md)).
+A figure an application on a Kubernetes cluster has no source for MUST NOT be reported, and [FIG](../private-server/figures.md) defines the treatment of a figure nothing reports.
+Canopy MUST NOT present a bestool version for an application on a Kubernetes cluster.
+The version of the check suite a harvest runs is a property of the Kubernetes cluster relay (see [SELF](../private-server/self-alerts.md#conditions)), and MUST NOT be reported as a property of an application.
 
 ## Checks determined about the substrate
 
-Under the `kubernetes` source, the relay determines checks about the substrate, what the cluster does with the workloads scheduled on it, and files each at the grain its condition holds for.
-The `kubernetes` source is filed only by a relay; no ordinary device reports it and it is reserved from the device API (see [CHK](checks.md), "Sources").
-Its checks register already reviewed, each with the policy and documentation its condition warrants.
-Its check names are Canopy's own, so each is one catalog entry fleet-wide, whichever cluster or application it is filed against (see [CHK](checks.md), "Names").
+Under the `kubernetes` check source, a Kubernetes cluster relay MUST determine checks about the substrate, and MUST file each at the grain its condition holds for.
+Canopy MUST accept the `kubernetes` check source from a Kubernetes cluster relay only (see [CHK](checks.md#sources)).
+A check of the `kubernetes` check source MUST register already reviewed, with the policy and documentation its condition warrants.
+Each of its check names MUST be one catalogue entry across the fleet, whichever Kubernetes cluster or application it is filed against (see [CHK](checks.md#names)).
 
-The relay determines these checks from the cluster's own objects, read through the cluster's API.
-So a check rests on the state of the cluster itself, not on any other monitoring system in the cluster being healthy.
+A Kubernetes cluster relay MUST determine these checks from the Kubernetes cluster's own objects, read through the Kubernetes cluster's API.
+These checks MUST NOT depend on any other monitoring system in the Kubernetes cluster.
 
-A permission the relay has not been granted makes the check that needed it broken, naming what was refused.
-A check the relay cannot read is therefore never absent: absent says the condition does not exist on this cluster, which the relay cannot know.
+Where a Kubernetes cluster relay has not been granted a permission a check needs, it MUST file that check as broken, naming the permission refused.
+A Kubernetes cluster relay MUST NOT leave absent a check it cannot read.
 
-Per application, the relay determines that the application's workloads can be placed, no pod of it being unschedulable, and that its volumes are bound.
+Per application, a Kubernetes cluster relay MUST determine that the application's workloads can be placed, no pod of it being unschedulable, and that its volumes are bound.
+A check about a namespace MUST target the namespace's group.
+A check about the Kubernetes cluster MUST target the Kubernetes cluster (see [CHK](checks.md#targets)).
 
-A check under this source can also be scoped past a single application, at either grain.
-A check about a namespace targets the group, a namespace being a group at a rank (see [CHK](checks.md), "Targets").
-A check about the cluster targets the cluster and is read there, that being the grain such a condition holds for (see [CHK](checks.md), "Targets").
+### Checks about the whole Kubernetes cluster
 
-### Checks about the whole cluster
+Each core component of a running Kubernetes cluster, such as an ingress controller, a Kubernetes operator for databases or a node provisioner, MUST have a check of its own, with its own detail and documentation.
+Where one condition holds several times over in a Kubernetes cluster, it MUST be one check with an instance for each (see [CHK](checks.md#checks-with-instances)).
 
-Each core component of a running cluster has a check of its own, detected in the way that component fails.
-An ingress controller, a database operator and a node provisioner each fail differently, report their state differently, and are repaired differently, so each is its own condition with its own detail and documentation.
-Where one condition holds several times over in a cluster, it is one check with an instance for each, graded and silenced instance by instance (see [CHK](checks.md), "Checks with instances").
+Operators reach a Kubernetes cluster's API over the tailnet, through the API proxy of the Tailscale Kubernetes operator.
+One check MUST report whether that proxy is healthy, apart from any check of the ingress that serves the applications.
+The proxy is healthy while its workload is ready and the Tailscale Kubernetes operator reports it connected to the tailnet.
+Where the proxy runs inside the Tailscale Kubernetes operator, which then reports nothing about its own tailnet connection, the check MUST read only that the Tailscale Kubernetes operator is ready, and its detail MUST say that the tailnet connection was not read.
+A Kubernetes cluster relay MUST NOT file this check for a Kubernetes cluster that runs no API proxy in either form.
 
-Operators reach a cluster's API over the tailnet, through the Tailscale operator's API proxy, and not through the ingress that serves the applications.
-So whether operators can get into a cluster is its own check: the proxy is healthy while its workload is ready and the operator reports it connected to the tailnet.
-Where the proxy runs inside the Tailscale operator rather than as proxies of its own, the operator reports nothing about its own tailnet connection, so the check reads only that the operator is ready, and its detail says the tailnet half was not read.
-A cluster running no API proxy in either form has no such check.
-A failed ingress is an outage for an application's users and says nothing about whether an operator can get in to repair it, and neither condition stands in for the other.
-
-Each of a cluster's node pools is an instance of one node pool check.
-A pool fails when it is not ready, or when the nodes it launches do not register with the cluster.
-Whether a pool's node class can launch nodes is the node class's condition and not the pool's, so a pool is graded on its own conditions apart from that, and one broken class never reads as every pool referencing it failing.
+Each node pool of a Kubernetes cluster MUST be an instance of one node pool check.
+A node pool MUST fail when it is not ready, or when the nodes it launches do not register with the Kubernetes cluster.
+Whether a node pool's node class can launch nodes is the node class's condition, and a node pool MUST NOT fail on account of it.
 
 ### Workloads broadly not running
 
-One check reports how much of a cluster's workload is running, as the share of desired replicas that are ready, summed across the cluster's Kubernetes Deployments, StatefulSets and DaemonSets and its database clusters.
-It is the cluster's own condition, not a rollup of its applications': a large share of everything failing to run has causes no single application's check describes, such as the cluster being out of capacity or unable to provision nodes, and it reports those causes whether or not any other check anticipated them.
+One check MUST report the share of a Kubernetes cluster's workload that is running: the desired replicas that are ready, summed across the Kubernetes cluster's Deployments, StatefulSets and DaemonSets and its database clusters.
+This check is the Kubernetes cluster's own condition, and MUST NOT be derived from the checks of its applications.
 
-The share counts against what each workload asks for, not the pods that exist, so a workload whose pods cannot be created at all counts as not running.
-Workloads that are not meant to be running are left out of both sides:
+The share MUST be counted against the replicas each workload asks for, so a workload whose pods cannot be created counts as not running.
+The share MUST leave out of both sides:
 
-- A workload scaled to zero asks for nothing, whether an operator scaled it or it was put to sleep with its environment.
-- A hibernated database cluster still names its instances while it has none running, so it is recognised as hibernated and left out.
-- Jobs run to completion rather than keep running, so they are not counted.
+- a workload scaled to zero, whether an operator scaled it or it was put to sleep with its environment;
+- a hibernated database cluster, which still names its instances while none is running;
+- Jobs, which run to completion.
 
-So an environment asleep contributes nothing, and putting one to sleep never reads as its workload failing.
+The check MUST grade the share in three bands: passed at 90% or above, warning from 80% up to 90%, and failed below 80%.
+Crossing back over an edge MUST take 5 points more than falling across it: a warning passes again only above 95%, and a failure lifts to a warning only above 85%.
+A share sitting on an edge MUST hold the result it last had.
 
-The check grades the share in three bands: passed at 90% or above, warning from 80% up to 90%, and failed below 80%.
-Crossing back over an edge takes 5 points more than falling across it, so a warning passes again only above 95% and a failure lifts to a warning only above 85%, and a share sitting on an edge holds the result it last had.
+The check MUST fail at once below 50%.
+The check MUST fail after 2 minutes below 70%, and after 5 minutes below 80%.
+The check MUST warn after 5 minutes below 90%.
+Each period MUST be measured from when the share went under that line and stayed under it, and the most urgent result that holds is the check's result.
+Recovery MUST take effect as soon as the share crosses back over its edge.
 
-A degradation counts sooner the deeper it goes.
-The check fails at once below 50%, fails after 2 minutes below 70% or 5 minutes below 80%, and warns after 5 minutes below 90%, each measured from when the share went under that line and stayed under it, and the most urgent that holds is the result.
-A shallow dip is what a rolling deploy looks like and passes on its own, while a deep one is not something a deploy does.
-Recovery takes effect as soon as the share crosses back over its edge.
+> [!NOTE]
+> A shallow dip is the shape of a rolling deploy and passes on its own; a deep one is not something a deploy does.
 
-The detail carries the share as a number, so an operator regrades the check through a policy rule on it rather than through any threshold setting of the relay's (see [CHK](checks.md), "Policy").
+The check's detail MUST carry the share as a number, for a policy rule to regrade the check by (see [CHK](checks.md#policy)).
 
-A relay that has just started holds none of the history a band or a hold depends on.
-Until it does, it files this check only where the result does not depend on history, which is above 95% and below 50%, and otherwise files nothing for it.
-The check keeps the state last filed in the meantime, each filing standing on its own rather than as part of a complete report, so a relay restarting never recovers the check and reopens it minutes later.
+A Kubernetes cluster relay that has just started holds none of the history a band or a period depends on.
+Until it holds that history, it MUST file this check only where the result does not depend on history, which is above 95% and below 50%, and MUST NOT file it otherwise.
+Canopy MUST keep the state last filed for this check while the Kubernetes cluster relay files nothing for it.
+A filing of this check stands on its own, and Canopy MUST NOT read it as part of a complete report.
 
 ## Reachability
 
-A cluster is reachable while its relay is reporting, and its applications are reachable while the relay is reporting them, which is the same rule every other target is held to (see [CHK](checks.md), "Reachability").
-So a relay that stops answering makes its cluster and every application on it unreachable, and each recovers as the relay resumes.
-
-Whether an application is serving, as opposed to present, is carried by its own harvested checks rather than by reachability.
+A Kubernetes cluster is reachable while its Kubernetes cluster relay is reporting on it, and an application on it is reachable while the Kubernetes cluster relay is reporting on that application, as [CHK](checks.md#reachability) defines for every target.
+Reachability MUST NOT stand for whether an application is serving, which its harvested checks carry.

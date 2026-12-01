@@ -4,90 +4,159 @@ id: APIC
 
 # Public API client crate
 
-Canopy publishes `bes-canopy-api`, a Rust client for its public API, generated from the OpenAPI document Canopy holds for that API.
-A consumer reaching Canopy from Rust depends on the published crate rather than describing the API itself, so the wire types it works with are the ones Canopy declares.
+These requirements apply to `bes-canopy-api`, the Rust client crate Canopy publishes for its public API, and to the generator that produces it.
 
-## Generated in the Canopy repository
+## Terminology
 
-The document the crate is generated from is held in Canopy's own source, so generation reads only the repository.
+### Public API document
 
-The generated source is committed alongside that document, so a change to the client's surface appears in the change that causes it and is reviewable there.
-Regenerating from an unchanged document produces an unchanged crate.
+The OpenAPI document Canopy holds for its public API.
 
-Everything generated is parsed and formatted before it is written, whether it was derived from a schema or written by the generator itself.
-One place decides how a generated struct is constructed, so the builder and the openness that make a schema's growth compatible reach every generated type; and source the generator got wrong fails generation rather than a consumer's build.
+### Client crate
+
+The published crate `bes-canopy-api`, generated from the public API document.
+
+### Request type
+
+The struct generated for one operation to carry the operation's query parameters and request body.
+
+### Ledger
+
+The generator's list of the methods published before their operation's request body could be expressed.
+
+### Transport
+
+The component a consumer supplies to send a request to Canopy and return the response.
+
+## Borrowed terms
+
+| term | meaning |
+| --- | --- |
+| operation, operation identifier, path, path item, parameter, request body, schema, reference, media type | As defined by the [OpenAPI Specification](https://spec.openapis.org/oas/latest.html). |
+| major, minor and patch version | As defined by [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). |
+| dot segment, reserved character | As defined by [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986). |
+| problem document | A problem details object as defined by [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807). |
+
+## Generation
+
+The public API document MUST be held in Canopy's repository.
+The generator MUST read nothing outside Canopy's repository.
+The generated source MUST be committed to Canopy's repository in the same change as the change to the public API document that causes it.
+The generator MUST produce an unchanged client crate from an unchanged public API document.
+
+The generator MUST parse and format all the source it emits before writing it, whether that source is derived from a schema or written by the generator itself.
+The generator MUST fail when source it emits does not parse.
+The construction rule under [Generated types](#generated-types) MUST apply to every struct the generator emits.
 
 ## One version for the document and the crate
 
-The document and the crate carry the same version, because the crate is derived from the document and its surface moves only when the document or the generator moves.
-The document declares the version and the crate takes it, so the two cannot drift apart.
+The public API document and the client crate MUST carry the same version.
+The public API document declares the version, and the generator MUST write that version into the client crate.
 
-The version describes the crate's surface.
-A change in what the generator emits raises it as a change to the document would, even where the API the document describes is untouched.
+The version describes the client crate's surface.
+A change to the source the generator emits MUST raise the version as a change to the public API document does, including where the public API itself is unchanged.
 
-The version is not an input to generation.
-A release generates the crate, judges the change against the published crate as [API](api-compatibility.md) defines, and then records the resulting version, so the version is settled after the change it describes is final.
+A release MUST generate the client crate, then judge the change against the published client crate as [API](api-compatibility.md#the-definition) defines, and then record the resulting version in the public API document.
 
-A compatible change raises the minor or patch version.
-A break raises the major version, and that raise is where the coordination [API](api-compatibility.md) requires is recorded.
+A compatible change MUST raise the minor or patch version.
+A break MUST raise the major version.
+The raise of the major version is the record of the coordination [API](api-compatibility.md#the-definition) requires.
 
-## Every operation is typed
+## Typed operations
 
-Each operation in the document has a method on the client, taking and returning types generated from the document's schemas.
-Method names are derived from the operation's path, with the verb distinguishing the methods of a path served by more than one verb, so a consumer's call sites depend on the path rather than on the order operations were generated in.
+The client MUST have one method for each operation in the public API document, taking and returning types generated from the document's schemas.
+A method's name MUST be derived from its operation's path.
+Where one path is served by more than one verb, each method's name MUST also carry its verb.
 
-An operation is reached through its generated types rather than through an untyped JSON body.
-A schema the generator cannot express is a defect in the document or in the generator, resolved there rather than by degrading that operation to untyped JSON.
-A request body or a parameter the generator cannot express is the same defect and fails generation, rather than being left off the method: a method that drops what its operation requires cannot do the thing it is named for.
-So is an operation whose identifier has no Rust form, since the type generated for it would be named after one.
-A parameter reached through a reference, or carried somewhere the client does not send, is refused on the same terms, and a parameter a path item declares for every operation under it reaches each of those operations.
+A method MUST reach its operation through generated types, and MUST NOT carry an untyped JSON body.
+The generator MUST fail on a schema it cannot express, and MUST NOT degrade the schema's operation to untyped JSON.
+The generator MUST fail on a request body or a parameter it cannot express, and MUST NOT leave either off the method.
+The generator MUST fail on an operation whose operation identifier has no Rust form.
+The generator MUST fail on a parameter declared through a reference, and on a parameter carried in a location the client does not send.
+A parameter a path item declares MUST reach every operation under that path item.
 
-A schema that is a typed object carrying arbitrary further keys generates a struct with its declared fields and a map holding the rest, so a consumer both sends and reads those further keys.
-A schema that is a map with a declared value type generates a map of that type.
+A schema that is a typed object carrying arbitrary further keys MUST generate a struct with its declared fields and a map holding the further keys.
+The generated struct MUST send and read those further keys.
+A schema that is a map with a declared value type MUST generate a map of that type.
 
-## What an operation's method takes
+## Method arguments
 
-An operation's path parameters are the arguments of its method, and everything else it carries — its request body, and its query parameters — travels in one request type generated for that operation.
-A query parameter is a field of that type rather than an argument of its own, so adding one later adds an optional property to a generated struct, which is compatible, rather than changing a method's arity, which is not.
-That type is constructed the way every generated struct is, naming only the fields a caller sets.
+A method MUST take its operation's path parameters as arguments.
+A method whose operation carries a JSON request body and no query parameter MUST take that body as one further argument, typed from the document's schema.
+A method whose operation carries a query parameter, or a request body that is not JSON, MUST take everything beyond its path parameters in one request type.
+A query parameter MUST be a field of the request type, and MUST NOT be a method argument.
 
-A parameter is typed as the document describes it rather than as the text it becomes on the wire.
-A value a caller supplies is encoded where it is placed in the query, so a value carrying reserved characters reaches Canopy as the value it was.
-A parameter a caller leaves unset is absent from the request rather than sent empty, because Canopy tells an absent parameter from an empty one.
+> [!NOTE]
+> Adding a query parameter to an operation then adds an optional field to a generated struct, which is compatible, where adding a method argument is a break.
 
-A value a caller places in the path is refused when it would decide which endpoint is called, rather than encoded.
-A value carrying a URI delimiter reroutes the request or puts parameters of its own ahead of the ones the caller asked for; a value that is a dot segment resolves a segment away without carrying a delimiter at all; a value carrying an escape reaches a server that decodes before it resolves; and an empty value collapses a segment.
-Encoding such a value instead would change what every call already written puts on the wire.
+A query parameter MUST be typed as the public API document describes it, and MUST NOT be typed as the text it becomes on the wire.
+The client MUST encode a query parameter's value where it places the value in the query, so that a value carrying reserved characters reaches Canopy unchanged.
+The client MUST leave a query parameter the caller has not set out of the request, and MUST NOT send it empty.
 
-A request body the document declares as something other than JSON is carried as the text or the bytes it is, and sent under the media type the document names.
-It is sent as it stands rather than compressed, so what Canopy digests is what the caller passed.
-Whether a caller may leave that body unset is the document's to say, except on a method whose published signature has already settled it by being unable to send one.
+> [!NOTE]
+> Canopy tells an absent parameter from an empty one.
 
-A method published before its operation's body could be expressed keeps its name and its arity, widening its last path parameter to accept that operation's request type rather than gaining an argument.
-The widened parameter accepts everything the parameter it replaced accepted, so a call written against the published signature compiles unchanged and sends what it always sent, while a caller that needs the body supplies the request type instead (see [API](api-compatibility.md)).
-The generator holds the ledger of which methods these are.
-An entry naming an operation the document no longer carries, or one that no longer carries a request to widen into, fails generation rather than reshaping the method that entry exists to hold still.
-Such a method carries nothing required beyond that path value, because its published call sites supply nothing else to put there.
-Whether a method carries a body at all is settled where it is generated rather than inferred from the size of what it carries, so a body that is present and empty still declares what it is.
+The client MUST refuse a value for a path parameter that would decide which endpoint is called, and MUST NOT encode it.
+The refused values are:
 
-## The consumer supplies the transport
+| value | effect on the request |
+| --- | --- |
+| a value containing `?`, `#`, `/` or `\` | reroutes the request, or puts parameters ahead of the caller's own |
+| a value that is a dot segment (`.` or `..`) | resolves a path segment away |
+| a value containing `%` | reaches a server that decodes before it resolves the path |
+| an empty value | collapses a path segment |
 
-The crate leaves how a request reaches Canopy to its consumer, and depends on no particular HTTP client.
-Every generated method works over whichever transport the consumer supplies.
+> [!NOTE]
+> Encoding such a value would change the bytes that every call already written puts on the wire.
 
-A transport receives a request whose target is a path, and resolves the host, the scheme, and the authentication itself.
-It returns Canopy's response as given, unsuccessful statuses included, because endpoints give particular statuses a meaning only the client can read.
-A failure to obtain any response is reported as distinct from a response that reports failure.
+The client MUST send a request body the public API document declares as other than JSON as the text or the bytes the caller passed, under the media type the document names.
+The client MUST NOT compress such a request body.
+The request type MUST let a caller leave that request body unset exactly where the public API document declares the body optional, except in the request type of a method the ledger holds, where the body MUST be optional.
+The client MUST send a request body that is present and empty as a body, under its media type.
+The client MUST send neither a body nor a media type for a request body left unset.
 
-The client turns an unsuccessful status into an error carrying that status and the body, so a consumer can branch on the status an endpoint documents.
-Where a refusal's body is a problem document, the error's message includes the reason Canopy gave, so a consumer that reports the error as text says why the request was refused and not only that it was.
-A server fault's message carries its status alone, since what Canopy says about its own fault describes its internals; the body stays on the error for a consumer that asks for it.
+> [!NOTE]
+> Canopy records a digest of such a body as it receives it, so the bytes Canopy digests have to be the bytes the caller passed.
 
-## What the generated types carry
+A method the ledger holds MUST keep its published name and its published number of arguments.
+A method the ledger holds MUST widen its last path parameter to accept its operation's request type, and MUST NOT gain an argument.
+The widened parameter MUST accept every value the parameter it replaced accepted.
+A call written against the published signature MUST compile unchanged and MUST send the request it sent before.
+The request type of a method the ledger holds MUST NOT require anything beyond that path value.
 
-A field holding a credential secret is readable but does not appear in debug output, so a consumer logging a response does not disclose it.
-A field the document describes as a timestamp is typed as a timestamp rather than as text.
+> [!NOTE]
+> The compatibility check judges the declared signature only (see [API](api-compatibility.md#surfaces-the-definition-does-not-reach)).
+> A conversion declared from `&str` alone accepts a string literal and refuses the `&String` a call site more often holds, because deref coercion does not apply through a generic parameter.
 
-A schema gaining a field leaves construction of that schema's type working for a consumer that does not set it.
+The generator MUST fail on a ledger entry naming an operation the public API document does not carry.
+The generator MUST fail on a ledger entry whose operation carries no request to widen into.
 
-The crate records the document it was generated from, so a document that changed without the version moving with it can be told from one that did not.
+## Transport
+
+The client crate MUST NOT depend on an HTTP client.
+Every generated method MUST work over whichever transport the consumer supplies.
+
+The client MUST hand a transport a request whose target is a path.
+A transport MUST resolve the host, the scheme and the authentication itself.
+A transport MUST return Canopy's response as given, including a response with an unsuccessful status.
+A transport MUST report a failure to obtain any response as distinct from a response that reports failure.
+
+> [!NOTE]
+> Endpoints give particular statuses a meaning that only the client can read, so a transport that turned an unsuccessful status into its own failure would hide it.
+
+## Unsuccessful responses
+
+The client MUST turn a response with an unsuccessful status into an error carrying that status and the response body.
+Where the body of a refusal is a problem document, the error's message MUST include the reason Canopy gave.
+The message of an error for a server fault MUST carry the status and MUST NOT carry any of the body.
+The error for a server fault MUST still carry the body.
+
+## Generated types
+
+A field holding a credential secret MUST be readable, and MUST NOT appear in debug output.
+A field the public API document describes as a timestamp MUST be typed as a timestamp, and MUST NOT be typed as text.
+
+Construction of a generated struct MUST name only the fields the caller sets.
+Construction written before a struct's schema gained a field MUST keep working for a consumer that does not set that field.
+
+The client crate MUST record the version and a digest of the public API document it was generated from.
