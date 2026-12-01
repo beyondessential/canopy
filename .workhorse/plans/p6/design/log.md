@@ -43,7 +43,7 @@ They are written into `direction-brief.md`, with what each is taken for.
 
 Design for the full unified control plane (rung 3), then judge what is realistic and useful from there. The first round's spread across the scope ladder is withdrawn. Of the old directions:
 
-- A's rung-1 rule table is described in `superseded-direction-a-rung1.md`; its mockups are in git history only.
+- A's rung-1 rule table is in git history only.
 - B left nothing.
 - C's partial principals screen is handed to its successor.
 
@@ -77,7 +77,7 @@ The four new ones:
 
 ## In flight
 
-All three directions were built: five mockups each, since removed from `.workhorse/design/mockups/p6/` and kept in git history, write-ups in `direction-{p,g,r}.md`, renders in `shots/r1/` and downscaled copies in `shots/r1-small/`. None of the three agents could view images, so each checked its own work by DOM geometry only.
+All three directions were built, five mockups each with a write-up and renders. All of it has since been removed and is in git history only. None of the three agents could view images, so each checked its own work by DOM geometry only.
 
 The fresh-eyes critic could not run: every spawn (Opus, Opus inherited, Fable) failed at start with "prompt too long", even with downscaled renders, so the cause is the subagent's starting context in this session, not the images. The user accepted the main session's read as round 1's critique (2026-11-11).
 

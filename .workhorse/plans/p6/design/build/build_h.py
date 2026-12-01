@@ -1,7 +1,8 @@
 """Builds the round-2 hybrid mockups (h-*.html) for the P6 design loop.
 
-The shell (styles, sidebar, safety-mode band) is lifted from the round-1
-p-principals.html, which matched the app's chrome, so every page shares it.
+The shell (styles, sidebar, safety-mode band) is in shell.html, lifted from
+round 1's principals mockup, which matched the app's chrome, so every
+page shares it.
 Shared pieces (role chips, the fleet rows, status chips) are one function
 each, so they read the same on every page that holds them.
 
@@ -13,7 +14,7 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[5]
 MOCKUPS = ROOT / ".workhorse/design/mockups/p6"
-BASE = (MOCKUPS / "p-principals.html").read_text()
+BASE = (pathlib.Path(__file__).parent / "shell.html").read_text()
 
 BASE_CSS = re.search(r"<style>(.*?)</style>", BASE, re.S).group(1)
 SIDEBAR = re.search(r"(<aside>.*?</aside>)", BASE, re.S).group(1)

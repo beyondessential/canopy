@@ -29,7 +29,7 @@ Write into `.workhorse/design/mockups/p6/`, prefixed `h-`. Seven files:
 
 ## Start from round 1, do not redraw
 
-Round 1 already matched the app's chrome. Copy the nearest round-1 file and edit it, rather than writing from scratch:
+Round 1 already matched the app's chrome. Copy the nearest round-1 file and edit it, rather than writing from scratch. The round 1 files are now in git history only, and the shared shell is in `build/shell.html`:
 
 - `h-principals` from `p-principals.html`
 - `h-principal` and `h-suspend` from `p-principal-detail.html`
