@@ -395,12 +395,12 @@ def releaser_page():
          "30 Sep 2026", status("revoked") + cap("by mei.tanaka, 1 Oct 2026"), True),
     ])
     held = held_roles([("releaser", "Direct", "12 Mar 2026", "2 hours ago")])
-    eff = ('<table><thead><tr><th>Permission</th><th style="width:200px">Scope</th><th style="width:200px">Role</th>'
+    eff = ('<table><thead><tr><th>Permission</th><th style="width:240px">Role</th>'
            '<th style="width:150px">Last matched</th></tr></thead><tbody>'
-           f'<tr><td>Publish versions</td><td>bestool</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
-           f'<tr><td>Publish artifacts</td><td>bestool</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
-           f'<tr><td>Read artifacts</td><td>bestool</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
-           f'<tr><td>Read versions</td><td>bestool</td><td>{role("releaser")}</td><td>5 days ago</td></tr>'
+           f'<tr><td>Publish versions</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
+           f'<tr><td>Publish artifacts</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
+           f'<tr><td>Read artifacts</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
+           f'<tr><td>Read versions</td><td>{role("releaser")}</td><td>5 days ago</td></tr>'
            '</tbody></table>')
     return (head + f + section("Credentials", creds)
             + section("Roles", held) + section("Effective permissions", eff))
