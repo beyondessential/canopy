@@ -18,7 +18,7 @@ A piece of software running on a host, known to Canopy through reports.
 
 ### Host
 
-The machine or [cluster](../monitoring/kubernetes.md) an application runs on.
+The machine or [Kubernetes cluster](../monitoring/kubernetes.md) an application runs on.
 
 ### Device
 
@@ -30,7 +30,7 @@ An application MUST run on exactly one host.
 A host MAY carry any number of applications, including none.
 
 Canopy MUST hold each fact about a machine against the machine, once, however many applications run on it.
-An application on a cluster has no machine, and Canopy MUST NOT present machine facts for it.
+An application on a Kubernetes cluster has no machine, and Canopy MUST NOT present machine facts for it.
 
 A machine MUST have at most one device.
 A device MUST belong to at most one machine.
@@ -100,8 +100,8 @@ A machine MUST belong to at most one group.
 An application on a machine MUST belong to its machine's group, and Canopy MUST NOT offer a means of setting an application's group apart from its machine's.
 Moving a machine to another group MUST move every application on it.
 
-An application on a cluster takes its group from where it is deployed (see [K8S](../monitoring/kubernetes.md#the-shape-canopy-relies-on)).
-A cluster belongs to no group.
+An application on a Kubernetes cluster takes its group from where it is deployed (see [K8S](../monitoring/kubernetes.md#the-shape-canopy-relies-on)).
+A Kubernetes cluster belongs to no group.
 
 ## Archival
 

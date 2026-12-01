@@ -51,6 +51,7 @@ There is no link, anchor or citation check in CI.
 - History notes (how something used to be shown) are cut.
 - "Operator interface", never "operator surface" or "operator UI".
 - The device role is "the admin role", kept apart from an administrator, who is an operator.
+- A term is as many words as it takes to be specific, and a generic word never carries a specific meaning: "Kubernetes cluster", "Kubernetes cluster relay", "check source", never "cluster", "relay" or "source" alone.
 - "Device" names the record that authenticates; "identity" is kept for a tailnet identity and identity tokens, never for a device.
 
 ## Gaps

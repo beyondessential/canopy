@@ -56,7 +56,7 @@ The web interface through which an operator reads and changes Canopy's records.
 
 ### Fleet
 
-The machines, clusters and applications a Canopy instance holds records of.
+The machines, Kubernetes clusters and applications a Canopy instance holds records of.
 Defined in [FLT](servers/overview.md).
 
 ### Machine
@@ -64,14 +64,14 @@ Defined in [FLT](servers/overview.md).
 A computer an operator has entered into the fleet.
 Defined in [FLT](servers/overview.md#machine).
 
-### Cluster
+### Kubernetes cluster
 
 A Kubernetes cluster whose applications Canopy monitors.
 Defined in [K8S](monitoring/kubernetes.md).
 
 ### Host
 
-The machine or cluster an application runs on.
+The machine or Kubernetes cluster an application runs on.
 Defined in [FLT](servers/overview.md#host).
 
 ### Application
