@@ -4,23 +4,45 @@ id: HST
 
 # History storage
 
-Canopy keeps three high-volume histories: every ingested status push (see [STA](../public-server/statuses.md)), every authenticated device connection, and the audit log (see [AUD](audit-log.md)).
-All three are stored in weekly ranges, so a read bounded to a recent window touches only the weeks that window covers.
+These requirements apply to the storage of Canopy's high-volume histories.
+
+## Terminology
+
+### History
+
+One of the three high-volume records Canopy keeps over time: every ingested status push (see [STA](../public-server/statuses.md)), every authenticated device connection, and the audit log (see [AUD](audit-log.md)).
+
+### Weekly range
+
+The span of storage that holds one week of one history.
+
+## Weekly ranges
+
+Canopy MUST store each history in weekly ranges.
+A read of a history bounded to a window of time MUST touch only the weekly ranges that window covers.
 
 ## Provisioning ahead
 
-A history write succeeds only while a range covering its timestamp exists, so Canopy provisions ranges ahead of time rather than at the moment first data needs one.
-Canopy keeps at least four weeks of future ranges provisioned for each history, and maintains them for as long as it is running rather than on an external schedule.
+A write to a history succeeds only while a weekly range covering its timestamp exists.
 
-Provisioning is idempotent: applied over ranges that already exist it changes nothing, so it can be run at any time and by more than one component at once.
-Provisioning a range does not block reads or writes of the history it extends — a status push, a connection record, or an audit entry is never delayed by it, and a long-running reader never delays it.
+Canopy MUST keep at least four weeks of future weekly ranges provisioned for each history.
+Canopy MUST maintain those weekly ranges for as long as it is running, and MUST NOT depend on an external schedule to do so.
+
+Provisioning MUST be idempotent, changing nothing where the weekly ranges it would create already exist.
+Canopy MUST allow provisioning to run at any time, and by more than one component at once.
+Provisioning a weekly range MUST NOT block or delay a read or a write of the history it extends.
+A long-running read of a history MUST NOT delay provisioning.
 
 ## Running short
 
-Canopy reports how much future range each history has left, and raises a self-alert (see [SELF](../private-server/self-alerts.md)) as it runs short: a warning below two weeks remaining, and a failure below one week, because a history with no range left cannot be written at all.
-The alert names each history that is short and the date its ranges run out, and clears once every history is provisioned ahead again.
+Canopy MUST report how much future range each history has left.
+Canopy MUST raise a self-alert (see [SELF](../private-server/self-alerts.md)) as a warning when a history has less than two weeks of future range left.
+Canopy MUST raise that self-alert as a failure when a history has less than one week of future range left.
+The self-alert MUST name each history that is short and the date its weekly ranges run out.
+Canopy MUST clear the self-alert once every history is provisioned ahead again.
 
 ## Recording a connection
 
-Recording an authenticated device connection is part of accepting the request, not a condition of it.
-When the record cannot be written the request proceeds regardless, and authentication does not fail on account of the history being unwritable.
+Canopy MUST record an authenticated device connection as part of accepting the request.
+When the record cannot be written, Canopy MUST let the request proceed.
+Canopy MUST NOT fail a device's authentication because the connection history cannot be written.

@@ -4,110 +4,138 @@ id: ADM
 
 # Access levels
 
-What a caller may do on the private server's operator surface is decided by their access level, at request time, from the caller's authenticated tailnet identity.
-What they may do at a given moment within that level is governed by their session's safety mode (see [SAFE](safety-modes.md)).
-This concerns human operators of the operator surface and is distinct from the device administrator role (see [DTR](device-trust.md)).
+These requirements apply to the access level an operator holds on the operator interface and the private API behind it: the levels, the sources that confer them, and their presentation to an administrator and to the caller.
+
+## Terminology
+
+### Administrator
+
+An operator at the admin access level.
+
+### PM
+
+An operator at the PM access level.
 
 ## The levels
 
-The levels are admin, PM (project manager), and all.
-They are a ladder: each includes everything the levels below it may do, and a caller's level is the highest any source gives them.
+An access level is one of admin, PM (project manager) and all, in descending order.
+Each level MUST admit everything the levels below it admit.
+A caller's level MUST be the highest that any source confers on them.
 
-- All reads the operator surface, apart from the reads other specs keep to an administrator, such as the [audit log](../platform/audit-log.md), [secret Ansible variable values](ansible/variables.md) and the [fleet query interface's access tokens](mcp.md).
-- PM also edits any group's project details (see [GRP](../servers/groups.md), "Project details"), and signs in to a Tamanu through Canopy (see [TSI](tamanu-sign-in.md)).
-- Admin does everything on the operator surface, Canopy's own settings included.
+Canopy MUST admit a caller at the all level to every read the operator interface offers, other than a read another spec keeps to an administrator, the [audit log](../platform/audit-log.md), [secret Ansible variable values](ansible/variables.md) and the [fleet query interface's access tokens](mcp.md) among them.
+Canopy MUST admit a PM to editing any group's project details (see [GRP](../servers/groups.md#project-details)) and to signing in to Tamanu (see [TSI](tamanu-sign-in.md)).
+Canopy MUST admit an administrator to every read and every change the operator interface offers, Canopy's own settings included.
 
-Every caller reaching the operator surface with a tailnet user identity holds all.
-Wherever this spec set says a thing is done by an administrator, it is done by a caller at the admin level, and where it says any operator or any tailnet user, at the all level.
+Every caller that reaches the operator interface bearing a tailnet user identity MUST hold the all level.
 
-## How a level is held
+Where Canopy's specifications name an administrator, they mean a caller at the admin level.
+Where they name an operator, or a tailnet user, without naming a level, they mean a caller at the all level.
 
-A caller holds admin or PM when either:
+The admin access level is distinct from the `admin` device role (see [DTR](device-trust.md#roles)).
+The safety mode a session's requests are held to is defined by [SAFE](safety-modes.md).
 
-- their login is on that level's list, or
-- the tailnet policy grants them that level.
+## Sources of a level
 
-The two sources are independent, and either alone suffices.
-Admin and PM each have a list of their own, which an administrator edits in Canopy; the policy-granted set is authored in the tailnet policy and not editable through Canopy.
-All has neither, since every tailnet user holds it.
+A caller MUST hold the admin level, or the PM level, where either of two sources confers it:
 
-Logins are compared ignoring case, on the lists and in the policy alike.
+- the level's list holds the caller's login;
+- the tailnet policy grants the caller the level (see [The Canopy grant](#the-canopy-grant)).
+
+Either source alone MUST suffice.
+
+Canopy MUST hold one list for the admin level and one for the PM level.
+Canopy MUST NOT offer a means of changing the tailnet policy.
+Canopy MUST compare logins ignoring case, on the lists and in the policy.
 
 ## The Canopy grant
 
-The tailnet policy confers levels through an application-capability grant.
-A grant confers a level when both hold:
+A grant in the tailnet policy confers a level where both hold:
 
-- its application capabilities include `bes.au/cap/canopy` with a value carrying that level's key set true, `admin` for admin and `pm` for PM, and
-- its destinations include the tag under which the Canopy service is published on the tailnet, `tag:server-canopy`.
+- its application capabilities include `bes.au/cap/canopy` with a value that carries the level's key set true;
+- its destinations include `tag:server-canopy`, the tag the Canopy service is published under on the tailnet.
 
-A capability value carrying no level key set true confers no level, and a value may carry several.
-A value may also carry a default homepage for the grant's sources (see [HOME](homepage.md), "The default homepage").
-The grant's sources name the principals who thereby hold the level.
-A caller covered by several grants receives a value from each.
+The key is `admin` for the admin level and `pm` for the PM level.
+A value MAY carry several level keys.
+A value that carries no level key set true MUST confer no level.
+A value MAY also carry a default homepage for the grant's sources (see [HOME](homepage.md#the-default-homepage)).
+
+A grant that confers a level MUST confer it on every caller its sources cover.
+A caller covered by several grants MUST receive a value from each.
 
 ## Resolving grant sources
 
-Each source of a level-conferring grant is resolved, against the same policy, to the callers it covers:
+Canopy MUST resolve each source of a grant that confers a level, against the policy that holds the grant, to the callers it covers:
 
-- A group resolves to its listed member logins.
-- A bare user login resolves to itself.
-- `autogroup:member` covers any caller bearing a tailnet user identity.
-- `*` covers every caller, as `autogroup:member` and `autogroup:tagged` do together.
-- `autogroup:tagged` covers any caller identified only by a device tag.
-- Any other autogroup is not resolved and covers no caller.
+| source | covers |
+| --- | --- |
+| a group | the member logins the policy lists for it |
+| a user login | that login |
+| `autogroup:member` | every caller bearing a tailnet user identity |
+| `autogroup:tagged` | every caller identified only by a device tag |
+| `*` | every caller |
+| any other autogroup | no caller |
 
-A caller holds a policy-granted level when their identity matches any resolved source of a grant conferring it.
-The operator surface admits only callers bearing a tailnet user identity, so a source resolving solely to tagged devices never yields a level in practice.
+A caller MUST hold a policy-granted level where any source of a grant conferring it covers them.
+
+> [!NOTE]
+> The operator interface admits only callers bearing a tailnet user identity, so a source that covers only tagged devices confers a level on nobody who can use it.
 
 ## Freshness and availability
 
-A level derived from the policy reflects the policy as of the most recent successful read, refreshed periodically.
-Reading the policy requires read access to the tailnet policy file.
-When the policy cannot be read, the lists remain authoritative, so a control-plane outage never withdraws a level held through a list.
-Where Canopy is not configured to read the policy, the lists alone confer levels.
+Canopy MUST resolve a caller's level afresh for each request, from the caller's tailnet user identity.
 
-A caller's level is resolved afresh for each request, so taking a level from someone takes effect at once rather than when their current session ends.
+Canopy MUST read the tailnet policy periodically, and a level derived from the policy MUST reflect the policy as of the most recent read that succeeded.
+Reading the policy requires read access to the tailnet policy file.
+While the policy cannot be read, a level held through a list MUST stand.
+Where Canopy is not configured to read the policy, the lists alone MUST confer levels.
 
 ## The permissions page
 
-The operator interface presents the levels on a permissions page under the settings' access section, one row per level, highest first, each saying what the level may do.
-Only an administrator sees the page, and only an administrator reads the lists or what the policy grants each level.
-Beside admin and PM are their two sources:
+The operator interface MUST present the levels on a permissions page under the access section of Canopy's settings.
+The page SHOULD hold one row for each level, highest first, each stating the actions the level admits.
+Canopy MUST NOT present the page, the lists or the policy's grants for a level to a caller below the admin level.
 
-- the tailnet grant, naming the capability key that confers the level and the sources the policy currently grants it to;
+Beside the admin level and the PM level the page MUST present the level's two sources:
+
+- the tailnet grant, naming the capability key that confers the level and the sources the policy grants it to;
 - the list, with the logins on it.
 
-Each source is shown as the policy writes it, with what it resolves to:
+The page MUST present each source of a grant as the policy writes it, with the callers it resolves to:
 
-- a group, with how many members it lists;
-- a bare login, as that one person;
-- `autogroup:member` and `*`, as everyone on the tailnet;
-- any other source, including a group the policy does not define, as covering no one.
+| source | presented as |
+| --- | --- |
+| a group | the number of members it lists |
+| a user login | that one person |
+| `autogroup:member` and `*` | everyone on the tailnet |
+| any other source, including a group the policy does not define | covering no one |
 
-All has no key and no list: beside it the page says that everyone on the tailnet who can reach Canopy holds it.
+Beside the all level the page MUST state that everyone on the tailnet who can reach Canopy holds it.
 
-The page explains how to grant a level on the tailnet: the capability's name, the destination tag, that a grant's sources receive every level whose key is true, and how a grant sets a default homepage.
-It says when the policy was last read, or that Canopy is not configured to read it.
+The page MUST explain how to grant a level on the tailnet: the capability's name, the destination tag, that a grant's sources receive every level whose key is true, and how a grant sets a default homepage.
+The page MUST state when the policy was last read, or that Canopy is not configured to read it.
 
-Only an administrator adds a login to a list or removes one.
-A login not shaped as a tailnet login or an email address, with text either side of one `@` and no spaces or angle brackets, is refused, since it could never match anyone.
-Adding a login issues access and removing one invalidates it, so both are graded accordingly (see [SAFE](safety-modes.md)).
-Both are audited actions, naming the level and the login (see [AUD](../platform/audit-log.md)).
+Canopy MUST offer an administrator the addition of a login to a list and its removal, and MUST refuse both to a caller below the admin level.
+Canopy MUST refuse to add a login that is not shaped as a tailnet login or an email address, with text either side of one `@` and no spaces or angle brackets.
+Adding a login issues access and removing one invalidates it, and each is graded as [SAFE](safety-modes.md#grading-the-operator-surface) defines.
+Canopy MUST audit each addition and each removal, naming the level and the login (see [AUD](../platform/audit-log.md)).
 
 ## Reporting a level to a caller
 
-A caller can ask for its own level without holding any particular one, so that a client can decide which controls to offer before attempting anything.
-The answer is the caller's level, and all for a caller holding nothing higher.
-A caller bearing no tailnet identity at all holds no level and is told so.
-A failure that is not an authorisation outcome, such as a list being unreadable, is reported as an error rather than as a lower level, because a caller cannot tell a wrongly-low answer from a real one.
+Canopy MUST answer a caller that asks for its own level, whatever level the caller holds.
+The answer MUST be the caller's level, which is the all level for a caller that no source confers a higher one on.
+Canopy MUST answer a caller that bears no tailnet user identity that it holds no level.
+Canopy MUST report a failure that is not an authorisation outcome, such as a list that cannot be read, as an error, and MUST NOT report it as a lower level.
+
+> [!NOTE]
+> A caller cannot tell a wrongly low answer from a true one.
 
 ## Presenting controls by level
 
-An operator client decides the whole session's controls from a single answer, so that every part of a page agrees about the operator's level.
-Until an answer arrives, controls beyond reading are withheld.
-Once an answer arrives it is retained for the session and refreshed periodically; a later failed refresh leaves the retained answer in place rather than withdrawing controls mid-session.
-While no answer has yet arrived and the request is failing, the client retries and tells the operator that their access level is undetermined, rather than presenting an unexplained view with no controls.
+The operator interface MUST decide the controls of a whole session from one answer to the caller's level.
+Until an answer arrives, the operator interface MUST withhold every control beyond reading.
+The operator interface MUST keep the answer for the session and MUST refresh it periodically.
+Where a refresh fails, the operator interface MUST keep the answer it holds.
+While no answer has arrived and the request for one is failing, the operator interface MUST retry, and MUST tell the operator that their access level is undetermined.
 
-A control withheld because the operator's level does not reach it is absent.
-A control the operator could use in a higher safety mode is present and blocked instead (see [SAFE](safety-modes.md)).
+The operator interface MUST leave out a control that the operator's level does not reach.
+A control the operator could use in a higher safety mode is presented as [SAFE](safety-modes.md#presenting-graded-controls) defines.
