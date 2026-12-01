@@ -60,7 +60,7 @@ The origin MUST NOT carry the configured URL's path.
 
 Canopy MUST refuse a sign-in as rate limited where the person has been issued thirty sign-in tokens in the preceding ten minutes.
 Canopy MUST refuse a sign-in as rate limited where thirty sign-in tokens have been issued for the Tamanu in the preceding ten minutes.
-Canopy MUST raise a self-alert while a person or a Tamanu is at its limit (see [SELF](self-alerts.md#conditions)).
+Canopy MUST raise a [self-alert](self-alerts.md) as a warning while a person or a Tamanu is at its limit, naming each person and each Tamanu limited.
 
 Where sign-in is refused, or Canopy cannot sign or encrypt the token, the operator interface MUST say why in the view sign-in was chosen in, and MUST NOT open a tab.
 

@@ -143,7 +143,8 @@ A document MUST read as a variable catalogue only where it is a valid JSON Schem
 Canopy MUST check a variable's value against the variable catalogue as the one property of an object, disregarding the variable catalogue's top-level `required`, and MUST assert each `format` the schema names.
 
 Canopy MUST keep, and keep using, the last document that read as a variable catalogue while the repository cannot be reached or publishes a document that does not read as one.
-Canopy raises a self-alert while either lasts (see [SELF](../self-alerts.md#conditions)).
+Canopy MUST raise a [self-alert](../self-alerts.md) as a warning once either has lasted a day, naming which of the two holds.
+That self-alert MUST clear on the next read of a document that reads as a variable catalogue.
 A failure to reach the repository MUST NOT replace a verdict that the document last published does not read as a variable catalogue.
 That verdict MUST stand until Canopy reads a document that does.
 

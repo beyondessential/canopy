@@ -125,7 +125,8 @@ When an item comes to count again, the item MUST stop being closed, and its tria
 
 Canopy MUST treat as a failed read a repository it cannot fetch, a repository with a lockfile it cannot parse, and a repository with no lockfile it can read.
 A failed read MUST leave the repository's items as they were, and MUST NOT close them.
-Canopy MUST raise a self-alert for a repository that has not been read for one day, naming the repository and the reason (see [SELF](../private-server/self-alerts.md)).
+Canopy MUST raise a [self-alert](../private-server/self-alerts.md) as a warning while any repository has not been read for one day, naming each such repository and the reason.
+That self-alert MUST clear once each repository it names has been read again.
 
 > [!NOTE]
 > A repository with no lockfile Canopy can read looks the same from outside as a repository with no dependencies.

@@ -54,6 +54,7 @@ The passphrase of a group whose backup configuration is still provisioning (see 
 An escrow is whole when it was written with no value left out.
 
 Where an escrow could not be written, or was written with values left out, Canopy MUST raise a [self-alert](../private-server/self-alerts.md) naming the values that are missing.
+Canopy MUST register that self-alert's check with a ceiling of warning.
 That self-alert MUST recover on the next escrow written whole.
 
 While the escrow is not whole, Canopy MUST retry it hourly, without waiting out its cadence.

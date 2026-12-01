@@ -100,7 +100,21 @@ The operator interface MUST present a signing key as signing, a removable key as
 The operator interface MUST present each key with the time it was first served, the time it last signed within the last ninety days, and the number of tokens it signed in the last thirty days, to two significant figures.
 Canopy MUST derive those figures from the audit log's entries for tokens issued (see [IDT](../public-server/identity-tokens.md#recording) and [TSI](tamanu-sign-in.md#recording)).
 
-Canopy MUST raise a self-alert on the documents served at the issuer and on a configuration in which no key can sign, as [SELF](self-alerts.md#identity-provider-documents) defines.
+Canopy MUST raise a [self-alert](self-alerts.md) when the documents served at the identity provider's issuer cannot be fetched, name a different issuer, or carry a key set that differs from the configured signing keys, and when no configured key can sign.
+
+The self-alert MUST fail when no configured key can sign, and MUST say why.
+The self-alert MUST fail when relying parties cannot verify the tokens Canopy signs: when the documents cannot be fetched, name a different issuer, or omit the key that signs.
+The self-alert MUST warn when the key set differs in any other way.
+The self-alert MUST warn when a configured key has never been read from the key service.
+Canopy MUST raise documents that cannot be fetched only once they have stayed so for a few minutes.
+
+The self-alert's detail MUST name the keys configured and not served, the keys served and not configured, and, by its reference, each key never read.
+The operator interface MUST lead from each of them to the identity provider settings.
+The self-alert MUST clear when the documents served match the configuration again and a key can sign.
+
+> [!NOTE]
+> A key set that differs otherwise leaves signing unaffected.
+> A key never read can be neither served nor compared, so a mistyped key reference shows as this warning.
 
 ## Relying parties
 

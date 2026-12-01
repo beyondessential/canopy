@@ -116,6 +116,9 @@ An issue held against a group or Canopy as a whole MUST carry no location.
 The list MUST show at most five issues, and MUST count any beyond those at its end.
 A reminder MUST lead with how long the incident has been open.
 
+Where Canopy gives up delivering a notification, it MUST raise a [self-alert](../private-server/self-alerts.md) as a failure, naming the notification's kind, its incident target and the last error.
+That self-alert MUST stay active until an operator resolves it.
+
 ## Resolution
 
 Canopy MUST offer an [administrator](../overview.md#administrator) to resolve an incident, open or closed, recording the administrator and a reason.

@@ -70,7 +70,7 @@ A token MUST be minted with no grant unless the administrator chooses one.
 Canopy MUST NOT change a token's grants after minting.
 The token list MUST present each token's grants.
 
-Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-expiry` under the `canopy` check source, from fifteen days before an unrevoked token expires until the token is revoked.
+Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-expiry` under the `canopy` check source, as a failure, from fifteen days before an unrevoked token expires until the token is revoked.
 
 ## Reads and writes
 

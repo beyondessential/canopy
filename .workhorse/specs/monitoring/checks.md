@@ -378,13 +378,20 @@ A target MUST present as never reported only where nothing has ever reported abo
 For each catalogue entry, Canopy MUST track when its check was most recently reported on any target.
 
 Canopy MUST surface to operators, as a candidate for decommissioning, a catalogued check not reported anywhere for seven days.
-Canopy MUST raise a Canopy-wide warning for a catalogued check not reported anywhere for thirty days (see [SELF](../private-server/self-alerts.md#conditions)).
+Canopy MUST raise a [self-alert](../private-server/self-alerts.md) as a warning while any catalogued check has gone unreported anywhere for thirty days.
 Canopy MUST leave out of both a check whose check namespace names an application type absent from the live fleet.
 Canopy MUST NOT leave out a check of the machine or the flat check namespace on that ground.
 
 > [!NOTE]
 > Both signals are about a check source falling silent.
 > No report is possible of a check whose application type has left the fleet, whatever an operator does.
+
+The self-alert for checks gone unreported MUST name each such check by its check source, its check namespace and its name, and each MUST lead to that check's own policy, where the check is decommissioned.
+That self-alert MUST clear once no such check remains, each having been decommissioned or reported again.
+
+> [!NOTE]
+> A check's name alone can belong to several catalogue entries.
+> Resolving the self-alert does not clear the condition.
 
 Canopy MUST NOT decommission a check other than at an administrator's request.
 Decommissioning MUST retire the check across the fleet.
