@@ -103,6 +103,8 @@ const OP_BACKOFF: Backoff = Backoff::new(
 pub enum OpKind {
 	Maintenance,
 	Inspection,
+	/// A WAL archive inspection run between repository inspections.
+	WalInspection,
 }
 
 /// Per-(group, op) retry backoff for failing kopia ops.

@@ -18,6 +18,7 @@
 
 use std::{collections::HashSet, time::Duration};
 
+use anyhow::Context as _;
 use commons_servers::backup_jobs::{
 	JobKind, SharedBackupConfig, backup_bucket_billing_tags, effective_retention_for_group,
 	slot_deadline_due,
@@ -302,7 +303,16 @@ fn spawn_maint(worker: &Worker, config: ServerGroupBackupConfig, kind: Maintenan
 			}
 		};
 
-		let result = run_maint_op(&worker, &config, kind).await;
+		// The archives are kept to what their base backups need once kopia has
+		// applied the repository's retention, as one maintenance run.
+		// spec: BKJ#maintenance
+		let result = match run_maint_op(&worker, &config, kind).await {
+			Ok(outcome) => super::wal::prune_group(&worker, &config)
+				.await
+				.map(|()| outcome)
+				.context("WAL archive retention"),
+			Err(e) => Err(e),
+		};
 		// Feed the retry backoff before anything that can early-return, so a
 		// group whose op always fails can't keep re-spawning every tick and
 		// monopolising the concurrency permits.

@@ -28,3 +28,4 @@ pub mod rotation;
 pub mod s3_metrics;
 pub mod storageconfig;
 pub mod tag_reconcile;
+pub mod wal;

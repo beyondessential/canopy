@@ -104,6 +104,12 @@ fn spawn_inspect(worker: &Worker, config: ServerGroupBackupConfig) {
 				} else {
 					info!(group = %group_id, "inspection complete (verify_ok={})", outcome.verify_ok);
 				}
+				drop(db);
+				// The archives' base backups are read from the inventory just
+				// recorded, so they are inspected after it.
+				if let Err(e) = super::wal::inspect_group(&worker, &config).await {
+					error!(group = %group_id, "WAL archive inspection failed: {e:#}");
+				}
 			}
 			Err(e) => {
 				// A hard inspect failure means we don't know the verify state, so we
@@ -115,6 +121,27 @@ fn spawn_inspect(worker: &Worker, config: ServerGroupBackupConfig) {
 					.backoffs
 					.failed(group_id, OpKind::Inspection, Timestamp::now());
 				error!(group = %group_id, "inspection failed: {e:#}");
+			}
+		}
+	});
+}
+
+/// Inspect a group's WAL archives alone, between its repository inspections.
+fn spawn_wal_inspect(worker: &Worker, config: ServerGroupBackupConfig) {
+	let Some(guard) = worker.try_claim(config.group_id) else {
+		return;
+	};
+	let worker = worker.clone();
+	task::spawn(async move {
+		let _guard = guard;
+		let group_id = config.group_id;
+		match super::wal::inspect_group(&worker, &config).await {
+			Ok(()) => worker.backoffs.succeeded(group_id, OpKind::WalInspection),
+			Err(e) => {
+				worker
+					.backoffs
+					.failed(group_id, OpKind::WalInspection, Timestamp::now());
+				error!(group = %group_id, "WAL archive inspection failed: {e:#}");
 			}
 		}
 	});
@@ -190,6 +217,18 @@ async fn tick(worker: &Worker) -> Result<(), String> {
 			&& !due_after_maint
 			&& !slot_deadline_due(c.group_id, window, last_inspected, now)
 		{
+			// The repository is not due, but its WAL archives may be: they are
+			// inspected daily so the gap and reconcile detections keep up.
+			let wal_due = super::wal::inspection_due(&mut db, c.group_id, now)
+				.await
+				.map_err(|e| e.to_string())?;
+			if wal_due
+				&& !worker
+					.backoffs
+					.blocked(c.group_id, OpKind::WalInspection, now)
+			{
+				spawn_wal_inspect(worker, c.clone());
+			}
 			continue;
 		}
 		// Due, but still cooling off from a failed inspection. A hard inspect
