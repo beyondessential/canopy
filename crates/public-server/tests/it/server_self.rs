@@ -215,7 +215,7 @@ async fn a_row_stored_as_server_reads_as_the_machine_role() {
 /// The machine an identity belongs to is resolved where it is needed, and the
 /// resolution is the identity's alone: a machine identity resolves the box it
 /// was enrolled as, whatever else is on the fleet.
-// spec: FLT#identity-resolution
+// spec: FLT#machine-resolution
 #[tokio::test(flavor = "multi_thread")]
 async fn a_machine_gated_route_resolves_the_machine_from_the_identity() {
 	commons_tests::server::run_with_device_auth(
@@ -252,7 +252,7 @@ async fn a_machine_gated_route_resolves_the_machine_from_the_identity() {
 /// An admin credential is not a box, so nothing resolves a machine for it. It
 /// still passes an admin-gated route, which has no business with the
 /// association and never asks for it.
-// spec: FLT#identity-resolution
+// spec: FLT#machine-resolution
 #[tokio::test(flavor = "multi_thread")]
 async fn an_admin_identity_resolves_no_machine() {
 	commons_tests::server::run_with_device_auth(

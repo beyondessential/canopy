@@ -2489,7 +2489,7 @@ pub async fn stats(
 	// the standard lookback so a restore-only group (no runs) still shows rows.
 	// An identity belongs to a machine, so this maps a device to the box it
 	// authenticates rather than to a workload on it.
-	// spec: FLT#identity-resolution
+	// spec: FLT#machine-resolution
 	let device_to_machine: std::collections::HashMap<Uuid, Uuid> = machines
 		.iter()
 		.filter_map(|m| m.device_id.map(|d| (d, m.id)))

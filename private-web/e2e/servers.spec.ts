@@ -302,7 +302,7 @@ test.describe("the machine's edit form", () => {
 
 	// The identity belongs to the box and is bound by enrolment, not by
 	// editing a form — so it is offered on neither section.
-	// spec: FLT#identity-resolution
+	// spec: FLT#machine-resolution
 	test("offers no identity field", async ({ page, sql }) => {
 		const device = await seedDevice(sql);
 		const server = await seedServer(sql, {

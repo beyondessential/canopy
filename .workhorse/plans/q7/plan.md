@@ -21,7 +21,7 @@ There is no link, anchor or citation check in CI.
 - [x] Add CI: offline link and anchor check over specs, and a code citation check; fix the six broken citations
 - [ ] Add the spec style check (ids, em-dashes, keywords in notes) once the rewrite has cleared the corpus
 - [ ] Pilot one spec and iterate on the voice until signed off; record each convention below (FLT drafted, awaiting sign-off)
-- [ ] Terminology sweep across all specs
+- [ ] Terminology sweep across all specs, including each remaining "identity" that means a device
 - [ ] Id and heading renames as one sweep across specs, code citations, AGENTS.md files
 - [ ] Voice rewrite, one spec per commit
 - [ ] Final check per the spec voice checklist; report gaps resolved and open
@@ -35,7 +35,7 @@ There is no link, anchor or citation check in CI.
 5. The public (device) API's request and response shapes go in tables in the specs; the private API is described by behaviour.
 6. Folder overviews only where the rewrite finds a claim no sibling owns.
 7. Where spec and code disagree and the code decided, the spec follows the code; plain bugs are fixed on this card, one commit each; questions of intent go to the user.
-8. Pilot: "Machines, applications, and identities" (FLT).
+8. Pilot: "Machines, applications, and devices" (FLT).
 9. Areas are reorganised by subject, as one sweep with the id renames; a family moved into a folder of its own takes a shared prefix, proposed with the layout.
 
 ## Conventions settled
@@ -61,4 +61,5 @@ There is no link, anchor or citation check in CI.
 - FLT said a machine without a name stays editable; the database requires a non-blank name on every machine. Resolved against the code.
 - FLT said an enrolment ticket is issued on creation; the code issues one on an administrator's request, each invalidating the last, and lets creation attach a tailnet node. Resolved against the code.
 - Issue notes have no spec home: MCP cites a "Notes" section of CHK that does not exist, and the issue-note audit action cited a heading that never existed (re-pointed to INC "Resolution"). Open.
-- The pilot and the root glossary define identity with a role, where the data model puts the role on the device; FLT's uses of "identity" need checking against which of the two each means. Open: definitions to confirm.
+- The pilot, the root glossary and DTR gave identity the role the data model puts on the device. A device holds a role and belongs to at most one machine; its identity is its active keys and tailnet identity; DTR defines both. Resolved with the user.
+- Device roles other than machine (releaser, backup-restore, relay, admin) correspond to no machine, which is how device and identity came to be conflated. Noted for the DTR rewrite.

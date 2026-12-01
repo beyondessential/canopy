@@ -79,10 +79,15 @@ Defined in [FLT](servers/overview.md#host).
 A piece of software running on a host, known to Canopy through reports.
 Defined in [FLT](servers/overview.md#application).
 
+### Device
+
+A record that authenticates to Canopy, holding a role.
+Defined in [DTR](private-server/device-trust.md#device).
+
 ### Identity
 
-A credential that authenticates to Canopy.
-Defined in [FLT](servers/overview.md#identity).
+The active keys and tailnet identity a device authenticates by.
+Defined in [DTR](private-server/device-trust.md#identity).
 
 ### Group
 
