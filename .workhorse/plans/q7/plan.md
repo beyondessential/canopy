@@ -45,6 +45,7 @@ There is no link, anchor or citation check in CI.
 - "Operator" means a person. The restore operator is named PGRO in prose, in specs and in `crates/pgro/AGENTS.md`; the crate, binary and paths keep `pgro`, being identifiers.
 - Section references are anchor links, `[FLT](../servers/overview.md#naming)`, never a quoted heading.
 - The scope sentence opens "These requirements apply to …".
+- A requirement binds Canopy, never a person's choices: "Canopy MUST offer …", not "The operator MAY …"; a write names the access level it needs.
 - A creation rule is a prohibition on the creator: "Canopy MUST NOT create a machine other than at an operator's request".
 - A justification inline on a requirement ("…, since enrolment binds it") is cut, or moved to a note where it constrains a re-implementer.
 - A claim another spec owns is linked, not restated: ranks and environments in GRP, DNS name exclusivity in DNS, type tags in APP, roles in DTR.
@@ -58,5 +59,6 @@ There is no link, anchor or citation check in CI.
 
 - FLT said every machine sits in a group; the code and GRP let a machine belong to none. Resolved against the code.
 - FLT said a machine without a name stays editable; the database requires a non-blank name on every machine. Resolved against the code.
+- FLT said an enrolment ticket is issued on creation; the code issues one on an administrator's request, each invalidating the last, and lets creation attach a tailnet node. Resolved against the code.
 - Issue notes have no spec home: MCP cites a "Notes" section of CHK that does not exist, and the issue-note audit action cited a heading that never existed (re-pointed to INC "Resolution"). Open.
 - The pilot and the root glossary define identity with a role, where the data model puts the role on the device; FLT's uses of "identity" need checking against which of the two each means. Open: definitions to confirm.

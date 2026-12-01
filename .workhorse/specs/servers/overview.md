@@ -38,10 +38,11 @@ An identity of any role other than machine belongs to no machine.
 
 ## Machine creation
 
-Canopy MUST NOT create a machine other than at an operator's request.
-The operator MAY place the machine in a group and MAY give it a rank as they create it.
+Canopy MUST NOT create a machine other than at an administrator's request.
+Canopy MUST offer each of the new machine's group, rank, location, silence threshold, monitored setting, notes and tags as optional, and whether its going unreachable alerts (see [CHK](../monitoring/checks.md#reachability)).
+Canopy MUST offer to name a tailnet node for the new machine, which it attaches as [tailnet attachment](../private-server/device-trust.md) describes.
 
-Canopy MUST issue an enrolment ticket for each machine an operator creates.
+Canopy MUST issue an enrolment ticket for a live machine at an administrator's request, and issuing one MUST invalidate any ticket issued for that machine before.
 A machine is enrolled once its agent presents that ticket (see [DTR](../private-server/device-trust.md)).
 
 The operator interface MUST present a machine that has not yet reported as not yet checked in, and MUST NOT present it as an error.
@@ -64,10 +65,11 @@ An application absent from its host's reports becomes unreachable (see [CHK](../
 
 ## Naming
 
-Every machine MUST have a name, given by the operator who creates it.
+Every machine MUST have a name.
 Canopy MUST trim a machine's name and MUST refuse one that is blank, on creation and on every edit.
 
-An application's name is optional, and is set by an operator.
+An application's name is optional, and Canopy MUST offer an administrator to set and to clear it.
+Canopy MUST trim an application's name, and MUST treat a blank one as cleared.
 Canopy MUST NOT take an application's name from a report.
 The operator interface MUST present an application with no name as the sentence case of its type, so an application of type `tamanu-central` reads as "Tamanu central".
 
@@ -106,7 +108,7 @@ A Kubernetes cluster belongs to no group.
 ## Archival
 
 Canopy MUST archive a machine or an application in place of deleting it, and MUST keep an archived record and its history.
-An operator MAY archive an application on its own.
+Canopy MUST offer an administrator the archival of an application apart from its machine.
 Archiving a machine MUST archive every application on it.
 
 An archived machine or application leaves the live fleet.
