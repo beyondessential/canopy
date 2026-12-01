@@ -360,7 +360,7 @@ async fn passphrase_mode_requires_a_passphrase() {
 			.post("/api/backups/create")
 			.json(&serde_json::json!({
 				"server_group_id": group_id,
-				"bucket": "b",
+				"bucket": "existing-b",
 				"target_role_arn": "arn",
 				"maintenance_role_arn": "maint-arn",
 				"mode": "passphrase",
@@ -373,7 +373,7 @@ async fn passphrase_mode_requires_a_passphrase() {
 			.post("/api/backups/create")
 			.json(&serde_json::json!({
 				"server_group_id": group_id,
-				"bucket": "b",
+				"bucket": "existing-b",
 				"target_role_arn": "arn",
 				"maintenance_role_arn": "maint-arn",
 				"mode": "passphrase",
@@ -1606,6 +1606,47 @@ async fn upsert_refuses_a_shared_placement_group() {
 			"expected the placement-guard message, got: {}",
 			resp.text()
 		);
+	})
+	.await;
+}
+
+/// Creating an external configuration probes the bucket, and its contents choose
+/// the mode: a bucket holding unrelated content is refused, and so is a mode the
+/// bucket does not call for.
+// spec: BKO#setup-and-the-passphrase
+#[tokio::test(flavor = "multi_thread")]
+async fn create_probes_the_bucket_and_refuses_a_mismatched_mode() {
+	commons_tests::server::run(async |mut conn, _public, private| {
+		let group_id = seed_group(&mut conn).await;
+		let create = |bucket: &'static str, mode: &'static str| {
+			serde_json::json!({
+				"server_group_id": group_id,
+				"bucket": bucket,
+				"target_role_arn": "arn",
+				"maintenance_role_arn": "maint-arn",
+				"mode": mode,
+				"passphrase": "an-existing-repo-passphrase",
+			})
+		};
+
+		for (bucket, mode) in [
+			("other-content", "from_birth"),
+			("other-content", "passphrase"),
+			("existing-repo", "from_birth"),
+			("fresh", "passphrase"),
+		] {
+			private
+				.post("/api/backups/create")
+				.json(&create(bucket, mode))
+				.await
+				.assert_status_conflict();
+		}
+
+		private
+			.post("/api/backups/create")
+			.json(&create("existing-repo", "passphrase"))
+			.await
+			.assert_status_ok();
 	})
 	.await;
 }

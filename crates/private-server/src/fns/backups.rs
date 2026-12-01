@@ -1062,10 +1062,13 @@ pub async fn list(
 
 /// Register a new external (bring-your-own-account) backup configuration.
 ///
-/// This only records the configuration, in a provisioning state; it does not
-/// create the backup repository itself — call the `/backups/create_repo`
-/// endpoint next. Returns 409 if the group already has a backup
-/// configuration, or 404 if the group doesn't exist.
+/// Probes the bucket first, and refuses a mode its contents do not call for:
+/// from-birth needs an empty bucket, passphrase mode an existing repository,
+/// and other content is refused either way. This only records the
+/// configuration, in a provisioning state; it does not create the backup
+/// repository itself — call the `/backups/create_repo` endpoint next. Returns
+/// 409 if the group already has a backup configuration, or 404 if the group
+/// doesn't exist.
 #[utoipa::path(
 	post,
 	path = "/create",
@@ -1091,6 +1094,52 @@ pub async fn create(
 	let kube = state.kube.as_ref().ok_or_else(|| {
 		AppError::Upstream("secret store not configured; cannot create repo passphrase".into())
 	})?;
+
+	// The bucket's contents choose the mode: an empty bucket is created from
+	// birth, one holding a repository is connected to with its passphrase, and
+	// one holding anything else is not written over.
+	// spec: BKO#setup-and-the-passphrase
+	{
+		use crate::backup_probe::ProbeState;
+		let probe = state
+			.prober
+			.probe(
+				&args.bucket,
+				&args.prefix,
+				args.region.as_deref(),
+				&args.maintenance_role_arn,
+				Some(&args.target_role_arn),
+			)
+			.await?;
+		match (probe.state, args.mode) {
+			(ProbeState::Empty, BackupRepoMode::FromBirth)
+			| (ProbeState::KopiaRepo, BackupRepoMode::Passphrase) => {}
+			(ProbeState::Empty, BackupRepoMode::Passphrase) => {
+				return Err(AppError::Conflict(
+					"the bucket is empty, so there is no repository to connect to; create one from birth"
+						.into(),
+				));
+			}
+			(ProbeState::KopiaRepo, BackupRepoMode::FromBirth) => {
+				return Err(AppError::Conflict(
+					"an existing kopia repository is here; connect to it with its passphrase"
+						.into(),
+				));
+			}
+			(ProbeState::OtherContent, _) => {
+				return Err(AppError::Conflict(
+					"bucket/prefix holds other (non-kopia) content; Canopy won't write over it"
+						.into(),
+				));
+			}
+			(ProbeState::Inaccessible, _) => {
+				return Err(AppError::Upstream(format!(
+					"cannot access the bucket: {}",
+					probe.error.unwrap_or_else(|| "unknown error".into())
+				)));
+			}
+		}
+	}
 
 	// Canopy owns the passphrase Secret for both modes: generate one for
 	// from-birth, take the operator's for passphrase mode.
