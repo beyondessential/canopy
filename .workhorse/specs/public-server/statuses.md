@@ -4,143 +4,273 @@ id: STA
 
 # Status reporting
 
-Agents report by pushing statuses to the device API.
-A status is one source's complete current picture of a machine and the applications on it: their health checks and their results, plus the detail each carries.
-What Canopy does with the checks is the check-state model (see [CHK](../monitoring/checks.md)).
+These requirements apply to the status push of the device API: its request and response, the correlation of the applications a push describes, and the formats Canopy accepts.
+
+## Terminology
+
+### Status
+
+One [check source](../monitoring/checks.md#check-source)'s complete current picture of a machine and the applications on it: their health checks, the result of each, and the detail each carries.
+
+### Target report
+
+The part of a status that describes one machine or one application.
+
+### Unified push
+
+A status in which the material of a machine and of its application is not separated.
+
+### Legacy push
+
+A status that carries no health checks at all.
 
 ## Push
 
-A status is pushed to the machine it describes; the caller must present that machine's enrolled identity, or an identity holding the admin role.
+A check source pushes a status with `POST /status/{server_id}`, where `server_id` is the identifier of the machine the status describes.
+Canopy MUST accept a status for a machine only from the [device](../overview.md#device) that belongs to that machine, or from a device holding the admin role.
 
-The payload carries:
+The request body is a JSON object:
 
-- **source** — the name of the reporter pushing this status.
-  Transitionally optional: a push without a source is attributed to `alertd`.
-  The field will become mandatory; new reporters must send it.
-  The reserved source names (see [CHK](../monitoring/checks.md), "Sources") are rejected.
-- **machine** — the machine's health checks and its detail.
-- **applications** — the applications the reporter found, each with its own health checks and detail, and the capabilities the reporter declares for it.
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `source` | string | no | the name of the check source pushing the status |
+| `healthy` | boolean | no | the check source's own overall verdict on the machine |
+| `machine` | object | no | the [target report](#health-and-detail) of the machine |
+| `applications` | object | no | the applications the check source found, keyed as [Identifying an application](#identifying-an-application) defines |
+| `health` | array | no | the health checks of a [unified push](#transitional-unified-pushes) |
+| any other member | any | no | a detail field of a unified push or of a [legacy push](#legacy-pushes) |
 
-Per the check-state model, the push is the source's whole truth for each target it describes: checks omitted from it are recovered, and other sources' checks are unaffected.
+Canopy MUST refuse a `source` that is not a non-empty string, and a `source` that is a reserved name (see [CHK](../monitoring/checks.md#sources)).
+Canopy MUST attribute a push that carries no `source` to `alertd`.
+A check source other than `alertd` MUST send `source`.
 
-The source's ingest mode (see [CHK](../monitoring/checks.md), "Source policy") gates the push: an `allow` source is ingested as above; an `ignore` source's push is accepted but recorded nowhere, its checks and detail discarded; a `deny` source's push is rejected.
-Gating is per source, so other sources on the same machine are unaffected.
+Canopy MUST refuse a `healthy` that is not a boolean, and MUST take an absent `healthy` as `true`.
+Canopy MUST record `healthy` with the status, and MUST NOT read it in grading a check or in any decision about an incident.
 
-Every ingested push is recorded in full as status history, held as described by the history-storage rules (see [HST](../platform/history-storage.md)).
-A push is recorded once per target it describes, each record carrying that target's own checks and detail, so what a target last reported is answerable for that target alone.
+Canopy MUST read `applications` only in a push that carries `machine`.
+In a push that carries `machine`, Canopy MUST NOT read `health` or any member outside the table.
+
+A status is its check source's complete set of checks for each target it describes, as [CHK](../monitoring/checks.md#reporting-semantics) defines.
+
+The ingest mode of the check source (see [CHK](../monitoring/checks.md#source-policy)) gates the push:
+
+| ingest mode | treatment of the push |
+| --- | --- |
+| `allow` | Canopy MUST ingest it |
+| `ignore` | Canopy MUST accept it and MUST NOT record any of it: not its checks, not its detail, and not an application it names |
+| `deny` | Canopy MUST reject it, with status 403 |
+
+Canopy MUST answer an ignored push with the [response](#response) it gives any push.
+The gate applies per check source, and MUST NOT affect another check source's pushes for the same machine.
+
+Canopy MUST record every ingested push in full as status history, held as [HST](../platform/history-storage.md) defines.
+Canopy MUST record a push once per target it describes, each record carrying that target's own checks and detail.
 
 ## Health and detail
 
-Wherever the payload describes a machine or an application, it does so the same way: a set of health checks, and a `detail` object.
+A target report describes a machine or an application:
 
-A health check carries its name, its own `detail` object, and either exactly one result (`passed`, `warning`, `failed`, `broken`, or `skipped`) or a set of instances.
-The set of checks may be empty, meaning the source currently has no checks for that target — which recovers every check it previously reported for it.
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `health` | array of health checks | no | the check source's checks for this target |
+| `detail` | object | no | every field the check source reports about this target beyond its checks |
 
-Everything a reporter has to say beyond the structure sits inside a `detail` object, and nothing is spread across the envelope.
-A reporter can therefore report a field of any name, including one the envelope itself uses, and Canopy can gain a sibling of `health` and `detail` later without ambiguity about what an unrecognised key meant.
+An absent `health` and an empty one both say that the check source has no checks for the target, and both recover every check it previously reported for that target.
+A check source MUST carry every field it reports about a target inside `detail`.
+Canopy MUST NOT read a member of a target report other than those this specification defines.
 
-A check with a single result may instead carry its fields beside its name and result, outside any `detail` object, and Canopy reads them as that check's detail.
-A check carrying fields both beside its name and in a `detail` object is refused, since Canopy cannot tell which was meant.
-A check with instances carries its fields in its `detail` object only, and one with fields beside its instances is refused.
-Only an object is a check's `detail` or its set of instances: a field named `detail` or `instances` holding anything else, beside a single result, is one of that check's fields, since reporters already in the field send such fields.
+A health check is an object:
 
-Detail is recorded verbatim against the check or target it was attached to.
-Policy rules and the fleet spread reach a check's fields as `check.<field>`, matching where they sit in the payload.
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `check` | string | yes | the check's name |
+| `result` | string | one of `result`, `healthy` and `instances` | `passed`, `warning`, `failed`, `broken` or `skipped` |
+| `healthy` | boolean | one of `result`, `healthy` and `instances` | `true` for `passed`, `false` for `failed` |
+| `instances` | object | one of `result`, `healthy` and `instances` | the check's [instances](#instances), keyed by instance key |
+| `detail` | object | no | the check's own fields |
+| any other member | any | no | one of the check's own fields, beside a single result |
+
+Canopy MUST refuse a health check whose `check` is absent or empty.
+A health check MUST carry exactly one of `result`, `healthy` and `instances`, and Canopy MUST refuse one that carries none or more than one.
+Canopy MUST refuse a `result` that is not one of the five results.
+
+A check source MUST report a check's name bare.
+Canopy qualifies an application's checks with that application's type when cataloguing them (see [CHK](../monitoring/checks.md#names)).
+
+A check with a single result MAY carry its fields beside `check` and its result, outside any `detail` object, and Canopy MUST read them as that check's detail.
+Canopy MUST refuse a check that carries fields both beside its result and in a `detail` object.
+A check with instances MUST carry its fields in its `detail` object only, and Canopy MUST refuse one that carries fields beside its instances.
+Only an object is a check's `detail` or its set of instances.
+Beside a single result, a member named `detail` or `instances` that holds anything other than an object MUST be read as one of that check's fields.
+
+> [!NOTE]
+> Check sources in service send fields named `detail` and `instances` that are not objects.
+
+Canopy MUST record detail verbatim against the check or the target it was attached to.
+A policy rule and the fleet spread read a check's fields as `check.<field>` (see [CHK](../monitoring/checks.md#policy) and [FIG](../private-server/figures.md#fleet-spread)).
 
 ### Instances
 
-A check reporting several instances of its condition carries them as an object keyed by each instance's key, in place of a result (see [CHK](../monitoring/checks.md), "Checks with instances").
-The key is the reporter's to choose: it must be unique within the check, must not be empty, and must identify the same instance across that reporter's pushes, as an application's key does.
-An object keyed this way cannot express two instances sharing a key.
-A check carrying more instances than Canopy accepts is refused, as is an instance whose key or label is longer than it accepts: an instance is graded, kept and graded again whenever the check or one of its silences is touched, so the count a reporter sends bounds work well beyond the push itself.
-The bounds are generous enough that only a reporter gone wrong meets them.
+A check reporting several instances of its condition MUST carry them in `instances`, an object keyed by each instance's key, in place of a result (see [CHK](../monitoring/checks.md#checks-with-instances)).
+The check source chooses each key.
+A key MUST NOT be empty, and MUST identify the same instance across that check source's pushes.
 
-Each instance carries exactly one result (`passed`, `warning`, `failed`, or `skipped`), an optional `label` naming it to an operator, and its own `detail` object.
-A check carrying both a result and instances is refused, as is an instance without a result.
+Each instance is an object:
 
-Brokenness belongs to the whole check (see [CHK](../monitoring/checks.md), "Checks with instances"), so a check that could not run reports `broken` as its own result, without instances, and an instance reporting `broken` is refused.
-A broken check recovers none of the instances it previously reported, since it could not see them.
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `result` | string | yes | `passed`, `warning`, `failed` or `skipped` |
+| `label` | string | no | the name of the instance to an operator |
+| `detail` | object | no | the instance's own fields |
 
-A check's instances are the source's complete set for it, so a reporter sends its passing instances as well as its degraded ones.
-An empty set says the check currently has no instances, which recovers every instance it previously reported.
-The check's own `detail` holds what its instances share, and a rule reaches an instance's fields and the check's alike as `check.<field>`, the instance's taking precedence, so the same rule grades a check whether or not it reports instances (see [CHK](../monitoring/checks.md), "Checks with instances").
-A check is reported with or without instances push by push, and it remains one check either way.
+Canopy MUST refuse a check that carries more than 1000 instances.
+Canopy MUST refuse an instance whose key or `label` is longer than 256 characters.
+Canopy MUST refuse an instance that carries no `result`, one that carries `healthy`, and one whose `detail` is not an object.
 
-A check's name is reported bare.
-Canopy qualifies an application's checks with that application's type when cataloguing them (see [CHK](../monitoring/checks.md), "Names").
+A check that could not run MUST report `broken` as its own result, without instances.
+Canopy MUST refuse an instance whose result is `broken`.
+The instances a broken check keeps are defined by [CHK](../monitoring/checks.md#checks-with-instances).
+
+A check's instances are the check source's complete set for it, so a check source MUST send the check's passing instances as well as its degraded ones.
+An empty `instances` says the check has no instances, and recovers every instance it previously reported.
+The check's own `detail` holds the fields its instances share (see [CHK](../monitoring/checks.md#checks-with-instances)).
+A check source MAY report a check with instances in one push and without them in another, and Canopy MUST hold it as one check either way.
 
 ## Capabilities
 
-An application in a push may carry `capabilities`, a list of names, each declaring something the application and its reporter accept from Canopy.
-The list is that source's whole declaration for the application: a push carrying no list declares none, and a name left out of a later push is withdrawn.
-Canopy holds each source's latest declaration for each application, and an application has a capability while any of its sources declares it.
-A `capabilities` that is not a list of names is refused.
-A name Canopy does not recognise is held, and means nothing to it.
+An application in a push MAY carry `capabilities`, an array of names, each declaring something the application and its check source accept from Canopy.
+Canopy MUST refuse a `capabilities` that is not an array of non-empty strings.
 
-The names Canopy recognises are:
+The array is that check source's whole declaration for the application.
+A push that carries no `capabilities` for an application declares none, and a name left out of a later push is withdrawn.
+Canopy MUST hold each check source's latest declaration for each application.
+An application has a capability while any of its check sources declares it.
+Canopy MUST hold a name it does not recognise, and MUST NOT give it any meaning.
 
-- `tamanu-sign-in`: the Tamanu accepts sign-in tokens, and the agent on its box opens and checks them (see [TSI](../private-server/tamanu-sign-in.md)).
+Canopy recognises these names:
+
+| name | declares |
+| --- | --- |
+| `tamanu-sign-in` | the Tamanu accepts sign-in tokens, and the machine agent on its machine opens and checks them (see [TSI](../private-server/tamanu-sign-in.md)) |
 
 > [!NOTE]
-> A capability is the reporter's to declare because only the box knows what its own agent and Tamanu can do: support depends on both, and on neither's version alone.
+> Only the machine knows what its machine agent and its Tamanu can do.
+> Support for a capability depends on both, and on the version of neither alone.
 
 ## Identifying an application
 
-A reporter cannot know what Canopy calls the applications on a machine, and on a machine's first report there is nothing to know.
-So a report describes what the reporter found, and Canopy decides what that corresponds to.
+`applications` is an object keyed by a key the check source chooses for each application:
 
-Each application in a push is identified by a **key** the reporter chooses, and carries the application's **type**.
-The key must be unique among the applications on that machine and must identify the same application across that reporter's pushes.
-What a reporter derives its keys from is the reporter's own business.
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `type` | string | yes | the application's type (see [APP](../servers/application-types.md#type-form)) |
+| `health` | array of health checks | no | as in a [target report](#health-and-detail) |
+| `detail` | object | no | as in a target report |
+| `capabilities` | array of string | no | the [capabilities](#capabilities) the check source declares for the application |
 
-`applications` is an object keyed by that key, so a payload cannot express two applications sharing one.
+A key MUST NOT be empty.
+A key MUST be unique among the applications on the machine, and MUST identify the same application across that check source's pushes.
+A check source MAY derive its keys from anything.
 
-Canopy correlates a reported application to its own record by the machine, the key and the type together, and never discloses its own identifier to the reporter.
-Because the type is part of that correlation, a reporter that reports a different type under a key it was already using has stopped reporting one application and started reporting another, and Canopy treats it as exactly that.
+Canopy MUST correlate a reported application to its own record by the machine, the key and the type together.
+Canopy MUST NOT disclose its own identifier for an application to a check source.
 
-A key Canopy does not hold claims an application of that type on the machine that no key names yet.
-That is what carries a machine across the cutover: applications Canopy created from unified pushes have no key, and the first push naming one by type takes it over rather than standing a duplicate up beside it.
+Where a push reports a type under a key Canopy holds for an application of another type, Canopy MUST treat the push as reporting another application.
+The application that held the key MUST remain as it is, without the key.
 
-An application in a push that Canopy holds nothing to correlate to is created (see [FLT](../servers/overview.md#application-creation)).
+A key Canopy does not hold MUST claim an application of that type on the machine that no key names yet.
+Where there is no such application, Canopy MUST create one (see [FLT](../servers/overview.md#application-creation)).
+
+> [!NOTE]
+> An application created from a unified push has no key.
+> The first push to name it by its type under a key takes it over, where creating an application would stand a duplicate beside it.
 
 ## Transitional unified pushes
 
-Canopy accepts an earlier format in which a machine's and its application's material are not separated: one set of health checks and one flat body of detail fields, describing a host assumed to run a single application.
+Canopy MUST accept a unified push: one set of health checks and one flat body of detail fields, describing a machine taken to run a single application.
 
-A push carrying a `machine` section is in the current format and is taken as given.
-A push carrying health checks but no `machine` section is a unified push, and Canopy separates it into machine-subject and application-subject material itself before ingesting it.
-A push carrying no health field at all is a legacy Tamanu report.
-An empty set of health checks is a different thing: the reporter is describing the target and saying it currently has no checks for it, so the push is ingested as any other and recovers what that source previously reported.
+Canopy MUST tell the formats apart by these members of the request body:
 
-Canopy holds the list of check names and detail fields that are machine-subject in order to do that separation.
-Everything not on that list is application-subject, so a check or field Canopy does not recognise is filed against the application, which is where an unrecognised one has always gone.
-The list applies to unified pushes only.
-A push in the current format is taken as given, so a check it reports under an application is that application's whatever it is called, a name on the list included.
+| request body | format |
+| --- | --- |
+| carries `machine` | a push with target reports, which Canopy MUST take as given |
+| carries `health` and no `machine` | a unified push |
+| carries neither | a [legacy push](#legacy-pushes) |
 
-A unified push describes at most one application, the format having no way to say otherwise, and Canopy works out which one from the push itself.
+A unified push whose `health` is an empty array is a unified push.
+Canopy MUST ingest it as any other, and it recovers every check its check source previously reported.
 
-The only thing a unified push says about what its reporter is, is the role its Tamanu application plays.
-Where it says that, Canopy correlates on the type that role and its software make, and adopts an application of that type the machine does not already hold.
-Where it does not, the machine's own record answers, which it can as long as it holds exactly one application.
+Canopy MUST separate a unified push into machine-subject and application-subject material before ingesting it.
+Canopy holds the list of the check names and detail fields that are machine-subject.
+Canopy MUST take every check and every field not on that list as application-subject.
+The list MUST apply to unified pushes only: a check a push with target reports carries under an application is that application's, whatever its name.
 
-A machine holding no application at all is a real case rather than a failure, because the fleet holds boxes running nothing Canopy models and their reporters push the same shape as everyone else.
-Such a push is the machine's in full: every check in it files against the machine, every check is identified in the machine's namespace whatever its name, and all of its detail is recorded as machine detail.
+A unified push describes at most one application, and Canopy MUST work out which one from the push itself.
+A unified push names its application only by the role its Tamanu application plays, in its `tamanuServerKind` detail field.
+Where the push carries that field, Canopy MUST correlate on the Tamanu type of that role: `tamanu-facility` for `facility`, and `tamanu-central` for any other value.
+Canopy MUST create an application of that type where the machine holds none.
+Where the push does not carry that field, Canopy MUST take the push to describe the machine's one application, where the machine holds exactly one.
 
-A push that names no application Canopy holds for a machine that holds several is refused.
-Attributing a machine's whole picture to an arbitrary one of the applications on it is the thing separating the two grains exists to prevent.
+Where the machine holds no application, the push is the machine's in full.
+Canopy MUST file every check in it against the machine, in the machine's namespace whatever the check's name, and MUST record all of its detail as machine detail.
+
+Canopy MUST refuse, with status 409, a unified push that names no application Canopy holds, for a machine that holds several.
 
 ## Legacy pushes
 
-A push without a health field is a legacy report from a Tamanu application.
-It is recorded with its detail like any other status, and is treated as the source `tamanu` reporting a single check `tasks` as passed — a liveness heartbeat that participates in source staleness like any source.
+Canopy MUST accept a legacy push, and an empty request body is a legacy push with no detail.
+Canopy MUST record a legacy push with its detail as it records any status.
+Canopy MUST treat a legacy push as the check source `tamanu` reporting the single check `tasks` as passed.
+The check source `tamanu` counts towards reachability as any check source does (see [CHK](../monitoring/checks.md#reachability)).
 
 ## Response
 
-The response to a push carries only what the pushing source needs; a source is sent nothing meant for another source, and relies on receiving nothing beyond its own concerns.
+Canopy answers an accepted push with status 200 and a JSON object:
 
-- Each check in the push is answered with the policy applied to it (see [CHK](../monitoring/checks.md), "Policy"), so a source sees how its reports are graded and can stop running checks whose policy is `skipped`.
-  A check with instances is answered once, with the check's policy, since a source runs the check rather than its instances one by one.
-- Whether a backup should start now is returned only to the source that runs backups (`alertd`).
-- The effective tags of the machine and of each application described are returned to every source, so an agent can read the classification Canopy holds for what it reports on.
-  A source is answered about each target under the same key it named that target by, so it can tell which answer is about what.
-- The DNS names each application on the machine is entitled to act on are likewise returned to every source, so an agent learns of a new domain or a newly granted permission from a push it was making anyway (see [DNS](dns-names.md), "What an application may act on").
+| member | type | present | meaning |
+| --- | --- | --- | --- |
+| `backup_now` | array of string | always | the backup types the machine is to back up now (see [BAK](backup.md)) |
+| `check_severities` | object | always | the treatment of each check, keyed by bare check name |
+| `tags` | object | always | the effective tags of the target the push describes, each value a string |
+| `names` | object | always | the DNS names each application on the machine is entitled to act on (see [DNS](dns-names.md#what-an-application-may-act-on)) |
+| `machine` | object | for a push that carries `machine` | the answer about the machine |
+| `applications` | object | for a push that carries `machine` | the answer about each application the push described, keyed by the key the push named it by |
+
+`machine`, and each value of `applications`, is an object:
+
+| member | type | meaning |
+| --- | --- | --- |
+| `tags` | object | the effective tags of that target |
+| `check_severities` | object | the treatment of each check the check source can file against that target |
+
+Canopy MUST NOT send a check source anything meant for another check source.
+A check source MUST NOT depend on the response carrying anything beyond its own concerns.
+
+Canopy MUST return a non-empty `backup_now` only to the check source that runs backups, `alertd`.
+Canopy MUST return `tags` and `names` to every check source.
+
+A `check_severities` object MUST hold every check the catalogue holds for the check source in the target's namespace, each with one of:
+
+| value | treatment |
+| --- | --- |
+| `fail` | the check's ceiling is `failed` |
+| `warn` | the check's ceiling is `warning` or `broken` |
+| `skip` | the check's ceiling is `passed` or `skipped`, or the check is silenced for the target |
+
+A check silenced for the target is `skip` whatever its ceiling.
+`check_severities` MUST NOT reflect a policy rule (see [CHK](../monitoring/checks.md#policy)).
+A check absent from the object is new to the catalogue, where it registers at a ceiling of `warning`.
+Canopy MUST answer a check with instances once, with the check's own treatment.
+A check source MAY stop running a check answered `skip`.
+
+For a push that carries `machine`, the top-level `tags` and `check_severities` MUST be the machine's.
+For a unified push, the top-level `tags` MUST be the effective tags of the application the push describes, or the machine's where it describes none.
+For a unified push, the top-level `check_severities` MUST answer each machine-subject check name from the machine and every other name from the application, or every name from the machine where the push describes no application.
+
+Canopy MUST leave out of `applications` a key it holds no application for.
+
+### Check severities on request
+
+`GET /status/{server_id}/check-severities` returns the `check_severities` object of a unified push for the check source `alertd`, without a push.
+Canopy MUST authorise it as it authorises a push.
+Canopy MUST refuse it, with status 409, for a machine that holds several applications.

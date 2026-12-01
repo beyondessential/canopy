@@ -65,7 +65,7 @@ The operator interface MUST present an empty detail as none.
 
 Canopy MUST offer the editing of any group's project details to an operator at the PM access level or above (see [ADM](../private-server/access-levels.md#the-levels)).
 The operator interface MUST edit the project details in a form of their own, holding only the three details.
-The form SHOULD suggest for the PM in charge each operator who holds the PM access level through the PM list or through a `pm` grant in the tailnet policy, by display name and login (see [ADM](../private-server/access-levels.md#how-a-level-is-held)).
+The form SHOULD suggest for the PM in charge each operator who holds the PM access level through the PM list or through a `pm` grant in the tailnet policy, by display name and login (see [ADM](../private-server/access-levels.md#sources-of-a-level)).
 The form MUST accept any login or email address typed in.
 
 > [!NOTE]

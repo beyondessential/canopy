@@ -58,9 +58,9 @@ The document a product publishes for one of its versions, naming the columns to 
 
 ## Authorisation
 
-A restore consumer authenticates as a device holding the `backup-restore` role (see [DTR](../private-server/device-trust.md#authentication)).
+A restore consumer authenticates as a device holding the `backup-restore` [role](../private-server/device-trust.md#roles) (see [DTR](../private-server/device-trust.md#authentication)).
 Canopy MUST refuse a request to an endpoint of this specification from a device of any other role.
-A device comes to hold that role as [DTR](../private-server/device-trust.md#how-a-device-comes-to-exist) specifies.
+A device comes to hold that role as [DTR](../private-server/device-trust.md#device-creation) specifies.
 A device of the `backup-restore` role belongs to no machine and to no group.
 
 Canopy MUST NOT issue credentials that permit writing to a backup repository to a device of the `backup-restore` role (see [BAK](backup.md#credentials)).
@@ -448,7 +448,7 @@ The operator interface MUST list each application set up for testing with its ve
 The operator interface SHOULD count the remaining applications on one line, and SHOULD list them on request.
 Where every listed application has the same candidate version, the operator interface SHOULD name that version once beside the heading.
 
-A verdict MUST be presented with the snapshot it was reached against and when the test reported.
+The operator interface MUST present a verdict with the snapshot it was reached against and the time its test reported.
 
 The operator interface MUST present whether a test is under way beside the verdict, and MUST NOT replace the verdict with it.
 A test is under way, or has ended without reporting, as [Restore-health reporting](#restore-health-reporting) defines for any run.

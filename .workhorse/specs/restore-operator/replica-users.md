@@ -4,82 +4,107 @@ id: USER
 
 # Replica database users
 
-The login roles pgro provisions in each restored database, and how their credentials are exposed for connection.
+These requirements apply to the login roles [PGRO](overview.md) provisions in each restored database, and to how their credentials are exposed for connection.
 
-Roles are provisioned once, as part of the restore's initialisation, rather than continuously reconciled.
-A change to a replica's users takes effect on the next restore.
-pgro does not alter roles in a restore that is already running, and never drops a role it previously created, which leaves whatever process uses the database free to make its own user customisations without the operator overwriting them.
+## Provisioning
+
+PGRO MUST provision a replica's roles once for each [restore](overview.md#restore), as part of the restore's initialisation.
+A change to a replica's users MUST take effect on the next restore.
+PGRO MUST NOT alter roles in a restore that is already running, other than as [Analytics user](#analytics-user) specifies for redaction.
+PGRO MUST NOT drop a role it created.
+
+> [!NOTE]
+> A process that uses the database can then make its own changes to the roles without PGRO undoing them.
 
 ## Analytics user
 
-The primary login role is named `analytics`.
-pgro generates its password and stores it, with the username, in the replica's credentials Secret `<replica>-creds`, under the keys `username` and `password`.
-The replica's connection details are surfaced in its status.
+PGRO MUST provision a primary login role, the analytics user, named `analytics`.
+PGRO MUST generate the analytics user's password and store it with the username in the Secret `<replica>-creds`, under the keys `username` and `password`.
+PGRO MUST present the replica's connection details in the replica's status (see [PGRO](overview.md#postgresphysicalreplica)).
 
-The role is reset to a fixed state on every restore, and created first if it does not exist.
-Its attributes are `LOGIN` and none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`, every role membership it held is revoked, and its password is set.
-A role of that name in the source cluster is reset the same way, so it does not keep production's attributes or grants.
+On every restore, PGRO MUST create the role if it does not exist and MUST reset it to this state:
 
-Permissions are then granted on top of that base, following whether the restore stays read-only in effect.
-On PostgreSQL 14 or later, a replica with no persistent schemas, no redaction and no migration target is granted `pg_read_all_data`.
-Every other replica is granted `SUPERUSER` for at least the restore's initial provisioning, including any replica on a PostgreSQL version below 14.
+- its attributes are `LOGIN` and none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` and `BYPASSRLS`;
+- every role membership it held is revoked;
+- its password is the generated one.
 
-`pg_read_all_data` covers `SELECT` on every table, view and sequence and `USAGE` on every schema, but not the execution of functions.
-Function execution reaches the analytics user by default only through `PUBLIC`, which the database-wide lockdown below closes, so the `pg_read_all_data` case also grants `EXECUTE` on every function.
+PGRO MUST reset a role of that name restored from the source PostgreSQL cluster the same way.
 
-Redaction is the only thing that demotes the role afterwards, and only on a replica with no persistent schemas.
-A migration target does not affect that demotion, so a replica with both redaction and a migration target ends at `pg_read_all_data` once redaction completes.
-A replica with persistent schemas, or with a migration target and no redaction, keeps the role at `SUPERUSER` for as long as the restore runs.
+PGRO MUST then grant the role its permissions:
+
+- on PostgreSQL 14 or later, for a replica with no persistent schemas, no redaction and no migration target, `pg_read_all_data` and `EXECUTE` on every function;
+- for every other replica, including any replica on a PostgreSQL version below 14, `SUPERUSER`, for at least the restore's initial provisioning.
 
 > [!NOTE]
-> Holding `SUPERUSER` for the life of a persistent-schemas or migrating replica is a known limit of the approach, not a requirement.
+> `pg_read_all_data` covers `SELECT` on every table, view and sequence and `USAGE` on every schema, and does not cover the execution of functions.
+> Function execution otherwise reaches the analytics user only through `PUBLIC`, which the [database-wide lockdown](#database-wide-lockdown) closes.
+
+On a replica with redaction and no persistent schemas, PGRO MUST demote the role to the `pg_read_all_data` grant once redaction completes, whether or not the replica has a migration target.
+PGRO MUST NOT demote the role on any other account.
+On a replica with persistent schemas, or with a migration target and no redaction, PGRO MAY keep the role at `SUPERUSER` for as long as the restore runs.
 
 ## Extra users
 
-A replica may carry additional login roles, declared through the `extra_users` parameter of the `analytics` intent (see [INT](intents.md)).
-The parameter is a comma-separated list, each entry either `name`, with no schema access, or `name:schema1+schema2`, with a `+`-joined list of schemas after a colon, for example `reporting,dbt_reader:dbt+staging`.
+A replica MAY carry further login roles, declared through the `extra_users` parameter of the `analytics` intent (see [INT](intents.md#parameters)).
+The parameter is a comma-separated list, each entry one of:
 
-Each named role is reset to a fixed state on every restore, and created first if it does not exist, as the analytics user is, so a role of that name in the source cluster does not keep production's attributes or grants.
-It ends up with `LOGIN` and none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`, and every role membership it held is revoked.
-It can connect and read the system catalogues and do nothing else until its own schemas are granted back, or something else grants it more.
-pgro does not decide what these roles may see beyond their schemas, and because every restore is a fresh database, any grant made to one by other means has to be reapplied to the next restore.
+| entry | meaning |
+| --- | --- |
+| `name` | a role with access to no schema |
+| `name:schema1+schema2` | a role with access to the schemas named after the colon, joined by `+` |
 
-An extra user's sessions are read-only whatever the replica's own mode, so a grant made later widens what the role can read without letting it write.
-That applies to the extra user's own sessions only.
+For example, `reporting,dbt_reader:dbt+staging` declares two roles.
+PGRO MUST ignore an entry whose name is the analytics user's.
 
-Each schema in an extra user's list is granted `USAGE`, and `SELECT` on all its current tables and sequences, in each database where the schema exists, and is skipped silently in a database where it does not.
-Default privileges also grant `SELECT` on tables the analytics role creates in that schema afterwards, so tables the persistent-schemas migration creates, which runs as the analytics role, are covered without a second grant step once it finishes.
-That covers only objects the analytics role creates, and a table created in the schema by another role needs its own grant.
-These grants are applied last, after the database-wide lockdown below strips each role's inherited ownership and direct grants, because granting first would have the strip revoke the grant immediately.
+On every restore, PGRO MUST create each extra user if it does not exist and MUST reset it as it resets the analytics user: `LOGIN`, none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` and `BYPASSRLS`, and every role membership revoked.
+PGRO MUST reset a role of that name restored from the source PostgreSQL cluster the same way.
+PGRO MUST make every session of an extra user read-only, whatever the replica's own mode.
+PGRO MUST NOT make any other role's sessions read-only on account of an extra user.
 
-pgro generates a password for each extra user and stores it in a Secret of its own, named `<replica>-user-<slugged name>-creds`.
-The username is slugged to fit Kubernetes object names, and the Secret's `username` key carries the real, unslugged role name.
-The Secret is owned by the replica, so it is cleaned up when the replica is deleted, and it is created before the restore's initialisation runs, so the generated password is available when the role is created.
-Extra users are not surfaced in the replica's status, and each one's Secret name is derived from the replica's name and the username.
-An extra user whose name matches the analytics user is ignored, since that role is already provisioned.
+For each schema in an extra user's list, in each database where the schema exists, PGRO MUST grant the role:
+
+- `USAGE` on the schema;
+- `SELECT` on every table and sequence the schema holds at the time;
+- by default privileges, `SELECT` on every table the analytics user creates in the schema afterwards.
+
+PGRO MUST skip, without error, a schema in a database where it does not exist.
+PGRO MUST apply these grants after the database-wide lockdown.
+PGRO MUST NOT grant an extra user anything else.
+
+> [!NOTE]
+> The persistent-schemas migration runs as the analytics user, so the default privileges cover the tables it creates.
+> A table another role creates in the schema is not covered.
+> Every restore is a fresh database, so a grant made to an extra user by any other means does not carry into the next restore.
+
+PGRO MUST generate a password for each extra user and store it in a Secret of its own, named `<replica>-user-<name>-creds`, where `<name>` is the role's name reduced to the characters a Kubernetes object name allows.
+The Secret's `username` key MUST carry the role's name unaltered.
+The Secret MUST be owned by the replica, so that deleting the replica deletes it.
+PGRO MUST create the Secret before the restore's initialisation runs.
+A replica's status carries no extra user: each extra user's Secret is found by its name.
 
 ## Database-wide lockdown
 
-A restore is physical, so the snapshot carries the source cluster's catalogue rows as they were, not only its data.
-Role attributes are reset above, but ownership, direct grants and anything granted broadly to `PUBLIC` survive unless something removes them.
-A single lockdown step removes them, and it runs in every connectable database of every restore, whether or not the replica has extra users, and regardless of persistent schemas, redaction or a migration target.
+PGRO MUST run the lockdown in every connectable database of every restore, `template1` included.
+PGRO MUST run it whether or not the replica has extra users, persistent schemas, redaction or a migration target.
 
 > [!NOTE]
-> The lockdown runs unconditionally, so a later reconcile never has to answer whether it was applied for a given restore.
-> Gating it on extra users would leave a replica that once had extra users and later has none with `PUBLIC`'s grants revoked for good, with nothing recording it and no way back, since removing the last extra user gives no signal to reverse it.
+> A restore is physical, so it carries the catalogue rows of the source PostgreSQL cluster: ownership, direct grants and grants to `PUBLIC` survive the reset of a role's attributes.
+> A lockdown run only for replicas with extra users would leave a replica whose last extra user was removed with `PUBLIC`'s grants revoked and no record that they had been.
+> A database created without a named template is copied from `template1`.
 
-For the analytics user and each extra user, every object the role owns is handed to the `postgres` superuser, keeping the objects rather than dropping them, and whatever direct grants remain are then revoked.
-Both steps do nothing for a role with nothing owned or granted, so they run the same way whether the role is fresh or collided with a production one.
+The lockdown MUST, for the analytics user and for each extra user:
 
-Privileges are additive in PostgreSQL and there is no per-role deny, so a privilege `PUBLIC` holds cannot be taken from one role, and the grant has to come off `PUBLIC` itself.
-The lockdown therefore revokes `PUBLIC`'s privileges on every schema except the system ones, on every table, view, sequence, materialised view and foreign table, and on every function, along with its default privileges for objects not yet created.
-It reaches every such object, and not only those in the `public` schema.
+1. reassign every object the role owns to the `postgres` superuser, keeping the objects;
+2. revoke every direct grant the role still holds.
 
-The system catalogues, the information schema and the temporary and toast schemas are excluded throughout, since access to the system catalogues through `PUBLIC` is the one thing an otherwise ungranted role is meant to keep.
-Nothing the restore is meant to reach is lost to the lockdown.
-The analytics user holds `SUPERUSER`, which bypasses every access check the lockdown touches, or `pg_read_all_data` with the explicit `EXECUTE` grant above, and every role restored from the source cluster has had its password cleared by then, so none of them can authenticate to use a privilege `PUBLIC` might otherwise still give it.
+The lockdown MUST revoke `PUBLIC`'s privileges on every schema, table, view, sequence, materialised view, foreign table and function, in every schema and not in `public` alone.
+The lockdown MUST revoke `PUBLIC`'s default privileges for objects not yet created.
+The lockdown MUST NOT touch the system catalogues, the information schema, or the temporary and toast schemas.
 
-The `template1` database is included in the lockdown.
-A database created without a named template is copied byte for byte from it, so leaving it out would have every database created later in that instance start from the open default again.
+> [!NOTE]
+> PostgreSQL privileges are additive and no role can be denied a privilege `PUBLIC` holds, so the privilege comes off `PUBLIC` itself.
+> Access to the system catalogues through `PUBLIC` is the access a role with no grants keeps.
 
-Last, each extra user with a non-empty schema list has its schemas granted back, as under "Extra users".
+PGRO MUST clear the password of every role restored from the source PostgreSQL cluster before the lockdown.
+
+After the lockdown, PGRO MUST grant each extra user its schemas as [Extra users](#extra-users) specifies.
