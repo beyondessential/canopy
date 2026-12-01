@@ -117,17 +117,17 @@ Canopy MUST leave a check source whose ingest mode is `ignore` or `deny` out of 
 ## Names
 
 A check's name MUST name the condition checked, as a category configured once across the fleet.
-A check's name MUST NOT carry anything that varies between instances of one condition, such as a backup configuration, a restore intent or a certificate.
+A check's name MUST NOT carry anything that varies between occurrences of one condition, such as a backup configuration, a restore intent or a certificate.
 Such a parameter MUST be carried in the check's detail, where [policy rules](#policy) read it.
 
 > [!NOTE]
-> A name that carries a parameter makes as many catalogue entries as there are instances, each graded and silenced on its own.
-> Carried in the detail, the parameter lets a rule grade or silence one instance differently from the rest under one catalogue entry.
+> A name that carries a parameter makes as many catalogue entries as there are occurrences, each graded and silenced on its own.
+> Carried in the detail, the parameter lets a rule grade or silence one occurrence differently from the rest under one catalogue entry.
 
 A check MUST be identified by its check source, its check namespace and its name.
 A check's check namespace MUST take one of three forms:
 
-| check namespace | held by |
+| check namespace | of |
 | --- | --- |
 | an application type | a check reported for an application, which belongs to the reporting application's type |
 | machine | a check reported for a machine |

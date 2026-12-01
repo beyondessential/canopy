@@ -17,26 +17,26 @@ The response is a JSON object:
 | --- | --- | --- | --- |
 | `device_id` | UUID | yes | the calling device |
 | `machine_id` | UUID | yes | the machine the calling device belongs to |
-| `applications` | array of string | yes | the type of each live application Canopy holds on that machine (see [APP](../servers/application-types.md)) |
+| `applications` | array of string | yes | the type of each live application Canopy holds on that machine (see [APP](../servers/application-types.md#type-form)) |
 | `issuer` | string | no | the Canopy instance's issuer (see [IDP](../private-server/identity-provider.md#configuration)) |
 
-`applications` MUST be empty for a machine no application has been reported on.
+Where the machine has no live application, Canopy MUST answer with an empty `applications`, and MUST NOT refuse the request.
 The response MUST NOT carry Canopy's identifier for an application.
 `issuer` MUST be absent where the Canopy instance has no issuer or no signing key configured.
 
-Canopy MUST refuse the request with one of:
+Canopy MUST refuse the request with the status and problem type beside each condition:
 
-| status | condition |
-| --- | --- |
-| 401 | the request authenticates as no device |
-| 403 | the calling device holds a role other than `machine` and `admin` |
-| 412 | the calling device belongs to no machine |
+| status | problem type | condition |
+| --- | --- | --- |
+| 401 | `auth-missing-certificate`, `auth-certificate-not-found` or `auth-tailnet-identity-missing` | the request authenticates as no device |
+| 403 | `auth-insufficient-permissions` | the calling device holds a role other than `machine` and `admin` |
+| 412 | `device-has-no-server` | the calling device belongs to no machine |
 
 ## Deprecated query
 
-Canopy MUST serve `GET /servers/self`, and MUST serve `GET /applications/self` with the same answer.
+Canopy MUST serve `GET /servers/self` and `GET /applications/self`, each answering identically.
 `GET /servers/self` is deprecated in favour of `GET /machines/self`.
-Each is authenticated, and refused, as `GET /machines/self` is.
+Canopy MUST authenticate and refuse a request to either as it does a request to `GET /machines/self`.
 
 The response is a JSON object:
 
@@ -44,5 +44,3 @@ The response is a JSON object:
 | --- | --- | --- | --- |
 | `server_id` | UUID | yes | the machine the calling device belongs to |
 | `device_id` | UUID | yes | the calling device |
-
-The compatibility of this response is governed by [API](../platform/api-compatibility.md).

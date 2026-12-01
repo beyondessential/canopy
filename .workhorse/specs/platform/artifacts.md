@@ -4,96 +4,168 @@ id: ART
 
 # Version artifacts
 
-An artifact is a file published for a version: an installer, a package, a set of migrations, a manifest.
-Canopy holds what each one is and whom it is for, and a server or the infrastructure acting on a version's behalf learns from Canopy which files a version has and fetches each from where it rests.
-An artifact may be for one group alone, and Canopy offers it only to a caller whose group it is.
+These requirements apply to the files Canopy records or holds for a version, the callers each is offered to, and their registration and integrity.
 
-## What an artifact belongs to
+## Terminology
 
-An artifact belongs to one exact version, or to a range of versions given as a semver pattern, and never to both.
-A range artifact covers every version its pattern matches, so a file that does not change between releases is published once instead of per release.
+### Artifact
 
-An artifact carries a type and a platform, which together say what it is and what it is for.
-A version's artifacts are the exact-version ones plus every range artifact whose pattern matches it.
+A file published for a version, such as an installer, a package, a set of migrations or a manifest.
 
-An artifact may belong to a group, and one that does is for that group alone.
-An artifact belonging to no group is for every group.
-A group scope exists because some artifacts are derived from a group's own data and are wrong for anyone else.
+### Range artifact
 
-A group-scoped artifact may name one of that group's environments as well, and one that does is for that environment alone (see [GRP](../servers/groups.md), "Environments").
-An environment scope exists for the same reason a group scope does, one level down: a group's environments hold different configuration, so an artifact derived from one of them is wrong for the others.
-A rank outside a group names nothing, since an environment is a group's members at one rank, so only a group-scoped artifact carries one.
+An artifact belonging to every version a version range matches.
 
-## Where an artifact rests
+### Unscoped artifact
 
-An artifact belonging to no group rests at a location Canopy records and does not hold, which whoever is offered the artifact reads for itself.
+An artifact belonging to no group.
 
-A group-scoped artifact is carried to Canopy by the registration that publishes it, and Canopy holds it.
-A publisher sends the bytes on the connection it registers over and is issued no credential to any store, so being authorised to register for a group is the whole of what publishing into it takes.
-Canopy holds such an artifact in storage of its own, apart from any group's backup repo, so an artifact carries the retention, access, and cost basis of an artifact rather than those a backup repo is kept under (see [BAK](../public-server/backup.md)).
-Where Canopy puts them is its own, and no caller addresses them there.
-Canopy holds an artifact's bytes for as long as that artifact is registered, and keeps none of what it has stopped serving.
-A registration or a deregistration that fails once the bytes have moved can leave bytes no artifact reaches, and Canopy drops those as well rather than letting them accumulate.
-It does not expire bytes by age: an artifact's bytes are kept as long as it is registered however long that is, so age alone never says an artifact is finished with.
+### Group-scoped artifact
 
-Canopy serves the bytes only to a caller the artifact is offered to.
-The boundary is therefore enforced on the read rather than resting on a location being hard to guess.
-An artifact whose bytes Canopy cannot produce is answered as one that does not exist, identically to an artifact the caller is not offered, so what Canopy has failed to keep is not discoverable through the read.
+An artifact belonging to one group, and optionally to one of that group's environments.
 
-An artifact Canopy holds and an artifact Canopy records a location for are one thing to whoever is offered it.
-It is offered one artifact per type and platform, and where the bytes rest is not part of what it is offered.
+### Held artifact
 
-## What a version offers
+An artifact whose bytes Canopy holds.
 
-A read names a version range, and an exact version is a valid one.
-An exact version is answered for itself; a range is answered for the latest published version it covers that no known issue covers.
+## Borrowed terms
 
-Canopy offers a caller one artifact per type and platform, chosen from the artifacts that caller may see: those belonging to no group, those scoped to the caller's group that name no environment, and those scoped to the caller's own environment where that environment is known.
-Where several match, the most specific is offered.
-An artifact scoped to the caller's environment is more specific than one scoped to its group, which is more specific than one belonging to no group.
-Among artifacts of the same scope, an exact-version artifact is more specific than any range artifact, and between two ranges the narrower is more specific.
-A group-scoped artifact and an unscoped one of the same type and platform are therefore both recorded, each group is offered the one for it, and no caller is offered both.
-A pattern Canopy cannot parse matches nothing rather than everything, so a malformed range withholds a file instead of offering it to the whole fleet.
+| term | meaning |
+| --- | --- |
+| version | a version as defined by [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) |
+| version range | a range of versions in the syntax of [npm's semver](https://github.com/npm/node-semver#ranges), such as `2.10.x` or `^2.10.0` |
+| digest | a digest in the format of [Subresource Integrity](https://www.w3.org/TR/SRI/) |
+| SHA-256 | the hash function of [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) |
 
-The full set, including the artifacts specificity passed over, is available to operators.
-What resolution hides is a fact about how a version was published and an operator has to be able to see it.
+## Versions and scopes
 
-## Who is offered a group-scoped artifact
+An artifact MUST belong either to one exact version or to one version range, and never to both.
+An artifact MUST carry a type and a platform.
+A version's artifacts are those belonging to it exactly and every range artifact whose range matches it.
+Canopy MUST treat a version range it cannot parse as matching no version.
 
-A caller whose credential is bound to a server has that server's group, where the server has one, and that server's environment, where it has been ranked.
-It never names either and is answered for its own alone, so a server cannot ask what another group or another environment is offered.
-A server in a group that has not been ranked is in none of the group's environments, so it is offered what the group holds for all of them and nothing an environment names.
-A caller carrying no group of its own names the group it asks about and is answered for a group it is authorised for: an operator for any group, and a component that produces or applies a group's artifacts for that group, as defined with those artifacts.
-A read carrying no identity, or naming no group, is answered with the unscoped artifacts alone, so giving an artifact a group narrows who is offered it rather than widening what an open path serves.
-A group-scoped artifact's existence is disclosed only to a caller it is offered to: a caller that names or guesses one it is not offered is answered as though it did not exist, so which groups hold one is not enumerable through the artifact surface.
-Canopy passes a group-scoped artifact's bytes only to a caller it is offered to.
-An artifact of type `reports` is offered to no caller, and its bytes reach only an operator, since it is published for an operator to import by hand rather than for a machine to fetch (see [RPT](../public-server/reporting-schemas.md)).
+An unscoped artifact is for every group.
+A group-scoped artifact is for its group alone.
+A group-scoped artifact MAY name one of its group's environments, and one that does is for that environment alone (see [GRP](../servers/groups.md#environments)).
+An unscoped artifact MUST NOT name an environment.
+
+## Artifact storage
+
+An unscoped artifact MUST rest at a location Canopy records and does not hold, which the caller it is offered to reads for itself.
+Canopy MUST refuse an unscoped registration whose location is blank, and MUST record a location without surrounding space.
+
+A group-scoped artifact MUST be a held artifact, its bytes carried to Canopy by the registration that publishes it.
+Canopy MUST NOT issue a publisher a credential to any store.
+Canopy MUST refuse to hold an artifact larger than 32 MiB, and MUST refuse a group-scoped registration carrying no bytes.
+
+Canopy MUST hold artifacts' bytes in storage of its own, apart from any group's backup repository (see [BAK](../public-server/backup.md)).
+Canopy MUST NOT expose to any caller where it stores an artifact's bytes.
+
+> [!NOTE]
+> A held artifact is kept under the retention, access and cost basis of an artifact, which a group's backup repository does not have.
+
+Canopy MUST hold a held artifact's bytes for as long as the artifact is registered.
+Canopy MUST drop a held artifact's bytes when the artifact is deregistered.
+Canopy MUST drop bytes that no registered artifact reaches, such as those a failed registration or deregistration leaves.
+Canopy MUST NOT drop the bytes of a registered artifact on account of their age.
+
+Canopy MUST offer a held artifact and an unscoped artifact to a caller in the same shape, each with one URL to fetch it from.
+The URL of a held artifact MUST be Canopy's download address, `GET /versions/{version}/artifacts/{artifact_id}/download`.
+Canopy MUST serve a held artifact's bytes only to a caller within the artifact's scope (see [Caller scope](#caller-scope)), whether or not specificity passes it over for that caller.
+Canopy MUST answer for a held artifact whose bytes it cannot produce exactly as it answers for an artifact that does not exist, or that the caller is not within the scope of.
+Canopy MUST serve a held artifact's bytes as an attachment with the media type its registration carried, or `application/octet-stream` where it carried none, and MUST forbid the reader to sniff another media type.
+
+## Offered artifacts
+
+Canopy MUST offer a version's artifacts at `GET /versions/{version}/artifacts`, where `{version}` is an exact version or a version range.
+Canopy MUST answer an exact version for itself, where that version is published.
+Canopy MUST answer a version range for the latest published version it matches that no known issue covers.
+
+Canopy MUST offer a caller one artifact per type and platform, chosen from the artifacts within the caller's scope: the unscoped artifacts, the artifacts of the caller's group that name no environment, and the artifacts of the caller's environment.
+Where several are within the caller's scope, Canopy MUST offer the most specific, judged in this order:
+
+1. an artifact of the caller's environment over one of its group, and one of its group over an unscoped artifact;
+2. within one scope, an artifact of the exact version over a range artifact;
+3. between two range artifacts, the one whose range matches a subset of the other's versions;
+4. between two range artifacts neither of whose ranges contains the other's, a range beginning `^`, then one beginning `~`, then one ending `.x`, then any other.
+
+The answer is an array of artifacts, each a JSON object of these fields:
+
+| field | type | meaning |
+| --- | --- | --- |
+| `id` | UUID | the artifact's identifier |
+| `version_id` | UUID or null | the exact version it belongs to, null for a range artifact |
+| `version_range_pattern` | string or null | the version range it belongs to, null for an artifact of an exact version |
+| `artifact_type` | string | its type |
+| `platform` | string | its platform |
+| `download_url` | string | the URL to fetch it from |
+| `digest` | string or null | its digest, null where none is recorded |
+| `device_id` | UUID or null | the device that registered it, null where an administrator registered it |
+
+Canopy MUST offer any operator, through the operator interface, every artifact of a version, whatever its group and environment, including the artifacts specificity passes over.
+
+## Caller scope
+
+A caller authenticated as a device that belongs to a machine is within the scope of that machine's group, where the machine has one, and of that machine's environment, where the machine is ranked.
+Canopy MUST NOT take a caller's group or environment from the request.
+A caller whose machine is in a group and is not ranked MUST be offered the group's artifacts that name no environment, and none that name one.
+A read authenticated as no device, or as a device that belongs to no machine in a group, MUST be answered with the unscoped artifacts alone.
+
+Canopy MUST answer a caller that names a group-scoped artifact it is not within the scope of exactly as it answers for an artifact that does not exist.
+
+Canopy MUST NOT offer an artifact of type `reports` to any caller of the device API.
+Canopy MUST serve the bytes of an artifact of type `reports` to an administrator alone (see [RPT](../public-server/reporting-schemas.md)).
 
 ## Registration
 
-Registering an unscoped artifact and registering a group's are separate: they name different things, carry different bodies, and are authorised differently, so each is its own path rather than one path that changes shape on a parameter.
-An unscoped registration names the version or range, the type and the platform, and carries the artifact's location.
-A group-scoped one names the group as well, carries the artifact's bytes, and names an exact version Canopy already holds rather than drafting one.
+Canopy MUST offer the registration of an unscoped artifact and of a group-scoped artifact as separate operations of the device API.
 
-A registration a **builder** makes names the environment too, as a path segment rather than as something it may leave off: an artifact derived from one environment's data and published without naming it would be offered to every environment of the group, which is the one thing the scope exists to prevent.
-An **operator** registering for a group names an environment or does not, and one registered without an environment is for every environment of the group.
-That is the group-wide artifact an unranked caller is offered, and only an operator can judge that a file is right for a whole group, so the path they register through is the one that may leave it off.
-The group is named on the registration rather than inferred from the caller.
+An unscoped registration is `POST /artifacts/{version}/{artifact_type}/{platform}`, where `{version}` is an exact version or a version range.
+Its body is the artifact's location as plain text, and it takes these query parameters:
 
-A releaser device registers unscoped artifacts, and carries no authorisation for any group.
-An operator registers either.
-A component that produces a group-scoped artifact registers it for that group under an authorisation defined with that artifact, and is authorised for no other.
-A registration naming a group the caller is not authorised for is refused, which is the only gate publishing into a group has to pass.
-A registration replaces whatever is already registered for the same version or range, type, platform, group, and environment, so a rebuilt artifact is published exactly as a first one is and a caller is never offered two of a kind.
-The environment is part of that key, so two environments of one group publishing for one version sit beside each other rather than one replacing the other.
+| parameter | type | required | meaning |
+| --- | --- | --- | --- |
+| `digest` | string | no | the digest of the bytes at the location |
+| `group` | UUID | no | a group, which Canopy refuses |
 
-Canopy records which device registered an artifact and, where the registration names one, the run that produced it, so an artifact that arrived by automation is distinguishable from one entered by hand and traceable to what made it.
+Canopy MUST refuse an unscoped registration that names a group.
+Canopy MUST refuse an unscoped registration whose `{version}` is neither a version nor a version range.
+Where an unscoped registration names an exact version Canopy does not hold, Canopy MUST create that version as an unpublished draft.
+
+A group-scoped registration is `POST /artifacts/groups/{group}/{rank}/{version}/{artifact_type}/{platform}`, where `{rank}` names the environment and `{version}` an exact version Canopy holds.
+Its body is the artifact's bytes, and it takes this query parameter:
+
+| parameter | type | required | meaning |
+| --- | --- | --- | --- |
+| `run` | UUID | no | the run that produced the artifact |
+
+Canopy MUST refuse a group-scoped registration through the device API that names a version range, or a version Canopy does not hold.
+Canopy MUST refuse a group-scoped registration that names an environment its group does not have.
+Canopy MUST refuse a registration naming a run that is recorded for another restore consumer or another group.
+Canopy MUST answer a registration with the artifact, in the shape [Offered artifacts](#offered-artifacts) gives.
+
+> [!NOTE]
+> An artifact derived from one environment's data and registered without naming the environment would be offered to every environment of its group.
+
+Canopy MUST offer an administrator, through the operator interface, the registration of an unscoped artifact of an exact version and of a group-scoped artifact.
+An administrator's group-scoped registration MAY leave out the environment, and an artifact registered so is for every environment of its group.
+
+A device holding the releaser role MUST be authorised for unscoped registrations, and for no group.
+A component that produces a group-scoped artifact MUST be authorised to register it for that group under an authorisation defined with that artifact (see [RPT](../public-server/reporting-schemas.md#the-build-contract)), and for no other group.
+A device holding the admin role MUST be authorised for both registrations, for every group.
+Canopy MUST refuse a registration naming a group the caller is not authorised for, in the same way whether or not the group exists.
+
+A registration MUST replace any artifact already registered for the same version or version range, type, platform, group and environment.
+Canopy MUST record which device registered an artifact and, where the registration names one, the run that produced it.
 
 ## Digests
 
-An artifact carries a digest where whoever registers it records one, and an artifact Canopy holds carries one always.
-A digest is expressed in Subresource Integrity format, using SHA-256.
-A registration naming anything else is refused.
-Canopy verifies the bytes it holds against their digest as they arrive and refuses the registration on a mismatch, so a corrupted upload is refused while whoever sent it is still there to send it again.
-It verifies them again as it serves them and refuses them on a mismatch, so an artifact corrupted after it was taken in fails the read rather than reaching a server as the artifact it is not.
-An unscoped artifact is read from its location by the caller rather than by Canopy, so its digest is what that caller checks what it fetched against, and an artifact registered without one is fetched unchecked.
+An artifact MUST carry a digest where its registration records one, and a held artifact MUST always carry one.
+A digest MUST be in Subresource Integrity format using SHA-256: `sha256-` followed by the base64 encoding of the 32-byte hash.
+Canopy MUST refuse a registration naming a digest in any other form, and MUST treat a blank digest as none.
+
+Canopy MUST record as a held artifact's digest the digest of the bytes it took in.
+Canopy MUST refuse an administrator's registration of a held artifact that names no digest.
+Where a registration of a held artifact names a digest, Canopy MUST verify the bytes against it as they arrive, and MUST refuse the registration on a mismatch.
+Canopy MUST verify a held artifact's bytes against its digest as it serves them, and MUST refuse to serve them on a mismatch.
+The caller an unscoped artifact is offered to fetches it from its location, and SHOULD check the bytes it fetched against the artifact's digest where it carries one.
