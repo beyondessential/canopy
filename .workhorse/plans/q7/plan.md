@@ -30,7 +30,7 @@ There is no link, anchor or citation check in CI.
 1. Root spec id and whether canopy wants the root at `.workhorse/specs/overview.md`.
 2. Keyword calibration for a product with one implementation: which UI and presentation requirements are MUST.
 3. ~~Id renames~~ Settled: family prefixes stay (bliti's `provisioning/` precedent: `PBL`, `PWEB`, `PCON`); `INV` becomes `ANS` to join its family and drop "inventory". No hyphens in ids.
-4. Terminology: "box" as a synonym of machine, "device" against machine, "operator" (person) against the restore operator.
+4. Terminology: settled for "box" (cut; say machine) and "operator" (always a person; the restore operator is PGRO, capitalised). Still to bring after the pilot: "device" against machine, agent against reporter against source.
 5. Public API shapes: tables in specs, or the OpenAPI document cited as the shape contract.
 6. Folder overviews: `monitoring/` (6 specs) and `private-server/` (17) have none; `servers/overview.md` is a spec about the fleet model, not an overview.
 7. Full-review findings where spec and code disagree: resolve against code, or file.
@@ -40,6 +40,8 @@ There is no link, anchor or citation check in CI.
 ## Conventions settled
 
 - Ids may carry a family prefix shared by the specs of one folder (`ANS`, `ANSIMP`, `ANSRUN`, `ANSVAR`), letters and digits only.
+- "Machine", never "box".
+- "Operator" means a person. The restore operator is named PGRO in prose, in specs and in `crates/pgro/AGENTS.md`; the crate, binary and paths keep `pgro`, being identifiers.
 
 ## Gaps
 
