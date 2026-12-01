@@ -4,7 +4,7 @@ Rigour: Standard. Round cap 6. Stop rule: two clean rounds, the second by fresh 
 
 ## Where the run is
 
-Step 2, direction. Round 1 closed with a direction chosen (see the taste ledger). Round 2 built and fixed the hybrid. Round 3's fresh-eyes critique found it not clean, and its fixes are round 4's to judge. The card has no specs, no plan and no commits, so there is no build to polish. Step 3 waits on an implementation.
+Step 2, direction. Round 1 closed with a direction chosen (see the taste ledger). Round 2 built and fixed the hybrid. Round 3's fresh-eyes critique found it not clean and its issues are fixed, but the user has since moved trusts from roles to principals, so H is rebuilt before round 4 judges it. The card has no specs, no plan and no commits, so there is no build to polish. Step 3 waits on an implementation.
 
 ## Step 0 — does the card need design
 
@@ -116,8 +116,14 @@ Round 3 is not clean, so it does not count towards the stop rule.
 
 ## Next
 
-- Fix round 3's issues in `build/build_h.py`, re-render into `shots/r4/`, and bring `direction-h.md` up to date.
-- Round 4: fresh eyes again, run the same way.
+- What follows from trusts moving onto principals (see the taste ledger):
+  - A tailnet tag credential makes every node carrying the tag that one principal, with the node named in the audit record. Canopy makes no principal per node.
+  - Every enrolled machine is its own principal and holds `fleet-machine` by default. That's a default role, not a trust.
+  - A tailnet-policy admin is a person principal holding `admin` through the tailnet policy, a role source Canopy cannot edit, not a trust.
+  - A trust by tailnet group has nowhere to live and drops out, and with it the question of whether Canopy can resolve groups.
+  - Open: what a caller gets when its credentials match two principals.
+- Rebuild H for that model in `build/build_h.py`: roles lose their Trusts section, a principal's Credentials table adds and edits every kind, and who-can, renamed Query permissions, names a principal's credential rather than a role's trust. Re-render into `shots/r4/`.
+- Round 4: fresh eyes on the rebuilt set, run as round 3 was. The three issues the round 3 fix pass filed are judged against the rebuild.
 - Then the open questions below, what to build first, and specs.
 
 ## Open questions
@@ -125,7 +131,6 @@ Round 3 is not clean, so it does not count towards the stop rule.
 - Carried from `direction-h.md`: whether a suspended policy admin reads Suspended or Policy first; whether list rows say what last matched; how a role says Read everywhere and Consume in its own group on the same noun.
 
 - What is realistic to build. This is judged after the direction is refined, not before.
-- Whether Canopy can resolve tailnet group membership. Role trusts by tailnet group depend on it; the inventory does not say it can.
 
 ## Taste ledger
 
@@ -139,6 +144,8 @@ Round 3 is not clean, so it does not count towards the stop rule.
 | A Canopy Suspend overrides a tailnet-policy admin | An emergency cut-off must not wait on a policy-file edit | P and R as drawn | User decision, 2026-11-11 |
 | restore-consumer and backup-verifier are trusted by tailnet tag | Restore operators are tailnet nodes with no key of their own; round 2's "Enrolled key throughout" had overreached onto them | Enrolled key tagged `tag:restore-consumer` / Tailnet tag trust | User decision, 2026-11-11 |
 | A fourth scope: one named record of the noun | Tamanu's optional object id; keeps the releaser to publishing one piece of software, and makes a cluster or an application a scope | All groups, own group, a named group or environment / plus a named record | User decision, 2026-11-11 |
+| A role holds permissions and members only; every trust is a credential on one principal | Trusts on both roles and principals gave two places a caller's access comes from, and made Suspend on a principal miss whatever a role's trust let in. AWS role assumption and Tailscale's ephemeral nodes solve problems Canopy does not have | Trusts section on the role, "matched through the role" on the principal / credentials on the principal only | User decision, 2026-12-02 |
+| Who can is titled Query permissions | "Who can" reads well as the question's prompt but not as a page name or sidebar entry | Who can / Query permissions | User decision, 2026-12-02 |
 
 ## Differences from the reference
 
