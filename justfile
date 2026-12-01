@@ -209,6 +209,7 @@ check-api-deps:
 # in code names a spec and heading that exist. CI runs both.
 check-specs:
     lychee --offline --include-fragments=anchor-only --no-progress '.workhorse/specs/**/*.md'
+    scripts/check-spec-style.sh
     scripts/check-spec-citations.sh
 
 # Check the committed OpenAPI documents, API client and CRD manifest are what the

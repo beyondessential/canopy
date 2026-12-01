@@ -18,10 +18,12 @@ jobs:
           args: --offline --include-fragments=anchor-only --no-progress '.workhorse/specs/**/*.md'
           fail: true
 
-  citations:
-    name: Spec citations
+  style:
+    name: Spec style and citations
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Spec style
+        run: scripts/check-spec-style.sh
       - name: Code citations resolve
         run: scripts/check-spec-citations.sh
