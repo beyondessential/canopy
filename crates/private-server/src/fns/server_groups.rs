@@ -233,7 +233,7 @@ pub(super) async fn group_environments(
 /// draws each machine as an enclosure around the applications on it and an
 /// enclosure with nothing to say is a decoration. A box whose own checks are
 /// failing while its workloads are fine is a state only this can show.
-// spec: FLT#navigating-the-two-grains
+// spec: FLT#navigation
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct GroupMachine {
 	/// Unique identifier of the machine.
@@ -243,7 +243,7 @@ pub struct GroupMachine {
 	/// The environment the box serves, which the applications on it share.
 	/// Absent while it is pending; a box can serve one before anything on it
 	/// has reported.
-	// spec: FLT#environments
+	// spec: GRP#environments
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub environment_rank: Option<ServerRank>,
 	/// Whether the box is reachable, judged against its own threshold.
@@ -358,7 +358,7 @@ pub async fn tree_members(
 	// The boxes, with the state the tree draws on each enclosure. Read in
 	// batch: a group has as many machines as workloads, and asking per box
 	// would put four round trips on every one of them.
-	// spec: FLT#navigating-the-two-grains
+	// spec: FLT#navigation
 	let boxes = database::machines::Machine::list_for_group(conn, group.id).await?;
 	let machine_ids: Vec<Uuid> = boxes.iter().map(|m| m.id).collect();
 	let machine_health = database::issues::machine_health_from_check_state(

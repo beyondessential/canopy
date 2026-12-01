@@ -673,7 +673,7 @@ function Form({
 ///
 /// No group and no location: those are the box's, and offering them per
 /// workload is what made "where do I edit this" have two answers.
-/// spec: FLT#what-each-carries
+/// spec: FLT#record-fields
 function ApplicationFields({
 	application,
 	groupId,

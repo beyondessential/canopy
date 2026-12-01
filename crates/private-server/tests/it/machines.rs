@@ -60,7 +60,7 @@ async fn a_refused_addition_leaves_no_machine() {
 
 /// A machine added with a rank carries it from the start, so what arrives on
 /// it is never pending; one added without stays pending until ranked.
-// spec: FLT#machines-come-from-operators
+// spec: FLT#machine-creation
 #[tokio::test(flavor = "multi_thread")]
 async fn adding_a_machine_ranks_it() {
 	commons_tests::server::run(async |mut conn, _, private| {

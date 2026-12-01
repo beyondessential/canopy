@@ -36,7 +36,7 @@ import { isWebAddress } from "../lib/webAddress";
 /// one arrangement and reads it everywhere, and moving sideways never goes back
 /// through the group. Whichever page it is rendered on is marked in place
 /// rather than omitted, so the tree reads as a map.
-/// spec: FLT#navigating-the-two-grains
+/// spec: FLT#navigation
 export default function GroupTree({
 	machines,
 	applications,

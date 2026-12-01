@@ -51,7 +51,7 @@ pub struct Machine {
 	///
 	/// Ranked through [`Machine::set_rank`]; triggers keep it and the
 	/// applications' rank together under any other writer.
-	// spec: FLT#environments
+	// spec: GRP#environments
 	#[serde(skip_serializing_if = "Option::is_none")]
 	#[diesel(treat_none_as_default_value = false)]
 	pub rank: Option<commons_types::server::rank::ServerRank>,
@@ -148,7 +148,7 @@ pub struct NewMachine {
 	/// The rank the box carries from the start. Nothing is on a new box for
 	/// a rank to re-evaluate, so it is written with the row rather than
 	/// through [`Machine::set_rank`].
-	// spec: FLT#machines-come-from-operators
+	// spec: FLT#machine-creation
 	pub rank: Option<commons_types::server::rank::ServerRank>,
 }
 
@@ -370,7 +370,7 @@ impl Machine {
 	/// the machine reads as awaiting enrolment, and so a backup deadline starts
 	/// counting when the box actually arrives rather than when someone typed
 	/// its address.
-	// spec: FLT#identities
+	// spec: FLT#identity-resolution
 	pub async fn bind_device(
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
@@ -387,7 +387,7 @@ impl Machine {
 	/// Bind an identity to this machine and mark it enrolled. Idempotent on
 	/// `registered_at`: a re-enrolment does not restart the clock a backup
 	/// deadline counts from.
-	// spec: FLT#identities
+	// spec: FLT#identity-resolution
 	pub async fn mark_registered(
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
@@ -455,7 +455,7 @@ impl Machine {
 	/// operator's credential, a relay — belongs to no machine, so this is the
 	/// resolution step a machine-gated route takes and an admin-gated one
 	/// never reaches.
-	// spec: FLT#identities
+	// spec: FLT#identity-resolution
 	pub async fn get_by_device_id(
 		db: &mut AsyncPgConnection,
 		device: Uuid,
@@ -820,7 +820,7 @@ impl Machine {
 
 	/// The environment this machine serves: its rank, and none while it is
 	/// pending or once it is archived, an archived box serving nothing.
-	// spec: FLT#environments
+	// spec: GRP#environments
 	pub fn environment_rank(&self) -> Option<commons_types::server::rank::ServerRank> {
 		if self.deleted_at.is_some() {
 			return None;
@@ -833,7 +833,7 @@ impl Machine {
 	///
 	/// A box serving none is absent from the map rather than present with a
 	/// default.
-	// spec: FLT#environments
+	// spec: GRP#environments
 	pub async fn environment_ranks(
 		db: &mut AsyncPgConnection,
 		machines: &[Uuid],
@@ -859,7 +859,7 @@ impl Machine {
 	/// than against some application that happens to run on it.
 	///
 	/// An application's type is not among them: it is not a property of a box.
-	// spec: FLT#what-each-carries
+	// spec: FLT#record-fields
 	pub async fn tags_merged_with_group(&self, db: &mut AsyncPgConnection) -> Result<TagMap> {
 		let Some(gid) = self.group_id else {
 			return Ok(self.tags.clone());

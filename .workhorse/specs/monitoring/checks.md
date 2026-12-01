@@ -234,7 +234,7 @@ Canopy trusts the reporter: a check the source previously reported but omits fro
 Omission by one source never affects another source's checks.
 
 An application omitted from a machine's report is not the same as a check omitted from an application's.
-A check that goes away has recovered; an application that goes away has stopped being reported on, and becomes unreachable rather than resolved or removed (see [FLT](../servers/overview.md), "Applications come from reports").
+A check that goes away has recovered; an application that goes away has stopped being reported on, and becomes unreachable rather than resolved or removed (see [FLT](../servers/overview.md#application-creation)).
 
 ## Reachability
 
@@ -327,7 +327,7 @@ A machine's mark takes one of two forms, depending on whether the applications o
 Where they are not, as on a group's status card, the machine's mark encloses the marks of the applications on it.
 So a box carrying two applications is one enclosure holding two marks, and a box carrying one is still an enclosure — an enclosure means nothing on its own, only its contents do.
 The enclosure is an outline over a pale wash, so the marks inside it stay the loudest thing in it.
-Where the applications are listed beneath the machine, as in a group's tree of its machines (see [FLT](../servers/overview.md), "Navigating the two grains"), the machine's mark stands alone, since enclosing their marks would repeat what the rows beneath already say.
+Where the applications are listed beneath the machine, as in a group's tree of its machines (see [FLT](../servers/overview.md#navigation)), the machine's mark stands alone, since enclosing their marks would repeat what the rows beneath already say.
 That mark is a solid dot filled in the box's colour, its edge a shade darker, and the size of an enclosure holding one mark, so the machine's row is no shorter for it.
 A fine machine is green there: with nothing inside it, there is nothing for it to stay quieter than.
 

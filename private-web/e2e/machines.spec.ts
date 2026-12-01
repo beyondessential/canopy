@@ -137,7 +137,7 @@ test.describe("machine detail", () => {
 	/// and the ticket is minted for it. Nothing runs here until the enrolled
 	/// agent reports it, so no application is involved.
 	///
-	/// spec: FLT#machines-come-from-operators
+	/// spec: FLT#machine-creation
 	test("an unenrolled box offers the setup instructions and mints its ticket", async ({
 		page,
 		sql,

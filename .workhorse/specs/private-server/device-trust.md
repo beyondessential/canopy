@@ -5,7 +5,7 @@ id: DTR
 # Device trust model
 
 Every identity Canopy records holds a role that grants access: administrator, machine, releaser, backup-restore, or relay.
-The role names what the identity authenticates, so a machine role belongs to a box rather than to the software on it (see [FLT](../servers/overview.md), "Identities").
+The role names what the identity authenticates, so a machine role belongs to a box rather than to the software on it (see [FLT](../servers/overview.md#identity-resolution)).
 Enrolment inputs accept `server` as an alias for the machine role, so an agent deployed before the rename keeps working.
 There is no untrusted or pending state.
 A device exists only because a deliberate act created it, and that act records the device at its role from the outset.
@@ -14,7 +14,7 @@ A device exists only because a deliberate act created it, and that act records t
 
 A device is recorded through one of:
 
-- Machine enrolment — a box proves possession of its key against a gated enrolment ticket and is recorded at the machine role (see [FLT](../servers/overview.md), "Machines come from operators").
+- Machine enrolment — a box proves possession of its key against a gated enrolment ticket and is recorded at the machine role (see [FLT](../servers/overview.md#machine-creation)).
 - Tailnet attachment — an operator binds a known tailnet identity to a device, which is trusted at the machine role and thereafter authenticates by that identity.
 - Provisioning — an operator has Canopy mint a credential at a chosen role (see [DPK](provisioned-credentials.md)).
 

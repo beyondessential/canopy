@@ -101,7 +101,7 @@ Because the type is part of that correlation, a reporter that reports a differen
 A key Canopy does not hold claims an application of that type on the machine that no key names yet.
 That is what carries a machine across the cutover: applications Canopy created from unified pushes have no key, and the first push naming one by type takes it over rather than standing a duplicate up beside it.
 
-An application in a push that Canopy holds nothing to correlate to is created (see [FLT](../servers/overview.md), "Applications come from reports").
+An application in a push that Canopy holds nothing to correlate to is created (see [FLT](../servers/overview.md#application-creation)).
 
 ## Transitional unified pushes
 

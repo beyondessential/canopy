@@ -27,7 +27,7 @@ import type { ServerRank, TagMap, TailnetLiveInfo } from "../types";
 /// and take its group and rank. So there is nothing here about an
 /// application's type, URL or public name.
 /// spec: APP#where-a-type-comes-from
-/// spec: FLT#machines-come-from-operators
+/// spec: FLT#machine-creation
 export default function MachineCreate() {
 	usePageTitle("Add machine");
 	const navigate = useNavigate();

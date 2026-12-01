@@ -27,7 +27,7 @@ Wherever types are listed or sorted, they sort alphabetically; there is no prece
 ## Where a type comes from
 
 An application's type is reported, never entered.
-The software running on a machine is what an application is, and the report that creates an application is what tells Canopy its type (see [FLT](overview.md), "Applications come from reports").
+The software running on a machine is what an application is, and the report that creates an application is what tells Canopy its type (see [FLT](overview.md#application-creation)).
 
 Canopy adopts a reported type silently, whether or not it knows that type.
 

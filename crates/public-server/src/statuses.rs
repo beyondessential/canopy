@@ -539,7 +539,7 @@ async fn create(
 	// creates one, and two arriving together for one box would otherwise each
 	// see nothing and each create. An ignored source records nowhere, so it
 	// reads without creating.
-	// spec: FLT#applications-come-from-reports
+	// spec: FLT#application-creation
 	let (resolved, arrived) = db
 		.transaction::<_, AppError, _>(async |conn| {
 			// What is adopted takes the box's rank as the locked row holds it,

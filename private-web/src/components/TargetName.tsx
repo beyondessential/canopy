@@ -18,7 +18,7 @@ export interface TargetPart {
 ///
 /// A part with no `to` is plain text, so a row wrapped in a single link passes
 /// none and the whole trail clicks through to the row's own target.
-/// spec: FLT#navigating-the-two-grains
+/// spec: FLT#navigation
 export default function TargetName({
 	parts,
 	component = "span",

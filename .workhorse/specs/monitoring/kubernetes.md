@@ -16,13 +16,13 @@ So a namespace's contents map onto applications one for one, each with its own s
 
 ## A cluster is a host
 
-A cluster hosts the applications scheduled across it, standing where a machine stands for an application installed on a box (see [FLT](../servers/overview.md), "Cardinality").
+A cluster hosts the applications scheduled across it, standing where a machine stands for an application installed on a box (see [FLT](../servers/overview.md#cardinality)).
 An application on a cluster has no machine, so it reports and presents no machine facts, and the checks about what it runs on are the cluster's rather than a box's.
 
 One cluster carries applications of many groups at once, so a cluster belongs to no group itself.
 An application on a cluster takes its group from the namespace it is deployed in, a namespace being one group at one rank.
 
-Canopy learns a cluster's applications from what its relay reports, as it learns every application (see [FLT](../servers/overview.md), "Applications come from reports").
+Canopy learns a cluster's applications from what its relay reports, as it learns every application (see [FLT](../servers/overview.md#application-creation)).
 The relay names each by a key of its own choosing which is stable across its reports, and Canopy correlates the application by its cluster, that key and its type, exactly as it correlates an application reported on a machine (see [STA](../public-server/statuses.md), "Identifying an application").
 So an operator never enters a cluster's applications, and there is no picker to keep in step with what is deployed.
 
@@ -95,7 +95,7 @@ Only a registered cluster hosts applications, is offered as an application's hos
 
 ## A cluster's page
 
-A registered cluster has a page of its own, addressed beneath the fleet beside its machines (see [FLT](../servers/overview.md), "Navigating the two grains").
+A registered cluster has a page of its own, addressed beneath the fleet beside its machines (see [FLT](../servers/overview.md#navigation)).
 It presents the cluster's health, its reachability, and the checks filed against it, with the controls each check carries (see [CHK](checks.md), "Operator controls"), and it lists the applications the cluster hosts.
 A cluster's checks are read here and on no application, a cluster carrying the applications of many groups (see [CHK](checks.md), "Targets").
 

@@ -62,7 +62,7 @@ Defined in [FLT](servers/overview.md).
 ### Machine
 
 A computer an operator has entered into the fleet.
-Defined in [FLT](servers/overview.md).
+Defined in [FLT](servers/overview.md#machine).
 
 ### Cluster
 
@@ -72,17 +72,17 @@ Defined in [K8S](monitoring/kubernetes.md).
 ### Host
 
 The machine or cluster an application runs on.
-Defined in [FLT](servers/overview.md).
+Defined in [FLT](servers/overview.md#host).
 
 ### Application
 
-A piece of software running on a host, as reported to Canopy.
-Defined in [FLT](servers/overview.md).
+A piece of software running on a host, known to Canopy through reports.
+Defined in [FLT](servers/overview.md#application).
 
 ### Identity
 
 A credential that authenticates to Canopy.
-Defined in [FLT](servers/overview.md).
+Defined in [FLT](servers/overview.md#identity).
 
 ### Group
 

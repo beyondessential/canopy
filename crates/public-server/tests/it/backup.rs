@@ -30,7 +30,7 @@ async fn make_group(conn: &mut AsyncPgConnection) -> Uuid {
 ///
 /// The identity binds to the machine: a backup request resolves identity →
 /// machine → group and never reaches the applications on the box.
-// spec: BAK, FLT#identities
+// spec: BAK, FLT#identity-resolution
 async fn make_server(
 	conn: &mut AsyncPgConnection,
 	device_id: Uuid,

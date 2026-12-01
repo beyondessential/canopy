@@ -89,7 +89,7 @@ Neither covers the other, because a relying party sees them as different princip
 
 Revoking a grant refuses the subject's next request; tokens already issued run until they expire.
 An archived machine or application keeps its grants but obtains nothing while archived, since an archived machine cannot authenticate and an archived application is not live, and restoring it returns its grants.
-A restored machine obtains tokens again once it is enrolled again, its identity having been released when it was archived (see [FLT](../servers/overview.md), "Archival").
+A restored machine obtains tokens again once it is enrolled again, its identity having been released when it was archived (see [FLT](../servers/overview.md#archival)).
 Granting and revoking are audited actions, each acting on the subject and the relying party, and a save that leaves a subject's grants as they were records nothing.
 Grants are few and matter long after they are given, so these entries, and those for relying parties, are kept for a year.
 

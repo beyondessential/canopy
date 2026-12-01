@@ -15,7 +15,7 @@ The caller presents its enrolled certificate, or a certificate holding the admin
 
 The response carries the identity's own identifier, the machine it is enrolled as, and the applications Canopy currently holds for that machine.
 
-An identity belongs to at most one machine (see [FLT](../servers/overview.md), "Cardinality"), so the answer is never ambiguous.
+An identity belongs to at most one machine (see [FLT](../servers/overview.md#cardinality)), so the answer is never ambiguous.
 The request is refused only when the caller presents no recognised certificate, or when the resolved identity belongs to no machine.
 
 `GET /servers/self` is kept for callers that predate the machine model, and is deprecated.

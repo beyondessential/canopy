@@ -3691,7 +3691,7 @@ async fn a_unified_push_from_a_fielded_agent_still_files_its_checks() {
 // workload on that box the push describes. It correlates on the type the
 // push names, falls back to the box's one application where it names none,
 // and refuses rather than guessing when neither answers.
-// spec: STA#transitional-unified-pushes, FLT#applications-come-from-reports
+// spec: STA#transitional-unified-pushes, FLT#application-creation
 // -----------------------------------------------------------------
 
 /// A bare box bound to the authenticated identity, carrying no applications.

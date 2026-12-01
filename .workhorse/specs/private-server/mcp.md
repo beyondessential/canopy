@@ -178,7 +178,7 @@ It also tells the agent that an item needing a fix is will fix whether or not it
 Both are refused for a note an operator wrote, naming that as the reason, unless the caller is that operator on the operator surface, and **Edit note** is refused if the note has changed since the revision given.
 **Get issue** and **Get incident** return the notes, newest first, each with its author, whether an agent or an operator wrote it, its revision, and its time.
 
-**Get group**, **Get machine** and **Get application** return the record's notes with their revision (see [FLT](../servers/overview.md), "Notes").
+**Get group**, **Get machine** and **Get application** return the record's notes with their revision (see [FLT](../servers/overview.md#notes)).
 **Replace notes** takes a group, machine or application identifier, the new text, and the revision the caller read, and replaces the record's notes with the text.
 An identifier is unique within its kind, not across kinds, since an application can share its machine's.
 The tool takes an optional kind (group, machine or application), and an identifier that names more than one record is refused, naming the kinds, until the caller gives one.

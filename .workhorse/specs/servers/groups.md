@@ -11,7 +11,7 @@ The fleet is grouped so that what is true of several machines at once is watched
 
 This spec covers the state a group holds, its project details, how a group's headline rank is derived, what a group's environments are, and what Canopy calls a group and an environment.
 
-It does not cover which machines and applications a group contains or how an operator puts them there (see [FLT](overview.md), "Groups").
+It does not cover which machines and applications a group contains or how an operator puts them there (see [FLT](overview.md#groups)).
 
 ## What a group holds
 
@@ -24,7 +24,7 @@ Against a group Canopy holds:
 - the domains it claims, and the DNS name grants that work from them (see [DOM](domains.md));
 - one billing identity, which every member's effective labels derive from (see [APP](application-types.md), "Billing attribution");
 - the Ansible variables set on the group and on each of its environments (see [ANSVAR](../private-server/ansible/variables.md));
-- free-form notes, for what an operator working on the group needs to know, such as where a key is kept or which network to join, with the history of their changes (see [FLT](overview.md), "Notes");
+- free-form notes, for what an operator working on the group needs to know, such as where a key is kept or which network to join, with the history of their changes (see [FLT](overview.md#notes));
 - its project details: the project it serves, its PM in charge, and its contact on the ground (see "Project details").
 
 A machine belonging to no group carries none of it: its issues reach no incident target and contribute to no incident (see [INC](../monitoring/incidents.md)), and it has no billing attribution (see [APP](application-types.md)).
@@ -65,7 +65,7 @@ A save that leaves them as they were records nothing.
 An application's rank is its environment tier: production, clone, demo, test, or dev.
 An operator sets it, and once set it can be changed but not cleared.
 
-A machine carries one rank and the applications on it share it, since a box serves one environment, so ranking the machine or any application on it ranks the machine and every application on it (see [FLT](overview.md), "Environments").
+A machine carries one rank and the applications on it share it, since a box serves one environment, so ranking the machine or any application on it ranks the machine and every application on it.
 An application on a cluster shares its rank with the applications in its namespace in the same way, a namespace being where a cluster application stands for a box (see [K8S](../monitoring/kubernetes.md), "The shape Canopy relies on").
 An application arriving on a ranked machine takes the machine's rank, and one arriving in a namespace whose applications carry a rank takes theirs.
 One arriving on an unranked machine, or in a namespace where nothing is ranked, is **pending**, and so is the machine or namespace it arrived on, until an operator ranks it.

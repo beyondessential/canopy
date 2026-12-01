@@ -119,7 +119,7 @@ export default function MachineDetail() {
 	const muninUrl =
 		data.munin && tailnetName ? `https://${tailnetName}:4950/` : null;
 
-	// spec: FLT#environments
+	// spec: GRP#environments
 	const rank = data.environment_rank ?? null;
 
 	return (
@@ -127,7 +127,7 @@ export default function MachineDetail() {
 			{/* The same header the application page has, because the two grains
 			    are siblings and reading one should teach the other: chips, then
 			    the group-prefixed title, then the actions. */}
-			{/* spec: FLT#navigating-the-two-grains */}
+			{/* spec: FLT#navigation */}
 			<Stack spacing={1.5}>
 				<Stack
 					direction="row"

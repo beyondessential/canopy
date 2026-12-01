@@ -80,7 +80,7 @@ pub struct ServerDetailData {
 	/// only the id `server.machine_id` carries — and it needs it whether or
 	/// not the application is grouped, which is why it is not read out of
 	/// `group_machines`.
-	// spec: FLT#navigating-the-two-grains
+	// spec: FLT#navigation
 	pub machine_name: Option<String>,
 	/// The rank the box this application runs on serves: the one its workloads
 	/// share, absent while the box is pending.

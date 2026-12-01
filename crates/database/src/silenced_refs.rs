@@ -583,7 +583,7 @@ impl ServerSilencedRef {
 	/// one form holds a section per application on the box, and each section's
 	/// unreachability switch is that application's own silence. Asking per
 	/// section would put a round trip on every workload.
-	// spec: FLT#navigating-the-two-grains
+	// spec: FLT#navigation
 	pub async fn list_for_servers(
 		db: &mut AsyncPgConnection,
 		application_ids: &[Uuid],

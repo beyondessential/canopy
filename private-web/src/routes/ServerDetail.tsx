@@ -276,7 +276,7 @@ function Header({
 				{/* Group, then box, then workload: the trail an operator
 				    would walk to get here, and the box is a link because it
 				    is the hop the split made necessary. */}
-				{/* spec: FLT#navigating-the-two-grains */}
+				{/* spec: FLT#navigation */}
 				<Typography variant="h4" component="h1" sx={{ ml: 1 }}>
 					<TargetName
 						parts={[

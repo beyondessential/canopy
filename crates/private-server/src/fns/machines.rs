@@ -165,7 +165,7 @@ pub struct MachineDetailData {
 	pub machine: Machine,
 	/// The environment the box serves: its rank, absent while it is pending
 	/// or once it is archived.
-	// spec: FLT#environments
+	// spec: GRP#environments
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub environment_rank: Option<ServerRank>,
 	/// The group this machine belongs to, with its notes and tags, so the page
@@ -706,7 +706,7 @@ pub async fn restore(
 /// The identity for a tailnet node, reusing the one already on it or minting
 /// one. An identity resolved this way holds the machine role: a tailnet node an
 /// operator points at is a box.
-// spec: FLT#identities
+// spec: FLT#identity-resolution
 async fn resolve_tailnet_device(
 	state: &AppState,
 	conn: &mut database::diesel_async::AsyncPgConnection,
