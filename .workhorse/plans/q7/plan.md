@@ -70,25 +70,27 @@ There is no link, anchor or citation check in CI.
 
 Each family's rewrite resolved its spec-against-code disagreements in the code's favour where the code had decided, and recorded the rest here.
 
-### Questions of intent (open)
+### Questions of intent (decided)
 
-- MCP tool outputs the old spec promised and the code lacks (machine on `find_servers`, hostname and last seen on `find_machines`, public name and tags on `get_server`, reachability and last seen on `get_machine`, machine counts on `fleet_summary`, groups on `get_version`, machine narrowing on `get_check_stability`): written as the code has them.
-- Kubernetes namespace rank sharing (GRP, K8S) against the code ranking each Kubernetes application alone.
-- CHK says a check source is told the policy itself; STA and the code return a projection.
-- A ranked machine that has never reported gets a failed reachability check, against FLT's "not presented as an error".
-- The admin device role is admitted wherever any role is, except the relay transport; DTR does not say so and RST says other roles are refused.
-- Tailnet attachment on a machine leaves the previous device active; enrolment revokes it.
-- DPK says provisioning never deactivates keys; re-issuing a relay credential (K8S) does.
-- SELF enumerates conditions as a closed list, misses four the code raises, and restates owners; it calls the backup-storage identity alert escalating where the code does not.
-- Specified and unbuilt: the audit archive (AUD); relay sleep, wake, run version, harvest ingest and the relay-version self-alert (K8S).
-- VUL names Windows as a machine package source; PKG and the code know only Linux.
-- A queued one-off restore is stored and never delivered.
-- Upgrade plan reads are admin-only in the code, where ADM gives reads to every operator.
-- Several `tamanu-central` at one rank: the code takes the lowest identifier and falls back to an unranked one; GRP says the highest ranked.
-- STA's "Transitional unified pushes" and "Legacy pushes" headings carry history words.
-- Which section of the Canopy API the `/restore-*` endpoints belong to.
-- DID's title, "Machine self-identity", against an endpoint that answers with the calling device and its machine.
-- Device handlers no spec covers (role change, external key, key reactivation, device merge) and the enrolment endpoints.
+Félix took the recommendation on each, except where noted.
+
+- MCP tool outputs the old spec promised and the code lacks: kept as the code has them.
+- Kubernetes namespace rank sharing: dropped; an application on a Kubernetes cluster is ranked on its own and arrives pending.
+- CHK's policy to a check source: CHK states the projection STA and the code send.
+- A ranked machine that has never reported: its reachability check is not graded, and a failure already open is closed (code changed).
+- The admin device role: DTR owns the rule that it is admitted wherever a role is, except on the relay connection; RST corrected.
+- Tailnet attachment on a machine revokes the machine's previous device, as enrolment does (code changed).
+- DPK covers only credentials at a role the administrator chooses; K8S states that re-issuing a relay credential, for a draft or a registered Kubernetes cluster, deactivates its keys.
+- SELF keeps the rules every self-alert shares; each owning spec states its own condition, grading and recovery.
+- Specified and unbuilt (audit archive; relay sleep and wake, version naming, harvest ingest and the relay version self-alert): taken out of the specs and carried on cards B5, R7, S7, N1 and P1. Félix chose this over keeping them specified.
+- VUL's Windows package source: left as it is. Linux is not built either; naming OS package sources keeps the feature from being read as dependency-only. Rewriting it to "OS packages", with the code generalised, is open.
+- The queued one-off restore: dropped from the spec, its storage removed (code changed).
+- Upgrade plan reads: open to every operator (code changed).
+- Several `tamanu-central` at one rank: APP follows the code (lowest identifier, falling back to a pending one for the headline).
+- STA's headings: "Unified pushes" and "Application pushes", the term "Application push".
+- The `/restore-*` endpoints belong to the backup API.
+- DID retitled "Device self-query".
+- Device handlers and the enrolment endpoints: specified in DTR from the code.
 
 ### Suspected code bugs (to fix, one commit each)
 
@@ -106,3 +108,5 @@ Each family's rewrite resolved its spec-against-code disagreements in the code's
 - The device API's document omits responses the handlers return (503 on backup credentials and target, 400 on name registration, 202 on certificate requests) and marks a report's optional `detail` required.
 - An artifact read scopes by the raw machine rank (`public-server/src/artifacts.rs`).
 - Stale comments: PGRO replica types and intent, `restore_replicas.rs` gaps, `kubernetes_clusters.rs` relay device removal, `commons-types/src/safety.rs` danger gating, device "identity" wording in code comments.
+- The Slack delivery-failure self-alert's documentation says it recovers on a later delivery, but nothing recovers it; INC says it stays until an operator resolves it (`database/src/self_alerts.rs` `SLACK_DELIVERY_FAILURE_DOC`).
+- A device merge and a role change can leave a device of a role other than machine bound to a machine, which FLT forbids and DTR now refuses (`database/src/devices.rs` `merge_into`, `trust`).
