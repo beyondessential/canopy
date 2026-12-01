@@ -27,7 +27,7 @@ The Slack outbox drainer gave up delivering a notification after exhausting its 
 
 ## Results
 
-- **fail** — at least one outbox row was abandoned; recovers when a later delivery succeeds.
+- **fail** — at least one outbox row was abandoned. Nothing recovers it on its own: resolve it once the cause is dealt with.
 
 ## Solve
 
