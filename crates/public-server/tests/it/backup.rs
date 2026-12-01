@@ -634,7 +634,7 @@ fn assume_role_rule(policy_expectation: Option<&'static str>) -> aws_smithy_mock
 
 #[tokio::test(flavor = "multi_thread")]
 async fn credentials_backup_happy_path_200_and_audit() {
-	use commons_types::backup::BackupPurpose;
+	use commons_types::backup::IssuancePurpose;
 	use database::BackupCredentialIssuance;
 
 	commons_tests::db::TestDb::run(async |mut conn, url| {
@@ -669,7 +669,7 @@ async fn credentials_backup_happy_path_200_and_audit() {
 			.unwrap();
 		assert_eq!(issuances.len(), 1);
 		let iss = &issuances[0];
-		assert_eq!(iss.purpose, BackupPurpose::Backup);
+		assert_eq!(iss.purpose, IssuancePurpose::Backup);
 		assert_eq!(iss.access_key_id.as_deref(), Some("AKIATESTKEY"));
 		assert_eq!(iss.sts_assumed_role, "arn:aws:iam::123456789012:role/grp");
 		assert_eq!(iss.bucket, "grp-bucket");
@@ -752,7 +752,7 @@ async fn credentials_an_issuer_that_refuses_settles_the_entry_failed() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn credentials_disabled_capability_with_pending_request_200() {
-	use commons_types::backup::BackupPurpose;
+	use commons_types::backup::IssuancePurpose;
 	use database::BackupCredentialIssuance;
 
 	commons_tests::db::TestDb::run(async |mut conn, url| {
@@ -780,7 +780,7 @@ async fn credentials_disabled_capability_with_pending_request_200() {
 			.await
 			.unwrap();
 		assert_eq!(issuances.len(), 1);
-		assert_eq!(issuances[0].purpose, BackupPurpose::Backup);
+		assert_eq!(issuances[0].purpose, IssuancePurpose::Backup);
 		assert_eq!(issuances[0].r#type, "tamanu-config".into());
 	})
 	.await;
@@ -788,7 +788,7 @@ async fn credentials_disabled_capability_with_pending_request_200() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn credentials_restore_sends_session_policy() {
-	use commons_types::backup::BackupPurpose;
+	use commons_types::backup::IssuancePurpose;
 	use database::BackupCredentialIssuance;
 
 	commons_tests::db::TestDb::run(async |mut conn, url| {
@@ -815,7 +815,7 @@ async fn credentials_restore_sends_session_policy() {
 		let issuances = BackupCredentialIssuance::list_for_group(&mut conn, group, 10)
 			.await
 			.unwrap();
-		assert_eq!(issuances[0].purpose, BackupPurpose::Restore);
+		assert_eq!(issuances[0].purpose, IssuancePurpose::Restore);
 	})
 	.await;
 }

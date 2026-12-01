@@ -37,7 +37,9 @@ use commons_servers::{
 	device_auth::ServerDevice,
 	effect::EffectFailed,
 };
-use commons_types::backup::{BackupConfigStatus, BackupPurpose, BackupType, RunOutcome};
+use commons_types::backup::{
+	BackupConfigStatus, BackupPurpose, BackupType, IssuancePurpose, RunOutcome,
+};
 use database::{
 	Db,
 	audit::{Action, Record, RecordKind},
@@ -73,6 +75,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(public, silent: capabilities))
 		.routes(routes!(public, audit(BackupCredentialsIssued): credentials))
+		.routes(routes!(public, audit(BackupCredentialsIssued): wal_archive_credentials))
 		.routes(routes!(public, silent: target))
 		.routes(routes!(public, silent: progress))
 		.routes(routes!(public, silent: report))
@@ -539,24 +542,21 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 /// calling server's group, in the `credential_process` output format. With
 /// `purpose: backup` the credentials can upload and manage backup data but
 /// cannot destroy existing backups; with `purpose: restore` they are strictly
-/// read-only. They expire after at most one hour, so request a fresh set for
-/// each run rather than caching them. Every issuance is recorded for audit.
+/// read-only. Neither reaches any WAL archive. A `restore` naming an `archive`
+/// instead reads that archive alone. They expire after at most one hour, so
+/// request a fresh set for each run rather than caching them. Every issuance
+/// is recorded for audit.
 ///
 /// The storage coordinates the credentials apply to (bucket, prefix, region)
-/// come from `GET /backup-target`.
+/// come from `GET /backup-target`, or `GET /wal-archive-target` for an archive.
 ///
-/// With `purpose: archive` they put and get WAL under this machine's own
-/// archive destination (see `GET /wal-archive-target`) and nothing else, with
-/// no delete. A `restore` naming an `archive` reads that archive alone.
-///
-/// Errors: 400 when an `archive` is named for a purpose other than `restore`;
-/// 409 when the server is not in a group, when the group's backup
-/// configuration is not ready, when a `backup` type is neither an enabled
-/// capability of this server nor the subject of a pending "backup now" request,
-/// when a `restore` is requested but the server's restore window is not
-/// open, when an `archive` type is not the base backup type of a cluster named
-/// to archive, or when a named archive is not held in the server's group; 412 when the device is not bound to a live server; 502 when the
-/// credential issuer is unavailable or not configured.
+/// Errors: 400 when an `archive` is named for a `backup`; 409 when the server
+/// is not in a group, when the group's backup configuration is not ready, when
+/// a `backup` type is neither an enabled capability of this server nor the
+/// subject of a pending "backup now" request, when a `restore` is requested but
+/// the server's restore window is not open, or when a named archive is not held
+/// in the server's group; 412 when the device is not bound to a live server;
+/// 502 when the credential issuer is unavailable or not configured.
 #[utoipa::path(
 	post,
 	path = "/backup-credentials",
@@ -566,8 +566,8 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 	request_body = BackupCredentialsArgs,
 	responses(
 		(status = 200, body = CredentialProcessOutput),
-		(status = 400, description = "An archive named for a purpose other than restore.", body = ProblemDetailsSchema),
-		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, restore window not open, nothing named to archive for the type, or no such archive.", body = ProblemDetailsSchema),
+		(status = 400, description = "An archive named for a backup.", body = ProblemDetailsSchema),
+		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, restore window not open, or no such archive.", body = ProblemDetailsSchema),
 		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
 		(status = 502, description = "STS issuance failed or is not configured.", body = ProblemDetailsSchema),
 	),
@@ -580,36 +580,35 @@ async fn credentials(
 	Json(args): Json<BackupCredentialsArgs>,
 ) -> Result<Json<CredentialProcessOutput>> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
 	audit.acting_as(device_actor(&device.0.0, None));
 
-	let machine = resolve_machine(&mut conn, device_id).await?;
+	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
 	let group_id = require_group(&machine)?;
 	let cfg = require_ready_config(&mut conn, group_id).await?;
-	if args.archive.is_some() && args.purpose != BackupPurpose::Restore {
-		return Err(AppError::BadRequest(
-			"only a restore names an archive to read".into(),
-		));
-	}
 	// Always attach a bucket-scoped session policy so the issued creds can only
 	// reach this group's bucket — redundant for a dedicated per-bucket role
 	// (external placement), essential for the shared device role (shared).
-	let (session_policy, prefix, archive) = match (args.purpose, &args.archive) {
-		(BackupPurpose::Backup, _) => {
+	let scope = match (args.purpose, &args.archive) {
+		(BackupPurpose::Backup, Some(_)) => {
+			return Err(AppError::BadRequest(
+				"only a restore names an archive to read".into(),
+			));
+		}
+		(BackupPurpose::Backup, None) => {
 			require_backupable_capability(&mut conn, machine.id, &args.r#type).await?;
-			(
-				backup_session_policy(&cfg.bucket, &cfg.prefix),
-				cfg.prefix.clone(),
-				None,
-			)
+			Scope {
+				policy: backup_session_policy(&cfg.bucket, &cfg.prefix),
+				prefix: cfg.prefix.clone(),
+				archive: None,
+			}
 		}
 		(BackupPurpose::Restore, None) => {
 			require_restore_allowed(&machine)?;
-			(
-				restore_session_policy(&cfg.bucket, &cfg.prefix),
-				cfg.prefix.clone(),
-				None,
-			)
+			Scope {
+				policy: restore_session_policy(&cfg.bucket, &cfg.prefix),
+				prefix: cfg.prefix.clone(),
+				archive: None,
+			}
 		}
 		(BackupPurpose::Restore, Some(named)) => {
 			require_restore_allowed(&machine)?;
@@ -619,22 +618,139 @@ async fn credentials(
 				archive_prefix(held.machine_id),
 				held.system_identifier
 			);
-			(
-				archive_restore_session_policy(&cfg.bucket, &archive),
-				archive.clone(),
-				Some(archive),
-			)
-		}
-		(BackupPurpose::Archive, _) => {
-			require_archivable(&mut conn, machine.id, group_id, &args.r#type).await?;
-			let destination = archive_prefix(machine.id);
-			(
-				archive_session_policy(&cfg.bucket, &destination),
-				destination.clone(),
-				Some(destination),
-			)
+			Scope {
+				policy: archive_restore_session_policy(&cfg.bucket, &archive),
+				prefix: archive.clone(),
+				archive: Some(archive),
+			}
 		}
 	};
+	issue(
+		conn,
+		sts,
+		&audit,
+		&device,
+		&machine,
+		&cfg,
+		Issue {
+			r#type: args.r#type,
+			purpose: args.purpose.into(),
+			run_id: args.run_id,
+			scope,
+		},
+	)
+	.await
+}
+
+/// Request body for minting WAL archive credentials.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct WalArchiveCredentialsArgs {
+	/// The base backup type of the cluster to archive, which must be named to
+	/// archive in the status response.
+	#[schema(value_type = String)]
+	pub r#type: BackupType,
+}
+
+/// Mint short-lived S3 credentials for archiving WAL.
+///
+/// The credentials put and get objects under this machine's own WAL archive
+/// destination (see `GET /wal-archive-target`) and nothing else: no deletion,
+/// and no other machine's destination. They are issued for a `type` that is the
+/// base backup type of a cluster named to archive in the status response, and
+/// expire after at most one hour. No run is reported for them.
+///
+/// Errors: 409 when the server is not in a group, the group's backup
+/// configuration is not ready, or no cluster with that base backup type is
+/// named to archive; 412 when the device is not bound to a live server; 502
+/// when the credential issuer is unavailable or not configured.
+// spec: BAK#credentials
+#[utoipa::path(
+	post,
+	path = "/wal-archive-credentials",
+	operation_id = "mint_wal_archive_credentials",
+	tag = "backup",
+	security(("server-device" = [])),
+	request_body = WalArchiveCredentialsArgs,
+	responses(
+		(status = 200, body = CredentialProcessOutput),
+		(status = 409, description = "Application ungrouped, no ready config, or nothing named to archive for the type.", body = ProblemDetailsSchema),
+		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
+		(status = 502, description = "STS issuance failed or is not configured.", body = ProblemDetailsSchema),
+	),
+)]
+async fn wal_archive_credentials(
+	State(db): State<Db>,
+	State(sts): State<Option<aws_sdk_sts::Client>>,
+	audit: Audit,
+	device: ServerDevice,
+	Json(args): Json<WalArchiveCredentialsArgs>,
+) -> Result<Json<CredentialProcessOutput>> {
+	let mut conn = db.get().await?;
+	audit.acting_as(device_actor(&device.0.0, None));
+
+	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
+	let group_id = require_group(&machine)?;
+	let cfg = require_ready_config(&mut conn, group_id).await?;
+	require_archivable(&mut conn, machine.id, group_id, &args.r#type).await?;
+	let destination = archive_prefix(machine.id);
+	let scope = Scope {
+		policy: archive_session_policy(&cfg.bucket, &destination),
+		prefix: destination.clone(),
+		archive: Some(destination),
+	};
+	issue(
+		conn,
+		sts,
+		&audit,
+		&device,
+		&machine,
+		&cfg,
+		Issue {
+			r#type: args.r#type,
+			purpose: IssuancePurpose::Archive,
+			run_id: None,
+			scope,
+		},
+	)
+	.await
+}
+
+/// What a credential reaches: its session policy, the prefix recorded on the
+/// issuance, and the archive it is for, when it is for one.
+struct Scope {
+	policy: String,
+	prefix: String,
+	archive: Option<String>,
+}
+
+/// One credential to issue.
+struct Issue {
+	r#type: BackupType,
+	purpose: IssuancePurpose,
+	run_id: Option<Uuid>,
+	scope: Scope,
+}
+
+/// Assume the group's storage role under the issue's session policy, recording
+/// the issuance before the credentials are returned.
+async fn issue(
+	conn: database::PooledConnection,
+	sts: Option<aws_sdk_sts::Client>,
+	audit: &Audit,
+	device: &ServerDevice,
+	machine: &Machine,
+	cfg: &ServerGroupBackupConfig,
+	issue: Issue,
+) -> Result<Json<CredentialProcessOutput>> {
+	let mut conn = conn;
+	let device_id = device.0.0.id;
+	let group_id = cfg.group_id;
+	let Issue {
+		r#type,
+		purpose,
+		run_id,
+		scope,
+	} = issue;
 
 	let Some(sts) = sts else {
 		tracing::error!(group = %group_id, "backup-credentials: STS client not configured");
@@ -643,7 +759,7 @@ async fn credentials(
 		));
 	};
 
-	let session_name = format!("canopy-{purpose}-{device_id}", purpose = args.purpose);
+	let session_name = format!("canopy-{purpose}-{device_id}");
 
 	let group = Record::group(&mut conn, group_id).await?;
 	// Not held across the issuer's round trip: the issuance is recorded in the
@@ -656,10 +772,10 @@ async fn credentials(
 		.commit_ahead(Action::BackupCredentialsIssued {
 			group,
 			machine: Record::new(RecordKind::Machine, machine.id, machine.name.clone()),
-			backup_type: args.r#type.to_string(),
-			purpose: args.purpose.to_string(),
-			run_id: args.run_id.map(|run| run.to_string()),
-			archive,
+			backup_type: r#type.to_string(),
+			purpose: purpose.to_string(),
+			run_id: run_id.map(|run| run.to_string()),
+			archive: scope.archive,
 		})
 		.await?;
 
@@ -667,7 +783,7 @@ async fn credentials(
 		.assume_role()
 		.role_arn(&cfg.target_role_arn)
 		.role_session_name(session_name)
-		.policy(session_policy)
+		.policy(scope.policy)
 		// Chained sessions cap at 1h regardless; ask for the max.
 		.duration_seconds(3600)
 		.send()
@@ -726,15 +842,15 @@ async fn credentials(
 		NewBackupCredentialIssuance {
 			device_id,
 			group_id,
-			r#type: args.r#type.clone(),
+			r#type,
 			expires_at,
-			purpose: args.purpose,
+			purpose,
 			sts_assumed_role: cfg.target_role_arn.clone(),
 			sts_request_id,
 			access_key_id: Some(access_key_id.clone()),
 			bucket: cfg.bucket.clone(),
-			prefix,
-			run_id: args.run_id,
+			prefix: scope.prefix,
+			run_id,
 		},
 	)
 	.await?;
@@ -949,18 +1065,6 @@ async fn wal_archive_target(
 	}))
 }
 
-/// Refuse a run reported under the archive purpose: archiving is continuous
-/// and is not reported as runs.
-fn refuse_archive_run(purpose: BackupPurpose) -> Result<()> {
-	if purpose == BackupPurpose::Archive {
-		Err(AppError::BadRequest(
-			"WAL archiving is not reported as a run; report backups and restores only".into(),
-		))
-	} else {
-		Ok(())
-	}
-}
-
 // ---------------------------------------------------------------------------
 // POST /backup-progress
 // ---------------------------------------------------------------------------
@@ -1064,7 +1168,6 @@ pub struct ProgressArgs {
 	request_body = ProgressArgs,
 	responses(
 		(status = 204, description = "Progress recorded."),
-		(status = 400, description = "The purpose is `archive`, which is not a run.", body = ProblemDetailsSchema),
 		(status = 409, description = "Application is not in a group.", body = ProblemDetailsSchema),
 		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
 		(status = 429, description = "Reporting progress too frequently.", body = ProblemDetailsSchema),
@@ -1076,7 +1179,6 @@ async fn progress(
 	device: ServerDevice,
 	Json(args): Json<ProgressArgs>,
 ) -> Result<StatusCode> {
-	refuse_archive_run(args.purpose)?;
 	let mut conn = db.get().await?;
 	let device_id = device.0.0.id;
 
@@ -1196,7 +1298,6 @@ pub struct ReportArgs {
 	request_body = ReportArgs,
 	responses(
 		(status = 204, description = "Run recorded."),
-		(status = 400, description = "The purpose is `archive`, which is not a run.", body = ProblemDetailsSchema),
 		(status = 409, description = "Application ungrouped, or duplicate run_id.", body = ProblemDetailsSchema),
 		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
 	),
@@ -1206,7 +1307,6 @@ async fn report(
 	device: ServerDevice,
 	Json(rep): Json<ReportArgs>,
 ) -> Result<StatusCode> {
-	refuse_archive_run(rep.purpose)?;
 	let mut conn = db.get().await?;
 	let device_id = device.0.0.id;
 

@@ -753,6 +753,7 @@ fn build_recent_runs_with_progress(
 			continue;
 		}
 		let status = attempt.status(now);
+		let purpose = attempt.purpose;
 		let first = attempt.first;
 		// The issuance's run correlation is what ties this inferred row to the
 		// progress its run has been reporting. An issuance without one (a client
@@ -774,7 +775,7 @@ fn build_recent_runs_with_progress(
 				.get(&first.device_id)
 				.and_then(|id| machine_names.get(id).cloned()),
 			r#type: first.r#type,
-			purpose: first.purpose,
+			purpose,
 			status,
 			outcome: None,
 			error: None,
@@ -3222,7 +3223,7 @@ mod tests {
 			r#type: BackupType::TamanuPostgres,
 			issued_at: ts(issued),
 			expires_at: ts(expires),
-			purpose,
+			purpose: purpose.into(),
 			sts_assumed_role: String::new(),
 			sts_request_id: None,
 			access_key_id: None,

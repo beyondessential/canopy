@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use commons_errors::{AppError, Result};
 use commons_types::backup::{
 	BackupConfigStatus, BackupPlacement, BackupPurpose, BackupRepoMode, BackupType,
-	MaintenanceKind, RunOutcome, schedule::Schedule,
+	IssuancePurpose, MaintenanceKind, RunOutcome, schedule::Schedule,
 };
 use diesel::{
 	dsl::now,
@@ -1110,9 +1110,10 @@ pub struct BackupCredentialIssuance {
 	/// When the credentials expire and are no longer usable.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp, serialize_as = jiff_diesel::Timestamp)]
 	pub expires_at: Timestamp,
-	/// Whether these credentials were issued for uploading a backup or for
-	/// restoring from one.
-	pub purpose: BackupPurpose,
+	/// Whether these credentials were issued for uploading a backup, for
+	/// restoring from one, or for archiving WAL.
+	#[schema(value_type = String)]
+	pub purpose: IssuancePurpose,
 	/// ARN of the IAM role that was assumed to produce these credentials.
 	pub sts_assumed_role: String,
 	/// Request id AWS STS returned for the AssumeRole call, if available.
@@ -1144,7 +1145,7 @@ pub struct NewBackupCredentialIssuance {
 	pub r#type: BackupType,
 	#[diesel(serialize_as = jiff_diesel::Timestamp)]
 	pub expires_at: Timestamp,
-	pub purpose: BackupPurpose,
+	pub purpose: IssuancePurpose,
 	pub sts_assumed_role: String,
 	pub sts_request_id: Option<String>,
 	pub access_key_id: Option<String>,
@@ -1226,9 +1227,12 @@ impl BackupCredentialIssuance {
 	) -> Result<bool> {
 		use crate::schema::backup_credential_issuances::dsl;
 
+		// Archive credentials reach only WAL archives, which hold nothing the
+		// passphrase opens, and a machine holds them continuously.
 		let n: i64 = dsl::backup_credential_issuances
 			.filter(dsl::group_id.eq(group_id))
 			.filter(dsl::expires_at.gt(jiff_diesel::Timestamp::from(at)))
+			.filter(dsl::purpose.ne(IssuancePurpose::Archive))
 			.count()
 			.get_result(db)
 			.await
@@ -1236,10 +1240,11 @@ impl BackupCredentialIssuance {
 		Ok(n > 0)
 	}
 
-	/// Issuances for a group issued at or after `since`, newest-first. Backs the
-	/// recent-runs view: each issuance is a run *start*, paired with a reported run
-	/// (to derive its duration) or surfaced on its own (an unreported / in-flight
-	/// restore or backup).
+	/// Run issuances for a group issued at or after `since`, newest-first. Backs
+	/// the recent-runs view: each issuance is a run *start*, paired with a
+	/// reported run (to derive its duration) or surfaced on its own (an
+	/// unreported / in-flight restore or backup). Archive issuances start no run
+	/// and are left out.
 	pub async fn list_for_group_since(
 		db: &mut AsyncPgConnection,
 		group_id: Uuid,
@@ -1251,6 +1256,7 @@ impl BackupCredentialIssuance {
 		dsl::backup_credential_issuances
 			.filter(dsl::group_id.eq(group_id))
 			.filter(dsl::issued_at.ge(jiff_diesel::Timestamp::from(since)))
+			.filter(dsl::purpose.ne(IssuancePurpose::Archive))
 			.order(dsl::issued_at.desc())
 			.limit(limit)
 			.load(db)
@@ -1270,7 +1276,7 @@ impl BackupCredentialIssuance {
 
 		let rows: Vec<Self> = dsl::backup_credential_issuances
 			.filter(dsl::group_id.eq(group_id))
-			.filter(dsl::purpose.eq(BackupPurpose::Backup))
+			.filter(dsl::purpose.eq(IssuancePurpose::Backup))
 			.distinct_on((dsl::device_id, dsl::type_))
 			.order_by((dsl::device_id, dsl::type_, dsl::issued_at.desc()))
 			.load(db)

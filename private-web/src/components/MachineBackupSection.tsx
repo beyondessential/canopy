@@ -29,6 +29,7 @@ import { BackupProcessingChip } from "./BackupProcessingChip";
 import { EffectiveScheduleLine, NextBackupText } from "./BackupSchedule";
 import { GradedAction } from "./GradedAction";
 import MachineScheduleControl from "./MachineScheduleControl";
+import { MachineWalArchiving } from "./WalArchiving";
 import { LatestSnapshot } from "./SnapshotId";
 import TimeAgo from "./TimeAgo";
 import { useReloadInterval } from "../hooks/useReloadInterval";
@@ -263,6 +264,7 @@ export default function BackupCapabilitiesSection({
 			) : (
 				rows
 			)}
+			<MachineWalArchiving machineId={machineId} />
 		</Paper>
 	);
 }

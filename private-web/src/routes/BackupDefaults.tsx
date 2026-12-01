@@ -19,6 +19,7 @@ import {
 	useScheduleState,
 } from "../components/BackupSchedule";
 import { GradedAction } from "../components/GradedAction";
+import { FleetWalArchiving } from "../components/WalArchiving";
 import { usePageTitle } from "../hooks/usePageTitle";
 import type { TypeDefaultView } from "../types";
 
@@ -93,6 +94,7 @@ export default function BackupDefaults() {
 					/>
 				))
 			)}
+			<FleetWalArchiving />
 			<Divider />
 			<Typography variant="subtitle2">Add a backup type</Typography>
 			<TypeDefaultEditor

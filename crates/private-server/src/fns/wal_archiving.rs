@@ -1,0 +1,509 @@
+//! WAL archiving, as an operator sees and sets it: the switch at each layer,
+//! each machine's archives with what inspection found in them, and the
+//! archiving schedule chain's layers.
+// spec: BKO#wal-archiving
+// spec: BKO#while-wal-is-archived
+
+use axum::Json;
+use axum::extract::State;
+use canopy_utoipa_axum::{router::OpenApiRouter, routes};
+use commons_errors::{AppError, ProblemDetailsSchema, Result};
+use commons_servers::{
+	audit::Audit,
+	tailscale_auth::{TailscaleAdmin, TailscaleUser},
+};
+use commons_types::{
+	Uuid,
+	backup::{
+		ArchiveState, BackupType,
+		schedule::{EffectiveSchedule, Schedule, ScheduleLayer},
+	},
+};
+use database::{
+	MachineBackupCapability,
+	audit::{Action, Record, RecordKind},
+	backup::{
+		schedules::{self, ARCHIVING_FLEET_DEFAULT, ArchivingSchedule, LayerKey, ScheduleBook},
+		wal::{ArchiveView, EffectiveSwitch, SwitchLayer, WalArchive, WalArchivingSwitch},
+	},
+	machines::Machine,
+};
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::state::AppState;
+
+pub fn routes() -> OpenApiRouter<AppState> {
+	OpenApiRouter::new()
+		.routes(routes!(read_only, silent: view))
+		.routes(routes!(danger(unprotects), audit(WalArchivingSet): set_switch))
+		.routes(routes!(read_only, silent: schedules))
+		.routes(routes!(write, silent: set_schedule))
+		.routes(routes!(write, silent: clear_schedule))
+}
+
+/// Which layer an operator is addressing: the fleet default, a group, or a
+/// machine. The group layer needs `server_group_id` and the machine layer
+/// `machine_id`.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+pub struct LayerArgs {
+	pub layer: ScheduleLayer,
+	pub server_group_id: Option<Uuid>,
+	pub machine_id: Option<Uuid>,
+}
+
+impl LayerArgs {
+	fn key(self) -> Result<LayerKey> {
+		match (self.layer, self.server_group_id, self.machine_id) {
+			(ScheduleLayer::Fleet, _, _) => Ok(LayerKey::Fleet),
+			(ScheduleLayer::Group, Some(g), _) => Ok(LayerKey::Group(g)),
+			(ScheduleLayer::Machine, _, Some(m)) => Ok(LayerKey::Machine(m)),
+			_ => Err(AppError::BadRequest(
+				"the group layer needs a server_group_id and the machine layer a machine_id".into(),
+			)),
+		}
+	}
+
+	fn switch(self) -> Result<SwitchLayer> {
+		Ok(match self.key()? {
+			LayerKey::Fleet => SwitchLayer::Fleet,
+			LayerKey::Group(g) => SwitchLayer::Group(g),
+			LayerKey::Machine(m) => SwitchLayer::Machine(m),
+		})
+	}
+}
+
+/// One layer's setting of the switch, and who set it when.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SwitchSetting {
+	pub enabled: bool,
+	pub set_by: Option<String>,
+	#[schema(value_type = String, format = DateTime)]
+	pub set_at: Timestamp,
+}
+
+impl From<WalArchivingSwitch> for SwitchSetting {
+	fn from(row: WalArchivingSwitch) -> Self {
+		Self {
+			enabled: row.enabled,
+			set_by: row.set_by,
+			set_at: row.set_at,
+		}
+	}
+}
+
+/// One archive on a machine, as the operator sees it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ArchiveRow {
+	#[serde(flatten)]
+	pub view: ArchiveView,
+	/// Whether Canopy currently names the cluster to archive.
+	pub named: bool,
+	/// Why a current cluster is not named while the switch is on: it reports
+	/// itself not ready, or the machine does not take part in its base backup
+	/// type.
+	pub not_named_because: Option<String>,
+}
+
+/// A machine's switch and archives.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MachineArchiving {
+	pub machine_id: Uuid,
+	pub machine_name: String,
+	/// The machine's own setting, when it has one.
+	pub setting: Option<SwitchSetting>,
+	/// The switch as it stands for the machine, and the layer it comes from.
+	pub effective: EffectiveSwitch,
+	/// Whether the machine reports any cluster able to archive, which a machine
+	/// setting of on needs.
+	pub can_archive: bool,
+	/// Every archive of the machine, current first.
+	pub archives: Vec<ArchiveRow>,
+}
+
+/// The switch's layers and the machines they reach.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WalArchivingView {
+	pub fleet: Option<SwitchSetting>,
+	pub group: Option<SwitchSetting>,
+	pub machines: Vec<MachineArchiving>,
+}
+
+/// Which machines to show: one machine, a group's, or none (the fleet layer
+/// alone).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ViewArgs {
+	pub server_group_id: Option<Uuid>,
+	pub machine_id: Option<Uuid>,
+}
+
+async fn machine_archiving(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	machine: Machine,
+) -> Result<MachineArchiving> {
+	let setting = WalArchivingSwitch::get(conn, SwitchLayer::Machine(machine.id))
+		.await?
+		.map(SwitchSetting::from);
+	let effective = WalArchivingSwitch::resolve(conn, machine.id, machine.group_id).await?;
+	let enabled_types: Vec<BackupType> =
+		MachineBackupCapability::list_for_machine(conn, machine.id)
+			.await?
+			.into_iter()
+			.filter(|c| c.enabled)
+			.map(|c| c.r#type)
+			.collect();
+	let named: Vec<Uuid> = match machine.group_id {
+		Some(group) => database::backup::wal::named_clusters(conn, machine.id, group)
+			.await?
+			.into_iter()
+			.map(|a| a.id)
+			.collect(),
+		None => Vec::new(),
+	};
+	let archives = WalArchive::list_for_machine(conn, machine.id).await?;
+	let can_archive = archives
+		.iter()
+		.any(|a| a.current && a.state() != ArchiveState::NotReady);
+	let rows = ArchiveView::of(conn, archives)
+		.await?
+		.into_iter()
+		.map(|view| {
+			let a = &view.archive;
+			let not_named_because = (effective.enabled && a.current && !named.contains(&a.id))
+				.then(|| {
+					if a.state() == ArchiveState::NotReady {
+						"not ready".to_string()
+					} else if !enabled_types.contains(&a.base_type) {
+						format!("{} backups are off for this machine", a.base_type)
+					} else {
+						"the machine is in no group".to_string()
+					}
+				});
+			ArchiveRow {
+				named: named.contains(&a.id),
+				not_named_because,
+				view,
+			}
+		})
+		.collect();
+	Ok(MachineArchiving {
+		machine_id: machine.id,
+		machine_name: machine.name,
+		setting,
+		effective,
+		can_archive,
+		archives: rows,
+	})
+}
+
+/// The WAL archiving switch at each layer, and the machines it reaches with
+/// their archives.
+///
+/// For a machine, that machine alone with its group's and the fleet's
+/// settings; for a group, each of its machines; with neither, the fleet
+/// setting alone.
+#[utoipa::path(
+	post,
+	path = "/view",
+	operation_id = "wal_archiving_view",
+	tag = "wal_archiving",
+	security(("tailscale-user" = [])),
+	request_body = ViewArgs,
+	responses((status = 200, body = WalArchivingView)),
+)]
+pub async fn view(
+	State(state): State<AppState>,
+	_user: TailscaleUser,
+	Json(args): Json<ViewArgs>,
+) -> Result<Json<WalArchivingView>> {
+	let mut conn = state.db.get().await?;
+	let fleet = WalArchivingSwitch::get(&mut conn, SwitchLayer::Fleet)
+		.await?
+		.map(SwitchSetting::from);
+	let machines = match (args.machine_id, args.server_group_id) {
+		(Some(id), _) => vec![Machine::get_by_id(&mut conn, id).await?],
+		(None, Some(group)) => Machine::list_for_group(&mut conn, group).await?,
+		(None, None) => Vec::new(),
+	};
+	let group_id = args
+		.server_group_id
+		.or_else(|| machines.first().and_then(|m| m.group_id));
+	let group = match group_id {
+		Some(g) => WalArchivingSwitch::get(&mut conn, SwitchLayer::Group(g))
+			.await?
+			.map(SwitchSetting::from),
+		None => None,
+	};
+	let mut out = Vec::with_capacity(machines.len());
+	for machine in machines {
+		out.push(machine_archiving(&mut conn, machine).await?);
+	}
+	Ok(Json(WalArchivingView {
+		fleet,
+		group,
+		machines: out,
+	}))
+}
+
+/// Set or clear one layer of the switch.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetSwitchArgs {
+	#[serde(flatten)]
+	pub layer: LayerArgs,
+	/// On or off; absent clears the layer, falling back to the next.
+	pub enabled: Option<bool>,
+}
+
+/// Set or clear one layer of the WAL archiving switch.
+///
+/// A machine setting of on is refused with 409 for a machine that reports no
+/// postgres cluster able to archive.
+#[utoipa::path(
+	post,
+	path = "/set_switch",
+	operation_id = "wal_archiving_set_switch",
+	tag = "wal_archiving",
+	security(("tailscale-admin" = [])),
+	request_body = SetSwitchArgs,
+	responses(
+		(status = 200),
+		(status = 400, body = ProblemDetailsSchema),
+		(status = 409, body = ProblemDetailsSchema),
+	),
+)]
+pub async fn set_switch(
+	audit: Audit,
+	TailscaleAdmin(admin): TailscaleAdmin,
+	Json(args): Json<SetSwitchArgs>,
+) -> Result<Json<()>> {
+	let layer = args.layer.switch()?;
+	let mut conn = audit.begin().await?;
+	let before = WalArchivingSwitch::get(&mut conn, layer)
+		.await?
+		.map(|row| row.enabled);
+	if before == args.enabled {
+		audit.unchanged();
+		return Ok(Json(()));
+	}
+	match args.enabled {
+		Some(enabled) => {
+			WalArchivingSwitch::set(&mut conn, layer, enabled, Some(&admin.login)).await?;
+		}
+		None => {
+			WalArchivingSwitch::clear(&mut conn, layer).await?;
+		}
+	}
+	let (group, machine) = match layer {
+		SwitchLayer::Fleet => (None, None),
+		SwitchLayer::Group(g) => (Some(Record::group(&mut conn, g).await?), None),
+		SwitchLayer::Machine(m) => {
+			let machine = Machine::get_by_id(&mut conn, m).await?;
+			let group = match machine.group_id {
+				Some(g) => Some(Record::group(&mut conn, g).await?),
+				None => None,
+			};
+			(
+				group,
+				Some(Record::new(RecordKind::Machine, machine.id, machine.name)),
+			)
+		}
+	};
+	conn.record(Action::WalArchivingSet {
+		group,
+		machine,
+		layer: layer.kind().to_string(),
+		enabled: args.enabled,
+	})
+	.await?;
+	Ok(Json(()))
+}
+
+/// One type's archiving schedule at each layer, and what a machine follows.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ArchivingScheduleView {
+	#[serde(rename = "type")]
+	#[schema(value_type = String)]
+	pub r#type: BackupType,
+	/// The fleet layer: its own setting, or weekly when it has none.
+	pub fleet: Schedule,
+	/// Whether the fleet layer is set rather than weekly by default.
+	pub fleet_set: bool,
+	/// The group's override, when a group is addressed and it has one.
+	pub group: Option<Schedule>,
+	/// The machine's override, when a machine is addressed and it has one.
+	pub machine: Option<Schedule>,
+	/// What the addressed group or machine's archiving chain resolves to.
+	pub effective: Schedule,
+	pub effective_layer: Option<ScheduleLayer>,
+	/// For a machine: what it follows for the type now, and from which chain.
+	pub follows: Option<EffectiveSchedule>,
+}
+
+/// List the archiving schedule for each type: every type with a fleet layer or
+/// an archive for the fleet, a group's declared types, or a machine's.
+#[utoipa::path(
+	post,
+	path = "/schedules",
+	operation_id = "wal_archiving_schedules",
+	tag = "wal_archiving",
+	security(("tailscale-user" = [])),
+	request_body = ViewArgs,
+	responses((status = 200, body = Vec<ArchivingScheduleView>)),
+)]
+pub async fn schedules(
+	State(state): State<AppState>,
+	_user: TailscaleUser,
+	Json(args): Json<ViewArgs>,
+) -> Result<Json<Vec<ArchivingScheduleView>>> {
+	let mut conn = state.db.get().await?;
+	let machine = match args.machine_id {
+		Some(id) => Some(Machine::get_by_id(&mut conn, id).await?),
+		None => None,
+	};
+	let group_id = args
+		.server_group_id
+		.or_else(|| machine.as_ref().and_then(|m| m.group_id));
+
+	let mut types: Vec<BackupType> = match (&machine, group_id) {
+		(Some(m), _) => MachineBackupCapability::list_for_machine(&mut conn, m.id)
+			.await?
+			.into_iter()
+			.map(|c| c.r#type)
+			.collect(),
+		(None, Some(g)) => MachineBackupCapability::declared_types_for_group(&mut conn, g).await?,
+		(None, None) => {
+			let mut t: Vec<BackupType> = ArchivingSchedule::list(&mut conn, Some(&[]), Some(&[]))
+				.await?
+				.into_iter()
+				.map(|s| s.r#type)
+				.collect();
+			t.extend(
+				WalArchive::list_all(&mut conn)
+					.await?
+					.into_iter()
+					.map(|a| a.base_type),
+			);
+			t
+		}
+	};
+	types.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+	types.dedup();
+
+	let book = ScheduleBook::load(
+		&mut conn,
+		Some(&group_id.into_iter().collect::<Vec<_>>()),
+		Some(&machine.iter().map(|m| m.id).collect::<Vec<_>>()),
+	)
+	.await?;
+	let mut out = Vec::with_capacity(types.len());
+	for ty in types {
+		let fleet_row = ArchivingSchedule::get(&mut conn, LayerKey::Fleet, &ty).await?;
+		let group = match group_id {
+			Some(g) => ArchivingSchedule::get(&mut conn, LayerKey::Group(g), &ty)
+				.await?
+				.map(|s| s.schedule()),
+			None => None,
+		};
+		let machine_override = match &machine {
+			Some(m) => ArchivingSchedule::get(&mut conn, LayerKey::Machine(m.id), &ty)
+				.await?
+				.map(|s| s.schedule()),
+			None => None,
+		};
+		let fleet = fleet_row
+			.as_ref()
+			.map_or(ARCHIVING_FLEET_DEFAULT, |s| s.schedule());
+		let (effective, effective_layer) = match (&machine_override, &group) {
+			(Some(s), _) => (s.clone(), Some(ScheduleLayer::Machine)),
+			(None, Some(s)) => (s.clone(), Some(ScheduleLayer::Group)),
+			(None, None) => (fleet.clone(), Some(ScheduleLayer::Fleet)),
+		};
+		let follows = machine
+			.as_ref()
+			.map(|m| book.resolve(m.id, m.group_id, &ty));
+		out.push(ArchivingScheduleView {
+			r#type: ty,
+			fleet,
+			fleet_set: fleet_row.is_some(),
+			group,
+			machine: machine_override,
+			effective,
+			effective_layer,
+			follows,
+		});
+	}
+	Ok(Json(out))
+}
+
+/// Set one layer of a type's archiving schedule.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetArchivingScheduleArgs {
+	#[serde(flatten)]
+	pub layer: LayerArgs,
+	#[serde(rename = "type")]
+	#[schema(value_type = String)]
+	pub r#type: BackupType,
+	pub schedule: Schedule,
+}
+
+/// Set one layer of a type's archiving schedule: the schedule its base backups
+/// follow while its cluster archives WAL and has not stalled. A schedule that
+/// would be refused is rejected with 400.
+#[utoipa::path(
+	post,
+	path = "/set_schedule",
+	operation_id = "wal_archiving_set_schedule",
+	tag = "wal_archiving",
+	security(("tailscale-admin" = [])),
+	request_body = SetArchivingScheduleArgs,
+	responses((status = 200), (status = 400, body = ProblemDetailsSchema)),
+)]
+pub async fn set_schedule(
+	State(state): State<AppState>,
+	TailscaleAdmin(admin): TailscaleAdmin,
+	Json(args): Json<SetArchivingScheduleArgs>,
+) -> Result<Json<()>> {
+	let key = args.layer.key()?;
+	let mut conn = state.db.get().await?;
+	schedules::set_archiving_schedule(
+		&mut conn,
+		key,
+		&args.r#type,
+		&args.schedule,
+		Some(&admin.login),
+	)
+	.await?;
+	Ok(Json(()))
+}
+
+/// Clear one layer of a type's archiving schedule.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ClearArchivingScheduleArgs {
+	#[serde(flatten)]
+	pub layer: LayerArgs,
+	#[serde(rename = "type")]
+	#[schema(value_type = String)]
+	pub r#type: BackupType,
+}
+
+/// Clear one layer of a type's archiving schedule, falling back to the next.
+#[utoipa::path(
+	post,
+	path = "/clear_schedule",
+	operation_id = "wal_archiving_clear_schedule",
+	tag = "wal_archiving",
+	security(("tailscale-admin" = [])),
+	request_body = ClearArchivingScheduleArgs,
+	responses((status = 200), (status = 400, body = ProblemDetailsSchema)),
+)]
+pub async fn clear_schedule(
+	State(state): State<AppState>,
+	TailscaleAdmin(admin): TailscaleAdmin,
+	Json(args): Json<ClearArchivingScheduleArgs>,
+) -> Result<Json<()>> {
+	let key = args.layer.key()?;
+	let mut conn = state.db.get().await?;
+	schedules::clear_archiving_schedule(&mut conn, key, &args.r#type, Some(&admin.login)).await?;
+	Ok(Json(()))
+}

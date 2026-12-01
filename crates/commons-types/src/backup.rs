@@ -118,13 +118,46 @@ text_enum! {
 		/// The credential is for reading existing data, or the run read it.
 		/// Access is read-only.
 		Restore = "restore",
-		/// The credential is for archiving a postgres cluster's WAL under the
-		/// machine's own archive destination. Access is put and get only. No run
-		/// is reported for it.
+	}
+	default = Backup;
+	error BackupPurposeFromStringError = "invalid backup purpose; expected one of: backup, restore";
+}
+
+text_enum! {
+	/// What a storage credential was issued for: a backup or restore run, or
+	/// archiving WAL, which is continuous and reported as no run.
+	pub enum IssuancePurpose {
+		/// Writing a new backup.
+		Backup = "backup",
+		/// Reading existing backups, or a WAL archive a restore names.
+		Restore = "restore",
+		/// Archiving a postgres cluster's WAL under the machine's own archive
+		/// destination: put and get only.
 		Archive = "archive",
 	}
 	default = Backup;
-	error BackupPurposeFromStringError = "invalid backup purpose; expected one of: backup, restore, archive";
+	error IssuancePurposeFromStringError = "invalid issuance purpose; expected one of: backup, restore, archive";
+}
+
+impl From<BackupPurpose> for IssuancePurpose {
+	fn from(purpose: BackupPurpose) -> Self {
+		match purpose {
+			BackupPurpose::Backup => Self::Backup,
+			BackupPurpose::Restore => Self::Restore,
+		}
+	}
+}
+
+impl IssuancePurpose {
+	/// The run purpose an issuance was for; none for archiving, which has no
+	/// runs.
+	pub fn run_purpose(self) -> Option<BackupPurpose> {
+		match self {
+			Self::Backup => Some(BackupPurpose::Backup),
+			Self::Restore => Some(BackupPurpose::Restore),
+			Self::Archive => None,
+		}
+	}
 }
 
 text_enum! {

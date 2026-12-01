@@ -412,6 +412,11 @@ export type PendingRequestRow = Solidify<Schemas["PendingRequestRow"]>;
 export type MachineBackupCapabilityView = Solidify<
 	Schemas["MachineBackupCapabilityView"]
 >;
+export type WalArchivingView = Solidify<Schemas["WalArchivingView"]>;
+export type MachineArchiving = Solidify<Schemas["MachineArchiving"]>;
+export type ArchiveRow = Solidify<Schemas["ArchiveRow"]>;
+export type SwitchSetting = Solidify<Schemas["SwitchSetting"]>;
+export type ArchivingScheduleView = Solidify<Schemas["ArchivingScheduleView"]>;
 export type RestoreWindowRow = Solidify<Schemas["RestoreWindowRow"]>;
 export type RestoreWindowView = Solidify<Schemas["RestoreWindowView"]>;
 export type RedactionGap = Solidify<Schemas["RedactionGap"]>;

@@ -6238,6 +6238,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wal_archiving/clear_schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear one layer of a type's archiving schedule, falling back to the next. */
+        post: operations["wal_archiving_clear_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wal_archiving/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List the archiving schedule for each type: every type with a fleet layer or
+         *     an archive for the fleet, a group's declared types, or a machine's.
+         */
+        post: operations["wal_archiving_schedules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wal_archiving/set_schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set one layer of a type's archiving schedule: the schedule its base backups
+         *     follow while its cluster archives WAL and has not stalled. A schedule that
+         *     would be refused is rejected with 400.
+         */
+        post: operations["wal_archiving_set_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wal_archiving/set_switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set or clear one layer of the WAL archiving switch.
+         * @description A machine setting of on is refused with 409 for a machine that reports no
+         *     postgres cluster able to archive.
+         */
+        post: operations["wal_archiving_set_switch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wal_archiving/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The WAL archiving switch at each layer, and the machines it reaches with
+         *     their archives.
+         * @description For a machine, that machine alone with its group's and the fleet's
+         *     settings; for a group, each of its machines; with neither, the fleet
+         *     setting alone.
+         */
+        post: operations["wal_archiving_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6374,6 +6476,16 @@ export interface components {
             /** @description A new note. Null clears it; leaving it out keeps the window's own. */
             note?: string | null;
             target?: null | components["schemas"]["MaintenanceTarget"];
+        };
+        /** @description What an archive's inventory and its base backups add up to. */
+        Analysis: {
+            /** @description The snapshot moments of the archive's base backups, oldest first. */
+            base_backups: string[];
+            /** @description Every gap, oldest first. */
+            gaps: components["schemas"]["Gap"][];
+            /** @description The points the archive can recover to, merged, oldest first. */
+            ranges: components["schemas"]["RecoverableRange"][];
+            uncovered_gap?: null | components["schemas"]["Gap"];
         };
         /** @description One application on a machine, so a run knows what it is configuring there. */
         AnsibleApplication: {
@@ -6775,10 +6887,43 @@ export interface components {
             /** @description The applications to read. An empty list reads nothing. */
             application_ids: string[];
         };
+        /** @description One archive on a machine, as the operator sees it. */
+        ArchiveRow: components["schemas"]["ArchiveView"] & {
+            /** @description Whether Canopy currently names the cluster to archive. */
+            named: boolean;
+            /**
+             * @description Why a current cluster is not named while the switch is on: it reports
+             *     itself not ready, or the machine does not take part in its base backup
+             *     type.
+             */
+            not_named_because?: string | null;
+        };
+        /**
+         * @description An archive with what inspection and its base backups say of it, as the
+         *     operator's views and the detections read it.
+         */
+        ArchiveView: {
+            analysis: components["schemas"]["Analysis"];
+            archive: components["schemas"]["WalArchive"];
+        };
         /** @description An archived machine, with the name of the group it sits in. */
         ArchivedMachine: components["schemas"]["Machine"] & {
             /** @description The name of the machine's group, archived or not. */
             group_name?: string | null;
+        };
+        /** @description One type's archiving schedule at each layer, and what a machine follows. */
+        ArchivingScheduleView: {
+            /** @description What the addressed group or machine's archiving chain resolves to. */
+            effective: components["schemas"]["Schedule"];
+            effective_layer?: null | components["schemas"]["ScheduleLayer"];
+            /** @description The fleet layer: its own setting, or weekly when it has none. */
+            fleet: components["schemas"]["Schedule"];
+            /** @description Whether the fleet layer is set rather than weekly by default. */
+            fleet_set: boolean;
+            follows?: null | components["schemas"]["EffectiveSchedule"];
+            group?: null | components["schemas"]["Schedule"];
+            machine?: null | components["schemas"]["Schedule"];
+            type: string;
         };
         /**
          * @description A downloadable artifact (for example an installer) associated with a
@@ -7810,6 +7955,10 @@ export interface components {
          * @enum {string}
          */
         CheckResult: "passed" | "warning" | "failed" | "broken" | "skipped";
+        /** @description Clear one layer of a type's archiving schedule. */
+        ClearArchivingScheduleArgs: components["schemas"]["LayerArgs"] & {
+            type: string;
+        };
         /** @description Identifies a machine's schedule override for a backup type. */
         ClearMachineScheduleArgs: {
             /**
@@ -8554,6 +8703,11 @@ export interface components {
         };
         /** @description What a machine's schedule for one type resolved to. */
         EffectiveSchedule: {
+            /**
+             * @description Which of the machine's two schedule chains for the type this comes
+             *     from: the ordinary one, or the one used while WAL is archived.
+             */
+            chain?: components["schemas"]["ScheduleChain"];
             layer?: null | components["schemas"]["ScheduleLayer"];
             /**
              * Format: date-time
@@ -8575,6 +8729,12 @@ export interface components {
              */
             since?: string | null;
             zone?: null | components["schemas"]["ZoneUsed"];
+        };
+        /** @description What the switch resolves to for a machine, and the layer that decided it. */
+        EffectiveSwitch: {
+            enabled: boolean;
+            /** @description The layer the value comes from; none when no layer is set, which is off. */
+            layer?: string | null;
         };
         /**
          * @description A machine's enrollment state: whether a device has registered, and
@@ -8871,6 +9031,22 @@ export interface components {
              * @description The group to report on.
              */
             group_id: string;
+        };
+        /**
+         * @description A run of segments missing between two an archive holds on one timeline,
+         *     and the stretch of time it covers by when its neighbours landed.
+         */
+        Gap: {
+            /** @description The last segment held before the gap. */
+            after_segment: string;
+            /** @description The first segment held after it. */
+            before_segment: string;
+            /** Format: date-time */
+            from: string;
+            /** Format: int64 */
+            timeline: number;
+            /** Format: date-time */
+            to: string;
         };
         /** @description A geographic coordinate, used to place a server on a map. */
         GeoPoint: {
@@ -10288,6 +10464,18 @@ export interface components {
             /** @description Whether the migrations applied. */
             verdict: components["schemas"]["Verdict"];
         };
+        /**
+         * @description Which layer an operator is addressing: the fleet default, a group, or a
+         *     machine. The group layer needs `server_group_id` and the machine layer
+         *     `machine_id`.
+         */
+        LayerArgs: {
+            layer: components["schemas"]["ScheduleLayer"];
+            /** Format: uuid */
+            machine_id?: string | null;
+            /** Format: uuid */
+            server_group_id?: string | null;
+        };
         /** @description Name a lease. */
         LeaseArgs: {
             /**
@@ -10659,6 +10847,22 @@ export interface components {
             name: string;
             /** @description Its type's slug. */
             type: string;
+        };
+        /** @description A machine's switch and archives. */
+        MachineArchiving: {
+            /** @description Every archive of the machine, current first. */
+            archives: components["schemas"]["ArchiveRow"][];
+            /**
+             * @description Whether the machine reports any cluster able to archive, which a machine
+             *     setting of on needs.
+             */
+            can_archive: boolean;
+            /** @description The switch as it stands for the machine, and the layer it comes from. */
+            effective: components["schemas"]["EffectiveSwitch"];
+            /** Format: uuid */
+            machine_id: string;
+            machine_name: string;
+            setting?: null | components["schemas"]["SwitchSetting"];
         };
         /** @description Identifies a server. */
         MachineArgs: {
@@ -12724,6 +12928,13 @@ export interface components {
          * @enum {string}
          */
         RecordKind: "machine" | "group" | "application" | "device" | "maintenance_window" | "upgrade_plan" | "restore_replica" | "reporting_schema" | "check" | "cluster" | "credential" | "variable" | "lease" | "version" | "artifact" | "name" | "certificate" | "relying_party" | "advisory" | "source" | "issue" | "incident" | "note" | "memory_entry";
+        /** @description A stretch of time an archive can recover to. */
+        RecoverableRange: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+        };
         /** @description A freshly issued recovery-verification challenge. */
         RecoveryChallengeResponse: {
             /**
@@ -13750,6 +13961,12 @@ export interface components {
             /** @description An IANA timezone name. */
             zone?: string | null;
         };
+        /**
+         * @description Which of a machine's two schedule chains for a type applies: the
+         *     ordinary one, or the one used while the type's cluster archives WAL.
+         * @enum {string}
+         */
+        ScheduleChain: "ordinary" | "archiving";
         /** @description One change to a schedule layer. */
         ScheduleChangeView: {
             /**
@@ -13763,6 +13980,11 @@ export interface components {
         };
         /** @description Which schedule layer's history to read. */
         ScheduleHistoryArgs: {
+            /**
+             * @description Which chain's layer: the ordinary schedule (the default) or the one used
+             *     while WAL is archived.
+             */
+            chain?: components["schemas"]["ScheduleChain"];
             /**
              * Format: uuid
              * @description The group, for the `group` layer.
@@ -14578,6 +14800,11 @@ export interface components {
              */
             raise_expires_at?: string | null;
         };
+        /** @description Set one layer of a type's archiving schedule. */
+        SetArchivingScheduleArgs: components["schemas"]["LayerArgs"] & {
+            schedule: components["schemas"]["Schedule"];
+            type: string;
+        };
         /** @description Set or replace one variable. */
         SetArgs: components["schemas"]["ScopeArgs"] & {
             /** @description The variable's name. */
@@ -14708,6 +14935,11 @@ export interface components {
              *     rejected.
              */
             source: string;
+        };
+        /** @description Set or clear one layer of the switch. */
+        SetSwitchArgs: components["schemas"]["LayerArgs"] & {
+            /** @description On or off; absent clears the layer, falling back to the next. */
+            enabled?: boolean | null;
         };
         /**
          * @description Request to set the canopy-wide default schedule and retention for a
@@ -15218,6 +15450,13 @@ export interface components {
              *     production, in ascending order.
              */
             versions: components["schemas"]["VersionStr"][];
+        };
+        /** @description One layer's setting of the switch, and who set it when. */
+        SwitchSetting: {
+            enabled: boolean;
+            /** Format: date-time */
+            set_at: string;
+            set_by?: string | null;
         };
         /** @description Free-form key/value tags, as a JSON object whose values are all strings. */
         TagMap: {
@@ -15799,6 +16038,16 @@ export interface components {
          * @enum {string}
          */
         VersionTracking: "tracked" | "reported" | "absent";
+        /**
+         * @description Which machines to show: one machine, a group's, or none (the fleet layer
+         *     alone).
+         */
+        ViewArgs: {
+            /** Format: uuid */
+            machine_id?: string | null;
+            /** Format: uuid */
+            server_group_id?: string | null;
+        };
         /** @description A cached OSV advisory. */
         VulnerabilityAdvisory: {
             /** @description The packages it affects, with their affected versions and ranges. */
@@ -16414,6 +16663,59 @@ export interface components {
             via: components["schemas"]["VulnerabilityVia"];
             /** @description The advisory's OSV identifier. */
             vulnerability_id: string;
+        };
+        /** @description An archive's record. */
+        WalArchive: {
+            /** Format: date-time */
+            base_due_since?: string | null;
+            base_type: string;
+            current: boolean;
+            /** Format: date-time */
+            first_reported_at: string;
+            /** Format: uuid */
+            group_id: string;
+            history_timelines: number[];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inspected_at?: string | null;
+            /** Format: date-time */
+            last_archived_at?: string | null;
+            last_archived_segment?: string | null;
+            /** Format: date-time */
+            last_reported_at: string;
+            /** Format: uuid */
+            machine_id: string;
+            /** Format: int32 */
+            major_version: number;
+            /** Format: date-time */
+            newest_landed_at?: string | null;
+            newest_segment?: string | null;
+            not_ready_reason?: string | null;
+            pending_segment?: string | null;
+            /** Format: date-time */
+            pending_since?: string | null;
+            /** Format: int64 */
+            segment_size: number;
+            /** Format: int64 */
+            size_bytes?: number | null;
+            /** Format: date-time */
+            stalled_since?: string | null;
+            state: string;
+            /** Format: date-time */
+            state_since: string;
+            system_identifier: string;
+            /** Format: int64 */
+            timeline?: number | null;
+            timelines_seen: number[];
+            writing_segment?: string | null;
+            written_lsn?: string | null;
+        };
+        /** @description The switch's layers and the machines they reach. */
+        WalArchivingView: {
+            fleet?: null | components["schemas"]["SwitchSetting"];
+            group?: null | components["schemas"]["SwitchSetting"];
+            machines: components["schemas"]["MachineArchiving"][];
         };
         /** @description Request body for withdrawing a plan. */
         WithdrawArgs: {
@@ -25425,6 +25727,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    wal_archiving_clear_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearArchivingScheduleArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    wal_archiving_schedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivingScheduleView"][];
+                };
+            };
+        };
+    };
+    wal_archiving_set_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetArchivingScheduleArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    wal_archiving_set_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSwitchArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    wal_archiving_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalArchivingView"];
                 };
             };
         };

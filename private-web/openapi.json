@@ -315,6 +315,49 @@
         ],
         "type": "object"
       },
+      "Analysis": {
+        "description": "What an archive's inventory and its base backups add up to.",
+        "properties": {
+          "base_backups": {
+            "description": "The snapshot moments of the archive's base backups, oldest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gaps": {
+            "description": "Every gap, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/Gap"
+            },
+            "type": "array"
+          },
+          "ranges": {
+            "description": "The points the archive can recover to, merged, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/RecoverableRange"
+            },
+            "type": "array"
+          },
+          "uncovered_gap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Gap",
+                "description": "The newest gap, while none of the archive's base backups follows it."
+              }
+            ]
+          }
+        },
+        "required": [
+          "gaps",
+          "ranges",
+          "base_backups"
+        ],
+        "type": "object"
+      },
       "AnsibleApplication": {
         "description": "One application on a machine, so a run knows what it is configuring there.",
         "properties": {
@@ -976,6 +1019,49 @@
         ],
         "type": "object"
       },
+      "ArchiveRow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ArchiveView"
+          },
+          {
+            "properties": {
+              "named": {
+                "description": "Whether Canopy currently names the cluster to archive.",
+                "type": "boolean"
+              },
+              "not_named_because": {
+                "description": "Why a current cluster is not named while the switch is on: it reports\nitself not ready, or the machine does not take part in its base backup\ntype.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "named"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "One archive on a machine, as the operator sees it."
+      },
+      "ArchiveView": {
+        "description": "An archive with what inspection and its base backups say of it, as the\noperator's views and the detections read it.",
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/Analysis"
+          },
+          "archive": {
+            "$ref": "#/components/schemas/WalArchive"
+          }
+        },
+        "required": [
+          "archive",
+          "analysis"
+        ],
+        "type": "object"
+      },
       "ArchivedMachine": {
         "allOf": [
           {
@@ -995,6 +1081,76 @@
           }
         ],
         "description": "An archived machine, with the name of the group it sits in."
+      },
+      "ArchivingScheduleView": {
+        "description": "One type's archiving schedule at each layer, and what a machine follows.",
+        "properties": {
+          "effective": {
+            "$ref": "#/components/schemas/Schedule",
+            "description": "What the addressed group or machine's archiving chain resolves to."
+          },
+          "effective_layer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ScheduleLayer"
+              }
+            ]
+          },
+          "fleet": {
+            "$ref": "#/components/schemas/Schedule",
+            "description": "The fleet layer: its own setting, or weekly when it has none."
+          },
+          "fleet_set": {
+            "description": "Whether the fleet layer is set rather than weekly by default.",
+            "type": "boolean"
+          },
+          "follows": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EffectiveSchedule",
+                "description": "For a machine: what it follows for the type now, and from which chain."
+              }
+            ]
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Schedule",
+                "description": "The group's override, when a group is addressed and it has one."
+              }
+            ]
+          },
+          "machine": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Schedule",
+                "description": "The machine's override, when a machine is addressed and it has one."
+              }
+            ]
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "fleet",
+          "fleet_set",
+          "effective"
+        ],
+        "type": "object"
       },
       "ArtifactData": {
         "description": "A downloadable artifact (for example an installer) associated with a\nversion, either tied to that exact version or matched via a version\nrange pattern.",
@@ -2659,6 +2815,25 @@
         ],
         "type": "string"
       },
+      "ClearArchivingScheduleArgs": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LayerArgs"
+          },
+          {
+            "properties": {
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Clear one layer of a type's archiving schedule."
+      },
       "ClearMachineScheduleArgs": {
         "description": "Identifies a machine's schedule override for a backup type.",
         "properties": {
@@ -3938,6 +4113,10 @@
       "EffectiveSchedule": {
         "description": "What a machine's schedule for one type resolved to.",
         "properties": {
+          "chain": {
+            "$ref": "#/components/schemas/ScheduleChain",
+            "description": "Which of the machine's two schedule chains for the type this comes\nfrom: the ordinary one, or the one used while WAL is archived."
+          },
           "layer": {
             "oneOf": [
               {
@@ -3983,6 +4162,25 @@
         },
         "required": [
           "schedule"
+        ],
+        "type": "object"
+      },
+      "EffectiveSwitch": {
+        "description": "What the switch resolves to for a machine, and the layer that decided it.",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "layer": {
+            "description": "The layer the value comes from; none when no layer is set, which is off.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "type": "object"
       },
@@ -4453,6 +4651,39 @@
         },
         "required": [
           "group_id"
+        ],
+        "type": "object"
+      },
+      "Gap": {
+        "description": "A run of segments missing between two an archive holds on one timeline,\nand the stretch of time it covers by when its neighbours landed.",
+        "properties": {
+          "after_segment": {
+            "description": "The last segment held before the gap.",
+            "type": "string"
+          },
+          "before_segment": {
+            "description": "The first segment held after it.",
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeline": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeline",
+          "after_segment",
+          "before_segment",
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -6802,6 +7033,32 @@
         ],
         "type": "object"
       },
+      "LayerArgs": {
+        "description": "Which layer an operator is addressing: the fleet default, a group, or a\nmachine. The group layer needs `server_group_id` and the machine layer\n`machine_id`.",
+        "properties": {
+          "layer": {
+            "$ref": "#/components/schemas/ScheduleLayer"
+          },
+          "machine_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server_group_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "layer"
+        ],
+        "type": "object"
+      },
       "LeaseArgs": {
         "description": "Name a lease.",
         "properties": {
@@ -7444,6 +7701,52 @@
           "id",
           "name",
           "type"
+        ],
+        "type": "object"
+      },
+      "MachineArchiving": {
+        "description": "A machine's switch and archives.",
+        "properties": {
+          "archives": {
+            "description": "Every archive of the machine, current first.",
+            "items": {
+              "$ref": "#/components/schemas/ArchiveRow"
+            },
+            "type": "array"
+          },
+          "can_archive": {
+            "description": "Whether the machine reports any cluster able to archive, which a machine\nsetting of on needs.",
+            "type": "boolean"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/EffectiveSwitch",
+            "description": "The switch as it stands for the machine, and the layer it comes from."
+          },
+          "machine_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "machine_name": {
+            "type": "string"
+          },
+          "setting": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SwitchSetting",
+                "description": "The machine's own setting, when it has one."
+              }
+            ]
+          }
+        },
+        "required": [
+          "machine_id",
+          "machine_name",
+          "effective",
+          "can_archive",
+          "archives"
         ],
         "type": "object"
       },
@@ -11205,6 +11508,24 @@
         ],
         "type": "string"
       },
+      "RecoverableRange": {
+        "description": "A stretch of time an archive can recover to.",
+        "properties": {
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
       "RecoveryChallengeResponse": {
         "description": "A freshly issued recovery-verification challenge.",
         "properties": {
@@ -12804,6 +13125,14 @@
           }
         ]
       },
+      "ScheduleChain": {
+        "description": "Which of a machine's two schedule chains for a type applies: the\nordinary one, or the one used while the type's cluster archives WAL.",
+        "enum": [
+          "ordinary",
+          "archiving"
+        ],
+        "type": "string"
+      },
       "ScheduleChangeView": {
         "description": "One change to a schedule layer.",
         "properties": {
@@ -12839,6 +13168,10 @@
       "ScheduleHistoryArgs": {
         "description": "Which schedule layer's history to read.",
         "properties": {
+          "chain": {
+            "$ref": "#/components/schemas/ScheduleChain",
+            "description": "Which chain's layer: the ordinary schedule (the default) or the one used\nwhile WAL is archived."
+          },
           "group_id": {
             "description": "The group, for the `group` layer.",
             "format": "uuid",
@@ -14249,6 +14582,29 @@
         ],
         "type": "object"
       },
+      "SetArchivingScheduleArgs": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LayerArgs"
+          },
+          {
+            "properties": {
+              "schedule": {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "schedule"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Set one layer of a type's archiving schedule."
+      },
       "SetArgs": {
         "allOf": [
           {
@@ -14468,6 +14824,26 @@
           "reachability"
         ],
         "type": "object"
+      },
+      "SetSwitchArgs": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LayerArgs"
+          },
+          {
+            "properties": {
+              "enabled": {
+                "description": "On or off; absent clears the layer, falling back to the next.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "description": "Set or clear one layer of the switch."
       },
       "SetTypeDefaultArgs": {
         "description": "Request to set the canopy-wide default schedule and retention for a\nbackup type.",
@@ -15271,6 +15647,29 @@
           "bracket",
           "releases",
           "versions"
+        ],
+        "type": "object"
+      },
+      "SwitchSetting": {
+        "description": "One layer's setting of the switch, and who set it when.",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "set_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "set_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "set_at"
         ],
         "type": "object"
       },
@@ -16307,6 +16706,26 @@
           "absent"
         ],
         "type": "string"
+      },
+      "ViewArgs": {
+        "description": "Which machines to show: one machine, a group's, or none (the fleet layer\nalone).",
+        "properties": {
+          "machine_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server_group_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       },
       "VulnerabilityAdvisory": {
         "description": "A cached OSV advisory.",
@@ -17756,6 +18175,213 @@
           "created_at",
           "vulnerability_id",
           "source"
+        ],
+        "type": "object"
+      },
+      "WalArchive": {
+        "description": "An archive's record.",
+        "properties": {
+          "base_due_since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_type": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "first_reported_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "group_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "history_timelines": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inspected_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_archived_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_archived_segment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_reported_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "machine_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "major_version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "newest_landed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newest_segment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "not_ready_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending_segment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending_since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segment_size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stalled_since": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "state_since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "system_identifier": {
+            "type": "string"
+          },
+          "timeline": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "timelines_seen": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "writing_segment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "written_lsn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "group_id",
+          "machine_id",
+          "system_identifier",
+          "base_type",
+          "major_version",
+          "segment_size",
+          "state",
+          "current",
+          "first_reported_at",
+          "last_reported_at",
+          "state_since",
+          "timelines_seen",
+          "history_timelines"
+        ],
+        "type": "object"
+      },
+      "WalArchivingView": {
+        "description": "The switch's layers and the machines they reach.",
+        "properties": {
+          "fleet": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SwitchSetting"
+              }
+            ]
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SwitchSetting"
+              }
+            ]
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/MachineArchiving"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "machines"
         ],
         "type": "object"
       },
@@ -31734,6 +32360,225 @@
           "vulnerability_decision_withdrawn"
         ],
         "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/wal_archiving/clear_schedule": {
+      "post": {
+        "operationId": "wal_archiving_clear_schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearArchivingScheduleArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Clear one layer of a type's archiving schedule, falling back to the next.",
+        "tags": [
+          "wal_archiving"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/wal_archiving/schedules": {
+      "post": {
+        "operationId": "wal_archiving_schedules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArchivingScheduleView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "List the archiving schedule for each type: every type with a fleet layer or\nan archive for the fleet, a group's declared types, or a machine's.",
+        "tags": [
+          "wal_archiving"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/wal_archiving/set_schedule": {
+      "post": {
+        "operationId": "wal_archiving_set_schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetArchivingScheduleArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Set one layer of a type's archiving schedule: the schedule its base backups\nfollow while its cluster archives WAL and has not stalled. A schedule that\nwould be refused is rejected with 400.",
+        "tags": [
+          "wal_archiving"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/wal_archiving/set_switch": {
+      "post": {
+        "description": "A machine setting of on is refused with 409 for a machine that reports no\npostgres cluster able to archive.",
+        "operationId": "wal_archiving_set_switch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSwitchArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Set or clear one layer of the WAL archiving switch.",
+        "tags": [
+          "wal_archiving"
+        ],
+        "x-canopy-audit": [
+          "wal_archiving_set"
+        ],
+        "x-canopy-danger-reasons": [
+          "unprotects"
+        ],
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/wal_archiving/view": {
+      "post": {
+        "description": "For a machine, that machine alone with its group's and the fleet's\nsettings; for a group, each of its machines; with neither, the fleet\nsetting alone.",
+        "operationId": "wal_archiving_view",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalArchivingView"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "The WAL archiving switch at each layer, and the machines it reaches with\ntheir archives.",
+        "tags": [
+          "wal_archiving"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-safety-mode": "read-only"
       }
     }
   },
