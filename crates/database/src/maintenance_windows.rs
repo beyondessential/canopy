@@ -324,7 +324,7 @@ impl MaintenanceWindowMove {
 
 /// What an amendment changes. A field left `None` keeps the window's own, so
 /// amending someone else's window changes only what the operator chose to.
-// spec: MNT#choosing-what-to-cover
+// spec: MNT#choice-of-grain
 #[derive(Clone, Debug, Default)]
 pub struct Amendment {
 	/// A new target, moving the window there.

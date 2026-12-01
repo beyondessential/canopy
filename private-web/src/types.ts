@@ -106,7 +106,7 @@ export type MaintenanceWindow = Solidify<Schemas["MaintenanceWindow"]>;
 export type MaintenanceScope = "application" | "machine" | "group";
 /** One target a window can cover: exactly one of the ids, and with the group,
  * the rank of one of its environments where it is narrowed to one.
- * spec: MNT#choosing-what-to-cover */
+ * spec: MNT#choice-of-grain */
 export type MaintenanceTarget = Solidify<Schemas["MaintenanceTarget"]>;
 /** What keeps a window over the target it covers. */
 export type HeldInPlace = Solidify<Schemas["HeldInPlace"]>;
@@ -569,7 +569,7 @@ export function applicationName(application: {
 /// Canopy has never seen, so there is no precedence to consult and an invented
 /// one would be surprising to read. Alphabetical is the rule everywhere types
 /// are listed.
-/// spec: APP#where-a-type-comes-from
+/// spec: APP#type-origin
 export function compareServersByRankThenType<
 	T extends {
 		rank?: ServerRank | null;

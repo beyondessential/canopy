@@ -945,7 +945,7 @@ pub struct VerificationArgs {
 	pub migration: Option<MigrationArgs>,
 	/// What a reporting-schema build produced, where the replica was restored
 	/// for one. Absent on any other report.
-	// spec: RPT#what-a-build-reports
+	// spec: RPT#build-report
 	pub reporting_schema: Option<ReportingSchemaArgs>,
 	/// What the masking manifest did, for a replica that redacts. Omit for a
 	/// replica that doesn't.
@@ -1051,7 +1051,7 @@ pub struct MigrationArgs {
 }
 
 /// What a reporting-schema build reports beyond its replica's restore health.
-// spec: RPT#what-a-build-reports
+// spec: RPT#build-report
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ReportingSchemaArgs {
 	/// The version the schema was built for, as semver, echoed from the
@@ -1237,7 +1237,7 @@ async fn verification(
 			// builder's own path, so the two are separate statements of one
 			// fact and are checked against each other below rather than
 			// assumed to agree.
-			// spec: RPT#what-a-build-reports
+			// spec: RPT#build-report
 			// The machine was read above to check it is the group's, and that
 			// row carries the rank.
 			let Some(rank) = reported.rank else {
@@ -1262,7 +1262,7 @@ async fn verification(
 			// group's artifact would be what the pair offers operators. The build
 			// record is what settles that pair, so it is withheld and the
 			// restore recorded alone, leaving the pair to be dispatched again.
-			// spec: RPT#what-a-build-reports
+			// spec: RPT#build-report
 			let mut elsewhere = Vec::new();
 			for artifact in &build.artifacts {
 				// The ids are the device's word. One naming no artifact is as

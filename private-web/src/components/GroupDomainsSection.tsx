@@ -68,7 +68,7 @@ export default function GroupDomainsSection({ groupId }: { groupId: string }) {
 	// Nothing claimed and no zone to claim into: the feature isn't in use here,
 	// so say nothing at all rather than sitting a standing warning on every
 	// group page of a Canopy instance that hasn't been given zones yet.
-	// spec: DOM#when-the-zone-configuration-changes
+	// spec: DOM#zone-configuration-changes
 	if (rows.length === 0 && zones.status === "ok" && zoneList.length === 0)
 		return null;
 

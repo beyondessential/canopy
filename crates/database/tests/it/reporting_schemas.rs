@@ -1177,7 +1177,7 @@ async fn a_declaration_on_a_central_covers_its_environment_alone() {
 /// A build registers a schema and may register reports beside it, and a pair
 /// names each by what it is rather than by where the build listed it.
 ///
-/// spec: RPT#what-a-build-reports
+/// spec: RPT#build-report
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pair_names_its_schema_and_its_reports() {
 	TestDb::run(|mut conn, _url| async move {

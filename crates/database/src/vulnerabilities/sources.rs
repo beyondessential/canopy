@@ -118,7 +118,7 @@ pub async fn list(conn: &mut AsyncPgConnection) -> Result<Vec<SourceState>> {
 
 /// Ask for a repository to be read again, whatever its default branch is at. A
 /// repository nothing has read yet is already due.
-// spec: VUL#where-a-package-sits
+// spec: VUL#repository-reads
 pub async fn rescan(conn: &mut AsyncPgConnection, source: &Source) -> Result<()> {
 	let Source::Repository(repository) = source else {
 		return Err(commons_errors::AppError::BadRequest(format!(

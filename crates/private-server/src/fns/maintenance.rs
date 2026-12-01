@@ -576,7 +576,7 @@ pub async fn hold(
 /// group over environment over machine over application, each with its own
 /// open window. Offered from an incident, each choice says whether a window
 /// there would cover every failing check in it.
-// spec: MNT#choosing-what-to-cover
+// spec: MNT#choice-of-grain
 #[utoipa::path(
 	post,
 	path = "/targets",
@@ -673,7 +673,7 @@ pub async fn targets(
 	// From an environment, or one of its machines, several of the environment's
 	// machines can be chosen too, listed between the environment and its
 	// machines.
-	// spec: MNT#choosing-what-to-cover
+	// spec: MNT#choice-of-grain
 	let environment: Option<(Uuid, ServerRank)> = match &start {
 		Cover::Grain(grain) => match (grain.scope(), grain.rank()) {
 			(Scope::Group(group), Some(rank)) => Some((group, rank)),

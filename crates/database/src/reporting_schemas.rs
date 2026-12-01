@@ -60,7 +60,7 @@ pub struct NewReportingSchemaBuild {
 impl ReportingSchemaBuild {
 	/// Record a build: the replica's restore report first, then the build that
 	/// rode on it.
-	// spec: RPT#what-a-build-reports
+	// spec: RPT#build-report
 	pub async fn record(
 		db: &mut AsyncPgConnection,
 		report: NewBackupRestoreCheck,

@@ -90,8 +90,8 @@ async fn projects(private: &commons_tests::axum_test::TestServer) -> Vec<Value> 
 	response.json()
 }
 
-// spec: PRJ#which-groups-it-lists
-// spec: PRJ#what-each-group-shows
+// spec: PRJ#listed-groups
+// spec: PRJ#group-entries
 #[tokio::test(flavor = "multi_thread")]
 async fn lists_live_groups_with_production_and_their_production_tamanu() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -217,7 +217,7 @@ async fn lists_live_groups_with_production_and_their_production_tamanu() {
 	.await;
 }
 
-// spec: PRJ#which-groups-it-lists
+// spec: PRJ#listed-groups
 #[tokio::test(flavor = "multi_thread")]
 async fn marks_the_groups_the_caller_is_in_charge_of_ignoring_case() {
 	commons_tests::server::run(async |mut conn, _, private| {

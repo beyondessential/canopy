@@ -53,7 +53,7 @@ pub async fn products(State(state): State<AppState>) -> Result<Json<Vec<Applicat
 	// The types Canopy has handling for, plus the ones the fleet is actually
 	// running. The set is open, so a constant list would leave a reported type
 	// without a label or capabilities anywhere the SPA presents it.
-	// spec: APP#where-a-type-comes-from
+	// spec: APP#type-origin
 	let mut types: Vec<ApplicationType> = ApplicationType::KNOWN.to_vec();
 	for in_use in database::applications::Application::distinct_types(&mut conn).await? {
 		if !types.contains(&in_use) {

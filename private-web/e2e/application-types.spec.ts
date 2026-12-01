@@ -20,7 +20,7 @@ test.describe("application types", () => {
 	/// application and it carries the type, so a group brings a new kind of
 	/// application without Canopy being changed and released.
 	///
-	/// spec: APP#where-a-type-comes-from
+	/// spec: APP#type-origin
 	test("an application of a type Canopy has never seen is monitored like any other", async ({
 		page,
 		sql,

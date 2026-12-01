@@ -820,7 +820,7 @@ actions! {
 	/// A repository was asked to be read again, whatever its default branch is
 	/// at, by an operator who has reason to think what Canopy holds for it is
 	/// not what is there.
-	// spec: VUL#where-a-package-sits
+	// spec: VUL#repository-reads
 	VulnerabilitySourceRescanned = "vulnerability_source_rescanned", "Rescan vulnerability source" {
 		records { source: Record }
 		detail { }
@@ -829,7 +829,7 @@ actions! {
 	/// A decision on a vulnerability stopped standing, because OSV revised the
 	/// advisory or a workspace package came to reach it that the decision does
 	/// not cover.
-	// spec: VTR#when-a-decision-lapses
+	// spec: VTR#decision-lapse
 	VulnerabilityReopened = "vulnerability_reopened", "Vulnerability decision lapsed" {
 		records { advisory: Record }
 		detail { source: String, why: String }

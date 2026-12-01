@@ -834,7 +834,7 @@ impl Application {
 	/// listing types can offer the ones the fleet actually uses as well as the
 	/// ones Canopy has handling for. The set is open, so the catalogue cannot
 	/// be a constant.
-	// spec: APP#where-a-type-comes-from
+	// spec: APP#type-origin
 	pub async fn distinct_types(db: &mut AsyncPgConnection) -> Result<Vec<ApplicationType>> {
 		use crate::schema::applications::dsl;
 		let rows: Vec<String> = dsl::applications
@@ -1241,7 +1241,7 @@ impl Application {
 
 		// The type is what an application is, and what a rule or silence
 		// written against the classification should match on.
-		// spec: APP#where-a-type-comes-from
+		// spec: APP#type-origin
 		tags.0.insert(
 			format!("{RESERVED_TAG_PREFIX}type"),
 			self.r#type.to_string(),

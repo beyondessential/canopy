@@ -275,7 +275,7 @@ struct CardMember {
 /// paint a failing box healthy under the hatch, which is the behaviour the
 /// window used to have.
 ///
-/// spec: MNT#what-a-window-suspends
+/// spec: MNT#suspension
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failing_box_under_a_window_still_reports_its_own_health() {
 	commons_tests::server::run(async |mut conn, _, private| {

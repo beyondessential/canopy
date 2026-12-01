@@ -283,7 +283,7 @@ impl EffectiveSchedule {
 
 	/// Whether the backup is due now, given when the last success's snapshot
 	/// was taken.
-	// spec: BKO#when-a-backup-is-due
+	// spec: BKO#due-backups
 	pub fn is_due(&self, seed: u64, now: Timestamp, last_success: Option<Timestamp>) -> bool {
 		match &self.schedule {
 			Schedule::Manual => false,
@@ -403,7 +403,7 @@ pub struct Window {
 impl Window {
 	/// Due while open and while no backup has succeeded since the firing, so a
 	/// failed run is retried within the window.
-	// spec: BKO#when-a-backup-is-due
+	// spec: BKO#due-backups
 	pub fn is_due(&self, now: Timestamp, last_success: Option<Timestamp>) -> bool {
 		self.opens <= now && now < self.closes && last_success.is_none_or(|s| s < self.firing)
 	}
@@ -693,7 +693,7 @@ impl BoundCron {
 	/// The window a firing opens, given the firing after it. It closes halfway
 	/// to that one. Without `H` it opens a stable distance after the firing,
 	/// kept small against the window.
-	// spec: BKO#when-a-backup-is-due
+	// spec: BKO#due-backups
 	pub fn window(&self, firing: Timestamp, next: Timestamp) -> Window {
 		let half = next.duration_since(firing) / 2;
 		let offset = if self.spread {

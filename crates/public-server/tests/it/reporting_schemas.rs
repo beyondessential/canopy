@@ -949,7 +949,7 @@ async fn a_build_report_settles_the_pair_it_names() {
 
 /// A build that registered its reports beside the schema names both, the way
 /// pgro reports them, and the pair it settles offers each for download.
-// spec: RPT#what-a-build-reports
+// spec: RPT#build-report
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_naming_its_schema_and_reports_settles_the_pair_with_both() {
 	commons_tests::server::run_with_device_auth(
@@ -1008,7 +1008,7 @@ async fn a_build_naming_its_schema_and_reports_settles_the_pair_with_both() {
 /// A build report naming another group's artifact is not this group's build,
 /// even at the same environment, so the pair is left unsettled rather than
 /// offering operators that group's file.
-// spec: RPT#what-a-build-reports
+// spec: RPT#build-report
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_naming_another_group_s_artifact_settles_nothing() {
 	commons_tests::server::run_with_device_auth(

@@ -276,7 +276,7 @@ async fn find_servers_filters_and_decorates() {
 		// A type Canopy has never seen is a type, not an error: the set is
 		// open, so filtering by one simply matches nothing rather than being
 		// refused. What is refused is a value that is not a type at all.
-		// spec: APP#where-a-type-comes-from
+		// spec: APP#type-origin
 		let unknown = private
 			.post("/api/mcp")
 			.add_header("accept", ACCEPT)

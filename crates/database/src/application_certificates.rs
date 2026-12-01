@@ -256,7 +256,7 @@ impl ApplicationCertificate {
 	/// agent polling mid-renewal is told it has nothing and stops serving TLS on a
 	/// name whose certificate has weeks left. What disqualifies a chain is being
 	/// revoked or being expired, not there being newer work under way.
-	// spec: CRT#fulfilment-is-not-immediate
+	// spec: CRT#fulfilment
 	pub fn is_collectable(&self) -> bool {
 		!self.is_revoked()
 			&& self.chain.is_some()
@@ -613,7 +613,7 @@ impl ApplicationCertificate {
 	/// behind that no action could clear. Entitlement is asked here rather than
 	/// remembered from when renewal stopped, so a domain reclaimed by its group
 	/// brings its certificates back into scope.
-	// spec: CRT#when-issuance-fails
+	// spec: CRT#issuance-failures
 	pub async fn at_risk(db: &mut AsyncPgConnection) -> Result<Vec<(Self, Risk)>> {
 		use crate::schema::{application_certificates, applications};
 

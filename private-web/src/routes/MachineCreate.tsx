@@ -26,7 +26,7 @@ import type { ServerRank, TagMap, TailnetLiveInfo } from "../types";
 /// A machine is what an operator adds; the applications on it arrive by report
 /// and take its group and rank. So there is nothing here about an
 /// application's type, URL or public name.
-/// spec: APP#where-a-type-comes-from
+/// spec: APP#type-origin
 /// spec: FLT#machine-creation
 export default function MachineCreate() {
 	usePageTitle("Add machine");

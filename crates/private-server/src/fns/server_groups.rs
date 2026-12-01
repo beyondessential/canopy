@@ -815,7 +815,7 @@ mod merge_candidates_tests {
 
 /// A group the projects view lists: a live group with a live production
 /// environment.
-// spec: PRJ#what-each-group-shows
+// spec: PRJ#group-entries
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ProjectGroup {
 	/// Identifier of the group.
@@ -827,7 +827,7 @@ pub struct ProjectGroup {
 	pub project_details: NamedProjectDetails,
 	/// Whether the caller is the group's PM in charge, matched on their tailnet
 	/// login ignoring case, so the view sets the caller's own groups apart.
-	// spec: PRJ#which-groups-it-lists
+	// spec: PRJ#listed-groups
 	pub yours: bool,
 	/// The Tamanu in the group's production environment: its central first,
 	/// then each facility in order of name. Empty where the production
@@ -837,7 +837,7 @@ pub struct ProjectGroup {
 
 /// A production Tamanu central or facility, with the addresses it is reached
 /// at.
-// spec: PRJ#what-each-group-shows
+// spec: PRJ#group-entries
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ProjectTamanu {
 	/// Identifier of the application.
@@ -902,7 +902,7 @@ pub async fn projects(
 	let mut sign_in = super::tamanu_sign_in::offers(&state, &mut conn, &application_ids).await?;
 	// Central first, then facilities by the name each presents, the machine
 	// telling apart two sharing one.
-	// spec: PRJ#what-each-group-shows
+	// spec: PRJ#group-entries
 	found.sort_by_cached_key(|app| {
 		(
 			app.r#type != ApplicationType::TamanuCentral,

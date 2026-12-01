@@ -318,7 +318,7 @@ fn truncate_error(error: String) -> String {
 impl MigrationTest {
 	/// Record a migration test: the report that carries the common fields,
 	/// then the result and its per-migration timings.
-	// spec: RST#what-a-migration-test-reports
+	// spec: RST#migration-test-report
 	pub async fn record(
 		db: &mut AsyncPgConnection,
 		report: NewBackupRestoreCheck,

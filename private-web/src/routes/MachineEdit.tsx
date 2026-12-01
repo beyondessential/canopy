@@ -705,7 +705,7 @@ function ApplicationFields({
 					</Typography>
 					{/* The type is reported rather than entered, so it is shown
 					    and not offered. */}
-					{/* spec: APP#where-a-type-comes-from */}
+					{/* spec: APP#type-origin */}
 					<ApplicationTypeChip type={application.type} />
 				</Stack>
 

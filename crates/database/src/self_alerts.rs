@@ -98,7 +98,7 @@ The monitor pod provisions ranges every minute, so a runway that keeps shrinking
 /// given — either the configuration is unreadable, or a zone has left it while
 /// claims inside it stand. Coalescing: one alert lists every affected group.
 /// Recovers when every live group's claims sit in a configured zone again.
-// spec: DOM#when-the-zone-configuration-changes
+// spec: DOM#zone-configuration-changes
 pub const DNS_ZONE_COVERAGE_REF: &str = "dns-zone-coverage";
 
 pub const DNS_ZONE_COVERAGE_DOC: &str = "## Description
@@ -117,7 +117,7 @@ Claims are never dropped for this: the group keeps the domain, and it keeps excl
 Compare the zone list in the Canopy instance's configuration against the domains reported in the alert message. Restore the missing zone if its removal was accidental; if it was deliberate, release the claims on each group's page. A configuration that does not parse is reported with the parse error — fix the entry and restart.";
 
 /// Canopy cannot reach the certificate authority at all.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 pub const CA_UNREACHABLE_REF: &str = "certificate-authority-unreachable";
 
 pub const CA_UNREACHABLE_DOC: &str = "## Description
@@ -135,7 +135,7 @@ Requests already accepted are not lost: they stay pending and are worked when th
 Check the authority's own status page, then Canopy's egress: the domains pod needs outbound HTTPS to the directory URL it is configured with. A directory URL that is wrong rather than unreachable shows up here too, so check it against the authority's documentation.";
 
 /// Canopy reached the authority but its account there is not usable.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 pub const CA_ACCOUNT_REF: &str = "certificate-authority-account";
 
 pub const CA_ACCOUNT_DOC: &str = "## Description
@@ -153,7 +153,7 @@ No certificate can be obtained or renewed while this stands, for any server in a
 Check the account key Canopy is configured with against the account registered at the authority, and whether the authority is asking for terms to be re-accepted or a contact to be verified. A key that does not match any account at the authority produces this, as does one that has been deactivated.";
 
 /// The authority's rate limits are exhausted.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 pub const CA_THROTTLED_REF: &str = "certificate-authority-throttled";
 
 pub const CA_THROTTLED_DOC: &str = "## Description
@@ -181,7 +181,7 @@ Usually this resolves itself as the authority's window rolls forward. If it does
 ///
 /// The three are mutually exclusive by construction — one round reports one
 /// condition — so raising any of them recovers the other two.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 pub async fn sweep_certificate_authority(
 	conn: &mut AsyncPgConnection,
 	fault: Option<AuthorityFault>,
@@ -720,7 +720,7 @@ pub async fn sweep_partition_runway(conn: &mut AsyncPgConnection) -> Result<Opti
 ///
 /// A Canopy instance with no zones configured and nothing claimed is not a problem:
 /// that is the feature simply not in use.
-// spec: DOM#when-the-zone-configuration-changes
+// spec: DOM#zone-configuration-changes
 pub async fn sweep_dns_zone_coverage(
 	conn: &mut AsyncPgConnection,
 	zones: &[ManagedZone],

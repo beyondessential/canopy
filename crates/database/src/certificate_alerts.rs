@@ -9,7 +9,7 @@
 //! Every sweep here closes as well as opens. A work list of what is wrong now is
 //! not enough on its own: without asking what was wrong last time, a certificate
 //! that renewed successfully would leave its alert standing forever.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 
 use commons_errors::Result;
 use commons_types::status::CheckResult;
@@ -82,7 +82,7 @@ Read the recorded error on the server's page in Canopy. Usually either the zone 
 /// Coalescing per server: one check lists every certificate of that server's that
 /// is running out, graded by the worst of them, because "this server's
 /// certificates need attention" is one thing to act on rather than several.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 pub async fn sweep_certificate_expiry(db: &mut AsyncPgConnection) -> Result<usize> {
 	let at_risk = ApplicationCertificate::at_risk(db).await?;
 	let previously = Issue::active_server_ids_by_source_ref(db, CANOPY_SOURCE, EXPIRY_REF).await?;
@@ -195,7 +195,7 @@ pub async fn sweep_certificate_expiry(db: &mut AsyncPgConnection) -> Result<usiz
 pub const STUCK_AFTER_ATTEMPTS: i32 = 6;
 
 /// File (or close) the per-server first-issuance check.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 pub async fn sweep_stuck_issuance(db: &mut AsyncPgConnection) -> Result<usize> {
 	let stuck = ApplicationCertificate::stuck_first_issuances(db, STUCK_AFTER_ATTEMPTS).await?;
 	let previously =
@@ -274,7 +274,7 @@ pub async fn sweep_stuck_issuance(db: &mut AsyncPgConnection) -> Result<usize> {
 }
 
 /// File (or close) the per-server address-records check.
-// spec: ADR#registering
+// spec: ADR#publishing-failures
 pub async fn sweep_address_records(db: &mut AsyncPgConnection) -> Result<usize> {
 	let failing = ApplicationName::failing_to_publish(db).await?;
 	let previously = Issue::active_server_ids_by_source_ref(db, CANOPY_SOURCE, ADDRESS_REF).await?;

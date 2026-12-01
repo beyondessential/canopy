@@ -66,7 +66,7 @@ const PROPAGATION_QUERY_TIMEOUT: Duration = Duration::from_secs(3);
 pub use commons_types::acme::AuthorityFault as Fault;
 
 /// Read the authority's error for whose problem it is.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 fn fault_of(error: &instant_acme::Error) -> Fault {
 	use instant_acme::Error;
 	match error {

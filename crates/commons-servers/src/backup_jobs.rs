@@ -178,7 +178,7 @@ pub async fn effective_interval_for_group(
 /// successful run reports (advancing the staleness anchor), and a one-off until
 /// the run is reported (which clears the request). The device is responsible
 /// for not starting a second run while one is already in flight.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 pub async fn backups_due_now_for_machine(
 	db: &mut AsyncPgConnection,
 	machine_id: Uuid,
