@@ -15,11 +15,12 @@ There is no link, anchor or citation check in CI.
 
 ## Rollout
 
-- [ ] Settle the forks below
-- [ ] Rewrite `.workhorse/rules.md` to the seedling shape
-- [ ] Add the root spec: notation, external documents, terminology
-- [ ] Add CI: offline link and anchor check over specs, and a code citation check; fix the six broken citations
-- [ ] Pilot one spec and iterate on the voice until signed off; record each convention below
+- [x] Settle the forks below
+- [x] Rewrite `.workhorse/rules.md` to the seedling shape
+- [x] Add the root spec: notation, external documents, terminology
+- [x] Add CI: offline link and anchor check over specs, and a code citation check; fix the six broken citations
+- [ ] Add the spec style check (ids, em-dashes, keywords in notes) once the rewrite has cleared the corpus
+- [ ] Pilot one spec and iterate on the voice until signed off; record each convention below (FLT drafted, awaiting sign-off)
 - [ ] Terminology sweep across all specs
 - [ ] Id and heading renames as one sweep across specs, code citations, AGENTS.md files
 - [ ] Voice rewrite, one spec per commit
@@ -42,7 +43,18 @@ There is no link, anchor or citation check in CI.
 - Ids may carry a family prefix shared by the specs of one folder (`ANS`, `ANSIMP`, `ANSRUN`, `ANSVAR`), letters and digits only.
 - "Machine", never "box".
 - "Operator" means a person. The restore operator is named PGRO in prose, in specs and in `crates/pgro/AGENTS.md`; the crate, binary and paths keep `pgro`, being identifiers.
+- Section references are anchor links, `[FLT](../servers/overview.md#naming)`, never a quoted heading.
+- The scope sentence opens "These requirements apply to …".
+- A creation rule is a prohibition on the creator: "Canopy MUST NOT create a machine other than at an operator's request".
+- A justification inline on a requirement ("…, since enrolment binds it") is cut, or moved to a note where it constrains a re-implementer.
+- A claim another spec owns is linked, not restated: ranks and environments in GRP, DNS name exclusivity in DNS, type tags in APP, identity roles in DTR.
+- History notes (how something used to be shown) are cut.
+- "Operator interface", never "operator surface" or "operator UI".
+- The identity role is "the admin role", kept apart from an administrator, who is an operator.
 
 ## Gaps
 
-(Running list as the rewrite exposes them.)
+- FLT said every machine sits in a group; the code and GRP let a machine belong to none. Resolved against the code.
+- FLT said a machine without a name stays editable; the database requires a non-blank name on every machine. Resolved against the code.
+- Issue notes have no spec home: MCP cites a "Notes" section of CHK that does not exist, and the issue-note audit action cited a heading that never existed (re-pointed to INC "Resolution"). Open.
+- "Device" names the identity record across DTR, DPK, DID, the "device API" (21 uses) and the code. Open: terminology question after the pilot.
