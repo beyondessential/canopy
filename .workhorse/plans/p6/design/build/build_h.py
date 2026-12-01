@@ -443,8 +443,8 @@ BI = '<span class="chip bi">built-in</span>'
 
 
 def roles_table():
-    head = ('<thead><tr><th style="width:250px">Role</th><th style="width:260px">Members</th><th>Permissions</th>'
-            '<th style="width:170px">Last matched</th><th class="r" style="width:110px">Status</th></tr></thead>')
+    head = ('<thead><tr><th style="width:220px">Role</th><th style="width:230px">Members</th><th>Permissions</th>'
+            '<th style="width:170px">Last matched</th><th class="r" style="width:210px">Status</th></tr></thead>')
 
     def rr(name, members, perms, last, st="", cls="", builtin=False):
         n = f'<div class="row" style="gap:6px"><a class="mono" href="#">{name}</a>{BI if builtin else ""}</div>'
