@@ -741,7 +741,7 @@ impl Status {
 	/// still pushing the unified shape files no such row at all, which is how a
 	/// split push is told from a unified one when reading history back.
 	// spec: FIG#point-in-time
-	// spec: STA#transitional-unified-pushes
+	// spec: STA#unified-pushes
 	pub async fn machine_latest_per_source_at(
 		db: &mut AsyncPgConnection,
 		machine: Uuid,
@@ -775,7 +775,7 @@ impl Status {
 	/// same moment; a unified push records the application's alone. Asked of
 	/// each row's own moment, not of the machine's latest, since a machine
 	/// keeps reporting after it stops naming an application.
-	// spec: STA#transitional-unified-pushes
+	// spec: STA#unified-pushes
 	pub async fn split_push_moments(
 		db: &mut AsyncPgConnection,
 		machine: Uuid,

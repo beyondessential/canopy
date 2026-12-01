@@ -20,7 +20,7 @@ The part of a status that describes one machine or one application.
 
 A status in which the material of a machine and of its application is not separated.
 
-### Legacy push
+### Application push
 
 A status that carries no health checks at all.
 
@@ -37,8 +37,8 @@ The request body is a JSON object:
 | `healthy` | boolean | no | the check source's own overall verdict on the machine |
 | `machine` | object | no | the [target report](#health-and-detail) of the machine |
 | `applications` | object | no | the applications the check source found, keyed as [Identifying an application](#identifying-an-application) defines |
-| `health` | array | no | the health checks of a [unified push](#transitional-unified-pushes) |
-| any other member | any | no | a detail field of a unified push or of a [legacy push](#legacy-pushes) |
+| `health` | array | no | the health checks of a [unified push](#unified-pushes) |
+| any other member | any | no | a detail field of a unified push or of a [application push](#application-pushes) |
 
 Canopy MUST refuse a `source` that is not a non-empty string, and a `source` that is a reserved name (see [CHK](../monitoring/checks.md#check-sources)).
 Canopy MUST attribute a push that carries no `source` to `alertd`.
@@ -185,7 +185,7 @@ Where there is no such application, Canopy MUST create one (see [FLT](../servers
 > An application created from a unified push has no key.
 > The first push to name it by its type under a key takes it over, where creating an application would stand a duplicate beside it.
 
-## Transitional unified pushes
+## Unified pushes
 
 Canopy MUST accept a unified push: one set of health checks and one flat body of detail fields, describing a machine taken to run a single application.
 
@@ -195,7 +195,7 @@ Canopy MUST tell the formats apart by these members of the request body:
 | --- | --- |
 | carries `machine` | a push with target reports |
 | carries `health` and no `machine` | a unified push |
-| carries neither | a [legacy push](#legacy-pushes) |
+| carries neither | a [application push](#application-pushes) |
 
 Canopy MUST take a push with target reports as given.
 A push whose `health` is an empty array is a unified push.
@@ -217,11 +217,11 @@ Canopy MUST file every check in it against the machine, in the machine's namespa
 
 Canopy MUST refuse, with status 409, a unified push that names no application Canopy holds, for a machine that holds several.
 
-## Legacy pushes
+## Application pushes
 
-Canopy MUST accept a legacy push, and an empty request body is a legacy push with no detail.
-Canopy MUST record a legacy push with its detail as it records any status.
-Canopy MUST treat a legacy push as the check source `tamanu` reporting the single check `tasks` as passed.
+Canopy MUST accept a application push, and an empty request body is a application push with no detail.
+Canopy MUST record a application push with its detail as it records any status.
+Canopy MUST treat a application push as the check source `tamanu` reporting the single check `tasks` as passed.
 The check source `tamanu` counts towards reachability as any check source does (see [CHK](../monitoring/checks.md#reachability)).
 
 ## Response

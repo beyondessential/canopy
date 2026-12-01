@@ -957,7 +957,7 @@ async fn consolidated_checks_at(
 	// every check under the application is the application's, whatever it is
 	// called; a unified push carries the box's checks among the application's,
 	// told apart by name — the same rule ingestion applies.
-	// spec: STA#transitional-unified-pushes
+	// spec: STA#unified-pushes
 	let split_pushes = match server.machine_id {
 		Some(machine_id) => {
 			Status::split_push_moments(conn, machine_id, &statuses.iter().collect::<Vec<_>>())
@@ -1047,7 +1047,7 @@ async fn consolidated_checks_at(
 		for (name, reported) in ReportedCheck::all_in(&status.health) {
 			// A unified push's machine-subject checks were filed against the
 			// box, so they are the machine's to present.
-			// spec: STA#transitional-unified-pushes
+			// spec: STA#unified-pushes
 			if !split && CheckSubject::of(&name).is_machine() {
 				continue;
 			}

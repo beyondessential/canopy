@@ -90,7 +90,7 @@ test.describe("The check namespace in the catalog", () => {
 	/// qualifying it by a reporter's type would claim a distinction that isn't
 	/// there.
 	///
-	/// spec: CHK, STA#transitional-unified-pushes
+	/// spec: CHK, STA#unified-pushes
 	test("a machine-subject name on a unified push is one entry, whatever reports it", async ({
 		page,
 		sql,

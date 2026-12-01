@@ -132,7 +132,7 @@ A check's check namespace MUST take one of three forms:
 Canopy MUST derive a check's check namespace from its check source and the target it was filed against, and MUST NOT take it from a report.
 A check's name MUST play no part in its check namespace.
 A check reported for an application MUST belong to that application's type, even where its machine reports a check of the same name.
-The names Canopy treats as a machine's in a [unified push](../public-server/statuses.md#unified-push) bear only on the target a check is filed against (see [STA](../public-server/statuses.md#transitional-unified-pushes)).
+The names Canopy treats as a machine's in a [unified push](../public-server/statuses.md#unified-push) bear only on the target a check is filed against (see [STA](../public-server/statuses.md#unified-pushes)).
 
 Canopy MUST present a check whose check namespace is an application type as `<type>:<check>`, and every other check by its name alone.
 Canopy MUST hold the check namespace apart from the name, and MUST NOT join the two in the name it stores.
