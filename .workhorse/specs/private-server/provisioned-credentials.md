@@ -4,7 +4,7 @@ id: DPK
 
 # Operator-provisioned device credentials
 
-These requirements apply to the device credentials Canopy mints at an administrator's request: the device and role a credential is provisioned for, the single delivery of its private key, and the key material Canopy keeps.
+These requirements apply to the device credentials Canopy mints at an administrator's request for a device and role the administrator chooses: the device and role a credential is provisioned for, the single delivery of its private key, and the key material Canopy keeps.
 
 ## Borrowed terms
 

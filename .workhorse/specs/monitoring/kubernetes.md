@@ -121,6 +121,8 @@ Canopy MUST offer an administrator the registration of a Kubernetes cluster by n
 Canopy MUST trim the name and MUST refuse a blank one.
 On registration Canopy MUST mint the credential of its Kubernetes cluster relay and return its private key once, for the administrator to install into the Kubernetes cluster, as it does for any provisioned credential (see [DPK](../private-server/provisioned-credentials.md)).
 Registration MUST create the device of the Kubernetes cluster relay, and Canopy MUST NOT require that device to be created apart from it.
+Canopy MUST offer an administrator the re-issue of a Kubernetes cluster relay's credential, for a draft and for a registered Kubernetes cluster, and MUST return its private key once as it does on registration.
+A re-issue MUST deactivate every key the Kubernetes cluster relay's device held before it.
 
 Canopy MUST confirm that the Kubernetes cluster relay is connected and answering before it registers the Kubernetes cluster.
 Registration MUST NOT depend on the Kubernetes cluster relay's access to its Kubernetes cluster being complete.
@@ -132,7 +134,6 @@ Canopy MUST keep an unconfirmed registration as a draft, holding the Kubernetes 
 A draft MUST become a registered Kubernetes cluster when that Kubernetes cluster relay connects and answers.
 A draft MUST NOT host applications, be offered as an application's host, or carry checks.
 
-Canopy MUST offer an administrator the re-issue of a draft's credential, and a re-issue MUST retire the credential before it.
 Canopy MUST keep a draft until an administrator removes it.
 
 ## Kubernetes cluster page
