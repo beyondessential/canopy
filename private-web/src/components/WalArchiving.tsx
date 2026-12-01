@@ -333,7 +333,7 @@ function ArchiveTableRow({ row }: { row: ArchiveRow }) {
 				)}
 			</TableCell>
 			<TableCell align="right">
-				{a.size_bytes != null ? formatBytes(a.size_bytes) : "—"}
+				{a.size_bytes != null && formatBytes(a.size_bytes)}
 			</TableCell>
 		</TableRow>
 	);

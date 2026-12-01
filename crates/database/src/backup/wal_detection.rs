@@ -112,9 +112,9 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 	// Machines whose archives are no longer current still need their open
 	// findings cleared.
 	for machine_id in open_wal_checks(db).await? {
-		if !by_machine.contains_key(&machine_id) {
+		if let std::collections::hash_map::Entry::Vacant(e) = by_machine.entry(machine_id) {
 			order.push(machine_id);
-			by_machine.insert(machine_id, Vec::new());
+			e.insert(Vec::new());
 		}
 	}
 
