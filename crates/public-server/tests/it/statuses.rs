@@ -2815,7 +2815,7 @@ async fn status_one_off_request_surfaced_then_cleared_by_report() {
 			// No enabled capability: the type appears only via the explicit request,
 			// so clearing it (not a due schedule) is what empties the signal.
 			sql_query(
-				"INSERT INTO backup_requests (machine_id, type, purpose) VALUES ($1, 'tamanu-postgres', 'backup')",
+				"INSERT INTO backup_requests (machine_id, type) VALUES ($1, 'tamanu-postgres')",
 			)
 			.bind::<sql_types::Uuid, _>(server_id)
 			.execute(&mut conn)

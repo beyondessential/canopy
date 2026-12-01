@@ -115,16 +115,10 @@ async fn expire_restore(conn: &mut AsyncPgConnection, machine_id: Uuid) {
 	.expect("expire restore window");
 }
 
-async fn enqueue_request(
-	conn: &mut AsyncPgConnection,
-	machine_id: Uuid,
-	r#type: &str,
-	purpose: &str,
-) {
-	sql_query("INSERT INTO backup_requests (machine_id, type, purpose) VALUES ($1, $2, $3)")
+async fn enqueue_request(conn: &mut AsyncPgConnection, machine_id: Uuid, r#type: &str) {
+	sql_query("INSERT INTO backup_requests (machine_id, type) VALUES ($1, $2)")
 		.bind::<sql_types::Uuid, _>(machine_id)
 		.bind::<sql_types::Text, _>(r#type)
-		.bind::<sql_types::Text, _>(purpose)
 		.execute(conn)
 		.await
 		.expect("insert backup request");
@@ -769,7 +763,7 @@ async fn credentials_disabled_capability_with_pending_request_200() {
 		// A declared-but-not-scheduled type with an operator "backup now" request
 		// pending: the issuance gate must let it through (this is the bug fix).
 		declare_capability_disabled(&mut conn, server, "tamanu-config").await;
-		enqueue_request(&mut conn, server, "tamanu-config", "backup").await;
+		enqueue_request(&mut conn, server, "tamanu-config").await;
 
 		let rule = assume_role_rule(Some("arn:aws:s3:::grp-bucket"));
 		let sts = aws_smithy_mocks::mock_client!(aws_sdk_sts, RuleMode::MatchAny, [&rule]);

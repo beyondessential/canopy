@@ -688,8 +688,8 @@ async fn stats_includes_runs_and_pending_requests() {
 				(device_id, group_id, type, issued_at, expires_at, purpose, sts_assumed_role, bucket, prefix) \
 				VALUES ('{consumer_id}', '{group_id}', 'tamanu-postgres', now() - interval '30 seconds', \
 					now() + interval '3570 seconds', 'restore', 'arn:test', 'b', '');
-			 INSERT INTO backup_requests (machine_id, type, purpose) VALUES \
-				('{machine_id}', 'tamanu-postgres', 'backup');
+			 INSERT INTO backup_requests (machine_id, type) VALUES \
+				('{machine_id}', 'tamanu-postgres');
 			 INSERT INTO machine_backup_capabilities (machine_id, type, enabled) VALUES \
 				('{machine_id}', 'tamanu-postgres', true);"
 		))
@@ -730,7 +730,7 @@ async fn stats_includes_runs_and_pending_requests() {
 		assert!(restore["outcome"].is_null());
 		assert!(restore["duration_seconds"].is_null());
 		assert_eq!(body["pending_requests"].as_array().unwrap().len(), 1);
-		assert_eq!(body["pending_requests"][0]["purpose"], "backup");
+		assert_eq!(body["pending_requests"][0]["type"], "tamanu-postgres");
 		// The member's declared capabilities ride along so the "back up now"
 		// panel knows which types to offer per server.
 		assert_eq!(body["capabilities"].as_array().unwrap().len(), 1);
