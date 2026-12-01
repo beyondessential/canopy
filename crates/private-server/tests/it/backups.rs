@@ -451,7 +451,6 @@ async fn request_now_upserts_and_cancel_deletes() {
 		let req = serde_json::json!({
 			"machine_id": machine_id,
 			"type": "tamanu-postgres",
-			"purpose": "backup",
 		});
 
 		private

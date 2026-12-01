@@ -223,8 +223,8 @@ A machine participates in a backup type while that type is an enabled capability
 Canopy MUST offer an administrator to enable and to disable each capability of each machine.
 Canopy MUST hold participation against the machine, once per type, however many applications run on it.
 
-Canopy MUST offer an administrator to queue a one-off backup or a one-off restore of a type for a machine, to run on the machine's next cycle.
-Canopy MUST offer an administrator to cancel a queued one-off backup or restore before it runs.
+Canopy MUST offer an administrator to queue a one-off backup of a type for a machine, to run on the machine's next cycle.
+Canopy MUST offer an administrator to cancel a queued one-off backup before it runs.
 
 Canopy MUST offer an administrator to request a one-off full maintenance run for a group whose backup configuration is ready (see [BKJ](../jobs/backup.md#maintenance)).
 Canopy MUST offer an administrator to cancel that request before Canopy starts the run.

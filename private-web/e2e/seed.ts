@@ -1728,17 +1728,15 @@ export async function seedBackupRequest(
 	opts: {
 		machineId: string;
 		type?: string;
-		purpose?: "backup" | "restore";
 		requestedBy?: string | null;
 	},
 ): Promise<void> {
 	await sql.query(
-		`INSERT INTO backup_requests (machine_id, type, purpose, requested_by)
-		 VALUES ($1, $2, $3, $4)`,
+		`INSERT INTO backup_requests (machine_id, type, requested_by)
+		 VALUES ($1, $2, $3)`,
 		[
 			opts.machineId,
 			opts.type ?? "tamanu-postgres",
-			opts.purpose ?? "backup",
 			opts.requestedBy ?? null,
 		],
 	);

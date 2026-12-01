@@ -152,7 +152,7 @@ async fn require_backupable_capability(
 		.await?
 		.into_iter()
 		.any(|c| &c.r#type == r#type && c.enabled);
-	if enabled || BackupRequest::exists(conn, machine_id, r#type, BackupPurpose::Backup).await? {
+	if enabled || BackupRequest::exists(conn, machine_id, r#type).await? {
 		Ok(())
 	} else {
 		Err(AppError::Conflict(format!(
@@ -944,7 +944,9 @@ async fn report(
 	// "back up now" for it — regardless of outcome (the operator asked for one
 	// attempt; they can re-request). A scheduled-due signal self-clears once the
 	// successful run advances the staleness anchor, so it needs no clearing here.
-	BackupRequest::clear(&mut conn, machine.id, &rep.r#type, rep.purpose).await?;
+	if rep.purpose == BackupPurpose::Backup {
+		BackupRequest::clear(&mut conn, machine.id, &rep.r#type).await?;
+	}
 
 	Ok(StatusCode::NO_CONTENT)
 }

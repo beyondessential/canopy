@@ -165,8 +165,7 @@ pub async fn effective_interval_for_group(
 
 /// The backup types a server should back up *now*: every enabled `(server,
 /// type)` whose schedule says it is due, unioned with operator one-off
-/// [`BackupRequest`]s (`purpose = backup` only — restore is operator-directed,
-/// not delivered over the heartbeat). Manual-only types appear only when
+/// [`BackupRequest`]s. Manual-only types appear only when
 /// explicitly requested. Sorted by type name for a stable wire order.
 ///
 /// Under an interval a type is due once the interval has passed since its last
@@ -196,9 +195,7 @@ pub async fn backups_due_now_for_machine(
 	let mut due: std::collections::HashSet<BackupType> = std::collections::HashSet::new();
 
 	for req in BackupRequest::pending_for_machine(db, machine_id).await? {
-		if req.purpose == BackupPurpose::Backup {
-			due.insert(req.r#type);
-		}
+		due.insert(req.r#type);
 	}
 
 	let book = ScheduleBook::load(db, Some(&[group_id]), Some(&[machine_id])).await?;

@@ -161,7 +161,7 @@ Canopy MUST record the run under its run identifier, against the device, machine
 Canopy MUST refuse a report whose run identifier it has already recorded a run under.
 Canopy MUST NOT require the group's backup configuration to be ready in order to accept a report.
 
-On accepting a report, Canopy MUST clear any one-off request an operator queued for the same machine, type and purpose, whatever the outcome reported (see [BKO](../private-server/backup.md#participation-and-on-demand)).
+On accepting a report of a backup, Canopy MUST clear any one-off backup an operator queued for the same machine and type, whatever the outcome reported (see [BKO](../private-server/backup.md#participation-and-on-demand)).
 
 ## Snapshot moment reporting
 

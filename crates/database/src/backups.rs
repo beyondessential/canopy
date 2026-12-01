@@ -2685,8 +2685,8 @@ impl BackupRepoStats {
 // backup_requests — pending operator one-off "backup now" flags
 // ---------------------------------------------------------------------------
 
-/// A pending one-off "run now" request for a server, outside its normal
-/// schedule. Cleared once the requested run is reported.
+/// A pending one-off backup for a machine, outside its normal schedule.
+/// Cleared once the requested run is reported.
 #[derive(Debug, Clone, Serialize, Deserialize, Queryable, Selectable, utoipa::ToSchema)]
 #[diesel(table_name = crate::schema::backup_requests)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
@@ -2698,8 +2698,6 @@ pub struct BackupRequest {
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,
-	/// Whether the requested run is a backup or a restore.
-	pub purpose: BackupPurpose,
 	/// When this request was made (or last refreshed, if re-requested).
 	#[diesel(deserialize_as = jiff_diesel::Timestamp, serialize_as = jiff_diesel::Timestamp)]
 	pub requested_at: Timestamp,
@@ -2708,12 +2706,11 @@ pub struct BackupRequest {
 }
 
 impl BackupRequest {
-	/// Enqueue (or refresh) a one-off request for a `(server, type, purpose)`.
+	/// Enqueue (or refresh) a one-off backup of a type for a machine.
 	pub async fn enqueue(
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
 		r#type: &BackupType,
-		purpose: BackupPurpose,
 		requested_by: Option<&str>,
 	) -> Result<()> {
 		use crate::schema::backup_requests::dsl;
@@ -2722,10 +2719,9 @@ impl BackupRequest {
 			.values((
 				dsl::machine_id.eq(machine_id),
 				dsl::type_.eq(r#type.as_str()),
-				dsl::purpose.eq(purpose),
 				dsl::requested_by.eq(requested_by),
 			))
-			.on_conflict((dsl::machine_id, dsl::type_, dsl::purpose))
+			.on_conflict((dsl::machine_id, dsl::type_))
 			.do_update()
 			.set((
 				dsl::requested_at.eq(now),
@@ -2742,15 +2738,13 @@ impl BackupRequest {
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
 		r#type: &BackupType,
-		purpose: BackupPurpose,
 	) -> Result<()> {
 		use crate::schema::backup_requests::dsl;
 
 		diesel::delete(
 			dsl::backup_requests
 				.filter(dsl::machine_id.eq(machine_id))
-				.filter(dsl::type_.eq(r#type.as_str()))
-				.filter(dsl::purpose.eq(purpose)),
+				.filter(dsl::type_.eq(r#type.as_str())),
 		)
 		.execute(db)
 		.await
@@ -2766,18 +2760,17 @@ impl BackupRequest {
 
 		dsl::backup_requests
 			.filter(dsl::machine_id.eq(machine_id))
-			.order((dsl::type_, dsl::purpose))
+			.order(dsl::type_)
 			.load(db)
 			.await
 			.map_err(AppError::from)
 	}
 
-	/// Whether a one-off request is pending for `(server, type, purpose)`.
+	/// Whether a one-off backup of a type is pending for a machine.
 	pub async fn exists(
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
 		r#type: &BackupType,
-		purpose: BackupPurpose,
 	) -> Result<bool> {
 		use crate::schema::backup_requests::dsl;
 		use diesel::dsl::{exists, select};
@@ -2785,8 +2778,7 @@ impl BackupRequest {
 		select(exists(
 			dsl::backup_requests
 				.filter(dsl::machine_id.eq(machine_id))
-				.filter(dsl::type_.eq(r#type.as_str()))
-				.filter(dsl::purpose.eq(purpose)),
+				.filter(dsl::type_.eq(r#type.as_str())),
 		))
 		.get_result(db)
 		.await

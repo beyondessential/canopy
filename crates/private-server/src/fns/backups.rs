@@ -360,22 +360,18 @@ pub struct ClearMachineScheduleArgs {
 	pub r#type: BackupType,
 }
 
-/// Identifies a one-off backup or restore request for a server.
+/// Identifies a one-off backup request for a machine.
 #[derive(Deserialize, ToSchema)]
 pub struct RequestArgs {
-	/// The box to back up or restore.
+	/// The machine to back up.
 	pub machine_id: Uuid,
 	/// Backup type to run.
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,
-	/// Why this run is requested: `backup` to write new data, or `restore` to
-	/// read existing data.
-	#[schema(value_type = String)]
-	pub purpose: BackupPurpose,
 }
 
-/// A pending one-off backup or restore request.
+/// A pending one-off backup request.
 #[derive(Serialize, ToSchema)]
 pub struct PendingRequestRow {
 	/// The box the request is for.
@@ -384,10 +380,6 @@ pub struct PendingRequestRow {
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,
-	/// Why this run was requested: `backup` to write new data, or `restore`
-	/// to read existing data.
-	#[schema(value_type = String)]
-	pub purpose: BackupPurpose,
 	/// When the request was made.
 	pub requested_at: Timestamp,
 	/// Identity of the operator who made the request (Tailscale login), if
@@ -2217,10 +2209,10 @@ pub async fn create_repo(
 	Ok(Json(BackupConfigView::build(&mut conn, config).await?))
 }
 
-/// Request a one-off backup or restore for a server.
+/// Request a one-off backup of a type for a machine.
 ///
-/// Idempotent per server, type, and purpose — re-requesting refreshes the
-/// existing pending request rather than creating a duplicate.
+/// Idempotent per machine and type: re-requesting refreshes the existing
+/// pending request rather than creating a duplicate.
 #[utoipa::path(
 	post,
 	path = "/request_now",
@@ -2236,21 +2228,14 @@ pub async fn request_now(
 	Json(args): Json<RequestArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	BackupRequest::enqueue(
-		&mut conn,
-		args.machine_id,
-		&args.r#type,
-		args.purpose,
-		Some(&admin.login),
-	)
-	.await?;
+	BackupRequest::enqueue(&mut conn, args.machine_id, &args.r#type, Some(&admin.login)).await?;
 	Ok(Json(()))
 }
 
-/// Cancel a pending one-off backup or restore request.
+/// Cancel a pending one-off backup request.
 ///
-/// Removes the pending request matching the given server, type, and
-/// purpose. Cancelling when nothing is pending succeeds without effect.
+/// Removes the pending request matching the given machine and type.
+/// Cancelling when nothing is pending succeeds without effect.
 #[utoipa::path(
 	post,
 	path = "/cancel_request",
@@ -2266,7 +2251,7 @@ pub async fn cancel_request(
 	Json(args): Json<RequestArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	BackupRequest::clear(&mut conn, args.machine_id, &args.r#type, args.purpose).await?;
+	BackupRequest::clear(&mut conn, args.machine_id, &args.r#type).await?;
 	Ok(Json(()))
 }
 
@@ -2592,7 +2577,6 @@ pub async fn stats(
 			pending_requests.push(PendingRequestRow {
 				machine_id: req.machine_id,
 				r#type: req.r#type,
-				purpose: req.purpose,
 				requested_at: req.requested_at,
 				requested_by: req.requested_by,
 			});

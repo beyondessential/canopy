@@ -1895,21 +1895,21 @@ function ServersPanel({
 			if (c.machine_id === machineId) set.add(c.type);
 		}
 		for (const p of pending) {
-			if (p.machine_id === machineId && p.purpose === "backup") set.add(p.type);
+			if (p.machine_id === machineId) set.add(p.type);
 		}
 		return [...set].sort();
 	};
 	const pendingFor = (machineId: string, type: string) =>
 		pending.find(
 			(p) =>
-				p.machine_id === machineId && p.type === type && p.purpose === "backup",
+				p.machine_id === machineId && p.type === type,
 		);
 	const capFor = (machineId: string, type: string) =>
 		capabilities.find((c) => c.machine_id === machineId && c.type === type);
 
 	const onRequest = async (machineId: string, type: string) => {
 		try {
-			await requestNow.call({ machine_id: machineId, type, purpose: "backup" });
+			await requestNow.call({ machine_id: machineId, type });
 			stats.reload();
 		} catch {
 			/* surfaced via requestNow.error */
@@ -1917,7 +1917,7 @@ function ServersPanel({
 	};
 	const onCancel = async (machineId: string, type: string) => {
 		try {
-			await cancel.call({ machine_id: machineId, type, purpose: "backup" });
+			await cancel.call({ machine_id: machineId, type });
 			stats.reload();
 		} catch {
 			/* surfaced via cancel.error */

@@ -1529,51 +1529,28 @@ async fn requests_enqueue_clear_list() {
 		let machine_id = insert_server(&mut conn, group_id).await;
 		let pg = BackupType::TamanuPostgres;
 
-		BackupRequest::enqueue(
-			&mut conn,
-			machine_id,
-			&pg,
-			BackupPurpose::Backup,
-			Some("op@bes"),
-		)
-		.await
-		.unwrap();
-		// Re-enqueue is an upsert on (server, type, purpose) — still one row.
-		BackupRequest::enqueue(
-			&mut conn,
-			machine_id,
-			&pg,
-			BackupPurpose::Backup,
-			Some("op2@bes"),
-		)
-		.await
-		.unwrap();
+		BackupRequest::enqueue(&mut conn, machine_id, &pg, Some("op@bes"))
+			.await
+			.unwrap();
+		// Re-enqueue is an upsert on (machine, type): still one row.
+		BackupRequest::enqueue(&mut conn, machine_id, &pg, Some("op2@bes"))
+			.await
+			.unwrap();
 		let pending = BackupRequest::pending_for_machine(&mut conn, machine_id)
 			.await
 			.unwrap();
 		assert_eq!(pending.len(), 1);
 		assert_eq!(pending[0].requested_by.as_deref(), Some("op2@bes"));
 
-		// A different purpose is a distinct row.
-		BackupRequest::enqueue(&mut conn, machine_id, &pg, BackupPurpose::Restore, None)
+		BackupRequest::clear(&mut conn, machine_id, &pg)
 			.await
 			.unwrap();
-		assert_eq!(
+		assert!(
 			BackupRequest::pending_for_machine(&mut conn, machine_id)
 				.await
 				.unwrap()
-				.len(),
-			2
+				.is_empty()
 		);
-
-		BackupRequest::clear(&mut conn, machine_id, &pg, BackupPurpose::Backup)
-			.await
-			.unwrap();
-		let pending = BackupRequest::pending_for_machine(&mut conn, machine_id)
-			.await
-			.unwrap();
-		assert_eq!(pending.len(), 1);
-		assert_eq!(pending[0].purpose, BackupPurpose::Restore);
 	})
 	.await;
 }
@@ -2089,7 +2066,7 @@ async fn a_device_request_resolves_identity_to_machine_to_group() {
 
 		// The request enqueued against that machine is the one the box sees.
 		let pg = BackupType::TamanuPostgres;
-		BackupRequest::enqueue(&mut conn, machine_id, &pg, BackupPurpose::Backup, None)
+		BackupRequest::enqueue(&mut conn, machine_id, &pg, None)
 			.await
 			.unwrap();
 		let pending = BackupRequest::pending_for_machine(&mut conn, resolved.id)
