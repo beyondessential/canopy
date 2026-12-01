@@ -110,11 +110,13 @@ The operator interface MUST present an application's version according to the ve
 Where an application whose type has a version has reported none, the operator interface MUST present its version as unknown.
 The operator interface MUST NOT present a version, or an unknown version, for an application whose type has no version.
 
-A group's headline version is the version reported by its highest-ranked live `tamanu-central`.
+A group's headline version is the version reported by its highest-ranked live `tamanu-central`, or by a pending one where none is ranked.
+Where several live `tamanu-central` share that rank, Canopy MUST take the one with the lowest identifier.
 A group with no live `tamanu-central` has no headline version, and Canopy MUST NOT derive one from any other application.
 The operator interface MUST present a group's headline version as the group's version.
 
 An environment's version is the version reported by the `tamanu-central` among the group's live applications at that environment's rank (see [GRP](groups.md#environments)).
+Where several live `tamanu-central` hold that rank, Canopy MUST take the one with the lowest identifier.
 An environment with no live `tamanu-central` has no version.
 An upgrade plan measures an environment's current version from the environment's version (see [UPG](../private-server/upgrade-plans.md)).
 
