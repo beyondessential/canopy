@@ -1,9 +1,9 @@
-"""Builds the round-2 hybrid mockups (h-*.html) for the P6 design loop.
+"""Builds the direction H mockups (h-*.html) for the P6 design loop.
 
 The shell (styles, sidebar, safety-mode band) is in shell.html, lifted from
 round 1's principals mockup, which matched the app's chrome, so every
 page shares it.
-Shared pieces (role chips, the fleet rows, status chips) are one function
+Shared pieces (role chips, the held-back rows, status chips) are one function
 each, so they read the same on every page that holds them.
 
     python3 .workhorse/plans/p6/design/build/build_h.py
@@ -28,7 +28,7 @@ EXTRA_CSS = """
 .title .h4{font-family:monospace;font-size:1.75rem}
 tr.sect td{background:rgba(0,0,0,.03);padding-top:4px;padding-bottom:4px;font-size:.75rem;font-weight:500;line-height:1.66;letter-spacing:.08333em;text-transform:uppercase;color:rgba(0,0,0,.6)}
 tr.sect td .cap{text-transform:none;letter-spacing:.03333em;font-weight:400;margin-left:8px}
-tr.fleet td{background:rgba(0,0,0,.02)}
+tr.held td{background:rgba(0,0,0,.02)}
 .chip.role{font-family:monospace;font-size:.75rem}
 .chip.role .sc{font-family:"Roboto","Helvetica","Arial",sans-serif;color:rgba(0,0,0,.6);margin-left:6px}
 .chip.role.x{background:rgba(0,0,0,.04);color:rgba(0,0,0,.38)}
@@ -51,10 +51,10 @@ tr.fleet td{background:rgba(0,0,0,.02)}
 .check{display:flex;align-items:center;gap:4px;margin-top:12px;font-size:.875rem}
 .check svg{width:24px;height:24px;fill:rgba(0,0,0,.6)}
 .check svg.on{fill:#ed6c02}
-.under{filter:none}
 .field.dis .box{border-color:rgba(0,0,0,.12)}
 .field.dis label{color:rgba(0,0,0,.38)}
 .q{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.q .w{line-height:40px;font-size:1rem}
 """
 
 ICON = {
@@ -100,10 +100,10 @@ def page(name, title, selected, body, overlay=""):
 
 
 # The scope a role's matrix rows carry, shown in its chip. One table, so a role's
-# chip reads the same on every page; roles scoped to all groups are left out.
+# chip reads the same on every page; roles scoped to all groups, or whose rows
+# carry different scopes, are left out.
 ROLE_SCOPES = {
     "releaser": "bestool",
-    "restore-consumer": "own group",
     "relay": "syd-1",
     "maintenance-planner": "harbour",
     "restore-drill": "harbour",
@@ -141,6 +141,13 @@ def suspended_by(actor, date, reason):
 
 TOMAS_SUSPENDED = suspended_by("mei.tanaka", "3 Nov 2026", "Laptop reported stolen")
 
+POLICY = "Tailnet policy"
+
+
+def by_policy(*names):
+    """Says which of a principal's roles the tailnet policy gives."""
+    return cap(", ".join(names) + f" by {POLICY}")
+
 
 def name_cell(name, sub="", href=True):
     n = f'<a class="mono" href="#">{name}</a>' if href else f'<span class="mono">{name}</span>'
@@ -158,31 +165,40 @@ def field(label, value, width=None, ph=False, caret=False, mono=False, fw=False)
 FLEET_TOTAL = 412
 FLEET_GROUPS = 14
 HARBOUR_FLEET = 38
+# People holding only `everyone`, held back like the fleet. Nine people are listed,
+# so the tailnet has 37 person principals in all.
+PEOPLE_HELD = 28
+PEOPLE_LISTED = 9
+PEOPLE_TOTAL = PEOPLE_HELD + PEOPLE_LISTED
 
 
 def show(n):
     return f'<span class="btn o s">Show {n}</span>'
 
 
-def fleet_row(first, cells, n):
-    """A count of fleet machines held back as one row, ending in Show. Reads the
-    same on every page that holds the fleet back."""
+def held_row(first, cells, n):
+    """A count of principals held back as one row, ending in Show. Reads the
+    same on every page that holds them back."""
     mid = "".join(f"<td>{c}</td>" for c in cells)
-    return f'<tr class="fleet"><td>{first}</td>{mid}<td class="r">{show(n)}</td></tr>'
+    return f'<tr class="held"><td>{first}</td>{mid}<td class="r">{show(n)}</td></tr>'
 
 
 def fleet_count(n, where):
     return f'<a href="#">{n} fleet machines</a>' + cap(f"in {where}")
 
 
+def people_count(n):
+    return f'<a href="#">{n} people</a>' + cap("holding only everyone")
+
+
 def fleet_rows(cols, outliers, extra_cells):
     """The fleet held back on the principals list: a section row, the outliers
-    that surfaced with their reason, then the remainder as one fleet row."""
+    that surfaced with their reason, then the remainder as one held row."""
     out = [f'<tr class="sect"><td colspan="{cols}">Fleet machines'
            f'<span class="cap">{FLEET_TOTAL} in {FLEET_GROUPS} groups</span></td></tr>']
     out += outliers
     rest = FLEET_TOTAL - len(outliers)
-    out.append(fleet_row(fleet_count(rest, f"{FLEET_GROUPS} groups"), extra_cells, rest))
+    out.append(held_row(fleet_count(rest, f"{FLEET_GROUPS} groups"), extra_cells, rest))
     return "".join(out)
 
 
@@ -190,7 +206,7 @@ def header(title, *buttons):
     return f'<div class="hdr"><h2 class="h6">{title}</h2><span class="grow"></span>{"".join(buttons)}</div>'
 
 
-WHO = '<span class="btn o">Who can…</span>'
+QP = '<span class="btn o">Query permissions</span>'
 
 
 # ---- h-principals --------------------------------------------------------
@@ -201,6 +217,13 @@ def row(cells, cls=""):
     return f"<tr{c}>" + "".join(f"<td>{x}</td>" for x in cells) + "</tr>"
 
 
+def person(name, chips, last, st="", cls=""):
+    return row([name_cell(f"{name}@example.org", "Person"), "Tailnet login", chips, last, st], cls)
+
+
+EVERYONE = role("everyone")
+
+
 def principals_table(added=False):
     head = ('<thead><tr><th style="width:250px">Principal</th><th style="width:170px">Authenticates by</th>'
             '<th>Roles</th><th style="width:180px">Last matched</th><th class="r" style="width:190px">Status</th></tr></thead>')
@@ -208,24 +231,22 @@ def principals_table(added=False):
     R.append(row([name_cell("tamanu-iti-kiosk-14", "Unknown caller"), "Tailnet node",
                   '<span class="sec2">none</span>', '<span class="sec2">never</span>',
                   status("not authorised", "warning") + cap("3 requests refused, the latest 3 minutes ago")]))
-    R.append(row([name_cell("mei.tanaka@example.org", "Operator"), "Tailnet login",
-                  roles(role("admin")), "4 minutes ago" + cap("declare maintenance"), ""]))
-    R.append(row([name_cell("rahul.verma@example.org", "Operator"), "Tailnet login",
-                  roles(role("admin", locked=True)) + cap("Tailscale policy"),
-                  "1 hour ago" + cap("edit role notes"), ""]))
-    R.append(row([name_cell("sofia.alvarez@example.org", "Operator"), "Tailnet login",
-                  roles(role("admin")), "yesterday" + cap("edit role restore-consumer"), ""]))
-    R.append(row([name_cell("tomas.wiremu@example.org", "Operator"), "Tailnet login",
-                  roles(role("admin", struck=True, locked=True)) + cap("Tailscale policy"),
-                  "2 Nov 2026" + cap("edit role operator"), TOMAS_SUSPENDED], "off"))
-    R.append(row([name_cell("aroha.ngata@example.org", "Operator"), "Tailnet login",
-                  roles(role("operator"), role("maintenance-planner")),
-                  "2 days ago" + cap("declare maintenance, harbour"), ""]))
-    R.append(row([name_cell("jonas.keller@example.org", "Operator"), "Tailnet login",
-                  roles(role("operator"), role("restore-drill")), "3 days ago" + cap("read incidents"),
-                  status("exception", "warning") + cap("ends 25 Nov 2026")]))
-    R.append(row([name_cell("lena.okafor@example.org", "Operator"), "Tailnet login",
-                  roles(role("operator")), "6 Oct 2026" + cap("read versions"), ""]))
+    R.append(person("mei.tanaka", roles(EVERYONE, role("admin")), "4 minutes ago" + cap("declare maintenance")))
+    R.append(person("rahul.verma", roles(EVERYONE, role("admin", locked=True)) + by_policy("admin"),
+                    "1 hour ago" + cap("edit role notes")))
+    R.append(person("sofia.alvarez", roles(EVERYONE, role("admin")), "yesterday" + cap("edit role restore-consumer")))
+    R.append(person("tomas.wiremu", roles(role("everyone", struck=True), role("admin", struck=True, locked=True))
+                    + by_policy("admin"), "2 Nov 2026" + cap("edit role triage"), TOMAS_SUSPENDED, "off"))
+    R.append(person("priya.nair", roles(EVERYONE, role("pm", locked=True)) + by_policy("pm"),
+                    "3 hours ago" + cap("edit project details")))
+    R.append(person("hana.sato", roles(EVERYONE, role("pm")), "yesterday" + cap("sign in to Tamanu")))
+    R.append(person("aroha.ngata", roles(EVERYONE, role("triage", locked=True), role("maintenance-planner", locked=True))
+                    + by_policy("triage", "maintenance-planner"), "2 days ago" + cap("declare maintenance, harbour")))
+    R.append(person("jonas.keller", roles(EVERYONE, role("triage", locked=True), role("restore-drill"))
+                    + by_policy("triage"), "3 days ago" + cap("read incidents"),
+                    status("exception", "warning") + cap("ends 25 Nov 2026")))
+    R.append(person("lena.okafor", roles(EVERYONE, role("triage", locked=True)) + by_policy("triage"),
+                    "6 Oct 2026" + cap("read versions")))
     R.append(row([name_cell("incident-triage-bot", "MCP agent"), "Bearer token",
                   roles(role("triage"), role("notes")), "8 minutes ago" + cap("write note"), ""]))
     R.append(row([name_cell("status-digest-bot", "MCP agent"), "Bearer token",
@@ -233,13 +254,11 @@ def principals_table(added=False):
     R.append(row([name_cell("vuln-review-2025", "MCP agent"), "Bearer token",
                   roles(role("triage", struck=True)), "1 Aug 2026" + cap("read vulnerabilities"),
                   status("revoked") + cap("by sofia.alvarez, 2 Aug 2026")], "off"))
-    R.append(row([name_cell("release-publisher", "CI workflow"), "GitHub Actions trust",
+    R.append(row([name_cell("release-publisher", "CI workflow"), "GitHub Actions claim",
                   roles(role("releaser")), "2 hours ago" + cap("publish version 3.4.1"), ""]))
-    R.append(row([name_cell("pgro-restore-operator", "Service"), "Tailnet node",
-                  roles(role("restore-consumer")), "6 minutes ago" + cap("consume replica, tamanu-prod"), ""]))
-    R.append(row([name_cell("pgro-harbour", "Service"), "Tailnet node",
+    R.append(row([name_cell("restore-operators", "Service"), "Tailnet tag" + cap("3 nodes"),
                   roles(role("restore-consumer")), "1 hour ago" + cap("consume replica, harbour"), ""]))
-    R.append(row([name_cell("backup-verify-syd", "Service"), "Tailnet node",
+    R.append(row([name_cell("backup-verify-syd", "Service"), "Tailnet tag",
                   roles(role("backup-verifier")), "20 minutes ago" + cap("report backup verification"), ""]))
     R.append(row([name_cell("relay-syd-1", "Service"), "Enrolled key",
                   roles(role("relay")), "1 minute ago" + cap("connect cluster relay"), ""]))
@@ -265,15 +284,18 @@ def principals_table(added=False):
              roles(role("fleet-machine"), role("sso-grafana")),
              "2 minutes ago" + cap("report status"), cap("also holds sso-grafana")]),
     ]
-    # Warnings first (not authorised, expiring), then settled states (suspended, revoked).
+    # Warnings first (not authorised, expiring, exception), then settled states (suspended, revoked).
     attention = ["tamanu-iti-kiosk-14", "status-digest-bot", "jonas.keller", "tomas.wiremu", "vuln-review-2025"]
     first = [r for n in attention for r in R if f">{n}" in r]
     R = first + [r for r in R if r not in first]
+    assert sum("Tailnet login" in r for r in R) == PEOPLE_LISTED
     if added:
         R.insert(len(first), row([name_cell("grafana-sidecar", "MCP agent"), "Bearer token",
                                   roles(role("triage")), '<span class="sec2">never</span>', ""]))
+    people = held_row(people_count(PEOPLE_HELD),
+                      ["Tailnet login", roles(EVERYONE), "3 minutes ago" + cap("read status")], PEOPLE_HELD)
     fleet = fleet_rows(5, outliers, ["Enrolled key", roles(role("fleet-machine")), "1 minute ago" + cap("report status")])
-    return f"<table>{head}<tbody>{''.join(R)}{fleet}</tbody></table>"
+    return f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
 
 
 def add_principal(chosen=()):
@@ -297,8 +319,8 @@ def filters():
             + field("Status", "All", 180, caret=True) + "</div>")
 
 
-page("h-principals.html", "Principals, default view with the fleet held back", "Principals",
-     add_principal(("triage", "notes")) + "<div>" + header("Principals", WHO) + filters() + principals_table() + "</div>")
+page("h-principals.html", "Principals, default view with the fleet and everyone-only people held back", "Principals",
+     add_principal(("triage", "notes")) + "<div>" + header("Principals", QP) + filters() + principals_table() + "</div>")
 
 
 # ---- h-principal (release-publisher) and h-suspend ---------------------------
@@ -320,21 +342,18 @@ def section(title, inner, action=""):
 
 
 def held_roles(rows):
-    """Roles a principal holds: the role, the scope its matrix rows carry, and
-    whether it is held directly (removable) or through a trust (linked)."""
+    """Roles a principal holds: the role, how it is held, since when, and when it
+    last matched. A role held directly can be removed here."""
     body = ""
-    for name, scope, scoped_rows, through, since in rows:
-        sc = (f'<span class="mono">{scope}</span>' if scope else '<span class="sec2">all groups</span>') + cap(scoped_rows)
-        direct = through == "Direct"
-        act = f'<span class="iconbtn">{svg("del")}</span>' if direct else ""
-        thr = through if direct else f'<a href="#">{through}</a>'
-        body += f'<tr><td>{role(name)}</td><td>{sc}</td><td>{thr}</td><td>{since}</td><td class="r">{act}</td></tr>'
-    return ('<table class="top"><thead><tr><th style="width:240px">Role</th><th style="width:220px">Role&#8217;s scope</th>'
-            '<th>Through</th><th style="width:150px">Since</th><th class="r" style="width:60px"></th></tr></thead>'
+    for name, held, since, last in rows:
+        act = f'<span class="iconbtn">{svg("del")}</span>' if held == "Direct" else ""
+        body += f'<tr><td>{role(name)}</td><td>{held}</td><td>{since}</td><td>{last}</td><td class="r">{act}</td></tr>'
+    return ('<table class="top"><thead><tr><th style="width:280px">Role</th><th>Held</th>'
+            '<th style="width:150px">Since</th><th style="width:150px">Last matched</th>'
+            '<th class="r" style="width:60px"></th></tr></thead>'
             f'<tbody>{body}</tbody></table>'
             '<div class="row top" style="margin-top:16px">'
-            + field("Role", "Choose a role", 240, ph=True, caret=True)
-            + field("Scope", "", 200, ph=True).replace('class="field"', 'class="field dis"')
+            + field("Role", "Choose a role", 280, ph=True, caret=True)
             + '<span class="btn o">Add role</span></div>')
 
 
@@ -342,32 +361,39 @@ OFF = ' class="off"'
 
 
 def credentials(rows):
-    """A principal's credentials: what each must present, the roles it reaches,
-    when it last matched, and its state or the action on it."""
+    """A principal's credentials: what each must present, when it last matched,
+    and its state or the actions on it. Add credential sits under the table."""
     body = "".join(
-        f'<tr{OFF if off else ""}><td>{name}</td><td>{present}</td><td>{held}</td><td>{last}</td>'
+        f'<tr{OFF if off else ""}><td>{name}</td><td>{present}</td><td>{last}</td>'
         f'<td class="r">{end}</td></tr>'
-        for name, present, held, last, end, off in rows)
-    return ('<table class="top"><thead><tr><th style="width:190px">Credential</th><th>Must present</th>'
-            '<th style="width:200px">Roles</th><th style="width:150px">Last matched</th>'
-            '<th class="r" style="width:150px"></th></tr></thead>'
-            f'<tbody>{body}</tbody></table>')
+        for name, present, last, end, off in rows)
+    return ('<table class="top"><thead><tr><th style="width:210px">Credential</th><th>Must present</th>'
+            '<th style="width:150px">Last matched</th><th class="r" style="width:200px"></th></tr></thead>'
+            f'<tbody>{body}</tbody></table>'
+            '<div class="row top" style="margin-top:16px">'
+            + field("Kind", "Choose a kind", 280, ph=True, caret=True)
+            + '<span class="btn o">Add credential</span></div>')
+
+
+def actions(*labels):
+    return '<span class="row" style="justify-content:flex-end;gap:8px">' + "".join(
+        f'<span class="btn {"oe" if l == "Revoke" else "o"} s">{l}</span>' for l in labels) + "</span>"
 
 
 def releaser_page():
     head = detail_head("release-publisher", "CI workflow", '<span class="btn oe">Suspend</span>')
-    f = facts([("Authenticates by", "GitHub Actions trust"), ("Last matched", "2 hours ago, publish version 3.4.1"),
+    f = facts([("Authenticates by", "GitHub Actions claim"), ("Last matched", "2 hours ago, publish version 3.4.1"),
                ("Added", "12 Mar 2026 by mei.tanaka")])
     claims = ('<dl class="claims"><dt>issuer</dt><dd>token.actions.githubusercontent.com</dd>'
               '<dt>repository</dt><dd>beyondessential/bestool</dd>'
               '<dt>workflow</dt><dd>.github/workflows/release.yml</dd>'
               '<dt>environment</dt><dd>release</dd></dl>')
     creds = credentials([
-        ("GitHub Actions trust", claims, roles(role("releaser")), "2 hours ago", "", False),
-        ("Enrolled key", '<span class="mono">SHA256:9f2c 41d7 &hellip; e41a</span>', '<span class="sec2">none</span>',
+        ("GitHub Actions claim", claims, "2 hours ago", actions("Edit", "Revoke"), False),
+        ("Enrolled key", '<span class="mono">SHA256:9f2c 41d7 &hellip; e41a</span>',
          "30 Sep 2026", status("revoked") + cap("by mei.tanaka, 1 Oct 2026"), True),
     ])
-    held = held_roles([("releaser", "bestool", "Versions, Artifacts", "GitHub Actions trust on releaser", "12 Mar 2026")])
+    held = held_roles([("releaser", "Direct", "12 Mar 2026", "2 hours ago")])
     eff = ('<table><thead><tr><th>Permission</th><th style="width:200px">Scope</th><th style="width:200px">Role</th>'
            '<th style="width:150px">Last matched</th></tr></thead><tbody>'
            f'<tr><td>Publish versions</td><td>bestool</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
@@ -375,7 +401,7 @@ def releaser_page():
            f'<tr><td>Read artifacts</td><td>bestool</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
            f'<tr><td>Read versions</td><td>bestool</td><td>{role("releaser")}</td><td>5 days ago</td></tr>'
            '</tbody></table>')
-    return (head + f + section("Credentials", creds, '<span class="btn o">Add enrolled key</span>')
+    return (head + f + section("Credentials", creds)
             + section("Roles", held) + section("Effective permissions", eff))
 
 
@@ -388,21 +414,21 @@ def triage_page():
     f = facts([("Authenticates by", "Bearer token"), ("Last matched", "8 minutes ago, write note"),
                ("Added", "2 Feb 2026 by sofia.alvarez")])
     creds = credentials([
-        ("Bearer token" + cap("expires 2 Feb 2027"), "The token issued 2 Feb 2026", roles(role("triage"), role("notes")),
-         "8 minutes ago", '<span class="btn oe s">Revoke</span>', False),
+        ("Bearer token" + cap("expires 2 Feb 2027"), '<span class="mono">canopy_mcp_&hellip;</span> issued 2 Feb 2026',
+         "8 minutes ago", actions("Revoke"), False),
     ])
-    held = held_roles([("triage", "", "Incidents, Vulnerabilities", "Direct", "2 Feb 2026"),
-                       ("notes", "", "Notes", "Direct", "2 Feb 2026")])
+    held = held_roles([("triage", "Direct", "2 Feb 2026", "9 minutes ago"),
+                       ("notes", "Direct", "2 Feb 2026", "8 minutes ago")])
     return head + f + section("Credentials", creds) + section("Roles", held)
 
 
 SUSPEND = (
     '<div class="backdrop"><div class="dialog"><h2>Suspend incident-triage-bot?</h2><div class="content">'
-    '<p class="d-text">It loses these at once:</p>'
+    '<p class="d-text">Everything it does stops at once:</p>'
     '<ul><li>Read and triage incidents, read vulnerabilities</li><li>Read and write notes</li></ul>'
     '<div style="margin-top:20px">' + field("Reason (optional)", "Posting incident notes in a loop", fw=True) + "</div>"
     f'<div class="check">{svg("cboff")}Also revoke its bearer token</div>'
-    '<p class="cap" style="margin:0 0 0 28px">Revoke is permanent: the agent needs a new token. Suspend alone can be lifted.</p>'
+    '<p class="cap" style="margin:0 0 0 28px">Revoke cannot be undone; Suspend can be lifted.</p>'
     '</div><div class="actions"><span class="btn">Cancel</span><span class="btn c" style="background:#d32f2f">Suspend</span></div></div></div>'
 )
 
@@ -418,32 +444,43 @@ BI = '<span class="chip bi">built-in</span>'
 def roles_table():
     head = ('<thead><tr><th style="width:250px">Role</th><th style="width:260px">Members</th><th>Permissions</th>'
             '<th style="width:170px">Last matched</th><th class="r" style="width:110px">Status</th></tr></thead>')
+
     def rr(name, members, perms, last, st="", cls="", builtin=False):
         n = f'<div class="row" style="gap:6px"><a class="mono" href="#">{name}</a>{BI if builtin else ""}</div>'
         return row([n, members, perms, last, st], cls)
     R = [
-        rr("admin", "2 direct, 2 by Tailscale policy" + cap("including 1 suspended"), "Everything", "4 minutes ago" + cap("declare maintenance"), builtin=True),
-        rr("operator", "3 direct", "Read everything, write notes", "2 days ago" + cap("read maintenance windows"), builtin=True),
-        rr("releaser", "1 by GitHub Actions trust", "Read and publish versions and artifacts" + cap("bestool"), "2 hours ago" + cap("publish version 3.4.1")),
-        rr("restore-consumer", "2 by tailnet tag" + cap("tag:restore-consumer"), "Read backups; read, consume and report restore replicas" + cap("own group"), "6 minutes ago" + cap("consume replica, tamanu-prod")),
+        rr("admin", f"2 direct, 2 by {POLICY}" + cap("including 1 suspended"), "Everything",
+           "4 minutes ago" + cap("declare maintenance"), builtin=True),
+        rr("pm", f"1 direct, 1 by {POLICY}", "Edit project details, sign in to Tamanu",
+           "3 hours ago" + cap("edit project details"), builtin=True),
+        rr("everyone", f"{PEOPLE_TOTAL} by default" + cap("every person"), "Read everything outside Access",
+           "1 minute ago" + cap("read status"), builtin=True),
+        rr("releaser", "1 direct", "Read and publish versions and artifacts" + cap("bestool"),
+           "2 hours ago" + cap("publish version 3.4.1")),
+        rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas"
+           + cap("identity tokens for backup-sts"), "1 hour ago" + cap("consume replica, harbour")),
         rr("relay", "1 direct", "Connect cluster relay" + cap("syd-1"), "1 minute ago" + cap("connect cluster relay")),
-        rr("triage", "3 direct" + cap("including 1 revoked"), "Read and triage incidents, read vulnerabilities", "9 minutes ago" + cap("triage incident")),
+        rr("triage", f"3 direct, 3 by {POLICY}" + cap("including 1 revoked"),
+           "Read and triage incidents, read vulnerabilities", "8 minutes ago" + cap("triage incident")),
         rr("notes", "1 direct", "Read and write notes", "8 minutes ago" + cap("write note")),
-        rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates" + cap("own group"), "3 hours ago" + cap("manage TLS certificate")),
-        rr("sso-grafana", "2 direct", "Request identity tokens" + cap("grafana-sso"), "14 minutes ago" + cap("request identity token")),
-        rr("maintenance-planner", "1 direct", "Write maintenance windows" + cap("harbour"), "2 days ago" + cap("declare maintenance, harbour")),
-        rr("backup-verifier", "1 by tailnet tag" + cap("tag:backup-verify"), "Read and report backups", "20 minutes ago" + cap("report backup verification")),
-        rr("auditor", '<span class="sec2">none</span>', "Read audit log and roles", '<span class="sec2">never</span>'),
+        rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates" + cap("own group"),
+           "3 hours ago" + cap("manage TLS certificate")),
+        rr("sso-grafana", "2 direct", "Request identity tokens" + cap("grafana-sso"),
+           "14 minutes ago" + cap("request identity token")),
+        rr("maintenance-planner", f"1 by {POLICY}", "Write maintenance windows" + cap("harbour"),
+           "2 days ago" + cap("declare maintenance, harbour")),
+        rr("backup-verifier", "1 direct", "Read and report backups", "20 minutes ago" + cap("report backup verification")),
+        rr("auditor", '<span class="sec2">none</span>', "Read audit log, roles and principals", '<span class="sec2">never</span>'),
         rr("deploy-automation", "1 direct", "Write Ansible variables and maintenance windows", "11 Oct 2026" + cap("edit Ansible variable"),
            suspended_by("sofia.alvarez", "12 Oct 2026", "Deploys moved to Ansible runs"), "off"),
     ]
     exc = ('<tr class="sect"><td colspan="5"><span class="row" style="gap:4px">'
            f'<span class="iconbtn" style="padding:0">{svg("more")}</span>Exceptions'
            '<span class="cap">2 one-member roles, the next ends 25 Nov 2026</span></span></td></tr>')
-    fleet = fleet_row(f'<div class="row" style="gap:6px"><a class="mono" href="#">fleet-machine</a>{BI}</div>',
-                      [f"{FLEET_TOTAL} by enrolled key" + cap(f"in {FLEET_GROUPS} groups"),
-                       "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
-                       "1 minute ago" + cap("report status")], FLEET_TOTAL)
+    fleet = held_row(f'<div class="row" style="gap:6px"><a class="mono" href="#">fleet-machine</a>{BI}</div>',
+                     [f"{FLEET_TOTAL} by default" + cap(f"in {FLEET_GROUPS} groups"),
+                      "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
+                      "1 minute ago" + cap("report status")], FLEET_TOTAL)
     return f"<table>{head}<tbody>{''.join(R)}{exc}{fleet}</tbody></table>"
 
 
@@ -455,7 +492,7 @@ def add_role():
 
 
 page("h-roles.html", "Roles, all roles with exceptions collapsed", "Roles",
-     "<div>" + header("Roles", WHO)
+     "<div>" + header("Roles", QP)
      + '<div class="row" style="margin:16px 0 12px">' + field("Search", "Role or member", ph=True, fw=True) + "</div>"
      + roles_table() + add_role() + "</div>")
 
@@ -467,6 +504,7 @@ VERBS = ["Read", "Write", "Manage", "Triage", "Publish", "Consume", "Report", "R
 NOUNS = [
     ("Fleet", None),
     ("Groups", ("Read Write Manage", "group", "", "")),
+    ("Projects", ("Read Write", "group", "", "")),
     ("Machines", ("Read Write Manage", "group, environment, machine", "", "")),
     ("Applications", ("Read Write Manage", "group, environment, application", "", "")),
     ("Status", ("Read Report", "group, environment, machine", "", "")),
@@ -477,8 +515,8 @@ NOUNS = [
     ("DNS names", ("Read Manage", "group, environment, application", "", "")),
     ("TLS certificates", ("Read Manage", "group, environment, application", "", "")),
     ("Backups", None),
-    ("Backups", ("Read Write Report", "group", "Read", "Own group")),
-    ("Restore replicas", ("Read Consume Report", "group", "Read Consume Report", "Own group")),
+    ("Backups", ("Read Write Report", "group", "Read", "All groups")),
+    ("Restore replicas", ("Read Consume Report", "group", "Read Consume Report", "All groups")),
     ("Releases", None),
     ("Versions", ("Read Publish", "software", "", "")),
     ("Artifacts", ("Read Publish", "software", "", "")),
@@ -490,7 +528,7 @@ NOUNS = [
     ("Roles", ("Read Manage", None, "", "")),
     ("Principals", ("Read Manage", None, "", "")),
     ("Audit log", ("Read", None, "", "")),
-    ("Identity tokens", ("Request", "relying party", "", "")),
+    ("Identity tokens", ("Request", "relying party", "Request", "backup-sts")),
 ]
 
 
@@ -510,10 +548,7 @@ def matrix():
                 cells += f'<td class="cell">{svg("cbon", "on")}</td>'
             else:
                 cells += f'<td class="cell">{svg("cboff", "off")}</td>'
-        if checked:
-            sc = field("", scope, caret=True).replace("<label></label>", "")
-        else:
-            sc = ""
+        sc = field("", scope, caret=True).replace("<label></label>", "") if checked else ""
         cls = "" if checked else ' class="muted"'
         rows.append(f'<tr{cls}><td class="noun">{noun}</td>{cells}<td class="scope">{sc}</td></tr>')
     return f'<table class="matrix">{head}<tbody>{"".join(rows)}</tbody></table>'
@@ -522,71 +557,73 @@ def matrix():
 def role_page():
     head = (f'<div><span class="crumb">{svg("back")}Roles</span>'
             '<div class="hdr" style="margin-top:8px"><div class="title"><h1 class="h4">restore-consumer</h1></div>'
-            f'<span class="grow"></span>{WHO}<span class="btn oe">Suspend role</span></div></div>')
-    f = facts([("Members", "2 by tailnet tag"), ("Last matched", "6 minutes ago, consume replica, tamanu-prod"),
+            f'<span class="grow"></span>{QP}<span class="btn oe">Suspend role</span></div></div>')
+    f = facts([("Members", "1 direct"), ("Last matched", "1 hour ago, consume replica, harbour"),
                ("Changed", "10 Nov 2026 by sofia.alvarez")])
-    trusts = ('<table><thead><tr><th style="width:190px">Trust</th><th>Must present</th><th style="width:120px">Matches</th>'
-              '<th style="width:150px">Last matched</th><th class="r" style="width:60px"></th></tr></thead><tbody>'
-              f'<tr><td>Tailnet tag</td><td><span class="mono">tag:restore-consumer</span></td><td>2</td><td>6 minutes ago</td>'
-              f'<td class="r"><span class="iconbtn">{svg("del")}</span></td></tr></tbody></table>')
-    members = ('<table><thead><tr><th style="width:260px">Principal</th><th>Own group</th><th style="width:190px">Through</th>'
-               '<th style="width:150px">Last matched</th></tr></thead><tbody>'
-               '<tr><td><a class="mono" href="#">pgro-restore-operator</a></td><td>tamanu-prod</td><td>Tailnet tag</td><td>6 minutes ago</td></tr>'
-               '<tr><td><a class="mono" href="#">pgro-harbour</a></td><td>harbour</td><td>Tailnet tag</td><td>1 hour ago</td></tr>'
+    members = ('<table><thead><tr><th style="width:260px">Principal</th><th>Held</th>'
+               '<th style="width:150px">Since</th><th style="width:150px">Last matched</th>'
+               '<th class="r" style="width:60px"></th></tr></thead><tbody>'
+               f'<tr><td>{name_cell("restore-operators", "Service, Tailnet tag")}</td><td>Direct</td>'
+               f'<td>10 Nov 2026</td><td>1 hour ago</td><td class="r"><span class="iconbtn">{svg("del")}</span></td></tr>'
                '</tbody></table>')
-    add_trust = ('<div class="row top" style="margin-top:16px">'
-                 + field("Trust", "Tailnet tag", 190, caret=True)
-                 + field("Must present", "e.g. tag:restore-consumer", ph=True, fw=True, mono=True)
-                 + '<span class="btn o">Add trust</span></div>')
     add_member = ('<div class="row top" style="margin-top:16px">'
                   + field("Principal", "Choose a principal", 300, ph=True, caret=True)
                   + '<span class="btn o">Add member</span></div>')
-    return (head + f + section("Permissions", matrix()) + section("Trusts", trusts + add_trust)
-            + section("Members", members + add_member))
+    return head + f + section("Permissions", matrix()) + section("Members", members + add_member)
 
 
-page("h-role.html", "Role restore-consumer: permissions, trusts and members", "Roles", role_page())
+page("h-role.html", "Role restore-consumer: permissions and members", "Roles", role_page())
 
 
-# ---- h-who-can -----------------------------------------------------------------
+# ---- h-query-permissions ---------------------------------------------------------
 
 
-def who_can():
-    q = (header("Who can&#8230;") + '<div class="paper"><div class="q">'
+def query_permissions():
+    q = ('<div class="paper"><div class="q"><span class="w">Who can</span>'
          + field("Verb", "Consume", 160, caret=True) + field("Noun", "Restore replicas", 240, caret=True)
-         + field("Scope", "Group harbour", 220, caret=True) + '<span class="btn c">Check</span></div></div>')
-    head = ('<thead><tr><th style="width:260px">Principal</th><th style="width:240px">Role</th><th>Through</th>'
-            '<th style="width:150px">Scope matched</th><th style="width:170px">Last matched for this</th></tr></thead>')
+         + field("Scope", "Group harbour", 220, caret=True) + '<span class="w">?</span>'
+         + '<span class="btn c" style="margin-top:2px">Query</span></div></div>')
+    head = ('<thead><tr><th style="width:280px">Principal</th><th style="width:240px">Role</th><th>Held</th>'
+            '<th style="width:170px">Scope matched</th><th class="r" style="width:170px">Last matched for this</th></tr></thead>')
+
+    def ans(cells, cls=""):
+        c = f' class="{cls}"' if cls else ""
+        return (f"<tr{c}>" + "".join(f"<td>{x}</td>" for x in cells[:-1])
+                + f'<td class="r">{cells[-1]}</td></tr>')
+    never = '<span class="sec2">never</span>'
     R = [
-        row([name_cell("pgro-harbour", "Service"), roles(role("restore-consumer")),
-             "Tailnet tag" + cap("tag:restore-consumer"), "harbour", "1 hour ago"]),
-        row([name_cell("jonas.keller@example.org", "Operator"), roles(role("restore-drill")),
-             "Direct", "harbour", "never"]),
-        row([name_cell("mei.tanaka@example.org", "Operator"), roles(role("admin")), "Direct", "all groups", "never"]),
-        row([name_cell("sofia.alvarez@example.org", "Operator"), roles(role("admin")), "Direct", "all groups", "never"]),
-        row([name_cell("rahul.verma@example.org", "Operator"), roles(role("admin", locked=True)), "Tailscale policy", "all groups", "never"]),
-        row([name_cell("tomas.wiremu@example.org", "Operator") + f'<div style="margin-top:4px">{TOMAS_SUSPENDED}</div>',
-             roles(role("admin", struck=True, locked=True)), "Tailscale policy",
-             '<span class="sec2">none</span>', '<span class="sec2">never</span>'], "off"),
+        ans([name_cell("restore-operators", "Service, Tailnet tag"), roles(role("restore-consumer")),
+             "Direct", "all groups", "1 hour ago"]),
+        ans([name_cell("jonas.keller@example.org", "Person, Tailnet login"), roles(role("restore-drill")),
+             "Direct" + cap("exception, ends 25 Nov 2026"), "harbour", never]),
+        ans([name_cell("mei.tanaka@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
+        ans([name_cell("sofia.alvarez@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
+        ans([name_cell("rahul.verma@example.org", "Person, Tailnet login"), roles(role("admin", locked=True)),
+             POLICY, "all groups", never]),
+        ans([name_cell("tomas.wiremu@example.org", "Person, Tailnet login") + f'<div style="margin-top:4px">{TOMAS_SUSPENDED}</div>',
+             roles(role("admin", struck=True, locked=True)), POLICY, '<span class="sec2">none</span>', never], "off"),
     ]
-    fleet = fleet_row(fleet_count(HARBOUR_FLEET, "harbour"),
-                      [roles(role("fleet-machine")), "Enrolled key",
-                       '<span class="sec2">none</span>' + cap("fleet-machine does not hold Consume")], HARBOUR_FLEET)
-    answer = f"<table>{head}<tbody>{''.join(R)}{fleet}</tbody></table>"
-    return ("<div>" + q + "</div><div>"
+    people = held_row(people_count(PEOPLE_HELD),
+                      [roles(EVERYONE), "Default", '<span class="sec2">none</span>' + cap("everyone does not hold Consume")],
+                      PEOPLE_HELD)
+    fleet = held_row(fleet_count(HARBOUR_FLEET, "harbour"),
+                     [roles(role("fleet-machine")), "Default",
+                      '<span class="sec2">none</span>' + cap("fleet-machine does not hold Consume")], HARBOUR_FLEET)
+    answer = f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
+    return ("<div>" + header("Query permissions") + q + "</div><div>"
             + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas in harbour</p>'
             + answer + "</div>")
 
 
-page("h-who-can.html", "Who can consume restore replicas in group harbour", "Principals",
-     f'<div><span class="crumb">{svg("back")}Principals</span></div>' + who_can())
+page("h-query-permissions.html", "Query permissions: who can consume restore replicas in group harbour", "Principals",
+     f'<div><span class="crumb">{svg("back")}Principals</span></div>' + query_permissions())
 
 
 # ---- h-token-minted ------------------------------------------------------------
 
 MINTED = (
     '<div class="backdrop"><div class="dialog"><h2><span class="mono">grafana-sidecar</span> added</h2><div class="content">'
-    '<p class="d-text">Copy the token now. It is shown once and cannot be retrieved.</p>'
+    '<p class="d-text">Copy the token now. It is shown once.</p>'
     '<div class="secret"><div class="box">canopy_mcp_q8Vn2LxT0cRk4Yw7Hs1Pz9MbE3uJa6Df</div>'
     f'<span class="btn o" role="button" aria-label="Copy token">{svg("copy")}Copy</span></div>'
     '<div class="facts" style="margin-top:20px">'
@@ -597,6 +634,6 @@ MINTED = (
 
 page("h-token-minted.html", "Principals: MCP agent grafana-sidecar added, token shown once", "Principals",
      add_principal()
-     + "<div>" + header("Principals", WHO) + filters() + principals_table(added=True) + "</div>", MINTED)
+     + "<div>" + header("Principals", QP) + filters() + principals_table(added=True) + "</div>", MINTED)
 
 print("built", sorted(p.name for p in MOCKUPS.glob("h-*.html")))
