@@ -52,13 +52,13 @@ In a push that carries `machine`, Canopy MUST NOT read `health` or any member ou
 
 A status is its check source's complete set of checks for each target it describes, as [CHK](../monitoring/checks.md#reporting-semantics) defines.
 
-The ingest mode of the check source (see [CHK](../monitoring/checks.md#source-policy)) gates the push:
+Canopy MUST treat a push by the ingest mode of its check source (see [CHK](../monitoring/checks.md#source-policy)):
 
 | ingest mode | treatment of the push |
 | --- | --- |
-| `allow` | Canopy MUST ingest it |
-| `ignore` | Canopy MUST accept it and MUST NOT record any of it: not its checks, not its detail, and not an application it names |
-| `deny` | Canopy MUST reject it, with status 403 |
+| `allow` | ingested |
+| `ignore` | accepted, and none of it recorded: not its checks, not its detail, and not an application it names |
+| `deny` | rejected, with status 403 |
 
 Canopy MUST answer an ignored push with the [response](#response) it gives any push.
 The gate applies per check source, and MUST NOT affect another check source's pushes for the same machine.
@@ -193,11 +193,12 @@ Canopy MUST tell the formats apart by these members of the request body:
 
 | request body | format |
 | --- | --- |
-| carries `machine` | a push with target reports, which Canopy MUST take as given |
+| carries `machine` | a push with target reports |
 | carries `health` and no `machine` | a unified push |
 | carries neither | a [legacy push](#legacy-pushes) |
 
-A unified push whose `health` is an empty array is a unified push.
+Canopy MUST take a push with target reports as given.
+A push whose `health` is an empty array is a unified push.
 Canopy MUST ingest it as any other, and it recovers every check its check source previously reported.
 
 Canopy MUST separate a unified push into machine-subject and application-subject material before ingesting it.
