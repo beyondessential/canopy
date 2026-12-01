@@ -66,11 +66,17 @@ Both are columns on `wal_archives`, updated on each push.
   A machine with two clusters on one base type therefore takes the more frequent ordinary schedule while either one lags.
 - The chain and the moment a machine moved to it are recorded in `machine_schedule_chain`, refreshed on every push that reports archives and on a group move, so the staleness scan does not judge either chain against firings from before the move.
 
-### An archive's base backups
+### An archive's base backups, by where replay starts
 
-These are the retained snapshots in `backup_repo_observed_snapshots` whose source maps to the archive's machine and base type (via `backup_repo_snapshots`), and whose snapshot moment is at or after the archive's earliest held segment.
-The snapshot moment is the matched run's reported moment where there is one, and the snapshot's own time otherwise.
-Recoverable ranges run from each base backup's moment to the first gap after it on its timeline, merged, and ending at the newest segment.
+Canopy reads archives with the barman layer of `bestool-kopia` (feature `barman`, the WAL spec in bestool), the library bestool and pgro use too, rather than its own segment code.
+
+- Its layout layer makes no requests: Canopy lists with its own S3 client (the maintenance role) and classifies keys with `classify`, so only full segments under a compression the library reads count.
+- A base backup is a retained snapshot of the archive's base type from its machine whose tags (`pg-system-identifier`, `pg-timeline`, `pg-wal-start`, `pg-wal-segment-size`) name the archive's cluster. Inspection records the tags on `backup_repo_observed_snapshots`; kopia lists them as `tag:<name>`.
+- Inspection runs `reachability` from the oldest full segment (for the archive's gaps) and from each base backup (for its recoverable range), to the latest timeline with that timeline's history file fetched and parsed. A base backup off the path to the latest timeline is followed to the end of its own timeline instead.
+- The newest gap is uncovered unless some base backup's replay has no gaps and ends at the archive's end.
+- The analysis is computed in the jobs, where the listing is in memory, and stored as JSON on `wal_archives.analysis`; the views and detections read it. The spans stay for the reconcile detection.
+- Retention cuts at the segment holding the oldest kept base backup's start (by absolute segment number, whatever the timeline), and keeps history files from that base backup's timeline on.
+- **Assumption about bestool:** its `postgresql` method writes the four tags on every base backup, beside `pg-version` and `pg-cluster`.
 
 ## Checklist
 
@@ -147,3 +153,14 @@ Recoverable ranges run from each base backup's moment to the first gap after it 
   - [x] each detection raised and cleared.
 - [x] Jobs: folding a listing into spans and the retention cut-off; ranges across gaps and timelines are unit-tested in the database crate.
 - [x] e2e (`private-web/e2e/wal-archiving.spec.ts`): the switch at each layer with its refusal, the archiving schedule editor, and the archive display, with seed helpers for `wal_archives` and spans.
+
+### Rework onto the shared library
+
+- [ ] `bestool-kopia` 0.5.6 with `barman` in the workspace; drop `commons_types::backup::wal` for the library's names and sizes in the push parsing, stall tracking and reconcile.
+- [ ] Migration: the four tag columns on `backup_repo_observed_snapshots`, and `analysis` on `wal_archives`.
+- [ ] Jobs: read the tags off kopia's manifests into the inventory.
+- [ ] `database::backup::wal`: `BaseBackup` loading from the tagged snapshots, `analyse` over a classified listing with `reachability`, the stored analysis on `ArchiveView`, and retention's cut-off.
+- [ ] Jobs: list and classify, fetch the latest timeline's history, fold spans, store the analysis, and prune by position.
+- [ ] Views: gaps keyed by their first missing segment.
+- [ ] Tests: analysis and retention unit tests over listings with gaps, timeline switches, partial segments and unsupported compressions; the database, public-server and e2e tests on the new shapes.
+
