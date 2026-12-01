@@ -22,7 +22,7 @@ The response is a JSON object:
 
 `applications` MUST be empty for a machine no application has been reported on.
 The response MUST NOT carry Canopy's identifier for an application.
-`issuer` MUST be absent where the Canopy instance has no issuer and signing key configured.
+`issuer` MUST be absent where the Canopy instance has no issuer or no signing key configured.
 
 Canopy MUST refuse the request with one of:
 
