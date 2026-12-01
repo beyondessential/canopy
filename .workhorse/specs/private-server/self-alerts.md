@@ -23,7 +23,7 @@ A condition that has no automatic recovery MUST stay active until an operator re
 
 Canopy MUST raise each of these conditions:
 
-| condition | result | names | clears when | subject defined by |
+| condition | grading | names | clears when | subject defined by |
 | --- | --- | --- | --- | --- |
 | Canopy's own identity for reaching backup storage is broken | escalates | | | |
 | an operator-notification delivery has permanently failed | | | an operator resolves it | |
@@ -45,8 +45,8 @@ Each registered Kubernetes cluster MUST be an instance of the check, its detail 
 The condition MUST clear when every Kubernetes cluster relay runs the version named for it.
 
 > [!NOTE]
-> A Kubernetes cluster relay left on another version grades the conditions it files differently from the rest of the fleet.
-> It means either an update that did not complete or a Kubernetes cluster relay that does not accept the version named, and both need an operator.
+> A Kubernetes cluster relay whose update did not take grades the conditions it files differently from the rest of the fleet.
+> A Kubernetes cluster relay left on an older version means either an update that did not complete or a Kubernetes cluster relay that does not accept the version named, and both need an operator.
 
 ### Identity provider documents
 
@@ -83,7 +83,7 @@ The view MUST NOT present a check filed about an application, a machine or a gro
 Each self-alert MUST present its effective result, when it became active, a description of the condition, and the action to take about it.
 
 A self-alert that names things an operator has to act on MUST present each of them as a link to it, and not only as text in its message.
-The self-alert for checks gone unreported MUST name each check by its source, its namespace and its name, and each MUST lead to that check's own policy, where the check is decommissioned.
+The self-alert for checks gone unreported MUST name each check by its check source, its namespace and its name, and each MUST lead to that check's own policy, where the check is decommissioned.
 
 > [!NOTE]
 > A check's name alone can belong to several catalogue entries.

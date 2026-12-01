@@ -35,7 +35,7 @@ Canopy MUST offer an administrator the declaration of a maintenance window over 
 - one of a group's environments.
 
 A declaration MUST give the time the work is expected to end, and Canopy MUST refuse an expected end that is not in the future.
-A declaration MAY give a note saying what is being done.
+A declaration MAY give a note describing the work.
 Canopy MUST record the operator who declared the window and when, with the expected end and the note.
 Canopy MUST audit declaring, amending and lifting a maintenance window (see [AUD](../platform/audit-log.md)).
 

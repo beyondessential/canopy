@@ -119,7 +119,7 @@ Canopy MUST read the Kubernetes cluster it runs in through a Kubernetes cluster 
 
 Canopy MUST offer an administrator the registration of a Kubernetes cluster by naming it.
 Canopy MUST trim the name and MUST refuse a blank one.
-On registration Canopy MUST mint the credential of the Kubernetes cluster's relay and return its private key once, for the administrator to install into the Kubernetes cluster, as it does for any provisioned credential (see [DPK](../private-server/provisioned-credentials.md)).
+On registration Canopy MUST mint the credential of its Kubernetes cluster relay and return its private key once, for the administrator to install into the Kubernetes cluster, as it does for any provisioned credential (see [DPK](../private-server/provisioned-credentials.md)).
 Registration MUST create the device of the Kubernetes cluster relay, and Canopy MUST NOT require that device to be created apart from it.
 
 Canopy MUST confirm that the Kubernetes cluster relay is connected and answering before it registers the Kubernetes cluster.
@@ -189,7 +189,7 @@ The Kubernetes cluster relay MUST keep reporting the applications of a hibernate
 A harvest filing MUST describe the application it names and nothing else.
 Its detail MUST NOT carry anything that describes the process that produced it: that process's host, operating system, uptime, network or version.
 
-A figure an application on a Kubernetes cluster has no source for MUST NOT be reported, and [FIG](../private-server/figures.md) defines the treatment of a figure nothing reports.
+Where nothing on a Kubernetes cluster supplies a figure for an application, that figure MUST NOT be reported, and [FIG](../private-server/figures.md) defines the treatment of a figure nothing reports.
 Canopy MUST NOT present a bestool version for an application on a Kubernetes cluster.
 The version of the check suite a harvest runs is a property of the Kubernetes cluster relay (see [SELF](../private-server/self-alerts.md#conditions)), and MUST NOT be reported as a property of an application.
 

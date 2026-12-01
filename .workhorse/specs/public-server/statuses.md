@@ -154,7 +154,7 @@ Canopy recognises these names:
 | `tamanu-sign-in` | the Tamanu accepts sign-in tokens, and the machine agent on its machine opens and checks them (see [TSI](../private-server/tamanu-sign-in.md)) |
 
 > [!NOTE]
-> Only the machine knows what its machine agent and its Tamanu can do.
+> Only the machine knows the abilities of its machine agent and of its Tamanu.
 > Support for a capability depends on both, and on the version of neither alone.
 
 ## Identifying an application
