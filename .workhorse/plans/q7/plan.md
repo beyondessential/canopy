@@ -65,3 +65,44 @@ There is no link, anchor or citation check in CI.
 - Issue notes have no spec home: MCP cites a "Notes" section of CHK that does not exist, and the issue-note audit action cited a heading that never existed (re-pointed to INC "Resolution"). Open.
 - The pilot, the root glossary and DTR gave identity the role the data model puts on the device. A device holds a role and belongs to at most one machine; its identity is its active keys and tailnet identity; DTR defines both. Resolved with the user.
 - Device roles other than machine (releaser, backup-restore, relay, admin) correspond to no machine, which is how device and identity came to be conflated. Noted for the DTR rewrite.
+
+## Rewrite findings
+
+Each family's rewrite resolved its spec-against-code disagreements in the code's favour where the code had decided, and recorded the rest here.
+
+### Questions of intent (open)
+
+- MCP tool outputs the old spec promised and the code lacks (machine on `find_servers`, hostname and last seen on `find_machines`, public name and tags on `get_server`, reachability and last seen on `get_machine`, machine counts on `fleet_summary`, groups on `get_version`, machine narrowing on `get_check_stability`): written as the code has them.
+- Kubernetes namespace rank sharing (GRP, K8S) against the code ranking each Kubernetes application alone.
+- CHK says a check source is told the policy itself; STA and the code return a projection.
+- A ranked machine that has never reported gets a failed reachability check, against FLT's "not presented as an error".
+- The admin device role is admitted wherever any role is, except the relay transport; DTR does not say so and RST says other roles are refused.
+- Tailnet attachment on a machine leaves the previous device active; enrolment revokes it.
+- DPK says provisioning never deactivates keys; re-issuing a relay credential (K8S) does.
+- SELF enumerates conditions as a closed list, misses four the code raises, and restates owners; it calls the backup-storage identity alert escalating where the code does not.
+- Specified and unbuilt: the audit archive (AUD); relay sleep, wake, run version, harvest ingest and the relay-version self-alert (K8S).
+- VUL names Windows as a machine package source; PKG and the code know only Linux.
+- A queued one-off restore is stored and never delivered.
+- Upgrade plan reads are admin-only in the code, where ADM gives reads to every operator.
+- Several `tamanu-central` at one rank: the code takes the lowest identifier and falls back to an unranked one; GRP says the highest ranked.
+- STA's "Transitional unified pushes" and "Legacy pushes" headings carry history words.
+- Which section of the Canopy API the `/restore-*` endpoints belong to.
+- DID's title, "Machine self-identity", against an endpoint that answers with the calling device and its machine.
+- Device handlers no spec covers (role change, external key, key reactivation, device merge) and the enrolment endpoints.
+
+### Suspected code bugs (to fix, one commit each)
+
+- Billing labels: a machine's effective tags carry no derived labels (`public-server/src/tags.rs`); the application and machine pages each ignore a different layer.
+- A tailnet attachment binds a device of any role to a machine, and a bound device's role can be changed (`fns/machines.rs` `resolve_tailnet_device`, `fns/devices.rs` `update_role`).
+- A memory entry's check link compares the bare check name (`database/src/memory.rs`).
+- `AnyNote::find` probes two tables with one id (`canopy-mcp/src/notes.rs`).
+- A DNS name's holder is named by its identifier (`database/src/dns_names.rs` `held_elsewhere`).
+- Publishing address records replaces the whole record set at the name (`jobs/src/domains.rs`).
+- Two certificate alert queries skip filters: `lapsing_under_pause`, `stuck_first_issuances` (`database/src/application_certificates.rs`).
+- Creating an external backup configuration never probes the bucket (`fns/backups.rs` `create`).
+- Decommissioning skips deleting the passphrase when no secret store is configured (`fns/backups.rs`).
+- A restore-verification instance is graded for an intent without `check` (`database/src/restore.rs`).
+- A migration-test entry is dispatched with no snapshot (`public-server/src/restore.rs`).
+- The device API's document omits responses the handlers return (503 on backup credentials and target, 400 on name registration, 202 on certificate requests) and marks a report's optional `detail` required.
+- An artifact read scopes by the raw machine rank (`public-server/src/artifacts.rs`).
+- Stale comments: PGRO replica types and intent, `restore_replicas.rs` gaps, `kubernetes_clusters.rs` relay device removal, `commons-types/src/safety.rs` danger gating, device "identity" wording in code comments.
