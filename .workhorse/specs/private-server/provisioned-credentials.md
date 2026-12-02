@@ -34,7 +34,12 @@ Canopy MUST return the private key once, in the response to the provisioning req
 
 Canopy MUST deliver the private key as PKCS#8 in PEM form, encrypted to a passphrase as an age file.
 Canopy MUST generate a new passphrase for each provisioning, and MUST return it with the encrypted file.
-The passphrase MUST be four words drawn at random from a word list, joined by hyphens.
+The passphrase MUST be four words drawn at random from a word list of at least 7,000 words, joined by hyphens.
+The word list MUST NOT hold a word containing a hyphen.
+
+> [!NOTE]
+> The encrypted file can be attacked offline for as long as anyone keeps it, so its strength is the passphrase's alone: four words from a list that size carry about 51 bits.
+> A word containing a hyphen would make the boundaries between words ambiguous to the operator typing the passphrase in.
 
 The response MUST also carry the device's identifier and a fingerprint of the public key.
 

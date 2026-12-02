@@ -61,8 +61,13 @@ Canopy MUST audit each enrolment (see [AUD](../platform/audit-log.md#actors)).
 Canopy MUST refuse to issue an enrolment ticket for an archived machine.
 An enrolment ticket MUST carry the machine's identifier, the address of the device API and a secret, encrypted to a passphrase as an age file.
 Canopy MUST generate a new passphrase for each ticket, and MUST return it with the ticket.
-The passphrase MUST be four words drawn at random from a word list, joined by hyphens.
+The passphrase MUST be four words drawn at random from a word list of at least 7,000 words, joined by hyphens.
+The word list MUST NOT hold a word containing a hyphen.
 An enrolment ticket MUST expire seven days after it is issued.
+
+> [!NOTE]
+> A ticket's secret can be attacked offline until the ticket expires, so its strength is the passphrase's alone: four words from a list that size carry about 51 bits.
+> A word containing a hyphen would make the boundaries between words ambiguous to the operator typing the passphrase in.
 
 Canopy MUST offer an administrator the revocation of a machine's outstanding enrolment ticket.
 The operator interface MUST present when a machine enrolled and, while a ticket for it is outstanding, when that ticket was issued and when it expires.
