@@ -45,6 +45,7 @@ mod migration_tests;
 mod notes;
 mod openapi_spec;
 mod operator_presence;
+mod permission_declarations;
 mod private_statuses;
 mod project_details;
 mod projects;
