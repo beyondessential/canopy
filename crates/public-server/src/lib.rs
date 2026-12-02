@@ -82,8 +82,17 @@ pub fn audited_under(
 	(
 		router
 			.layer(axum::middleware::from_fn_with_state(audit, enforce))
-			.layer(axum::middleware::from_fn_with_state(access, enforce_access))
-			.merge(pages()),
+			.layer(axum::middleware::from_fn_with_state(
+				access.clone(),
+				enforce_access,
+			))
+			// The pages are outside the document, so no permission is declared for
+			// them; a caller that presents a credential is still named, for the
+			// ones that answer a device for its own group.
+			.merge(pages().layer(axum::middleware::from_fn_with_state(
+				access,
+				commons_servers::access::identify,
+			))),
 		spec,
 	)
 }

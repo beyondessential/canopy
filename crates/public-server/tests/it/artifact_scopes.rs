@@ -813,11 +813,11 @@ async fn a_fault_placing_a_credential_is_not_anonymity() {
 			seed(&mut conn).await;
 			enrol(&mut conn, device_id, GROUP_A).await;
 
-			// Resolving an identity reads device_keys. Taking the table away is
+			// Resolving an identity reads credentials. Taking the table away is
 			// the only way from here to make that read fail rather than miss.
-			conn.batch_execute("DROP TABLE device_keys CASCADE")
+			conn.batch_execute("DROP TABLE credentials CASCADE")
 				.await
-				.expect("drop device_keys");
+				.expect("drop credentials");
 
 			let response = public
 				.get("/versions/2.60.0/artifacts")

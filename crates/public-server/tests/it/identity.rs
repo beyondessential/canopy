@@ -164,7 +164,7 @@ async fn a_granted_machine_is_issued_a_token_naming_itself() {
 			assert_eq!(entry.status, Status::Done);
 			assert!(matches!(
 				entry.actor,
-				Actor::Device { id, application: None, .. } if id == device_id
+				Actor::Principal { id, application: None, .. } if id == device_id
 			));
 			assert_eq!(entry.detail["jti"], claims["jti"]);
 			assert_eq!(entry.detail["kid"], identity_key().kid());
@@ -235,7 +235,7 @@ async fn an_application_token_names_the_application() {
 			let entry = &issuances(&mut conn).await[0];
 			assert!(matches!(
 				entry.actor,
-				Actor::Device { application: Some(app), .. } if app == at.application
+				Actor::Principal { application: Some(app), .. } if app == at.application
 			));
 		},
 	)

@@ -198,7 +198,8 @@ pub fn __set_audit(
 // Every handler declares, beside its grade and its audit clause, the permission
 // a caller must hold to reach it:
 // `routes!(write, audit(MaintenanceDeclared), needs(MaintenanceWindows: Write): declare)`,
-// or `needs(open)` for a route that asks nothing of the caller. The device API's
+// or `needs(open)` for a route that asks nothing of the caller, or
+// `needs(anonymous)` for one that authenticates its caller itself. The device API's
 // routes may add `bound`, for a route that acts for the calling machine, or
 // `unbound`, for one that must not. A declaration is recorded as an OpenAPI
 // operation extension, the single place it is written: the server reads it back
@@ -206,7 +207,7 @@ pub fn __set_audit(
 // permissions reach.
 
 /// The OpenAPI operation-extension key carrying the permission a handler needs.
-/// Its value is `open`, or `noun:verb` with `:bound` or `:unbound` after it
+/// Its value is `open`, `anonymous`, or `noun:verb` with `:bound` or `:unbound` after it
 /// where the route says whom it acts for, as in `maintenance_windows:write`.
 pub const PERMISSION_EXTENSION: &str = "x-canopy-permission";
 
@@ -215,6 +216,7 @@ pub const PERMISSION_EXTENSION: &str = "x-canopy-permission";
 #[derive(Clone, Copy, Debug)]
 pub enum __Need {
     Open,
+    Anonymous,
     Permission {
         noun: &'static str,
         verb: &'static str,
@@ -230,6 +232,7 @@ pub fn __set_permission(operation: &mut utoipa::openapi::path::Operation, need: 
     use utoipa::openapi::extensions::Extensions;
     let need = match need {
         __Need::Open => "open".to_string(),
+        __Need::Anonymous => "anonymous".to_string(),
         __Need::Permission {
             noun,
             verb,
@@ -504,6 +507,7 @@ macro_rules! routes {
     // A route that asks nothing of the caller says `open`. The device API's
     // routes may say whom they act for.
     ( @need open ) => { $crate::__Need::Open };
+    ( @need anonymous ) => { $crate::__Need::Anonymous };
     ( @need $noun:ident : $verb:ident ) => {
         $crate::routes!( @need_checked $noun $verb "" )
     };
@@ -515,7 +519,7 @@ macro_rules! routes {
     };
     ( @need $( $other:tt )* ) => {
         compile_error!(
-            "a permission is `needs(open)` or `needs(Noun: Verb)`, with `, bound` or `, unbound` \
+            "a permission is `needs(open)`, `needs(anonymous)` or `needs(Noun: Verb)`, with `, bound` or `, unbound` \
              after it on the device API. See the ACC spec."
         )
     };

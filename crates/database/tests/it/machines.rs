@@ -34,7 +34,7 @@ async fn insert_group(conn: &mut AsyncPgConnection, name: &str) -> Uuid {
 }
 
 async fn insert_device(conn: &mut AsyncPgConnection, role: &str) -> Uuid {
-	sql_query("INSERT INTO principals (kind, name, role) VALUES ('service', 'test-' || gen_random_uuid()::text, $1) RETURNING id")
+	sql_query("INSERT INTO principals (kind, name, role) VALUES (CASE WHEN $1 IN ('machine', 'server') THEN 'machine' ELSE 'service' END, 'test-' || gen_random_uuid()::text, $1) RETURNING id")
 		.bind::<sql_types::Text, _>(role)
 		.get_result::<RowId>(conn)
 		.await

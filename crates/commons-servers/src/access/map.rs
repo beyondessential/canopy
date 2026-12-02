@@ -23,6 +23,10 @@ pub enum Need {
 	/// Nothing: the route does not hold its caller to a permission. It may still
 	/// answer only an authenticated caller.
 	Open,
+	/// Nothing, and the request is not matched to a principal: the route
+	/// authenticates its caller itself, as enrolment proves possession of the key
+	/// it enrols.
+	Anonymous,
 	Permission {
 		permission: Permission,
 		binding: Option<Binding>,
@@ -33,8 +37,10 @@ impl Need {
 	/// Read a declaration as `routes!` wrote it: `open`, or `noun:verb`, with
 	/// `:bound` or `:unbound` after it.
 	pub fn parse(declared: &str) -> Option<Self> {
-		if declared == "open" {
-			return Some(Self::Open);
+		match declared {
+			"open" => return Some(Self::Open),
+			"anonymous" => return Some(Self::Anonymous),
+			_ => {}
 		}
 		let mut parts = declared.split(':');
 		let noun = Noun::from_name(parts.next()?)?;
@@ -117,6 +123,7 @@ mod tests {
 	fn declarations_are_read_as_written() {
 		let permission = |noun, verb| Permission::new(noun, verb).unwrap();
 		assert_eq!(Need::parse("open"), Some(Need::Open));
+		assert_eq!(Need::parse("anonymous"), Some(Need::Anonymous));
 		assert_eq!(
 			Need::parse("maintenance_windows:write"),
 			Some(Need::Permission {

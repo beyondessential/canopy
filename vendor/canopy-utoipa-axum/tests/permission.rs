@@ -14,6 +14,9 @@ async fn write() {}
 #[utoipa::path(post, path = "/open")]
 async fn open() {}
 
+#[utoipa::path(post, path = "/anonymous")]
+async fn anonymous() {}
+
 #[utoipa::path(post, path = "/bound")]
 async fn bound() {}
 
@@ -47,6 +50,7 @@ fn each_form_lands_on_its_operation() {
         .routes(routes!(read_only, silent, needs(MaintenanceWindows: Read): read))
         .routes(routes!(write, silent, needs(MaintenanceWindows: Write): write))
         .routes(routes!(read_only, silent, needs(open): open))
+        .routes(routes!(public, silent, needs(anonymous): anonymous))
         .routes(routes!(public, silent, needs(BackupRuns: Write, bound): bound))
         .routes(routes!(public, silent, needs(RestoreReplicaWork: Write, unbound): unbound))
         .routes(routes!(public, silent, needs(DnsNames: Write): device))
@@ -55,6 +59,7 @@ fn each_form_lands_on_its_operation() {
     assert_eq!(need_of(&api, "/read"), "maintenance_windows:read");
     assert_eq!(need_of(&api, "/write"), "maintenance_windows:write");
     assert_eq!(need_of(&api, "/open"), "open");
+    assert_eq!(need_of(&api, "/anonymous"), "anonymous");
     assert_eq!(need_of(&api, "/bound"), "backup_runs:write:bound");
     assert_eq!(
         need_of(&api, "/unbound"),

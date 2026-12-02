@@ -355,7 +355,7 @@ where
 		let device_row: Device = sql_query(
 			r#"
 				INSERT INTO principals (kind, name, role, tailscale_node_id, tailscale_node_name, tailscale_tailnet)
-				VALUES ('service', 'test-' || gen_random_uuid()::text, $1, $2, 'canopy-test-server', 'test-tailnet')
+				VALUES (CASE WHEN $1 IN ('machine', 'server') THEN 'machine' ELSE 'service' END, 'test-' || gen_random_uuid()::text, $1, $2, 'canopy-test-server', 'test-tailnet')
 				RETURNING id
 			"#,
 		)

@@ -29,7 +29,7 @@ fn every_route_declares_a_permission_the_catalogue_holds() {
 					.and_then(|need| need.as_str())
 					.unwrap_or_else(|| panic!("{surface} {path} declares no permission"));
 				declared += 1;
-				if need == "open" {
+				if need == "open" || need == "anonymous" {
 					continue;
 				}
 

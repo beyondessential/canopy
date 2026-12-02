@@ -19,7 +19,7 @@ use crate::state::AppState;
 // spec: APP, DID
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent, needs(open): list))
+		.routes(routes!(public, silent, needs(anonymous): list))
 		.routes(routes!(public, silent, needs(Machines: Read, bound): self_identity))
 }
 

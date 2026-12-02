@@ -239,6 +239,10 @@ pub async fn enforce(
 		)));
 	};
 
+	if matches!(need, Need::Anonymous) {
+		return Ok(next.run(request).await);
+	}
+
 	let (mut parts, body) = request.into_parts();
 	let mut conn = state.db.get().await?;
 	let caller = match caller_of(&state, &mut parts, &mut conn).await {
@@ -250,7 +254,7 @@ pub async fn enforce(
 
 	let Some(caller) = caller else {
 		return match need {
-			Need::Open => {
+			Need::Open | Need::Anonymous => {
 				drop(conn);
 				Ok(next.run(Request::from_parts(parts, body)).await)
 			}
@@ -296,6 +300,30 @@ pub async fn enforce(
 	drop(conn);
 
 	parts.extensions.insert(Arc::new(caller));
+	Ok(next.run(Request::from_parts(parts, body)).await)
+}
+
+/// Leave the [`Caller`] in the extensions of a request that presents a
+/// credential, for a route outside the documented API that answers a caller it
+/// does not require. A request that presents none goes through without one; one
+/// that presents a credential Canopy refuses is refused.
+pub async fn identify(
+	State(state): State<AccessState>,
+	request: Request,
+	next: Next,
+) -> Result<Response> {
+	let (mut parts, body) = request.into_parts();
+	let mut conn = state.db.get().await?;
+	match caller_of(&state, &mut parts, &mut conn).await {
+		Ok(Some(caller)) => {
+			note_matched(&mut conn, &caller).await;
+			parts.extensions.insert(Arc::new(caller));
+		}
+		Ok(None) => {}
+		Err(err) if no_credential(&err) => {}
+		Err(err) => return Err(err),
+	}
+	drop(conn);
 	Ok(next.run(Request::from_parts(parts, body)).await)
 }
 

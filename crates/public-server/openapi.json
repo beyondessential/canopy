@@ -2567,7 +2567,7 @@
         "x-canopy-audit": [
           "artifact_registered"
         ],
-        "x-canopy-permission": "artifacts:write:unbound"
+        "x-canopy-permission": "open"
       }
     },
     "/artifacts/{version}/{artifact_type}/{platform}": {
@@ -3024,7 +3024,7 @@
           "bestool"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "open"
+        "x-canopy-permission": "anonymous"
       }
     },
     "/certificates/request": {
@@ -3223,7 +3223,7 @@
         "x-canopy-audit": [
           "identity_token_issued"
         ],
-        "x-canopy-permission": "identity_tokens:write:bound"
+        "x-canopy-permission": "identity_tokens:write"
       }
     },
     "/machine-packages": {
@@ -3641,7 +3641,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "open"
+        "x-canopy-permission": "anonymous"
       }
     },
     "/servers/register/begin": {
@@ -3683,7 +3683,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "open"
+        "x-canopy-permission": "anonymous"
       }
     },
     "/servers/register/complete": {
@@ -3727,7 +3727,7 @@
         "x-canopy-audit": [
           "machine_enrolled"
         ],
-        "x-canopy-permission": "open"
+        "x-canopy-permission": "anonymous"
       }
     },
     "/servers/self": {
@@ -3863,7 +3863,7 @@
           "check_registered"
         ],
         "x-canopy-audit-optional": true,
-        "x-canopy-permission": "status_reports:write:bound"
+        "x-canopy-permission": "status_reports:write"
       }
     },
     "/status/{server_id}/check-severities": {
@@ -3936,7 +3936,7 @@
           "statuses"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "status_reports:write:bound"
+        "x-canopy-permission": "status_reports:write"
       }
     },
     "/tags": {

@@ -601,7 +601,7 @@ pub(crate) async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uu
 		#[diesel(sql_type = sql_types::Uuid)]
 		id: Uuid,
 	}
-	let row: Row = sql_query("INSERT INTO principals (kind, name, role) VALUES ('service', 'test-' || gen_random_uuid()::text, $1) RETURNING id")
+	let row: Row = sql_query("INSERT INTO principals (kind, name, role) VALUES (CASE WHEN $1 IN ('machine', 'server') THEN 'machine' ELSE 'service' END, 'test-' || gen_random_uuid()::text, $1) RETURNING id")
 		.bind::<sql_types::Text, _>(role)
 		.get_result(conn)
 		.await
@@ -700,8 +700,9 @@ async fn credentials_backup_happy_path_200_and_audit() {
 		assert_eq!(entry.status, database::audit::Status::Done);
 		assert!(matches!(
 			&entry.actor,
-			database::audit::Actor::Device { id, role, .. }
-				if *id == device_id && *role == commons_types::device::DeviceRole::Machine
+			database::audit::Actor::Principal { id, principal_kind, .. }
+				if *id == device_id
+					&& *principal_kind == database::access::principals::PrincipalKind::Machine
 		));
 		assert_eq!(entry.detail["access_key_id"], "AKIATESTKEY");
 		assert_eq!(entry.detail["purpose"], "backup");
