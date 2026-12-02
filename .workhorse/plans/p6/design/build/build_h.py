@@ -210,14 +210,13 @@ def people_count(n):
     return f'<a href="#">{n} people</a>' + cap("holding only everyone")
 
 
-def fleet_rows(cols, outliers, extra_cells):
+def fleet_rows(cols, outliers, extra_cells, surfaced=0):
     """The fleet held back on the principals list: a section row, the outliers
-    that surfaced (by state, or by a role beyond fleet-machine), then the
-    remainder as one held row."""
-    out = [f'<tr class="sect"><td colspan="{cols}">Fleet machines'
-           f'<span class="cap">{FLEET_TOTAL} in {FLEET_GROUPS} groups</span></td></tr>']
+    holding a role beyond fleet-machine, then the remainder as one held row. A fleet
+    machine needing attention sorts with the other warnings instead (surfaced)."""
+    out = [f'<tr class="sect"><td colspan="{cols}">Fleet machines</td></tr>']
     out += outliers
-    rest = FLEET_TOTAL - len(outliers)
+    rest = FLEET_TOTAL - len(outliers) - surfaced
     out.append(held_row(fleet_count(rest, f"{FLEET_GROUPS} groups"), extra_cells, rest))
     return "".join(out)
 
@@ -286,10 +285,10 @@ def principals_table(added=False):
     R.append(row([name_cell("ci-deploy-runner", "Service"), "Enrolled key",
                   roles(role("deploy-automation", struck=True)), "11 Oct 2026" + cap("edit Ansible variable"),
                   status("role suspended") + cap("deploy-automation, 12 Oct 2026")]))
+    R.append(row([name_cell("tamanu-prod-db-3", "Fleet machine, tamanu-prod"), "Enrolled key",
+                  roles(role("fleet-machine")), "2 minutes ago" + cap("report status"),
+                  status("new key", "warning") + cap("2 hours ago")]))
     outliers = [
-        row([name_cell("tamanu-prod-db-3", "Fleet machine, tamanu-prod"), "Enrolled key",
-             roles(role("fleet-machine")), "2 minutes ago" + cap("report status"),
-             status("new key", "warning") + cap("2 hours ago")]),
         row([name_cell("backup-runner-syd", "Fleet machine, tamanu-prod"), "Enrolled key",
              roles(role("fleet-machine"), role("sso-backup-runner")) + through(("sso-backup-runner", "until 9 Jan 2027")),
              "9 minutes ago" + cap("request identity token"), ""]),
@@ -307,7 +306,7 @@ def principals_table(added=False):
              "2 minutes ago" + cap("report status"), ""]),
     ]
     # Warnings first (not authorised, expiring, role ending), then settled states (suspended, revoked).
-    attention = ["tamanu-iti-kiosk-14", "status-digest-bot", "jonas.keller", "tomas.wiremu", "vuln-review-2025", "ci-deploy-runner"]
+    attention = ["tamanu-iti-kiosk-14", "tamanu-prod-db-3", "status-digest-bot", "jonas.keller", "tomas.wiremu", "vuln-review-2025", "ci-deploy-runner"]
     first = [r for n in attention for r in R if f">{n}" in r]
     R = first + [r for r in R if r not in first]
     assert sum("Tailnet login" in r for r in R) == PEOPLE_LISTED
@@ -316,7 +315,7 @@ def principals_table(added=False):
                                   roles(role("triage")), '<span class="sec2">never</span>', ""]))
     people = held_row(people_count(PEOPLE_HELD),
                       ["Tailnet login", roles(EVERYONE), "3 minutes ago" + cap("read status")], PEOPLE_HELD)
-    fleet = fleet_rows(5, outliers, ["Enrolled key", roles(role("fleet-machine")), "1 minute ago" + cap("report status")])
+    fleet = fleet_rows(5, outliers, ["Enrolled key", roles(role("fleet-machine")), "1 minute ago" + cap("report status")], surfaced=1)
     return f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
 
 
