@@ -147,6 +147,12 @@ def suspended_by(actor, date, reason):
 
 TOMAS_SUSPENDED = suspended_by("mei.tanaka", "3 Nov 2026", "Laptop reported stolen")
 
+
+def suspended_beside(actor, date, reason=""):
+    """The Suspended state beside a name, for tables with no Status column."""
+    return (status("suspended").replace('class="chip "', 'class="chip" style="margin-left:8px"')
+            + cap(f"suspended by {actor}, {date}") + cap(reason))
+
 def through(*grants):
     """Says which tailnet grants give a principal its locked roles."""
     s = "s" if len(grants) > 1 else ""
@@ -454,19 +460,19 @@ NEW_MACHINES = "given to new machines"
 
 
 def roles_table():
-    head = ('<thead><tr><th style="width:220px">Role</th><th style="width:230px">Members</th><th>Permissions</th>'
-            '<th style="width:170px">Last matched</th><th class="r" style="width:210px">Status</th></tr></thead>')
+    head = ('<thead><tr><th style="width:300px">Role</th><th style="width:260px">Members</th><th>Permissions</th>'
+            '<th style="width:200px">Last matched</th></tr></thead>')
 
-    def rr(name, members, perms, last, st="", cls=""):
-        n = f'<a class="mono" href="#">{name}</a>'
-        return row([n, members, perms, last, st], cls)
+    def rr(name, members, perms, last, state="", cls=""):
+        n = f'<a class="mono" href="#">{name}</a>' + state
+        return row([n, members, perms, last], cls)
     R = [
         rr("admin", "2 direct, 2 through tailnet grant admin" + cap("including 1 suspended"), "Everything",
            "4 minutes ago" + cap("declare maintenance")),
         rr("pm", "1 direct, 1 through tailnet grant pm", "Edit project details, sign in to Tamanu",
            "3 hours ago" + cap("edit project details")),
         rr("everyone", f"{PEOPLE_TOTAL} on arrival", "Read everything outside Access",
-           "1 minute ago" + cap("read status"), status(NEW_PEOPLE)),
+           "1 minute ago" + cap("read status"), cap(NEW_PEOPLE)),
         rr("releaser", "1 direct", "Read and publish versions and artifacts" + cap("bestool"),
            "2 hours ago" + cap("publish version 3.4.1")),
         rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas"
@@ -484,15 +490,16 @@ def roles_table():
         rr("backup-verifier", "1 direct", "Read and report backups", "20 minutes ago" + cap("report backup verification")),
         rr("auditor", '<span class="sec2">none</span>', "Read audit log, roles and principals", '<span class="sec2">never</span>'),
         rr("deploy-automation", "1 direct", "Write Ansible variables and maintenance windows", "11 Oct 2026" + cap("edit Ansible variable"),
-           suspended_by("sofia.alvarez", "12 Oct 2026", "Deploys moved to Ansible runs"), "off"),
+           suspended_beside("sofia.alvarez", "12 Oct 2026", "Deploys moved to Ansible runs"), "off"),
     ]
-    exc = ('<tr class="sect"><td colspan="5"><span class="row" style="gap:4px">'
+    exc = ('<tr class="sect"><td colspan="4"><span class="row" style="gap:4px">'
            f'<span class="iconbtn" style="padding:0">{svg("more")}</span>Exceptions'
            '<span class="cap">2 one-member roles, the next ends 25 Nov 2026</span></span></td></tr>')
-    fleet = held_row('<a class="mono" href="#">fleet-machine</a>',
-                     [f"{FLEET_TOTAL} on arrival" + cap(f"in {FLEET_GROUPS} groups"),
-                      "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
-                      "1 minute ago" + cap("report status")], FLEET_TOTAL, status(NEW_MACHINES))
+    fleet = row(['<a class="mono" href="#">fleet-machine</a>' + cap(NEW_MACHINES),
+                 f"{FLEET_TOTAL} on arrival" + cap(f"in {FLEET_GROUPS} groups")
+                 + f'<div style="margin-top:4px">{show(FLEET_TOTAL)}</div>',
+                 "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
+                 "1 minute ago" + cap("report status")], "held")
     return f"<table>{head}<tbody>{''.join(R)}{exc}{fleet}</tbody></table>"
 
 
@@ -691,11 +698,8 @@ def grants_table():
             '<th style="width:230px">Roles given</th><th style="width:180px">Principals</th>'
             '<th style="width:120px">Last used</th><th class="r" style="width:70px"></th></tr></thead>')
 
-    def gr(name, srcs, chips, n, note, last, suspended=""):
-        k = f'<span class="mono">{name}</span>'
-        if suspended:
-            k += status("suspended").replace('class="chip "', 'class="chip" style="margin-left:8px"')
-            k += cap(f"suspended by {suspended}")
+    def gr(name, srcs, chips, n, note, last, suspended=()):
+        k = f'<span class="mono">{name}</span>' + (suspended_beside(*suspended) if suspended else "")
         return row([k, condition(*GRANT_CONDITIONS[name]), sources(*srcs), roles(*chips), holders(n, note), last,
                     actions("Edit")], "off" if suspended else "")
     R = [
@@ -704,7 +708,7 @@ def grants_table():
         gr("oncall", ["group:oncall"], [role("triage")], 3, "", "3 days ago"),
         gr("harbour-maintenance", ["group:harbour-ops"], [role("maintenance-planner")], 1, "", "2 days ago"),
         gr("incident-watch", ["autogroup:member"], [role("triage", struck=True)], 0, "", "20 Oct 2026",
-           "sofia.alvarez, 21 Oct 2026"),
+           ("sofia.alvarez", "21 Oct 2026")),
     ]
     return f'<table class="top">{head}<tbody>{"".join(R)}</tbody></table>'
 
