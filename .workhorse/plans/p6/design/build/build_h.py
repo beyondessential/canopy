@@ -672,7 +672,7 @@ DESTINATION = "tag:server-canopy"
 
 def holders(n, note=""):
     if not n:
-        return '<span class="sec2">none</span>'
+        return '<span class="sec2">none</span>' + cap(note)
     return f'<a href="#">{n} principal{"" if n == 1 else "s"}</a>' + cap(note)
 
 
@@ -710,7 +710,7 @@ def grants_table():
         gr("pm", ["priya.nair@example.org"], [role("pm")], 1, "", "3 hours ago"),
         gr("oncall", ["group:oncall"], [role("triage")], 3, "", "2 days ago"),
         gr("harbour-maintenance", ["group:harbour-ops"], [role("maintenance-planner")], 1, "", "2 days ago"),
-        gr("incident-watch", ["autogroup:member"], [role("triage", struck=True)], 0, "", "20 Oct 2026",
+        gr("incident-watch", ["autogroup:member"], [role("triage", struck=True)], 0, f"{PEOPLE_TOTAL} people if resumed", "20 Oct 2026",
            ("sofia.alvarez", "21 Oct 2026")),
     ]
     return f'<table class="top">{head}<tbody>{"".join(R)}</tbody></table>'
