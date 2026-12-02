@@ -748,7 +748,7 @@ def grant_role_row(name, scope):
 def grant_edit(name, rows):
     key, op, value = GRANT_CONDITIONS[name]
     cond = ('<div class="cap" style="margin:16px 0 0">Condition</div><div class="rolerow" style="margin-top:4px">'
-            + field("Key", key, 190, mono=True) + field("Operator", op, 150, caret=True)
+            + field("Key", key, 190, mono=True) + field("Operator", "=" if op == "equals" else op, 150, caret=True)
             + field("Value", value, 190, mono=True) + "</div>")
     return ('<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
             + field("Name", name, mono=True, fw=True) + cond
