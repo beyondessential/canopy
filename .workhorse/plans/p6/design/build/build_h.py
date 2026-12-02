@@ -164,7 +164,7 @@ def through(*pairs):
 
 def grant_held(grant):
     """The Held cell for a role given by a tailnet grant."""
-    return f"Tailnet grant {grant}"
+    return f"Through tailnet grant {grant}"
 
 
 def name_cell(name, sub="", href=True):
@@ -194,12 +194,13 @@ def show(n):
     return f'<span class="btn o s">Show {n}</span>'
 
 
-def held_row(first, cells, n, state=""):
-    """A count of principals held back as one row, ending in Show. Reads the
-    same on every page that holds them back."""
-    mid = "".join(f"<td>{c}</td>" for c in cells)
-    end = f'{state}<div style="margin-top:4px">{show(n)}</div>' if state else show(n)
-    return f'<tr class="held"><td>{first}</td>{mid}<td class="r">{end}</td></tr>'
+def held_row(first, cells, n):
+    """A count of principals held back as one row, with Show under the count.
+    Reads the same on every page that holds them back; the last cell is
+    right-aligned like the column it sits in."""
+    mid = "".join(f"<td>{c}</td>" for c in cells[:-1])
+    return (f'<tr class="held"><td>{first}<div style="margin-top:4px">{show(n)}</div></td>'
+            f'{mid}<td class="r">{cells[-1]}</td></tr>')
 
 
 def fleet_count(n, where):
@@ -315,8 +316,8 @@ def principals_table(added=False):
         R.insert(len(first), row([name_cell("grafana-sidecar", "MCP agent"), "Bearer token",
                                   roles(role("triage")), '<span class="sec2">never</span>', ""]))
     people = held_row(people_count(PEOPLE_HELD),
-                      ["Tailnet login", roles(EVERYONE), "3 minutes ago" + cap("read status")], PEOPLE_HELD)
-    fleet = fleet_rows(5, outliers, ["Enrolled key", roles(role("fleet-machine")), "1 minute ago" + cap("report status")], surfaced=1)
+                      ["Tailnet login", roles(EVERYONE), "3 minutes ago" + cap("read status"), ""], PEOPLE_HELD)
+    fleet = fleet_rows(5, outliers, ["Enrolled key", roles(role("fleet-machine")), "1 minute ago" + cap("report status"), ""], surfaced=1)
     return f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
 
 
@@ -609,7 +610,7 @@ def query_permissions():
         return f'<span class="sel">{value}{svg("caret")}</span>'
     q = f'<p class="q">Who can {sel("consume")} {sel("restore replicas")} in {sel("group harbour")}?</p>'
     head = ('<thead><tr><th style="width:280px">Principal</th><th style="width:240px">Role</th><th>Held</th>'
-            '<th style="width:170px">Scope matched</th><th class="r" style="width:170px">Last matched for this</th></tr></thead>')
+            '<th style="width:170px">Scope</th><th class="r" style="width:170px">Last did this</th></tr></thead>')
 
     def ans(cells, cls=""):
         c = f' class="{cls}"' if cls else ""
@@ -629,11 +630,11 @@ def query_permissions():
              roles(role("admin", struck=True, locked=True)), grant_held("admin"), '<span class="sec2">none</span>', never], "off"),
     ]
     people = held_row(people_count(PEOPLE_HELD),
-                      [roles(EVERYONE), "Direct", '<span class="sec2">none</span>' + cap("everyone does not hold Consume")],
+                      [roles(EVERYONE), "Direct", '<span class="sec2">none</span>' + cap("everyone does not hold Consume"), never],
                       PEOPLE_HELD)
     fleet = held_row(fleet_count(HARBOUR_FLEET, "harbour"),
                      [roles(role("fleet-machine")), "Direct",
-                      '<span class="sec2">none</span>' + cap("fleet-machine does not hold Consume")], HARBOUR_FLEET)
+                      '<span class="sec2">none</span>' + cap("fleet-machine does not hold Consume"), never], HARBOUR_FLEET)
     answer = f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
     return ("<div>" + header("Query permissions") + q + "</div><div>"
             + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas in harbour</p>'
