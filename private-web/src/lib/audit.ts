@@ -8,6 +8,17 @@ const DEVICE_ROLE_LABEL: Record<DeviceRole, string> = {
 	releaser: "Releaser device",
 };
 
+const PRINCIPAL_KIND_LABEL: Record<
+	Extract<AuditActor, { kind: "principal" }>["principal_kind"],
+	string
+> = {
+	person: "Person",
+	machine: "Machine",
+	service: "Service",
+	ci_workflow: "CI workflow",
+	fleet_query_agent: "Fleet query agent",
+};
+
 export function deviceRoleLabel(role: string): string {
 	return DEVICE_ROLE_LABEL[role as DeviceRole] ?? `${role} device`;
 }
@@ -49,6 +60,13 @@ export function actorLabel(actor: AuditActor): {
 			};
 		case "token":
 			return { name: actor.name, caption: "Access token" };
+		case "principal":
+			return {
+				name: actor.name,
+				caption: actor.node
+					? `${PRINCIPAL_KIND_LABEL[actor.principal_kind]}, from node ${actor.node}`
+					: PRINCIPAL_KIND_LABEL[actor.principal_kind],
+			};
 		case "canopy":
 			return { name: "Canopy", caption: jobLabel(actor.job) };
 	}
