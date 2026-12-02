@@ -523,12 +523,13 @@ page("h-roles.html", "Roles list", "Roles",
 
 # ---- h-role (restore-consumer) -----------------------------------------------
 
-VERBS = ["Read", "Write", "Manage", "Triage", "Publish", "Consume", "Report", "Request", "Connect"]
+VERBS = ["Read", "Write", "Manage", "Triage", "Publish", "Consume", "Report", "Request", "Connect", "Sign in"]
 # noun: (accepted verbs, scopes offered or None, checked verbs, scope shown)
 NOUNS = [
     ("Fleet", None),
     ("Groups", ("Read Write Manage", "group", "", "")),
     ("Projects", ("Read Write", "group", "", "")),
+    ("Tamanu", ("Sign_in", "group, environment", "", "")),
     ("Machines", ("Read Write Manage", "group, environment, machine", "", "")),
     ("Applications", ("Read Write Manage", "group, environment, application", "", "")),
     ("Status", ("Read Report", "group, environment, machine", "", "")),
@@ -566,7 +567,7 @@ def matrix():
         accepted, scopes, checked, scope = spec
         cells = ""
         for v in VERBS:
-            if v not in accepted.split():
+            if v.replace(" ", "_") not in accepted.split():
                 cells += '<td class="cell"></td>'
             elif v in checked.split():
                 cells += f'<td class="cell">{svg("cbon", "on")}</td>'
