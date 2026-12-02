@@ -401,6 +401,13 @@ pub struct WalArchive {
 	/// inspection. Replay follows them across a promotion.
 	#[schema(value_type = Vec<i64>)]
 	pub history_timelines: Vec<Option<i64>>,
+	/// When an inspection last found a base backup for the archive. Never
+	/// cleared, so an archive whose base backups have all expired is told
+	/// from one whose base backups were never read: only the first may be
+	/// deleted whole.
+	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
+	#[schema(value_type = Option<String>, format = DateTime)]
+	pub base_backup_seen_at: Option<Timestamp>,
 }
 
 /// The tracking fields a push moves forward: the state's age, the timelines
@@ -1021,6 +1028,12 @@ impl WalArchiveSpan {
 				))
 				.execute(conn)
 				.await?;
+			if !inventory.analysis.base_backups.is_empty() {
+				diesel::update(wa::wal_archives.find(archive_id))
+					.set(wa::base_backup_seen_at.eq(jiff_diesel::Timestamp::from(at)))
+					.execute(conn)
+					.await?;
+			}
 			Ok(())
 		})
 		.await

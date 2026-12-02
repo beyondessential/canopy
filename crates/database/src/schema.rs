@@ -1465,6 +1465,7 @@ diesel::table! {
 		newest_landed_at -> Nullable<Timestamptz>,
 		history_timelines -> Array<Nullable<Int8>>,
 		analysis -> Nullable<Jsonb>,
+		base_backup_seen_at -> Nullable<Timestamptz>,
 	}
 }
 

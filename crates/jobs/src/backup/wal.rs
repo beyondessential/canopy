@@ -425,20 +425,37 @@ enum Disposal {
 	Keep,
 }
 
-/// What to do with an archive holding `bases` base backups, given whether its
-/// cluster is archiving to it and whether the inventory the base backups were
-/// read from is current (see [`inventory_is_current`]).
+/// What to do with one archive, from what is known of it before its storage
+/// is listed.
+struct Standing<'a> {
+	/// The archive's base backups in the group's inventory.
+	bases: &'a [BaseBackup],
+	/// Whether its cluster is archiving to it.
+	archiving: bool,
+	/// Whether the inventory holds every base backup retention keeps (see
+	/// [`inventory_is_current`]).
+	inventory_is_current: bool,
+	/// Whether an inspection has ever found a base backup for it.
+	had_base_backup: bool,
+}
+
+/// What retention does with an archive.
 ///
-/// An archive is deleted whole only on an inventory that holds every base
-/// backup retention keeps: a base backup taken since the last inspection is in
-/// no inventory, so an archive read from a stale one looks as though it has
-/// none at all.
-// spec: BKJ#maintenance
-fn disposal(bases: &[BaseBackup], archiving: bool, inventory_is_current: bool) -> Disposal {
-	match () {
-		_ if !bases.is_empty() => Disposal::Prune,
-		_ if archiving || !inventory_is_current => Disposal::Keep,
-		_ => Disposal::DeleteWhole,
+/// An archive is deleted whole only when its base backups are known to have
+/// all gone. Reading none is not enough: a base backup taken since the last
+/// inspection is in no inventory, and a snapshot whose replay-start tags do
+/// not read is in no archive at all, so a fault in tagging would otherwise
+/// read as every archive having none and delete its WAL for good. Only an
+/// archive that has had a base backup, read from a current inventory, can be
+/// known to have lost them all.
+// spec: BKJ#wal-archive-maintenance
+fn disposal(standing: &Standing) -> Disposal {
+	if !standing.bases.is_empty() {
+		Disposal::Prune
+	} else if standing.archiving || !standing.inventory_is_current || !standing.had_base_backup {
+		Disposal::Keep
+	} else {
+		Disposal::DeleteWhole
 	}
 }
 
@@ -522,9 +539,14 @@ async fn prune_archive(
 	let Some(root) = archive.root() else {
 		return Ok(());
 	};
-	let objects = list(s3, &config.bucket, &root).await?;
 	let archiving = archive.current && archive.state() == ArchiveState::Archiving;
-	match disposal(bases, archiving, inventory_current) {
+	let objects = list(s3, &config.bucket, &root).await?;
+	match disposal(&Standing {
+		bases,
+		archiving,
+		inventory_is_current: inventory_current,
+		had_base_backup: archive.base_backup_seen_at.is_some(),
+	}) {
 		Disposal::Prune => {
 			let expired = expired(&objects, bases);
 			if !expired.is_empty() {
@@ -555,6 +577,7 @@ async fn prune_archive(
 				archive = %archive.id,
 				archiving,
 				inventory_current,
+				had_base_backup = archive.base_backup_seen_at.is_some(),
 				"WAL archive has no base backup to keep it to; keeping everything",
 			);
 		}
@@ -679,12 +702,13 @@ mod tests {
 		);
 	}
 
-	/// An archive is deleted whole only when the inventory it was read from
-	/// holds every base backup retention keeps, since a base backup taken
-	/// since the last inspection is in no inventory.
-	// spec: BKJ#maintenance
+	/// An archive is deleted whole only once its base backups are known to
+	/// have all gone: read from a current inventory, after an inspection has
+	/// found one for it. Reading none is otherwise a tagging fault or an
+	/// inventory that predates the backup, and its WAL is kept.
+	// spec: BKJ#wal-archive-maintenance
 	#[test]
-	fn an_archive_is_deleted_whole_only_on_a_current_inventory() {
+	fn an_archive_is_deleted_whole_only_once_its_base_backups_are_known_gone() {
 		let base = BaseBackup {
 			moment: ts("2026-11-20T00:00:00Z"),
 			start: Start {
@@ -693,23 +717,38 @@ mod tests {
 			},
 			size: SegmentSize::DEFAULT,
 		};
-		for current in [true, false] {
+		let bases = [base];
+		let standing = |bases, archiving, inventory_is_current, had_base_backup| Standing {
+			bases,
+			archiving,
+			inventory_is_current,
+			had_base_backup,
+		};
+		for (current, had) in [(true, true), (true, false), (false, true), (false, false)] {
 			assert_eq!(
-				disposal(&[base.clone()], false, current),
+				disposal(&standing(&bases, false, current, had)),
 				Disposal::Prune,
-				"a base backup is pruned to whatever the inventory's age"
+				"a base backup is pruned to whatever else is known"
 			);
 			assert_eq!(
-				disposal(&[], true, current),
+				disposal(&standing(&[], true, current, had)),
 				Disposal::Keep,
 				"an archiving cluster's archive is never deleted"
 			);
 		}
-		assert_eq!(disposal(&[], false, true), Disposal::DeleteWhole);
 		assert_eq!(
-			disposal(&[], false, false),
+			disposal(&standing(&[], false, true, true)),
+			Disposal::DeleteWhole
+		);
+		assert_eq!(
+			disposal(&standing(&[], false, false, true)),
 			Disposal::Keep,
 			"an inventory older than the group's newest backup shows no base backup it does not hold"
+		);
+		assert_eq!(
+			disposal(&standing(&[], false, true, false)),
+			Disposal::Keep,
+			"an archive no inspection ever found a base backup for may have tags that never read"
 		);
 	}
 

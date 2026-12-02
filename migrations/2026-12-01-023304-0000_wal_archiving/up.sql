@@ -61,6 +61,10 @@ CREATE TABLE wal_archives (
 	-- The latest inspection's gaps, recoverable ranges and base backups, as
 	-- the jobs worked them out from the listing.
 	analysis              JSONB,
+	-- When an inspection last found a base backup for the archive. Never
+	-- cleared, so an archive whose base backups have all expired can be told
+	-- from one whose base backups were never read at all.
+	base_backup_seen_at   TIMESTAMPTZ,
 	UNIQUE (group_id, machine_id, system_identifier)
 );
 -- Not partial on current: a status push reads and locks every archive the

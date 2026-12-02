@@ -1192,6 +1192,7 @@ mod tests {
 			newest_segment: None,
 			newest_landed_at: None,
 			history_timelines: Vec::new(),
+			base_backup_seen_at: None,
 		}
 	}
 

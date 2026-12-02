@@ -48,12 +48,13 @@ For an archive with a retained base backup, maintenance MUST delete every segmen
 Maintenance MUST decide which segments come before that point by their WAL position, not by when they were uploaded.
 Maintenance MUST NOT delete an object it does not recognise as a segment, a partial segment, a backup history file or a timeline history file.
 
-Maintenance MUST delete an archive with no retained base backup whole, its record with it, except where its cluster is reporting `archiving`, or where the repository has not been inspected since the group's newest successful backup.
+Maintenance MUST delete an archive with no retained base backup whole, its record with it, only where an inspection has found a base backup for it before; and never where its cluster is reporting `archiving`, or where the repository has not been inspected since the group's newest successful backup.
 
 Canopy MUST keep the archives after the repository's own maintenance has run, and MUST NOT fail a maintenance run, nor hold the repository's maintenance back, because keeping the archives failed.
 
 > [!NOTE]
 > A base backup taken since the last inspection is in no inventory, so an archive read from an inventory older than the group's newest backup looks as though it has no base backups at all, and deleting it would take the WAL that backup needs.
+> An archive no inspection has ever found a base backup for cannot be told from one whose snapshots carry replay-start tags Canopy cannot read, so its WAL is kept rather than deleted on a reading that may be wrong.
 > A segment uploaded late, after an outage, holds WAL no newer than its position says.
 
 An archive's objects hold the bucket's object-lock retention from when they were written, as the repository's own objects do.

@@ -499,6 +499,58 @@ async fn inspection_raises_gaps_and_missing_segments() {
 	.await;
 }
 
+/// An inspection that finds a base backup marks the archive as having had
+/// one, and one that finds none leaves the mark: retention reads it to tell
+/// an archive whose base backups all expired from one whose tags never read.
+// spec: BKJ#wal-archive-maintenance
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archive_remembers_having_had_a_base_backup() {
+	TestDb::run(|mut conn, _url| async move {
+		let group = insert_group(&mut conn).await;
+		let machine = insert_machine(&mut conn, group).await;
+		let now = now();
+		observe(
+			&mut conn,
+			machine,
+			group,
+			cluster(ArchiveState::Archiving, "000000010000000000000003", None),
+			now,
+		)
+		.await;
+		let id = archive(&mut conn, machine).await.id;
+		assert_eq!(archive(&mut conn, machine).await.base_backup_seen_at, None);
+
+		WalArchiveSpan::record(&mut conn, id, &Inventory::default(), hours_ago(now, 3))
+			.await
+			.unwrap();
+		assert_eq!(
+			archive(&mut conn, machine).await.base_backup_seen_at,
+			None,
+			"an inspection finding none marks nothing"
+		);
+
+		let with_base = Inventory {
+			analysis: Analysis {
+				base_backups: vec![hours_ago(now, 4)],
+				..Default::default()
+			},
+			..Default::default()
+		};
+		WalArchiveSpan::record(&mut conn, id, &with_base, hours_ago(now, 2))
+			.await
+			.unwrap();
+		WalArchiveSpan::record(&mut conn, id, &Inventory::default(), hours_ago(now, 1))
+			.await
+			.unwrap();
+		assert_eq!(
+			archive(&mut conn, machine).await.base_backup_seen_at,
+			Some(hours_ago(now, 2)),
+			"the mark stands once the base backup has gone"
+		);
+	})
+	.await;
+}
+
 /// An inspection older than the report it would contradict reaches no
 /// reconcile verdict: an upload retried after the cluster archived the segment
 /// lands between the two, so the archive the inspection listed is not the one
