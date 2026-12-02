@@ -1,6 +1,6 @@
 # Direction H: principals and roles
 
-A principal holds any number of credentials, roles carry permissions and members, and Suspend is the cut-off. Nine files are in `.workhorse/design/mockups/p6/h-*.html`, built by `build/build_h.py`, with renders in `shots/r4/`.
+A principal holds any number of credentials, roles carry permissions and members, and Suspend is the cut-off. Ten files are in `.workhorse/design/mockups/p6/h-*.html`, built by `build/build_h.py`, with renders in `shots/r4/`.
 
 ## Hard cases, by file
 
@@ -14,6 +14,7 @@ A principal holds any number of credentials, roles carry permissions and members
 | `h-query-permissions` | 1, 7 (harbour's 38 fleet machines as a count), 9 (the suspended admin struck through), 10 |
 | `h-token-minted` | 4 |
 | `h-grants`, `h-grant-edit` | 1, from the grant's side: the policy's key, Canopy's roles for it |
+| `h-self-confirm` | 11 (rahul.verma removes `admin` from grant `admin`, his only source of it; the confirmation lists what he loses, less what `everyone` still gives him) |
 
 ## Restore operators
 

@@ -716,15 +716,41 @@ def grant_role_row(name, scope):
             + f'<span class="iconbtn" style="margin-top:2px">{svg("del")}</span></div>')
 
 
-GRANT_EDIT = (
-    '<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
-    + field("Key", "harbour-maintenance", mono=True, fw=True)
-    + grant_role_row("maintenance-planner", "Group harbour")
-    + '<div style="margin-top:12px"><span class="btn o s">Add role</span></div>'
-    '</div><div class="actions"><span class="btn oe">Turn off</span><span class="grow"></span>'
-    '<span class="btn">Cancel</span><span class="btn c">Save</span></div></div></div>'
+def grant_edit(key, rows):
+    return ('<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
+            + field("Key", key, mono=True, fw=True) + rows
+            + '<div style="margin-top:12px"><span class="btn o s">Add role</span></div>'
+            '</div><div class="actions"><span class="btn oe">Turn off</span><span class="grow"></span>'
+            '<span class="btn">Cancel</span><span class="btn c">Save</span></div></div></div>')
+
+
+page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tailnet grants", grants_page(),
+     grant_edit("harbour-maintenance", grant_role_row("maintenance-planner", "Group harbour")))
+
+
+# ---- h-self-confirm ------------------------------------------------------
+
+# rahul.verma holds `everyone` directly and `admin` only through the grant `admin`.
+# What he loses is `admin` minus `everyone`: every write, and all of Access.
+SELF_LOSS = [
+    "Read and manage roles and principals, read the audit log, request identity tokens",
+    "Write and manage machines and applications",
+    "Report status, write maintenance windows and Ansible variables, connect cluster relay",
+    "Manage DNS names and TLS certificates",
+    "Write and report backups, consume and report restore replicas",
+    "Publish versions and artifacts",
+    "Write and triage incidents, write and report vulnerabilities, write notes",
+]
+
+SELF_CONFIRM = (
+    '<div class="backdrop" style="background:rgba(0,0,0,.3)"><div class="dialog"><h2>Remove your own access?</h2>'
+    '<div class="content"><p class="d-text">Saving takes these away from you, in all groups:</p>'
+    '<ul>' + "".join(f"<li>{x}</li>" for x in SELF_LOSS) + '</ul>'
+    '</div><div class="actions"><span class="btn">Cancel</span>'
+    '<span class="btn c" style="background:#d32f2f">Save and lose access</span></div></div></div>'
 )
 
-page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tailnet grants", grants_page(), GRANT_EDIT)
+page("h-self-confirm.html", "Tailnet grants: rahul.verma removes admin from grant admin, confirmation open",
+     "Tailnet grants", grants_page(), grant_edit("admin", "") + SELF_CONFIRM)
 
 print("built", sorted(p.name for p in MOCKUPS.glob("h-*.html")))
