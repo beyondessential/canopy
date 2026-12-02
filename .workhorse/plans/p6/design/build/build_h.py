@@ -752,7 +752,7 @@ def grant_edit(name, rows):
             + field("Value", value, 190, mono=True) + "</div>")
     return ('<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
             + field("Name", name, mono=True, fw=True) + cond
-            + ('<div class="cap" style="margin:16px 0 0">Roles</div>' if rows else "") + rows
+            + '<div class="cap" style="margin:16px 0 0">Roles</div>' + rows
             + '<div style="margin-top:12px"><span class="btn o s">Add role</span></div>'
             '</div><div class="actions"><span class="btn oe">Delete</span><span class="btn oe">Suspend</span><span class="grow"></span>'
             '<span class="btn">Cancel</span><span class="btn c">Save</span></div></div></div>')
