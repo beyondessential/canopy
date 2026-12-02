@@ -81,9 +81,9 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
   - [x] Operator path: `Tailscale-User-Login` to the person principal, made just in time with its tailnet login credential. Keep the debug shortcut as a fixed `admin@localhost` principal holding `admin`, and `CANOPY_TRUST_TAILSCALE_HEADERS`.
   - [x] Tailnet device path (`access/resolve.rs`): node id to a tailnet node credential and the node's `DirectoryEntry.tags` to tailnet tag credentials, refusing two principals; record the node on a tag match. Remove `TAILSCALE_REQUIRED_TAG`.
   - [x] Internet device path (`access/resolve.rs`): client certificate to an enrolled key credential; with no certificate, a bearer token verified as a GitHub Actions claim.
-  - [ ] Fleet query internet path (`public-server/src/mcp.rs`): bearer token digest to a bearer token credential, held to fleet query agents and to expiry.
-  - [ ] Relay connection (`jobs/src/relay/mod.rs`): enrolled key to its principal, needing Write on cluster relay connection.
-- [ ] GitHub Actions claim verification: `oidc::github` (done, with a local signing key for each refusal) checks signature, issuer, audience, expiry and names the repository, workflow path and environment; `commons_servers` fetches and caches GitHub's JWKS, takes the configured audience (new setting), and matches the claims to the credential.
+  - [x] Fleet query internet path (`public-server/src/mcp.rs`): bearer token digest to a bearer token credential, held to fleet query agents and to expiry.
+  - [x] Relay connection (`jobs/src/relay/mod.rs`): enrolled key to its principal, needing Write on cluster relay connection.
+- [x] GitHub Actions claim verification: `oidc::github` (done, with a local signing key for each refusal) checks signature, issuer, audience, expiry and names the repository, workflow path and environment; `commons_servers` fetches and caches GitHub's JWKS, takes the configured audience (new setting), and matches the claims to the credential.
 - [x] Error variants for each refusal in `commons-errors`, with headings in ERRORS.md.
 
 ### Permission declarations
@@ -96,22 +96,24 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
 
 ### Cutover, by catalogue section
 
+Done as one pass: every `TailscaleUser` / `TailscalePm` / `TailscaleAdmin` and device role extractor is gone, each handler takes `Caller` where it needs the identity, and every `routes!` entry declares its `needs(...)`: Read for a read-only grade and Write for a write or danger one, on the noun the action falls under. Until the admin API replaces the old tables' writers, triggers (`mirror_old_access_tables`) copy each write to a device key, device role, tailnet node, access list entry or fleet query token into the credentials and holdings that authentication reads; they go with the tables in the removal phase. Tests that denied by level (`access_levels.rs`, `access.rs`) are replaced by `access_requests.rs`.
+
 Each item swaps the module's `TailscaleUser` / `TailscalePm` / `TailscaleAdmin` or device role extractor for a `needs(…)` clause and `Caller`, and adjusts its tests.
 
-- [ ] Fleet: `server_groups.rs`, `machines.rs`, `applications.rs`, `devices.rs`, `statuses.rs`, `healthchecks.rs`, `issues.rs`, `silenced_refs.rs`, `maintenance.rs`, `upgrade_plans.rs`, `ansible*.rs`, `tamanu_sign_in.rs`, `kubernetes_clusters.rs`; public `statuses.rs`, `machines.rs`, `applications.rs`, `tags.rs`.
-- [ ] Names and certificates: `domains.rs`, `dns_names.rs`, `certificates.rs`; public `names.rs`, keeping the per-application DNS and TLS grants as the second check.
-- [ ] Backups and restores: `backups.rs`, `wal_archiving.rs`, `restore_replicas.rs`, `reporting_schemas.rs`, `migration_tests.rs`, `clusters.rs`; public `backup.rs` (bound, Write on backup runs, including the WAL archive credential and target endpoints) and `restore.rs` (unbound, restore replica work or restore-health reports).
-- [ ] Releases: `versions.rs`; public `versions.rs`, `artifacts.rs` (Write on artifacts, plus Write on reporting schemas for a group-scoped registration).
-- [ ] Monitoring: `incidents.rs`, `memory.rs`, `vulnerabilities.rs`, `self_alerts.rs`; public `packages.rs`.
-- [ ] Access and settings: `audit.rs`, `identity.rs` (relying parties), public `identity.rs` (Write on identity tokens, identity grants as the second check), `sql.rs`, `homepage.rs`, `safety.rs`, `bestool.rs`.
-- [ ] Fleet query interface: `canopy-mcp/src/caller.rs` `Caller` becomes the principal with its effective permissions; each tool checks Read on the nouns it reads and the write permission MCP names; drop `AdminCheck` and the grant constants. Remove `tailnet_guard::reject_tagged_devices` in favour of refusing tailnet node and tag credentials on the operator path.
-- [ ] `commons.current_user_level` becomes `commons.current_principal`, answering the principal and its effective permissions, and an error (never narrower permissions) when the tailnet policy cannot be read.
+- [x] Fleet: `server_groups.rs`, `machines.rs`, `applications.rs`, `devices.rs`, `statuses.rs`, `healthchecks.rs`, `issues.rs`, `silenced_refs.rs`, `maintenance.rs`, `upgrade_plans.rs`, `ansible*.rs`, `tamanu_sign_in.rs`, `kubernetes_clusters.rs`; public `statuses.rs`, `machines.rs`, `applications.rs`, `tags.rs`.
+- [x] Names and certificates: `domains.rs`, `dns_names.rs`, `certificates.rs`; public `names.rs`, keeping the per-application DNS and TLS grants as the second check.
+- [x] Backups and restores: `backups.rs`, `wal_archiving.rs`, `restore_replicas.rs`, `reporting_schemas.rs`, `migration_tests.rs`, `clusters.rs`; public `backup.rs` (bound, Write on backup runs, including the WAL archive credential and target endpoints) and `restore.rs` (unbound, restore replica work or restore-health reports).
+- [x] Releases: `versions.rs`; public `versions.rs`, `artifacts.rs` (Write on artifacts, plus Write on reporting schemas for a group-scoped registration).
+- [x] Monitoring: `incidents.rs`, `memory.rs`, `vulnerabilities.rs`, `self_alerts.rs`; public `packages.rs`.
+- [x] Access and settings: `audit.rs`, `identity.rs` (relying parties), public `identity.rs` (Write on identity tokens, identity grants as the second check), `sql.rs`, `homepage.rs`, `safety.rs`, `bestool.rs`.
+- [x] Fleet query interface: `canopy-mcp/src/caller.rs` `Caller` becomes the principal with its effective permissions; each tool checks Read on the nouns it reads and the write permission MCP names; drop `AdminCheck` and the grant constants. Remove `tailnet_guard::reject_tagged_devices` in favour of refusing tailnet node and tag credentials on the operator path.
+- [x] `commons.current_user_level` becomes `commons.current_principal`, answering the principal and its effective permissions, and an error (never narrower permissions) when the tailnet policy cannot be read.
 
 ### Tailnet and machine grants
 
-- [ ] `tailnet_directory/policy.rs`: replace `level_by_policy` / `grantees_by_policy` with the caller's Canopy capability values, resolving sources per ACCGRT#resolving-policy-sources; keep `home` / `priority` for the homepage.
-- [ ] On each successful policy read, make a person principal for each covered login without one, and compute the uncovered values (excluding `home` and `priority`). Without a directory, only the default case covers anyone.
-- [ ] Machine grant conditions on group (deleted with the group), rank, cloud-hosted and managed by Ansible, re-evaluated per request.
+- [x] `tailnet_directory/policy.rs`: replace `level_by_policy` / `grantees_by_policy` with the caller's Canopy capability values, resolving sources per ACCGRT#resolving-policy-sources; keep `home` / `priority` for the homepage.
+- [x] On each successful policy read (the monitor's loop and the PM suggestions), make a person principal for each covered login without one, and compute the uncovered values (excluding `home` and `priority`). Without a directory, only the default case covers anyone.
+- [x] Machine grant conditions on group (deleted with the group), rank, cloud-hosted and managed by Ansible, re-evaluated per request.
 
 ### Guards and administration
 
