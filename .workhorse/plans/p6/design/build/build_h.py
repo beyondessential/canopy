@@ -154,10 +154,12 @@ def suspended_beside(actor, date, reason=""):
     return (status("suspended").replace('class="chip "', 'class="chip" style="margin-left:8px"')
             + cap(f"suspended by {actor}, {date}") + cap(reason))
 
-def through(*grants):
-    """Says which tailnet grants give a principal its locked roles."""
-    s = "s" if len(grants) > 1 else ""
-    return cap(f"through tailnet grant{s} " + " and ".join(grants))
+def through(*pairs):
+    """One line per role that is not plainly held directly: the tailnet grant that
+    gives it, or the date a direct holding ends. Pairs are (role, grant) or
+    (role, "until <date>")."""
+    return "".join(cap(f"{r} {how}" if how.startswith("until") else f"{r} through tailnet grant {how}")
+                   for r, how in pairs)
 
 
 def grant_held(grant):
@@ -251,20 +253,20 @@ def principals_table(added=False):
                   '<span class="sec2">none</span>', "3 minutes ago" + cap("report status"),
                   status("not authorised", "warning") + cap("3 requests refused")]))
     R.append(person("mei.tanaka", roles(EVERYONE, role("admin")), "4 minutes ago" + cap("declare maintenance")))
-    R.append(person("rahul.verma", roles(EVERYONE, role("admin", locked=True)) + through("admin"),
+    R.append(person("rahul.verma", roles(EVERYONE, role("admin", locked=True)) + through(("admin", "admin")),
                     "1 hour ago" + cap("edit role notes")))
     R.append(person("sofia.alvarez", roles(EVERYONE, role("admin")), "yesterday" + cap("edit role restore-consumer")))
     R.append(person("tomas.wiremu", roles(role("everyone", struck=True), role("admin", struck=True, locked=True))
-                    + through("admin"), "2 Nov 2026" + cap("edit role triage"), TOMAS_SUSPENDED, "off"))
-    R.append(person("priya.nair", roles(EVERYONE, role("pm", locked=True)) + through("pm"),
+                    + through(("admin", "admin")), "2 Nov 2026" + cap("edit role triage"), TOMAS_SUSPENDED, "off"))
+    R.append(person("priya.nair", roles(EVERYONE, role("pm", locked=True)) + through(("pm", "pm")),
                     "3 hours ago" + cap("edit project details")))
     R.append(person("hana.sato", roles(EVERYONE, role("pm")), "yesterday" + cap("sign in to Tamanu")))
     R.append(person("aroha.ngata", roles(EVERYONE, role("triage", locked=True), role("maintenance-planner", locked=True))
-                    + through("oncall", "harbour-maintenance"), "2 days ago" + cap("declare maintenance, harbour")))
+                    + through(("triage", "oncall"), ("maintenance-planner", "harbour-maintenance")), "2 days ago" + cap("declare maintenance, harbour")))
     R.append(person("jonas.keller", roles(EVERYONE, role("triage", locked=True), role("restore-drill"))
-                    + through("oncall"), "3 days ago" + cap("read incidents"),
+                    + through(("triage", "oncall"), ("restore-drill", "until 25 Nov 2026")), "3 days ago" + cap("read incidents"),
                     status("role ends 25 Nov 2026", "warning") + cap("restore-drill")))
-    R.append(person("lena.okafor", roles(EVERYONE, role("triage", locked=True)) + through("oncall"),
+    R.append(person("lena.okafor", roles(EVERYONE, role("triage", locked=True)) + through(("triage", "oncall")),
                     "6 Oct 2026" + cap("read versions")))
     R.append(row([name_cell("incident-triage-bot", "MCP agent"), "Bearer token",
                   roles(role("triage"), role("notes")), "8 minutes ago" + cap("write note"), ""]))
@@ -289,8 +291,8 @@ def principals_table(added=False):
              roles(role("fleet-machine")), "2 minutes ago" + cap("report status"),
              status("new key", "warning") + cap("2 hours ago")]),
         row([name_cell("backup-runner-syd", "Fleet machine, tamanu-prod"), "Enrolled key",
-             roles(role("fleet-machine"), role("sso-backup-runner")),
-             "9 minutes ago" + cap("request identity token"), status("role ends 9 Jan 2027") + cap("sso-backup-runner")]),
+             roles(role("fleet-machine"), role("sso-backup-runner")) + through(("sso-backup-runner", "until 9 Jan 2027")),
+             "9 minutes ago" + cap("request identity token"), ""]),
         row([name_cell("tamanu-prod-web-1", "Fleet machine, tamanu-prod"), "Enrolled key",
              roles(role("fleet-machine"), role("dns-and-tls")),
              "1 minute ago" + cap("report status"), ""]),
