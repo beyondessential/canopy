@@ -4,7 +4,7 @@ id: BKO
 
 # Operator backup control
 
-These requirements apply to an operator's control of a group's backups: the group's backup configuration and its lifecycle, schedules and retention, each machine's participation, on-demand backups and maintenance, restore windows, and the backup status the operator interface presents.
+These requirements apply to an operator's control of a group's backups: the group's backup configuration and its lifecycle, schedules and retention, each machine's participation and WAL archiving, on-demand backups and maintenance, restore windows, and the backup status the operator interface presents.
 
 ## Terminology
 
@@ -19,6 +19,10 @@ The rule that decides when a machine's backup of one [backup type](../public-ser
 ### Restore window
 
 A span of time during which a machine may obtain credentials to restore from its group's repository.
+
+### Archiving schedule
+
+The schedule a machine's backups of a [base backup](../public-server/backup.md#base-backup) type follow while its clusters of that type archive WAL.
 
 ## Access
 
@@ -185,16 +189,37 @@ For an expression with `H`, Canopy MUST open each due window at the firing.
 
 Canopy MUST decide whether a backup is due from the machine's schedule as it stands.
 Canopy MUST record the moment each machine's schedule for a type took effect.
-That moment is the latest at which a change at any layer altered the schedule the machine resolves to, or at which the timezone the schedule is read in changed, a change in the timezone the machine reports included.
+That moment is the latest at which a change at any layer altered the schedule the machine resolves to, at which the machine moved between its ordinary and its archiving schedule, or at which the timezone the schedule is read in changed, a change in the timezone the machine reports included.
 A machine that reports another name for the zone its schedule was read in, or one unrecognised name in place of another, has not changed its timezone.
 A firing from before that moment MUST NOT open a due window.
 A change of schedule MUST NOT affect a run already in progress.
+
+### While WAL is archived
+
+A machine and a backup type that is the base backup type of a cluster the machine reports (see [BAK](../public-server/backup.md#archivable-clusters)) also have an archiving schedule, resolved through its own machine, group and fleet-wide layers as the ordinary schedule is.
+Where no fleet-wide archiving schedule is set for a type, the fleet-wide default MUST be an interval of one week.
+
+Canopy MUST resolve a machine's schedule for a type from the archiving schedule while every cluster of that base backup type on the machine reports `archiving` and none of their archives has stalled (see [BKJ](../jobs/backup.md#wal-archive-signals)), and from the ordinary schedule at any other time.
+An override of the ordinary schedule MUST NOT apply while the archiving schedule does, at any layer, and an override of the archiving schedule MUST NOT apply at any other time.
+Wherever the operator interface presents a machine's schedule, it MUST name whether the schedule is the ordinary or the archiving one, as well as the layer it comes from.
+
+> [!NOTE]
+> An ordinary override is chosen for base backups that are a machine's only recovery points, so it is usually more frequent than a machine with continuous WAL needs. Carrying it over would keep an archiving machine on base backups its archive makes unnecessary.
+
+For a cluster reporting `archiving`, Canopy MUST make its base backup type due at once, whatever the schedule, when the cluster first reports `archiving`, when its archive stalls, when inspection finds a gap in its archive that none of its base backups follows (see [BKJ](../jobs/backup.md#wal-archive-inspection)), and when the cluster reports a timeline it has not reported before.
+The type MUST stay due until a backup of it succeeds with a snapshot moment after that event.
+While the archive is stalled, the type MUST also be due once a day has passed since the snapshot moment of its latest successful backup, where its schedule would leave it longer.
+Canopy MUST NOT make a manual-only type due on any of these.
+
+> [!NOTE]
+> An archive recovers only from a base backup taken once it holds WAL, so a new archive, the one a major upgrade starts among them, recovers to no point in time until its first. While an archive is stalled, the WAL written since its last archived segment is held only on the machine. A gap is WAL that never reached the archive, and point-in-time recovery cannot cross it. A new timeline means the cluster was restored or promoted.
 
 ### Editing schedules
 
 The operator interface SHOULD offer the fleet-wide default for editing on the backup defaults settings page, and a group's override on the group's backup view.
 The operator interface SHOULD offer a machine's override for editing both beside the machine's participation on the group's backup view and on the machine's own page.
 Each place a schedule is edited MUST offer all three kinds.
+The operator interface SHOULD offer a type's archiving schedule for editing beside its ordinary schedule at each layer.
 Each place a machine's override is edited MUST present the schedule the machine inherits when it has no override.
 
 While a cron expression is being edited, the operator interface MUST present the next few firings the expression produces, each in the zone it is read in and with `H` resolved.
@@ -212,6 +237,7 @@ The operator interface MUST present a manual-only type as manual.
 Every pairing of a group and a backup type has one retention policy.
 Canopy MUST take that policy from the override set for the group and type, otherwise from the fleet-wide default for the type.
 Canopy MUST NOT hold a retention policy against a machine.
+A group's retention policy for a type MUST also bound how long the WAL archives of that base backup type are kept (see [BKJ](../jobs/backup.md#wal-archive-maintenance)).
 
 > [!NOTE]
 > The machines of a group share one repository, so a retention policy applies to all of them.
@@ -248,6 +274,28 @@ The effect of a restore window on a machine agent is defined by [BAK](../public-
 Canopy MUST record the operator who opened a restore window.
 The operator interface MUST present the moment an open restore window closes, on the group's backup view and on the machine's own page.
 Wherever the operator interface presents a restore window, it MUST present an expired one as closed.
+
+## WAL archiving
+
+Canopy MUST resolve whether WAL archiving is switched on for a machine as the machine's setting where one is set, otherwise its group's setting, otherwise the fleet-wide default, which is off.
+Canopy MUST offer an administrator to set and to clear each of the three layers independently of the others.
+Canopy MUST keep a machine's setting with the machine when the machine moves to another group.
+Canopy MUST record every setting and every clearing of a layer, with the operator who made it and the time.
+Canopy MUST refuse a machine setting of on for a machine that reports no cluster able to archive.
+
+The operator interface SHOULD offer the fleet-wide default on the backup defaults settings page, a group's setting on the group's backup view, and a machine's setting both beside the machine's participation on the group's backup view and on the machine's own page.
+Wherever the operator interface presents the switch, it MUST name the layer the switch comes from.
+
+Which clusters are asked to archive is defined by [BAK](../public-server/backup.md#enabling-archiving).
+Beside the switch, the operator interface MUST present each cluster's reported state, and for a cluster that is switched on but not asked to archive, the reason: that it reports itself not ready, with its reason, that the machine does not participate in its base backup type, or that the group's backup configuration is not ready.
+
+For each WAL archive, current or not, the machine's own page and the group's backup view MUST present, from Canopy's inspection of it (see [BKJ](../jobs/backup.md#wal-archive-inspection)):
+
+- the ranges of time it can recover to, and the window they span;
+- each gap, as the stretch of time it covers;
+- how long since its newest segment landed;
+- its size;
+- for a current archive, its timeline, and how far the cluster has written WAL against what it last archived, as it reported them.
 
 ## Status
 

@@ -207,7 +207,7 @@ pub async fn backups_due_now_for_machine(
 ///
 /// `archives` are the machine's current archives when the push has just
 /// written them, so neither answer reads them again.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 // spec: BAK#enabling-archiving
 pub async fn push_answer_for_machine(
 	db: &mut AsyncPgConnection,
@@ -294,7 +294,7 @@ async fn backups_due(
 /// whatever the schedule: an event since the latest success (the cluster
 /// starting to archive, stalling, a new timeline, or a gap no base backup
 /// follows), or a stall with the latest success a day old.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 pub fn archive_wants_base_backup(
 	archives: &[WalArchive],
 	group_id: Uuid,
@@ -1195,7 +1195,7 @@ mod tests {
 		}
 	}
 
-	// spec: BKO#when-a-backup-is-due
+	// spec: BKO#due-backups
 	#[test]
 	fn an_event_since_the_latest_success_makes_the_base_type_due() {
 		let group = Uuid::new_v4();
@@ -1239,7 +1239,7 @@ mod tests {
 		assert!(!wants(&waiting, None), "not archiving");
 	}
 
-	// spec: BKO#when-a-backup-is-due
+	// spec: BKO#due-backups
 	#[test]
 	fn a_stalled_archive_makes_the_base_type_due_daily() {
 		let group = Uuid::new_v4();

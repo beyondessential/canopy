@@ -280,7 +280,7 @@ pub async fn groups_due_for_inspection(
 /// Inspect every archive in a group's storage, and make a base backup due for
 /// each archiving cluster whose newest gap no base backup follows.
 // spec: BKJ#inspection
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) -> Result<()> {
 	let archives = WalArchive::list_for_group(&mut *db(worker).await?, config.group_id)
 		.await
@@ -311,7 +311,7 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 /// Inspect one archive: record what its storage holds, and make a base backup
 /// due where its newest gap no base backup follows.
 // spec: BKJ#inspection
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 async fn inspect_archive(
 	worker: &Worker,
 	config: &ServerGroupBackupConfig,

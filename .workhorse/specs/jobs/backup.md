@@ -4,7 +4,7 @@ id: BKJ
 
 # Backup control plane
 
-These requirements apply to the backup work Canopy does with no device and no operator asking: repository maintenance, passphrase rotation, inspection, the preflight of its own access to storage, housekeeping of the data devices report, and the detection and alerting that turn the results into issues.
+These requirements apply to the backup work Canopy does with no device and no operator asking: repository and WAL archive maintenance, passphrase rotation, inspection, the preflight of its own access to storage, housekeeping of the data devices report, and the detection and alerting that turn the results into issues.
 
 ## Terminology
 
@@ -15,6 +15,14 @@ A condition Canopy detects about a machine's or a group's backups and raises as 
 ### Snapshot source
 
 The origin a repository files a machine's snapshots of one [backup type](../public-server/backup.md#backup-type) under.
+
+### Segment
+
+One file of a postgres cluster's WAL, named by its timeline and its place in the log.
+
+### Gap
+
+A run of segments that replay through a [WAL archive](../public-server/backup.md#wal-archive) needs and the archive does not hold.
 
 ## Group interlock
 
@@ -32,6 +40,21 @@ Maintenance MUST disable any repository-level object-lock retention mode the rep
 
 Where an administrator has requested a one-off full maintenance run for a group (see [BKO](../private-server/backup.md#participation-and-on-demand)), Canopy MUST run it at the group's next opportunity, ahead of the group's place in the cadence.
 A requested run MUST remain subject to the [group interlock](#group-interlock).
+
+### WAL archive maintenance
+
+Maintenance MUST keep each of the group's WAL archives to what its [base backups](../public-server/backup.md#base-backup) need.
+For an archive with a retained base backup, maintenance MUST delete every segment before the one holding where replay from the oldest retained base backup starts, and every timeline history file of a timeline before that base backup's timeline.
+Maintenance MUST decide which segments come before that point by their WAL position, not by when they were uploaded.
+Maintenance MUST NOT delete an object it does not recognise as a segment, a partial segment, a backup history file or a timeline history file.
+
+Maintenance MUST delete an archive with no retained base backup whole, its record with it, except where its cluster is reporting `archiving`, or where the repository has not been inspected since the group's newest successful backup.
+
+> [!NOTE]
+> A base backup taken since the last inspection is in no inventory, so an archive read from an inventory older than the group's newest backup looks as though it has no base backups at all, and deleting it would take the WAL that backup needs.
+> A segment uploaded late, after an outage, holds WAL no newer than its position says.
+
+An archive's objects hold the bucket's object-lock retention from when they were written, as the repository's own objects do.
 
 ## Passphrase rotation
 
@@ -54,8 +77,9 @@ Canopy MUST stop treating a rotation as in progress 15 minutes after it began.
 
 ## Recovery escrow
 
-Canopy MUST escrow (see [ESC](escrow.md)) each group's passphrase and repository coordinates, and the group, machine, backup configuration, schedule and capability records that frame them.
-The schedules escrowed MUST include the fleet-wide defaults, the group overrides and the machine overrides (see [BKO](../private-server/backup.md#scheduling)).
+Canopy MUST escrow (see [ESC](escrow.md)) each group's passphrase and repository coordinates, and the group, machine, backup configuration, schedule, WAL archiving switch and capability records that frame them.
+The schedules escrowed MUST include the fleet-wide defaults, the group overrides and the machine overrides of both the ordinary and the archiving schedules (see [BKO](../private-server/backup.md#scheduling)).
+The WAL archiving switch escrowed MUST include its fleet-wide, group and machine layers (see [BKO](../private-server/backup.md#wal-archiving)).
 
 ## Inspection
 
@@ -72,6 +96,27 @@ An inspection MUST record the repository's logical size, its physical size, and 
 An inspection MUST record each snapshot's logical size, and MUST match each snapshot to the run that produced it by snapshot identifier.
 Where a run reported no size, Canopy MUST use the recorded size of its snapshot in its place.
 Canopy MUST record a snapshot's size once, and MUST NOT change it afterwards.
+
+### WAL archive inspection
+
+Canopy MUST inspect each current WAL archive from the storage directly, independently of what the machine agent reports, at least once a day.
+Canopy MUST inspect an archive after each inspection of its group's repository, and MUST inspect it on its own cadence while that inspection is failing or backing off.
+One archive that cannot be read MUST NOT stop the inspection of the group's others.
+
+An inspection MUST list the archive whole and classify each object by barman's WAL layout.
+Only a full segment under a compression Canopy can read counts as held; a partial segment, a backup history file and an object Canopy does not recognise MUST NOT fill a gap.
+
+An inspection MUST take as the archive's base backups the retained snapshots of its base backup type from the archive's own machine whose tags name the archive's cluster and where replay from them starts (see [BAK](../public-server/backup.md#base-backups)).
+
+An inspection MUST follow replay through the archive from the oldest segment it holds to the archive's latest timeline, along the history of the timelines between, and MUST record each gap it meets, with the stretch of time between the uploads of the segments either side of it.
+An inspection MUST follow replay the same way from each base backup, to the end of the base backup's own timeline where that timeline is not on the path to the latest one.
+A base backup recovers from its snapshot moment to the upload of the last segment its replay reaches without a gap, and the archive's recoverable ranges are those of its base backups, merged.
+An archive's newest gap is one no base backup follows unless some base backup replays without a gap to the archive's newest segment on its latest timeline.
+
+An inspection MUST record the archive's size, its newest segment, the runs of segments it holds on each timeline, its gaps and its recoverable ranges.
+
+> [!NOTE]
+> After a promotion, postgres reads the segment holding the switch point from the new timeline, and the old timeline's copy of it is archived only as a partial segment, so a gap is found by following the timelines' history rather than by comparing neighbouring names on one timeline.
 
 ## Upstream preflight
 
@@ -147,6 +192,26 @@ Canopy MUST compare the two sizes only where both are known and neither is zero.
 Canopy MUST raise maintenance-overdue for a group that has had no successful maintenance run for eight days.
 Canopy MUST raise maintenance-failed for a group whose most recently finished maintenance run failed.
 
+### WAL archive signals
+
+Canopy MUST raise wal-stalled for a cluster reporting `archiving` that has held a completed segment it has not archived for more than twelve hours, by the positions it reports (see [BAK](../public-server/backup.md#archivable-clusters)).
+The segment a cluster is writing MUST NOT count as unarchived.
+A stall ends when the cluster reports every segment it has completed as archived.
+Canopy MUST NOT raise wal-stalled for a machine that has stopped reporting; that machine is left to staleness.
+
+Canopy MUST raise wal-gap for an archive whose newest gap none of its base backups follows.
+wal-gap MUST clear once a base backup follows the gap, and Canopy MUST NOT raise it for an older gap.
+
+> [!NOTE]
+> The base backups before a gap still restore, and an older gap is presented with the archive (see [BKO](../private-server/backup.md#wal-archiving)).
+
+Canopy MUST raise wal-reconcile for a cluster that reported archiving a segment which an inspection of its archive taken after that report does not find.
+Canopy MUST NOT reach a wal-reconcile verdict from an inspection taken before the report it would contradict.
+
+Canopy MUST raise wal-pending for a cluster on a machine whose WAL archiving switch is on (see [BKO](../private-server/backup.md#wal-archiving)) that has reported itself `not-ready` or `waiting-restart` for more than a day.
+
+Canopy MUST raise each WAL archive signal as one check per machine, with each of the machine's archives an instance, keyed by its system identifier and named by its base backup type.
+
 ## Alerting
 
 Canopy MUST raise each signal as the check the table names, under the `canopy` check source, against the target the table gives, with the default ceiling and default escalation the table gives (see [CHK](../monitoring/checks.md#policy)).
@@ -161,6 +226,10 @@ Canopy MUST raise each signal as the check the table names, under the `canopy` c
 | size-discrepancy | `backup-reconcile-size-mismatch` | machine | warning | no |
 | maintenance-overdue | `backup-maintenance-stale` | group | warning | no |
 | maintenance-failed | `backup-maintenance-error` | group | warning | no |
+| wal-stalled | `backup-wal-stalled` | machine | warning | no |
+| wal-gap | `backup-wal-gap` | machine | warning | no |
+| wal-reconcile | `backup-wal-reconcile` | machine | warning | no |
+| wal-pending | `backup-wal-pending` | machine | warning | no |
 | repository corruption | `backup-corruption` | group | failed | yes |
 | a rotation that left the repository openable by neither passphrase | `backup-rotation-broken` | group | failed | yes |
 | Canopy's own identity not resolving | `preflight-identity` | the Canopy instance, as a [self-alert](../private-server/self-alerts.md) | warning | no |

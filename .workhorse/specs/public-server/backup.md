@@ -4,7 +4,7 @@ id: BAK
 
 # Device backups
 
-These requirements apply to the endpoints of the backup API, the section of the Canopy API for backups and their restoration, through which a [machine agent](../overview.md#machine-agent) registers the backups it can run, obtains short-lived credentials and the repository coordinates for a run, reports the run's progress, and reports its outcome.
+These requirements apply to the endpoints of the backup API, the section of the Canopy API for backups and their restoration, through which a [machine agent](../overview.md#machine-agent) registers the backups it can run, obtains short-lived credentials and the repository coordinates for a run, reports the run's progress, reports its outcome, and archives a postgres cluster's write-ahead log (WAL) between runs.
 
 ## Terminology
 
@@ -23,6 +23,18 @@ One attempt at a backup or a restore of one backup type on one machine, named by
 ### Snapshot moment
 
 The moment a run froze the data it backs up, as distinct from the moment the run finished uploading and the moment Canopy received its report.
+
+### WAL archive
+
+The continuous copy of one postgres cluster's WAL in its group's backup storage, named by the cluster's system identifier and held under the [archive destination](#archive-destination) of the machine the cluster runs on.
+
+### Archive destination
+
+The key prefix `barman/<machine id>/` in a group's bucket, beneath which the WAL archives of one machine are written.
+
+### Base backup
+
+A run of a cluster's base backup type, the backup type whose snapshots the cluster is restored from before replay through its WAL archive.
 
 ## Authentication and resolution
 
@@ -65,6 +77,7 @@ A machine agent requests credentials for a backup type and a purpose with `POST 
 | `type` | string | yes | the backup type the credentials are for |
 | `purpose` | `backup` or `restore` | no | the purpose the credentials are for, `backup` when absent |
 | `run_id` | UUID | no | the run identifier the machine agent minted for the run |
+| `archive` | object | no | for the `restore` purpose, the WAL archive the restore reads, as [Archive reads](#archive-reads) defines |
 
 Canopy MUST answer a request it accepts with status 200 and credentials in the AWS `credential_process` output format.
 
@@ -88,6 +101,13 @@ The session policy MUST grant these actions and no others.
 | `restore` | `s3:GetObject` | `s3:GetBucketLocation` | `s3:ListBucket` |
 
 Credentials for either purpose MUST NOT permit deleting an object version, bypassing or changing an object's retention, or changing the bucket's object-lock configuration.
+
+The session policy for either purpose MUST deny every object action on keys under `barman/`, and MUST deny `s3:ListBucket` for a requested prefix under `barman/`, whatever the group's prefix.
+A restore reads a WAL archive only through credentials that name it (see [Archive reads](#archive-reads)).
+
+> [!NOTE]
+> The denials matter where a group's prefix is empty, which would otherwise extend the grant to every archive destination in the bucket.
+> A listing is confined by the prefix it asks for rather than by the keys it returns, so where a group's prefix is empty, a listing of the bucket root returns the key names under every archive destination, though not their contents.
 
 > [!NOTE]
 > A repository client writes and removes its own metadata, so the backup purpose carries a delete.
@@ -115,6 +135,25 @@ Credentials issued while the window was open stay valid until they expire.
 
 > [!NOTE]
 > Credentials for the `restore` purpose read the group's entire backup history, the backups of every machine in the group among them.
+
+### Archive reads
+
+A restore that replays WAL names the archive it reads in `archive`.
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `machine_id` | UUID | yes | the machine whose archive it is |
+| `system_identifier` | string | yes | the cluster's postgres system identifier, in decimal |
+
+Canopy MUST refuse `archive` on a request for the `backup` purpose.
+Canopy MUST refuse an `archive` that names no WAL archive Canopy holds in the machine's group.
+A restore MAY name the archive of another machine in its group.
+
+For a restore naming an archive, the session policy MUST grant these actions and no others: `s3:GetObject` on objects under `barman/<machine id>/<system identifier>/`, `s3:GetBucketLocation` on the bucket, and `s3:ListBucket` for keys under that prefix.
+Canopy MUST apply the restore window to a restore naming an archive as to any other.
+
+> [!NOTE]
+> A replacement for a machine restores from that machine's archive, so the archive named may be another machine's.
 
 ## Target
 
@@ -226,6 +265,131 @@ A machine agent MUST NOT abandon a run because a progress report was refused.
 Where a run's report omits `bytes_uploaded` or an object-storage traffic counter that the run's progress series carries, Canopy MUST record the last value in the series for it.
 A figure the run's report supplies MUST stand over the progress series.
 
+## WAL archiving
+
+### Archivable clusters
+
+The machine agent that runs backups reports in `wal_archives` on each status push (see [STA](statuses.md#push)) every postgres cluster on its machine able to archive WAL.
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `system_identifier` | string | yes | the cluster's postgres system identifier, in decimal |
+| `base_backup_type` | string | yes | the [base backup](#base-backup) type of the cluster |
+| `major_version` | integer | yes | the cluster's postgres major version |
+| `segment_size` | integer | no | the cluster's WAL segment size in bytes, 16 MiB when absent |
+| `state` | `not-ready`, `ready`, `waiting-restart` or `archiving` | yes | where the cluster stands with archiving |
+| `not_ready_reason` | string | no | why the cluster cannot archive, for `not-ready` |
+| `timeline` | integer | no | the cluster's current timeline |
+| `written_lsn` | string | no | how far the cluster has written WAL, as postgres prints a WAL position |
+| `writing_segment` | string | no | the name of the WAL segment the cluster is writing |
+| `last_archived_segment` | string | no | the name of the last WAL segment the cluster archived |
+| `last_archived_at` | RFC 3339 timestamp | no | when the cluster archived `last_archived_segment` |
+
+| state | meaning |
+| --- | --- |
+| `not-ready` | the cluster's settings prevent archiving, and the machine agent does not change them itself |
+| `ready` | the cluster can archive and has not been asked to |
+| `waiting-restart` | the cluster has been asked to archive, and archiving takes effect at postgres's next restart |
+| `archiving` | every segment the cluster completes is sent to its WAL archive |
+
+A machine agent MUST report `timeline`, `written_lsn`, `writing_segment`, `last_archived_segment` and `last_archived_at` for a cluster that is `waiting-restart` or `archiving`.
+The list is the machine's whole set of archivable clusters: a cluster left out of a later list is no longer archivable.
+Canopy MUST leave the set as it stands on a push that carries no `wal_archives`.
+
+Canopy MUST refuse the push, with status 400, where `wal_archives` names a cluster twice, carries a system identifier that is not a decimal number, a segment name that is not a WAL segment name, or a segment size that is not a power of two from 1 MiB to 1 GiB.
+Canopy MUST ignore a member of a cluster that the table does not define.
+
+> [!NOTE]
+> The machine agent upgrades on its own cadence, so a newer one reports members a Canopy instance yet to upgrade has never seen. Refusing those would cost the machine its whole push, its health checks among it.
+
+Canopy MUST keep a record of each WAL archive by group, machine and system identifier, holding its base backup type, postgres major version, when it was first and last reported, and the latest state and positions reported for it.
+An archive the machine no longer reports is no longer current, and Canopy MUST keep its record while any object it archived is retained (see [BKJ](../jobs/backup.md#wal-archive-maintenance)).
+A machine that moves to another group starts a new archive in that group's storage, and its archive in the previous group is no longer current.
+
+> [!NOTE]
+> A cluster's system identifier is set when the cluster is created and kept across physical restores, replicas and promotions, so a restored cluster continues its archive on a new timeline. A major upgrade creates a cluster with a new identifier, so a machine holds a new archive after each upgrade.
+
+### Base backups
+
+A machine agent MUST tag the snapshot of every base backup with where replay from it starts.
+
+| tag | value |
+| --- | --- |
+| `pg-system-identifier` | the cluster's system identifier, in decimal |
+| `pg-timeline` | the timeline the backup was taken on, in decimal |
+| `pg-wal-start` | the WAL position replay from the backup starts at, as postgres prints a WAL position |
+| `pg-wal-segment-size` | the cluster's WAL segment size in bytes, in decimal |
+
+Canopy MUST treat a snapshot lacking any of the four tags, or carrying one that does not parse, as belonging to no WAL archive.
+Such a snapshot restores as the moment it was taken, and no later point in time is recoverable from it.
+
+> [!NOTE]
+> An archive is read from base backups that may be weeks old, so where replay starts travels with each snapshot rather than with the status push.
+
+### Enabling archiving
+
+The response to a status push from `alertd` names, in `wal_archive`, the system identifiers of the machine's clusters that are to archive (see [STA](statuses.md#response)).
+Canopy MUST name a cluster exactly while all of these hold:
+
+- the group's backup configuration is ready;
+- the machine's WAL archiving switch is on (see [BKO](../private-server/backup.md#wal-archiving));
+- the cluster's base backup type is an enabled capability of the machine;
+- the cluster last reported itself `ready`, `waiting-restart` or `archiving`.
+
+A machine agent MUST archive a cluster's WAL while Canopy names it, and MUST stop once a response leaves it out.
+
+> [!NOTE]
+> An archive recovers only from its base backups, so a cluster whose base backups are not taken gains nothing from archiving.
+
+Canopy MUST act on the state a cluster reports, not on what it asked for: the archiving schedule (see [BKO](../private-server/backup.md#while-wal-is-archived)) and the archive's health signals (see [BKJ](../jobs/backup.md#wal-archive-signals)) MUST start only once the cluster reports `archiving`.
+
+### Archive credentials
+
+A machine agent requests credentials for archiving with `POST /wal-archive-credentials`.
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `type` | string | yes | the base backup type of the cluster to archive |
+
+Canopy MUST answer a request it accepts with status 200 and credentials in the format [Credentials](#credentials) defines, issued as that section requires.
+Canopy MUST refuse the request unless a cluster of that base backup type is named to archive on the machine.
+
+The session policy MUST grant these actions and no others:
+
+| on objects under the machine's archive destination | on the bucket | on the bucket, for keys under the machine's archive destination |
+| --- | --- | --- |
+| `s3:GetObject`, `s3:PutObject`, `s3:AbortMultipartUpload`, `s3:ListMultipartUploadParts` | `s3:GetBucketLocation` | `s3:ListBucket`, `s3:ListBucketMultipartUploads` |
+
+Canopy MUST record each archive issuance as one for archiving, and MUST NOT count it against a rotation of the group's passphrase or pair it with a run.
+
+> [!NOTE]
+> A machine holds archive credentials continuously and reports no run for them, so counting them as backup issuances would hold every rotation back.
+
+### Archive target
+
+A machine agent fetches where WAL is archived with `GET /wal-archive-target`.
+
+| query parameter | required | meaning |
+| --- | --- | --- |
+| `machine_id` | with `system_identifier` | the machine whose archive a restore reads |
+| `system_identifier` | with `machine_id` | the system identifier of the cluster whose archive a restore reads |
+
+Canopy MUST answer a request it accepts with status 200 and the target.
+
+| member | type | meaning |
+| --- | --- | --- |
+| `storage` | string | the kind of storage, always `s3` |
+| `bucket` | string | the group's bucket |
+| `prefix` | string | the archive destination, `barman/<machine id>/` |
+| `region` | string | the bucket's region, or the Canopy instance's own region where the backup configuration records none |
+
+Without parameters, the target is the machine's own archive destination, and Canopy MUST refuse it while no cluster is named to archive on the machine.
+With both parameters, the target is the destination of the archive they name, and Canopy MUST refuse it as it refuses an [archive read](#archive-reads) that names that archive.
+Canopy MUST refuse a request carrying only one of the two parameters.
+Canopy MUST refuse the target until the group's backup configuration is ready, and while a rotation of the group's passphrase is in progress.
+
+Beneath the destination, a machine agent MUST write and read barman's WAL layout, with the cluster's system identifier as barman's server name.
+
 ## Failure contract
 
 Canopy MUST answer each refusal with the status the table gives, and a problem details body whose `type` is the one the table gives.
@@ -238,8 +402,14 @@ Canopy MUST answer each refusal with the status the table gives, and a problem d
 | 409 | `/errors/conflict` | the type is neither an enabled capability nor queued, for the `backup` purpose | `/backup-credentials` |
 | 409 | `/errors/conflict` | the machine's restore window is not open, for the `restore` purpose | `/backup-credentials` |
 | 409 | `/errors/conflict` | the run identifier is already recorded | `/backup-report` |
+| 409 | `/errors/conflict` | the group has no backup configuration, or one that is not ready | `/wal-archive-credentials`, `/wal-archive-target` |
+| 409 | `/errors/conflict` | no cluster of the type is named to archive on the machine | `/wal-archive-credentials` |
+| 409 | `/errors/conflict` | no cluster is named to archive on the machine, for a target without parameters | `/wal-archive-target` |
+| 409 | `/errors/conflict` | the machine's restore window is not open, or the named archive is not held in the machine's group | `/backup-credentials` naming an archive, `/wal-archive-target` with parameters |
+| 400 | `/errors/bad-request` | `archive` named on a request for the `backup` purpose | `/backup-credentials` |
+| 400 | `/errors/bad-request` | only one of `machine_id` and `system_identifier` given | `/wal-archive-target` |
 | 429 | `/errors/rate-limited` | the device is reporting progress faster than Canopy accepts | `/backup-progress` |
-| 502 | `/errors/upstream` | the credential issuer or the secret store is unavailable or not configured | `/backup-credentials`, `/backup-target` |
-| 503 | `/errors/backup-rotation-in-progress` | a rotation of the group's passphrase is in progress | `/backup-credentials`, `/backup-target` |
+| 502 | `/errors/upstream` | the credential issuer or the secret store is unavailable or not configured | `/backup-credentials`, `/backup-target`, `/wal-archive-credentials` |
+| 503 | `/errors/backup-rotation-in-progress` | a rotation of the group's passphrase is in progress | `/backup-credentials`, `/backup-target`, `/wal-archive-credentials`, `/wal-archive-target` |
 
 A machine agent refused with status 503 SHOULD retry the request.

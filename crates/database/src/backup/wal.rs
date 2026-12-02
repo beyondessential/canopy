@@ -469,7 +469,7 @@ pub fn segment_size(bytes: Option<i64>) -> SegmentSize {
 /// - The base backup type becomes due at once when the cluster starts
 ///   archiving, when it stalls, and when it reports a timeline it has not
 ///   reported before.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 // spec: BKJ#detection
 pub fn advance(
 	prev: Option<(&Tracking, ArchiveState)>,
