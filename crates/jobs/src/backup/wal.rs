@@ -313,9 +313,13 @@ pub async fn groups_due_for_inspection(
 // spec: BKO#due-backups
 pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) -> Result<()> {
 	let mut conn = db(worker).await?;
-	let archives = WalArchive::list_for_group(&mut conn, config.group_id)
+	let now = Timestamp::now();
+	let archives: Vec<WalArchive> = WalArchive::list_for_group(&mut conn, config.group_id)
 		.await
-		.map_err(|e| anyhow::anyhow!(e))?;
+		.map_err(|e| anyhow::anyhow!(e))?
+		.into_iter()
+		.filter(|a| needs_inspection(a.current, a.inspected_at, now))
+		.collect();
 	if archives.is_empty() {
 		return Ok(());
 	}
@@ -350,6 +354,22 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 		"WAL archive inspection complete",
 	);
 	outcomes.into_result()
+}
+
+/// Whether a pass over the group inspects this archive.
+///
+/// A current archive is, every pass, since its cluster is writing to it. One
+/// no longer current receives no WAL, so its listing changes only as retention
+/// prunes it and its recoverable ranges only as its base backups expire: a
+/// day between its inspections loses nothing, where listing it after every
+/// repository inspection would re-read a year of WAL each time.
+// spec: BKJ#wal-archive-inspection
+fn needs_inspection(current: bool, inspected_at: Option<Timestamp>, now: Timestamp) -> bool {
+	current
+		|| inspected_at.is_none_or(|at| {
+			jiff::SignedDuration::try_from(INSPECT_EVERY)
+				.is_ok_and(|every| now.duration_since(at) >= every)
+		})
 }
 
 /// Inspect one archive: record what its storage holds, and make a base backup
@@ -771,6 +791,20 @@ mod tests {
 			Disposal::Keep,
 			"an archive no inspection ever found a base backup for may have tags that never read"
 		);
+	}
+
+	/// A current archive is inspected every pass; one no longer current, at
+	/// most daily.
+	// spec: BKJ#wal-archive-inspection
+	#[test]
+	fn an_archive_no_longer_current_is_inspected_at_most_daily() {
+		let now = ts("2026-12-02T12:00:00Z");
+		let recently = Some(ts("2026-12-02T06:00:00Z"));
+		let yesterday = Some(ts("2026-12-01T11:00:00Z"));
+		assert!(needs_inspection(true, recently, now));
+		assert!(needs_inspection(false, None, now));
+		assert!(!needs_inspection(false, recently, now));
+		assert!(needs_inspection(false, yesterday, now));
 	}
 
 	#[test]

@@ -103,7 +103,8 @@ Canopy MUST record a snapshot's size once, and MUST NOT change it afterwards.
 ### WAL archive inspection
 
 Canopy MUST inspect each current WAL archive from the storage directly, independently of what the machine agent reports, at least once a day.
-Canopy MUST inspect an archive after each inspection of its group's repository, and MUST inspect it on its own cadence while that inspection is failing or backing off.
+Canopy MUST inspect a current archive after each inspection of its group's repository, and on its own cadence while that inspection is failing or backing off.
+Canopy MUST inspect an archive that is no longer current at least once a day, and SHOULD NOT inspect it more often.
 One archive that cannot be read MUST NOT stop the inspection of the group's others, and a pass in which any archive failed MUST be treated as failed, so its retries are backed off rather than repeated each time the group is found due.
 
 An inspection MUST list the archive whole and classify each object by barman's WAL layout.
