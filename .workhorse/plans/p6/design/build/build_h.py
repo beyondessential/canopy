@@ -741,9 +741,10 @@ def grants_page():
 page("h-grants.html", "Tailnet grants, with one suspended and two uncovered values", "Tailnet grants", grants_page())
 
 
-def grant_role_row(name, scope):
+def grant_role_row(name):
+    # A grant gives a role whole: the chip's scope is the role's own, set on its rows.
     return ('<div class="rolerow">'
-            + field("Role", role(name), 280, caret=True) + field("Scope", scope, 220, caret=True)
+            + field("Role", role(name), 280, caret=True)
             + f'<span class="iconbtn" style="margin-top:2px">{svg("del")}</span></div>')
 
 
@@ -761,7 +762,7 @@ def grant_edit(name, rows):
 
 
 page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tailnet grants", grants_page(),
-     grant_edit("harbour-maintenance", grant_role_row("maintenance-planner", "Group harbour")))
+     grant_edit("harbour-maintenance", grant_role_row("maintenance-planner")))
 
 
 # ---- h-self-confirm ------------------------------------------------------

@@ -4,7 +4,7 @@ Rigour: Standard. Round cap 6. Stop rule: two clean rounds, the second by fresh 
 
 ## Where the run is
 
-Step 2, direction H. Design loop 4 rebuilt H for principals, roles and tailnet grants, and its round 1 of fresh eyes is fixed except one model question: where scope lives. Round 1 was not clean, so round 2 runs once that is settled. The card has no specs and no build, so Step 3 waits on an implementation.
+Step 2, direction H. Design loop 4 rebuilt H for principals, roles and tailnet grants, and its round 1 of fresh eyes is fixed, including where scope lives (on a role's rows only). Round 1 was not clean, so round 2 runs next. The card has no specs and no build, so Step 3 waits on an implementation.
 
 ## Step 0 — does the card need design
 
@@ -124,7 +124,7 @@ Five critics, as in round 3, against `shots/r4/` and text extracts. Filed as 32 
 - Grants: a contains example among uncovered values, keys Canopy reads for itself (`home`) kept out of them, Delete beside Suspend, and a suspended grant says how many it would reach if resumed.
 - Roles: seeded holdings read as direct, the matrix can write Tamanu sign-in, and the self-reduction check is titled by what is lost.
 - Skipped as wrong: findings that read today as 2 Dec, two that would revert round 3 fixes, a placement already decided, and a caret already present.
-- Left for the user: a grant sets its own scope on a role that already carries scopes, and a direct holding has none.
+- Where scope lives went to the user, who put it on a role's rows only (see the taste ledger); the grant modal lost its Scope field.
 
 Round 1 is not clean and does not count towards the stop rule.
 
@@ -168,6 +168,7 @@ Round 1 is not clean and does not count towards the stop rule.
 | Nobody drops their own access by accident | Generic, not per role: any change that would shrink the acting person's own effective permissions shows what they would lose and asks them to confirm. The lockout refusal stays for the case where no live principal could edit access at all | n/a / confirm on self-reduction | User decision, 2026-12-02 |
 | A tailnet grant has a condition on the capability value, not a bare key | A key alone hid that main requires it set true, and read as if presence were enough. One condition per grant: equals, or contains for a list; more can be added when a policy needs them | key `oncall` / `oncall` = `true`, `roles` contains `triage` | User decision, 2026-12-02 |
 | No exceptions: a directly held role can carry an end date and a reason | A one-member role collapsed under Exceptions was a second way to express "this principal holds this, for a while", and the row read as noise. The end date and reason sit on the holding; the role is listed like any other, and a holding about to end shows as state on the principal | one-member exception roles under an Exceptions row / "until" on a direct holding | User decision, 2026-12-02 |
+| Scope lives only on a role's rows | A grant setting its own scope on a role that already carries scopes left undefined which wins, and a direct holding had none. A grant or a holding gives a role whole; a different scope is a different role, as `operator` and `maintenance-planner` already are | per-grant Scope field / role chips only | User decision, 2026-12-02 |
 
 ## Differences from the reference
 
