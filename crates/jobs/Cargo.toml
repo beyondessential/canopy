@@ -26,7 +26,7 @@ aws-sdk-cloudwatch.workspace = true
 aws-sdk-s3.workspace = true
 aws-sdk-sts.workspace = true
 axum.workspace = true
-bestool-kopia.workspace = true
+bestool-kopia = { workspace = true, features = ["proxy"] }
 clap = { workspace = true, features = ["derive", "env"] }
 commons-errors = { path = "../commons-errors" }
 commons-servers = { path = "../commons-servers" }

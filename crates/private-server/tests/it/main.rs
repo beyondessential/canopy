@@ -64,3 +64,4 @@ mod upgrade_plans;
 mod version_known_issues;
 mod versions;
 mod vulnerabilities;
+mod wal_archiving;

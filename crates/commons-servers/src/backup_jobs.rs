@@ -3,20 +3,24 @@
 //! component). Kept in `commons-applications` so all three schedulers agree on the
 //! jitter scheme.
 
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use commons_errors::Result;
 use commons_types::{
 	Uuid,
 	backup::{
-		BackupConfigStatus, BackupType,
+		ArchiveState, BackupType,
 		schedule::{Schedule, schedule_seed},
 	},
 	server::{app_type::ApplicationType, rank::ServerRank, tags::TagMap},
 };
 use database::{
-	BackupRequest, BackupRun, BackupTypeDefault, MachineBackupCapability, ServerGroupBackupConfig,
-	ServerGroupBackupSchedule, backup::schedules::ScheduleBook,
+	BackupRequest, BackupRun, BackupTypeDefault, MachineBackupCapability,
+	ServerGroupBackupSchedule,
+	backup::{
+		schedules::ScheduleBook,
+		wal::{Naming, WalArchive, storage_ready},
+	},
 };
 use diesel_async::AsyncPgConnection;
 use jiff::{SignedDuration, Timestamp};
@@ -187,12 +191,76 @@ pub async fn backups_due_now_for_machine(
 	// Nothing to back up to unless the group's repo is ready — a request or a
 	// due schedule against a still-provisioning config would only bounce off the
 	// device's `/backup-target` (dormant). Gate the whole signal on readiness.
-	match ServerGroupBackupConfig::get(db, group_id).await? {
-		Some(cfg) if cfg.status == BackupConfigStatus::Ready => {}
-		_ => return Ok(Vec::new()),
+	if !storage_ready(db, group_id).await? {
+		return Ok(Vec::new());
 	}
+	let enabled_types = MachineBackupCapability::enabled_types_for_machine(db, machine_id).await?;
+	let archives = WalArchive::current_for_machine(db, machine_id).await?;
+	backups_due(db, machine_id, group_id, now, &enabled_types, &archives).await
+}
 
-	let mut due: std::collections::HashSet<BackupType> = std::collections::HashSet::new();
+/// What a status push from a machine in a group is told about backups: the
+/// types to back up now (see [`backups_due_now_for_machine`]) and the system
+/// identifiers of the clusters to archive WAL for (see [`Naming::names`]).
+/// Both are empty while the group's configuration is not ready, since there is
+/// nowhere to back up or archive to.
+///
+/// `archives` are the machine's current archives when the push has just
+/// written them, so neither answer reads them again.
+// spec: BKO#due-backups
+// spec: BAK#enabling-archiving
+pub async fn push_answer_for_machine(
+	db: &mut AsyncPgConnection,
+	machine_id: Uuid,
+	group_id: Uuid,
+	now: Timestamp,
+	archives: Option<Vec<WalArchive>>,
+) -> Result<PushAnswer> {
+	let Some(naming) = Naming::load(db, machine_id, group_id).await? else {
+		return Ok(PushAnswer::default());
+	};
+	let archives = match archives {
+		Some(archives) => archives,
+		None => WalArchive::current_for_machine(db, machine_id).await?,
+	};
+	let backup_now = backups_due(
+		db,
+		machine_id,
+		group_id,
+		now,
+		&naming.enabled_types,
+		&archives,
+	)
+	.await?;
+	let wal_archive = archives
+		.into_iter()
+		.filter(|a| naming.names(a))
+		.map(|a| a.system_identifier)
+		.collect();
+	Ok(PushAnswer {
+		backup_now,
+		wal_archive,
+	})
+}
+
+/// See [`push_answer_for_machine`].
+#[derive(Debug, Default)]
+pub struct PushAnswer {
+	pub backup_now: Vec<BackupType>,
+	pub wal_archive: Vec<String>,
+}
+
+/// The types due now among a machine's enabled ones, once the group's
+/// configuration is known to be ready.
+async fn backups_due(
+	db: &mut AsyncPgConnection,
+	machine_id: Uuid,
+	group_id: Uuid,
+	now: Timestamp,
+	enabled_types: &HashSet<BackupType>,
+	archives: &[WalArchive],
+) -> Result<Vec<BackupType>> {
+	let mut due: HashSet<BackupType> = HashSet::new();
 
 	for req in BackupRequest::pending_for_machine(db, machine_id).await? {
 		due.insert(req.r#type);
@@ -200,21 +268,20 @@ pub async fn backups_due_now_for_machine(
 
 	let book = ScheduleBook::load(db, Some(&[group_id]), Some(&[machine_id])).await?;
 	let latest = BackupRun::latest_success_by_type_for_machine(db, machine_id).await?;
-	for cap in MachineBackupCapability::list_for_machine(db, machine_id).await? {
-		if !cap.enabled {
-			continue;
-		}
-		let schedule = book.resolve(machine_id, Some(group_id), &cap.r#type);
+	for ty in enabled_types {
+		let schedule = book.resolve(machine_id, Some(group_id), ty);
 		if schedule.schedule == Schedule::Manual {
 			continue;
 		}
 		// Due-ness is measured from the data's own moment, matching staleness
 		// detection — otherwise a server could be flagged stale without ever being
 		// asked to back up.
-		let last = latest.get(&cap.r#type).map(|r| r.anchor());
-		let seed = schedule_seed(machine_id, cap.r#type.as_str());
-		if schedule.is_due(seed, now, last) {
-			due.insert(cap.r#type);
+		let last = latest.get(ty).map(|r| r.anchor());
+		let seed = schedule_seed(machine_id, ty.as_str());
+		if schedule.is_due(seed, now, last)
+			|| archive_wants_base_backup(archives, group_id, ty, now, last)
+		{
+			due.insert(ty.clone());
 		}
 	}
 
@@ -222,6 +289,38 @@ pub async fn backups_due_now_for_machine(
 	out.sort_by(|a, b| a.as_str().cmp(b.as_str()));
 	Ok(out)
 }
+
+/// Whether one of a machine's archives makes its base backup type due
+/// whatever the schedule: an event since the latest success (the cluster
+/// starting to archive, stalling, a new timeline, or a gap no base backup
+/// follows), or a stall with the latest success a day old.
+// spec: BKO#due-backups
+pub fn archive_wants_base_backup(
+	archives: &[WalArchive],
+	group_id: Uuid,
+	r#type: &BackupType,
+	now: Timestamp,
+	last: Option<Timestamp>,
+) -> bool {
+	archives.iter().any(|a| {
+		if !a.current
+			|| a.group_id != group_id
+			|| &a.base_type != r#type
+			|| a.state() != ArchiveState::Archiving
+		{
+			return false;
+		}
+		let since_event = a
+			.base_due_since
+			.is_some_and(|event| last.is_none_or(|last| last < event));
+		let daily_while_stalled = a.stalled_since.is_some()
+			&& last.is_none_or(|last| now.duration_since(last) >= STALLED_DAILY);
+		since_event || daily_while_stalled
+	})
+}
+
+/// While an archive is stalled, its base backup type is due once a day.
+const STALLED_DAILY: SignedDuration = SignedDuration::from_hours(24);
 
 /// The three `billing.*` pod labels spawned Jobs carry for AWS cost allocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1055,5 +1154,106 @@ mod tests {
 		// deployment + stage honor the group's explicit overrides.
 		assert!(t.contains(&("billing.deployment".to_string(), "custom-dep".to_string())));
 		assert!(t.contains(&("billing.stage".to_string(), "staging".to_string())));
+	}
+
+	fn ts(s: &str) -> Timestamp {
+		s.parse().unwrap()
+	}
+
+	/// An archiving cluster in `group` with no stall and nothing due.
+	fn archiving(group: Uuid) -> WalArchive {
+		let at = ts("2026-11-01T00:00:00Z");
+		WalArchive {
+			id: Uuid::new_v4(),
+			group_id: group,
+			machine_id: Uuid::new_v4(),
+			system_identifier: "7401234567890123456".into(),
+			base_type: BackupType::TamanuPostgres,
+			major_version: 17,
+			segment_size: 16 * 1024 * 1024,
+			state: ArchiveState::Archiving.to_string(),
+			not_ready_reason: None,
+			timeline: Some(1),
+			written_lsn: None,
+			writing_segment: None,
+			last_archived_segment: None,
+			last_archived_at: None,
+			current: true,
+			first_reported_at: at,
+			last_reported_at: at,
+			state_since: at,
+			timelines_seen: vec![Some(1)],
+			pending_from_segment: None,
+			pending_since: None,
+			stalled_since: None,
+			base_due_since: None,
+			inspected_at: None,
+			size_bytes: None,
+			newest_segment: None,
+			newest_landed_at: None,
+			history_timelines: Vec::new(),
+			base_backup_seen_at: None,
+		}
+	}
+
+	// spec: BKO#due-backups
+	#[test]
+	fn an_event_since_the_latest_success_makes_the_base_type_due() {
+		let group = Uuid::new_v4();
+		let pg = BackupType::TamanuPostgres;
+		let now = ts("2026-11-10T12:00:00Z");
+		let mut a = archiving(group);
+		a.base_due_since = Some(ts("2026-11-10T06:00:00Z"));
+
+		let wants = |a: &WalArchive, last: Option<&str>| {
+			archive_wants_base_backup(std::slice::from_ref(a), group, &pg, now, last.map(ts))
+		};
+		assert!(wants(&a, None), "never backed up");
+		assert!(
+			wants(&a, Some("2026-11-10T05:00:00Z")),
+			"success before the event"
+		);
+		assert!(
+			!wants(&a, Some("2026-11-10T07:00:00Z")),
+			"success after the event"
+		);
+
+		assert!(
+			!archive_wants_base_backup(
+				std::slice::from_ref(&a),
+				group,
+				&BackupType::from("tamanu-files"),
+				now,
+				None,
+			),
+			"another type"
+		);
+		assert!(
+			!archive_wants_base_backup(std::slice::from_ref(&a), Uuid::new_v4(), &pg, now, None),
+			"an archive in the machine's previous group"
+		);
+		let mut gone = a.clone();
+		gone.current = false;
+		assert!(!wants(&gone, None), "no longer reported");
+		let mut waiting = a.clone();
+		waiting.state = ArchiveState::WaitingRestart.to_string();
+		assert!(!wants(&waiting, None), "not archiving");
+	}
+
+	// spec: BKO#due-backups
+	#[test]
+	fn a_stalled_archive_makes_the_base_type_due_daily() {
+		let group = Uuid::new_v4();
+		let pg = BackupType::TamanuPostgres;
+		let now = ts("2026-11-10T12:00:00Z");
+		let mut a = archiving(group);
+		a.stalled_since = Some(ts("2026-11-08T00:00:00Z"));
+		a.base_due_since = a.stalled_since;
+
+		let wants = |last: &str| {
+			archive_wants_base_backup(std::slice::from_ref(&a), group, &pg, now, Some(ts(last)))
+		};
+		assert!(!wants("2026-11-10T01:00:00Z"), "backed up within the day");
+		assert!(wants("2026-11-09T11:00:00Z"), "a day since the last");
 	}
 }

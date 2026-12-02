@@ -16,7 +16,7 @@ use std::collections::HashMap;
 
 use commons_errors::{AppError, Result};
 use commons_types::backup::{
-	BackupType,
+	BackupType, ScheduleChain,
 	schedule::{EffectiveSchedule, Schedule, ScheduleLayer, ZoneSource, resolve_zone},
 };
 use diesel::prelude::*;
@@ -26,8 +26,15 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+	backup::wal::MachineScheduleChain,
 	backups::{BackupTypeDefault, NewBackupTypeDefault, ServerGroupBackupSchedule},
 	pg_duration::PgDuration,
+};
+
+/// The archiving chain's fleet default for a type no fleet row sets: weekly.
+// spec: BKO#while-wal-is-archived
+pub const ARCHIVING_FLEET_DEFAULT: Schedule = Schedule::Interval {
+	seconds: 7 * 24 * 3600,
 };
 
 /// Which layer a history or an edit is about.
@@ -229,9 +236,15 @@ pub struct ScheduleChange {
 	pub changed_by: Option<String>,
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	pub changed_at: Timestamp,
+	/// Which of the two chains the layer belongs to.
+	pub chain: String,
 }
 
 impl ScheduleChange {
+	pub fn chain(&self) -> ScheduleChain {
+		self.chain.parse().unwrap_or_default()
+	}
+
 	/// What the layer held after the change; none if it was cleared.
 	pub fn schedule(&self) -> Option<Schedule> {
 		self.kind.as_ref()?;
@@ -253,6 +266,7 @@ impl ScheduleChange {
 	async fn record(
 		db: &mut AsyncPgConnection,
 		key: LayerKey,
+		chain: ScheduleChain,
 		r#type: &BackupType,
 		schedule: Option<&Schedule>,
 		by: Option<&str>,
@@ -281,6 +295,7 @@ impl ScheduleChange {
 				dsl::cron.eq(cron),
 				dsl::zone.eq(zone),
 				dsl::changed_by.eq(by),
+				dsl::chain.eq(chain.to_string()),
 			))
 			.execute(db)
 			.await
@@ -292,11 +307,13 @@ impl ScheduleChange {
 	pub async fn list_for_layer(
 		db: &mut AsyncPgConnection,
 		key: LayerKey,
+		chain: ScheduleChain,
 		r#type: &BackupType,
 	) -> Result<Vec<Self>> {
 		use crate::schema::backup_schedule_history::dsl;
 		let mut q = dsl::backup_schedule_history
 			.filter(dsl::layer.eq(key.layer().as_str()))
+			.filter(dsl::chain.eq(chain.to_string()))
 			.filter(dsl::type_.eq(r#type.as_str()))
 			.into_boxed();
 		if let Some(group) = key.group_id() {
@@ -346,7 +363,15 @@ pub async fn upsert_default(
 		let ty = new.r#type.clone();
 		let row = BackupTypeDefault::upsert(conn, new).await?;
 		if before.as_ref() != Some(&after) {
-			ScheduleChange::record(conn, LayerKey::Fleet, &ty, Some(&after), by).await?;
+			ScheduleChange::record(
+				conn,
+				LayerKey::Fleet,
+				ScheduleChain::Ordinary,
+				&ty,
+				Some(&after),
+				by,
+			)
+			.await?;
 		}
 		Ok(row)
 	})
@@ -382,8 +407,15 @@ pub async fn set_group_schedule(
 			.and_then(|s| s.schedule());
 		ServerGroupBackupSchedule::set_schedule(conn, group_id, r#type, schedule).await?;
 		if before.as_ref() != Some(schedule) {
-			ScheduleChange::record(conn, LayerKey::Group(group_id), r#type, Some(schedule), by)
-				.await?;
+			ScheduleChange::record(
+				conn,
+				LayerKey::Group(group_id),
+				ScheduleChain::Ordinary,
+				r#type,
+				Some(schedule),
+				by,
+			)
+			.await?;
 		}
 		Ok(())
 	})
@@ -405,7 +437,15 @@ pub async fn clear_group_schedule(
 			.and_then(|s| s.schedule());
 		ServerGroupBackupSchedule::clear_schedule(conn, group_id, r#type).await?;
 		if before.is_some() {
-			ScheduleChange::record(conn, LayerKey::Group(group_id), r#type, None, by).await?;
+			ScheduleChange::record(
+				conn,
+				LayerKey::Group(group_id),
+				ScheduleChain::Ordinary,
+				r#type,
+				None,
+				by,
+			)
+			.await?;
 		}
 		Ok(())
 	})
@@ -434,6 +474,7 @@ pub async fn set_machine_schedule(
 			ScheduleChange::record(
 				conn,
 				LayerKey::Machine(machine_id),
+				ScheduleChain::Ordinary,
 				r#type,
 				Some(schedule),
 				by,
@@ -458,7 +499,203 @@ pub async fn clear_machine_schedule(
 		let before = MachineBackupSchedule::get(conn, machine_id, r#type).await?;
 		MachineBackupSchedule::delete(conn, machine_id, r#type).await?;
 		if before.is_some() {
-			ScheduleChange::record(conn, LayerKey::Machine(machine_id), r#type, None, by).await?;
+			ScheduleChange::record(
+				conn,
+				LayerKey::Machine(machine_id),
+				ScheduleChain::Ordinary,
+				r#type,
+				None,
+				by,
+			)
+			.await?;
+		}
+		Ok(())
+	})
+	.await
+}
+
+// ---------------------------------------------------------------------------
+// backup_archiving_schedules — the archiving chain's layers
+// ---------------------------------------------------------------------------
+
+/// One layer of the archiving chain for a type.
+// spec: BKO#while-wal-is-archived
+#[derive(Debug, Clone, Serialize, Deserialize, Queryable, Selectable)]
+#[diesel(table_name = crate::schema::backup_archiving_schedules)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+pub struct ArchivingSchedule {
+	pub id: i64,
+	pub layer: String,
+	#[diesel(column_name = type_)]
+	#[serde(rename = "type")]
+	pub r#type: BackupType,
+	pub group_id: Option<Uuid>,
+	pub machine_id: Option<Uuid>,
+	pub interval: Option<PgDuration>,
+	pub cron: Option<String>,
+	pub zone: Option<String>,
+	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
+	pub updated_at: Timestamp,
+}
+
+impl ArchivingSchedule {
+	pub fn key(&self) -> LayerKey {
+		match (self.layer.as_str(), self.group_id, self.machine_id) {
+			("machine", _, Some(m)) => LayerKey::Machine(m),
+			("group", Some(g), _) => LayerKey::Group(g),
+			_ => LayerKey::Fleet,
+		}
+	}
+
+	pub fn schedule(&self) -> Schedule {
+		Schedule::from_columns(
+			self.interval.map(|d| d.0.as_secs()),
+			self.cron.clone(),
+			self.zone.clone(),
+		)
+	}
+
+	pub async fn get(
+		db: &mut AsyncPgConnection,
+		key: LayerKey,
+		r#type: &BackupType,
+	) -> Result<Option<Self>> {
+		use crate::schema::backup_archiving_schedules::dsl;
+		let mut q = dsl::backup_archiving_schedules
+			.filter(dsl::layer.eq(key.layer().as_str()))
+			.filter(dsl::type_.eq(r#type.as_str()))
+			.select(Self::as_select())
+			.into_boxed();
+		if let Some(group) = key.group_id() {
+			q = q.filter(dsl::group_id.eq(group));
+		}
+		if let Some(machine) = key.machine_id() {
+			q = q.filter(dsl::machine_id.eq(machine));
+		}
+		q.first(db).await.optional().map_err(AppError::from)
+	}
+
+	pub async fn list(
+		db: &mut AsyncPgConnection,
+		groups: Option<&[Uuid]>,
+		machines: Option<&[Uuid]>,
+	) -> Result<Vec<Self>> {
+		use crate::schema::backup_archiving_schedules::dsl;
+		let mut q = dsl::backup_archiving_schedules
+			.select(Self::as_select())
+			.order(dsl::id)
+			.into_boxed();
+		if groups.is_some() || machines.is_some() {
+			q = q.filter(
+				dsl::layer.eq("fleet").or(dsl::group_id
+					.eq_any(groups.unwrap_or_default().to_vec())
+					.or(dsl::machine_id.eq_any(machines.unwrap_or_default().to_vec()))),
+			);
+		}
+		q.load(db).await.map_err(AppError::from)
+	}
+
+	async fn upsert(
+		db: &mut AsyncPgConnection,
+		key: LayerKey,
+		r#type: &BackupType,
+		schedule: &Schedule,
+	) -> Result<()> {
+		use crate::schema::backup_archiving_schedules::dsl;
+		let (interval, cron, zone) = schedule.to_columns();
+		let interval = interval_of(interval);
+		match Self::get(db, key, r#type).await? {
+			Some(row) => {
+				diesel::update(dsl::backup_archiving_schedules.find(row.id))
+					.set((
+						dsl::interval.eq(interval),
+						dsl::cron.eq(&cron),
+						dsl::zone.eq(&zone),
+						dsl::updated_at.eq(diesel::dsl::now),
+					))
+					.execute(db)
+					.await?;
+			}
+			None => {
+				diesel::insert_into(dsl::backup_archiving_schedules)
+					.values((
+						dsl::layer.eq(key.layer().as_str()),
+						dsl::type_.eq(r#type.as_str()),
+						dsl::group_id.eq(key.group_id()),
+						dsl::machine_id.eq(key.machine_id()),
+						dsl::interval.eq(interval),
+						dsl::cron.eq(&cron),
+						dsl::zone.eq(&zone),
+					))
+					.execute(db)
+					.await?;
+			}
+		}
+		Ok(())
+	}
+
+	async fn delete(
+		db: &mut AsyncPgConnection,
+		key: LayerKey,
+		r#type: &BackupType,
+	) -> Result<bool> {
+		use crate::schema::backup_archiving_schedules::dsl;
+		let Some(row) = Self::get(db, key, r#type).await? else {
+			return Ok(false);
+		};
+		diesel::delete(dsl::backup_archiving_schedules.find(row.id))
+			.execute(db)
+			.await?;
+		Ok(true)
+	}
+}
+
+/// Set one layer of the archiving chain for a type, recording the change when
+/// it is one.
+// spec: BKO#while-wal-is-archived
+pub async fn set_archiving_schedule(
+	db: &mut AsyncPgConnection,
+	key: LayerKey,
+	r#type: &BackupType,
+	schedule: &Schedule,
+	by: Option<&str>,
+) -> Result<()> {
+	schedule
+		.validate()
+		.map_err(|e| AppError::BadRequest(e.to_string()))?;
+	db.transaction::<_, AppError, _>(async |conn| {
+		let before = ArchivingSchedule::get(conn, key, r#type)
+			.await?
+			.map(|s| s.schedule());
+		ArchivingSchedule::upsert(conn, key, r#type, schedule).await?;
+		if before.as_ref() != Some(schedule) {
+			ScheduleChange::record(
+				conn,
+				key,
+				ScheduleChain::Archiving,
+				r#type,
+				Some(schedule),
+				by,
+			)
+			.await?;
+		}
+		Ok(())
+	})
+	.await
+}
+
+/// Clear one layer of the archiving chain for a type, recording the change
+/// when there was one to clear.
+// spec: BKO#while-wal-is-archived
+pub async fn clear_archiving_schedule(
+	db: &mut AsyncPgConnection,
+	key: LayerKey,
+	r#type: &BackupType,
+	by: Option<&str>,
+) -> Result<()> {
+	db.transaction::<_, AppError, _>(async |conn| {
+		if ArchivingSchedule::delete(conn, key, r#type).await? {
+			ScheduleChange::record(conn, key, ScheduleChain::Archiving, r#type, None, by).await?;
 		}
 		Ok(())
 	})
@@ -547,11 +784,12 @@ impl MachineReportedTimezone {
 // spec: BKO#scheduling
 #[derive(Debug, Default)]
 pub struct ScheduleBook {
-	defaults: HashMap<BackupType, Schedule>,
-	groups: HashMap<(Uuid, BackupType), Schedule>,
-	machines: HashMap<(Uuid, BackupType), Schedule>,
-	history: HashMap<(LayerKey, BackupType), Vec<ScheduleChange>>,
+	defaults: HashMap<(ScheduleChain, BackupType), Schedule>,
+	groups: HashMap<(ScheduleChain, Uuid, BackupType), Schedule>,
+	machines: HashMap<(ScheduleChain, Uuid, BackupType), Schedule>,
+	history: HashMap<(LayerKey, ScheduleChain, BackupType), Vec<ScheduleChange>>,
 	zones: HashMap<Uuid, MachineReportedTimezone>,
+	chains: HashMap<(Uuid, BackupType), MachineScheduleChain>,
 }
 
 impl ScheduleBook {
@@ -564,8 +802,10 @@ impl ScheduleBook {
 		let mut book = Self::default();
 
 		for default in BackupTypeDefault::list(db).await? {
-			book.defaults
-				.insert(default.r#type.clone(), default.schedule());
+			book.defaults.insert(
+				(ScheduleChain::Ordinary, default.r#type.clone()),
+				default.schedule(),
+			);
 		}
 
 		{
@@ -577,7 +817,10 @@ impl ScheduleBook {
 			let rows: Vec<ServerGroupBackupSchedule> = q.load(db).await?;
 			for row in rows {
 				if let Some(schedule) = row.schedule() {
-					book.groups.insert((row.group_id, row.r#type), schedule);
+					book.groups.insert(
+						(ScheduleChain::Ordinary, row.group_id, row.r#type),
+						schedule,
+					);
 				}
 			}
 		}
@@ -591,8 +834,10 @@ impl ScheduleBook {
 				q = q.filter(dsl::machine_id.eq_any(machines.to_vec()));
 			}
 			for row in q.load(db).await? {
-				book.machines
-					.insert((row.machine_id, row.r#type.clone()), row.schedule());
+				book.machines.insert(
+					(ScheduleChain::Ordinary, row.machine_id, row.r#type.clone()),
+					row.schedule(),
+				);
 			}
 		}
 
@@ -611,7 +856,7 @@ impl ScheduleBook {
 			}
 			for change in q.load(db).await? {
 				book.history
-					.entry((change.key(), change.r#type.clone()))
+					.entry((change.key(), change.chain(), change.r#type.clone()))
 					.or_default()
 					.push(change);
 			}
@@ -630,6 +875,30 @@ impl ScheduleBook {
 			}
 		}
 
+		for row in ArchivingSchedule::list(db, groups, machines).await? {
+			let schedule = row.schedule();
+			let ty = row.r#type.clone();
+			match row.key() {
+				LayerKey::Fleet => {
+					book.defaults
+						.insert((ScheduleChain::Archiving, ty), schedule);
+				}
+				LayerKey::Group(g) => {
+					book.groups
+						.insert((ScheduleChain::Archiving, g, ty), schedule);
+				}
+				LayerKey::Machine(m) => {
+					book.machines
+						.insert((ScheduleChain::Archiving, m, ty), schedule);
+				}
+			}
+		}
+
+		for chain in MachineScheduleChain::list(db, machines).await? {
+			book.chains
+				.insert((chain.machine_id, chain.r#type.clone()), chain);
+		}
+
 		Ok(book)
 	}
 
@@ -641,18 +910,57 @@ impl ScheduleBook {
 	/// The schedule a machine has for a type, where it comes from, the zone it
 	/// is read in, and when it took effect.
 	// spec: BKO#scheduling
+	///
+	/// The chain is the one the machine follows for the type (see
+	/// [`MachineScheduleChain`]), and a move between chains counts as the
+	/// schedule taking effect.
 	pub fn resolve(
 		&self,
 		machine_id: Uuid,
 		group_id: Option<Uuid>,
 		r#type: &BackupType,
 	) -> EffectiveSchedule {
-		let (schedule, layer) = if let Some(s) = self.machines.get(&(machine_id, r#type.clone())) {
+		let held = self.chains.get(&(machine_id, r#type.clone()));
+		let chain = held.map(MachineScheduleChain::chain).unwrap_or_default();
+		let mut effective = self.resolve_chain(machine_id, group_id, r#type, chain);
+		if let Some(held) = held {
+			effective.since = Some(effective.since.map_or(held.since, |s| s.max(held.since)));
+			effective.layers_since = Some(
+				effective
+					.layers_since
+					.map_or(held.since, |s| s.max(held.since)),
+			);
+		}
+		effective
+	}
+
+	/// The chain a machine follows for a type.
+	pub fn chain(&self, machine_id: Uuid, r#type: &BackupType) -> ScheduleChain {
+		self.chains
+			.get(&(machine_id, r#type.clone()))
+			.map(MachineScheduleChain::chain)
+			.unwrap_or_default()
+	}
+
+	/// What one of the machine's chains for a type resolves to, whether or not
+	/// the machine follows it, for showing both side by side.
+	pub fn resolve_chain(
+		&self,
+		machine_id: Uuid,
+		group_id: Option<Uuid>,
+		r#type: &BackupType,
+		chain: ScheduleChain,
+	) -> EffectiveSchedule {
+		let ty = r#type.clone();
+		let (schedule, layer) = if let Some(s) = self.machines.get(&(chain, machine_id, ty.clone()))
+		{
 			(s.clone(), Some(ScheduleLayer::Machine))
-		} else if let Some(s) = group_id.and_then(|g| self.groups.get(&(g, r#type.clone()))) {
+		} else if let Some(s) = group_id.and_then(|g| self.groups.get(&(chain, g, ty.clone()))) {
 			(s.clone(), Some(ScheduleLayer::Group))
-		} else if let Some(s) = self.defaults.get(r#type) {
+		} else if let Some(s) = self.defaults.get(&(chain, ty)) {
 			(s.clone(), Some(ScheduleLayer::Fleet))
+		} else if chain == ScheduleChain::Archiving {
+			(ARCHIVING_FLEET_DEFAULT, Some(ScheduleLayer::Fleet))
 		} else {
 			(Schedule::Manual, None)
 		};
@@ -666,7 +974,7 @@ impl ScheduleBook {
 			_ => None,
 		};
 
-		let layers_since = self.layers_changed_at(machine_id, group_id, r#type);
+		let layers_since = self.layers_changed_at(machine_id, group_id, r#type, chain);
 		let mut since = layers_since;
 		// A zone read off the machine takes effect anew when the machine
 		// reports a different one.
@@ -682,6 +990,7 @@ impl ScheduleBook {
 			zone,
 			since,
 			layers_since,
+			chain,
 		}
 	}
 
@@ -694,10 +1003,11 @@ impl ScheduleBook {
 		machine_id: Uuid,
 		group_id: Option<Uuid>,
 		r#type: &BackupType,
+		chain: ScheduleChain,
 	) -> Option<Timestamp> {
 		let mut changes: Vec<&ScheduleChange> = Vec::new();
 		let mut gather = |key: LayerKey| {
-			if let Some(entries) = self.history.get(&(key, r#type.clone())) {
+			if let Some(entries) = self.history.get(&(key, chain, r#type.clone())) {
 				changes.extend(entries);
 			}
 		};
@@ -715,7 +1025,10 @@ impl ScheduleBook {
 					.clone()
 					.or_else(|| group.clone())
 					.or_else(|| fleet.clone())
-					.unwrap_or(Schedule::Manual)
+					.unwrap_or(match chain {
+						ScheduleChain::Ordinary => Schedule::Manual,
+						ScheduleChain::Archiving => ARCHIVING_FLEET_DEFAULT,
+					})
 			};
 		let mut current = resolved(&fleet, &group, &machine);
 		let mut since = None;

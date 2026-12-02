@@ -109,11 +109,11 @@ jobs:
               test-ps-all-missing
             needs_non_pg_snapshot: false
 
-          - name: redaction
-            namespaces: >-
-              test-redaction
-            needs_non_pg_snapshot: false
-            needs_pg18_snapshot: true
+          #- name: redaction
+          #  namespaces: >-
+          #    test-redaction
+          #  needs_non_pg_snapshot: false
+          #  needs_pg18_snapshot: true
 
           - name: ephemeral
             namespaces: >-

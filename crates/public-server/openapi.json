@@ -105,6 +105,35 @@
         ],
         "type": "string"
       },
+      "ArchiveRef": {
+        "description": "A WAL archive, named by the machine whose archive it is and the cluster's\nsystem identifier.",
+        "properties": {
+          "machine_id": {
+            "description": "The machine whose archive it is.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "system_identifier": {
+            "description": "The cluster's postgres system identifier, in decimal.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "system_identifier"
+        ],
+        "type": "object"
+      },
+      "ArchiveState": {
+        "description": "Where a postgres cluster stands with WAL archiving, as the agent that\nruns backups reports it.",
+        "enum": [
+          "not-ready",
+          "ready",
+          "waiting-restart",
+          "archiving"
+        ],
+        "type": "string"
+      },
       "Artifact": {
         "description": "A downloadable artifact belonging to a release version: an installer,\npackage, or other file published for a given type and platform.",
         "properties": {
@@ -205,9 +234,20 @@
       "BackupCredentialsArgs": {
         "description": "Request body for minting short-lived S3 credentials for a backup or\nrestore run.",
         "properties": {
+          "archive": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ArchiveRef",
+                "description": "For a `restore` that replays WAL: the archive it reads, which may be\nanother machine's in the same group. The credentials then read that\narchive and nothing else. Refused for any other purpose."
+              }
+            ]
+          },
           "purpose": {
             "$ref": "#/components/schemas/BackupPurpose",
-            "description": "What the credentials will be used for. `backup` (the default) grants\nwrite access for uploading backups; `restore` grants strictly read-only\naccess. Either way the credentials are scoped to the group's backup\nstorage only."
+            "description": "What the credentials will be used for. `backup` (the default) grants\nwrite access for uploading backups; `restore` grants strictly read-only\naccess. Both are scoped to the group's backup storage, and neither\nreaches a WAL archive unless the request is a `restore` naming one.\nCredentials for archiving WAL come from `POST /wal-archive-credentials`\ninstead."
           },
           "run_id": {
             "description": "This must be the run-uuid the client minted for this run.\nThe field is optional only so older clients don't break; it WILL be made\nmandatory in future.",
@@ -1629,6 +1669,16 @@
                   "string",
                   "null"
                 ]
+              },
+              "wal_archives": {
+                "description": "The machine's postgres clusters that the reporter can archive WAL for,\nand where each stands with archiving. The list is the machine's whole\nset: a cluster left out of a later push is no longer archivable, and a\npush without the field leaves the set as it was. Read only from\n`alertd`, the source that runs backups, and ignored from any other.",
+                "items": {
+                  "$ref": "#/components/schemas/WalArchiveReport"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -1690,10 +1740,18 @@
           "tags": {
             "$ref": "#/components/schemas/TagMap",
             "description": "The server's effective tags: its own tags overlaid on its group's,\nplus the synthetic read-only `canopy:` tags and effective `billing.*`\nlabels. Identical to what the standalone `GET /tags` endpoint\nreturns — see that endpoint for the full contract. Clients that\npredate this field can safely ignore it.\n\nOn a push in the current format this is the machine's, the push being\nthe machine's; each application's own are under `applications`."
+          },
+          "wal_archive": {
+            "description": "The system identifiers of the postgres clusters the server should\narchive WAL for. A cluster left out should not archive. Only sent to\n`alertd` pushes; other sources always receive an empty list.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "backup_now",
+          "wal_archive",
           "check_severities",
           "names",
           "tags"
@@ -2028,6 +2086,128 @@
           "patch",
           "status",
           "changelog"
+        ],
+        "type": "object"
+      },
+      "WalArchiveCredentialsArgs": {
+        "description": "Request body for minting WAL archive credentials.",
+        "properties": {
+          "type": {
+            "description": "The base backup type of the cluster to archive, which must be named to\narchive in the status response.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "WalArchiveReport": {
+        "description": "One postgres cluster the reporter can archive WAL for.\n\nA field this Canopy does not know is ignored, as everywhere else in the\npush: the device deploys on its own cadence, so a newer agent reporting\nsomething more must not cost the machine the whole push, health checks and\nall.",
+        "properties": {
+          "base_backup_type": {
+            "description": "The backup type whose runs are this cluster's base backups.",
+            "type": "string"
+          },
+          "last_archived_at": {
+            "description": "When the cluster archived `last_archived_segment`.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_archived_segment": {
+            "description": "The name of the last WAL segment the cluster archived.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "major_version": {
+            "description": "The cluster's postgres major version.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "not_ready_reason": {
+            "description": "Why the cluster cannot archive, when it is `not-ready`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segment_size": {
+            "description": "The cluster's WAL segment size in bytes, a power of two from 1MiB to\n1GiB. Absent means postgres's default of 16MiB.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ArchiveState",
+            "description": "Where the cluster stands with archiving."
+          },
+          "system_identifier": {
+            "description": "The cluster's postgres system identifier, in decimal as postgres prints\nit. It names the cluster and its archive.",
+            "type": "string"
+          },
+          "timeline": {
+            "description": "The cluster's current timeline, while archiving or waiting on a restart.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "writing_segment": {
+            "description": "The name of the WAL segment the cluster is writing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "written_lsn": {
+            "description": "How far the cluster has written WAL, as an LSN (`0/1A2B3C4D`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "system_identifier",
+          "base_backup_type",
+          "major_version",
+          "state"
+        ],
+        "type": "object"
+      },
+      "WalArchiveTarget": {
+        "description": "Where a WAL archive lives: the group's bucket and region, and the prefix of\nthe machine whose archive it is. Beneath the prefix the device writes and\nreads barman's WAL layout, with each cluster's system identifier as\nbarman's server name.",
+        "properties": {
+          "bucket": {
+            "description": "Name of the S3 bucket holding the group's backups.",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "The archive destination's key prefix within the bucket, ending in `/`.",
+            "type": "string"
+          },
+          "region": {
+            "description": "AWS region of the bucket.",
+            "type": "string"
+          },
+          "storage": {
+            "description": "Kind of storage backend. Always `\"s3\"`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "storage",
+          "bucket",
+          "prefix",
+          "region"
         ],
         "type": "object"
       },
@@ -2554,7 +2734,7 @@
     },
     "/backup-credentials": {
       "post": {
-        "description": "Issues temporary AWS credentials scoped to the backup storage of the\ncalling server's group, in the `credential_process` output format. With\n`purpose: backup` the credentials can upload and manage backup data but\ncannot destroy existing backups; with `purpose: restore` they are strictly\nread-only. They expire after at most one hour, so request a fresh set for\neach run rather than caching them. Every issuance is recorded for audit.\n\nThe storage coordinates the credentials apply to (bucket, prefix, region)\ncome from `GET /backup-target`.\n\nErrors: 409 when the server is not in a group, when the group's backup\nconfiguration is not ready, when a `backup` type is neither an enabled\ncapability of this server nor the subject of a pending \"backup now\" request,\nor when a `restore` is requested but the server's restore window is not\nopen; 412 when the device is not bound to a live server; 502 when the\ncredential issuer is unavailable or not configured.",
+        "description": "Issues temporary AWS credentials scoped to the backup storage of the\ncalling server's group, in the `credential_process` output format. With\n`purpose: backup` the credentials can upload and manage backup data but\ncannot destroy existing backups; with `purpose: restore` they are strictly\nread-only. Neither reaches any WAL archive. A `restore` naming an `archive`\ninstead reads that archive alone. They expire after at most one hour, so\nrequest a fresh set for each run rather than caching them. Every issuance\nis recorded for audit.\n\nThe storage coordinates the credentials apply to (bucket, prefix, region)\ncome from `GET /backup-target`, or `GET /wal-archive-target` for an archive.\n\nErrors: 400 when an `archive` is named for a `backup`; 409 when the server\nis not in a group, when the group's backup configuration is not ready, when\na `backup` type is neither an enabled capability of this server nor the\nsubject of a pending \"backup now\" request, when a `restore` is requested but\nthe server's restore window is not open, or when a named archive is not held\nin the server's group; 412 when the device is not bound to a live server;\n502 when the credential issuer is unavailable or not configured.",
         "operationId": "mint_backup_credentials",
         "requestBody": {
           "content": {
@@ -2577,6 +2757,16 @@
             },
             "description": ""
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "An archive named for a backup."
+          },
           "409": {
             "content": {
               "application/json": {
@@ -2585,7 +2775,7 @@
                 }
               }
             },
-            "description": "Application ungrouped, no ready config, backup type not enabled, or restore window not open."
+            "description": "Application ungrouped, no ready config, backup type not enabled, restore window not open, or no such archive."
           },
           "412": {
             "content": {
@@ -4066,6 +4256,155 @@
         "summary": "List the artifacts available for a version or version range.",
         "tags": [
           "versions"
+        ],
+        "x-canopy-audit": []
+      }
+    },
+    "/wal-archive-credentials": {
+      "post": {
+        "description": "The credentials put and get objects under this machine's own WAL archive\ndestination (see `GET /wal-archive-target`) and nothing else: no deletion,\nand no other machine's destination. They are issued for a `type` that is the\nbase backup type of a cluster named to archive in the status response, and\nexpire after at most one hour. No run is reported for them.\n\nErrors: 409 when the server is not in a group, the group's backup\nconfiguration is not ready, or no cluster with that base backup type is\nnamed to archive; 412 when the device is not bound to a live server; 502\nwhen the credential issuer is unavailable or not configured.",
+        "operationId": "mint_wal_archive_credentials",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalArchiveCredentialsArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialProcessOutput"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "Application ungrouped, no ready config, or nothing named to archive for the type."
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "Device is not bound to a live machine."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "STS issuance failed or is not configured."
+          }
+        },
+        "security": [
+          {
+            "server-device": []
+          }
+        ],
+        "summary": "Mint short-lived S3 credentials for archiving WAL.",
+        "tags": [
+          "backup"
+        ],
+        "x-canopy-audit": [
+          "backup_credentials_issued"
+        ]
+      }
+    },
+    "/wal-archive-target": {
+      "get": {
+        "description": "Without parameters, returns this machine's own archive destination, for\narchiving the clusters named in the status response. With `machine_id` and\n`system_identifier`, returns the destination of that archive for a restore\nthat replays it, which may be another machine's archive in the same group;\nthe machine's restore window must be open, as for restore credentials. S3\ncredentials are obtained separately: `POST /wal-archive-credentials` to\narchive, or `POST /backup-credentials` with a `restore` naming the same\narchive to read it.\n\nErrors: 400 when only one of `machine_id` and `system_identifier` is given;\n409 when the machine is not in a group, the group's backup configuration is\nnot ready, no cluster is named to archive on this machine, the restore\nwindow is not open, or the named archive is not held in this machine's\ngroup; 412 when the device is not bound to a live machine.",
+        "operationId": "wal_archive_target",
+        "parameters": [
+          {
+            "description": "For a restore: the machine whose archive to read.",
+            "in": "query",
+            "name": "machine_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "For a restore: the archived cluster's system identifier.",
+            "in": "query",
+            "name": "system_identifier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalArchiveTarget"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "Only one of machine_id and system_identifier given."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "Machine ungrouped, no ready config, nothing named to archive, restore window not open, or no such archive."
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "Device is not bound to a live machine."
+          }
+        },
+        "security": [
+          {
+            "server-device": []
+          }
+        ],
+        "summary": "Fetch where WAL is archived.",
+        "tags": [
+          "backup"
         ],
         "x-canopy-audit": []
       }

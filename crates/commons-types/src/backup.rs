@@ -123,6 +123,77 @@ text_enum! {
 }
 
 text_enum! {
+	/// What a storage credential was issued for: a backup or restore run, or
+	/// archiving WAL, which is continuous and reported as no run.
+	pub enum IssuancePurpose {
+		/// Writing a new backup.
+		Backup = "backup",
+		/// Reading existing backups, or a WAL archive a restore names.
+		Restore = "restore",
+		/// Archiving a postgres cluster's WAL under the machine's own archive
+		/// destination: put and get only.
+		Archive = "archive",
+	}
+	default = Backup;
+	error IssuancePurposeFromStringError = "invalid issuance purpose; expected one of: backup, restore, archive";
+}
+
+impl From<BackupPurpose> for IssuancePurpose {
+	fn from(purpose: BackupPurpose) -> Self {
+		match purpose {
+			BackupPurpose::Backup => Self::Backup,
+			BackupPurpose::Restore => Self::Restore,
+		}
+	}
+}
+
+impl IssuancePurpose {
+	/// The run purpose an issuance was for; none for archiving, which has no
+	/// runs.
+	pub fn run_purpose(self) -> Option<BackupPurpose> {
+		match self {
+			Self::Backup => Some(BackupPurpose::Backup),
+			Self::Restore => Some(BackupPurpose::Restore),
+			Self::Archive => None,
+		}
+	}
+}
+
+text_enum! {
+	/// Where a postgres cluster stands with WAL archiving, as the agent that
+	/// runs backups reports it.
+	// spec: BAK#archivable-clusters
+	pub enum ArchiveState {
+		/// The cluster's settings prevent archiving and the agent does not
+		/// change them itself.
+		NotReady = "not-ready",
+		/// The cluster can archive and has not been asked to.
+		Ready = "ready",
+		/// The cluster has been asked to archive, and archiving takes effect at
+		/// postgres's next restart.
+		WaitingRestart = "waiting-restart",
+		/// Every segment the cluster completes is sent to the archive.
+		Archiving = "archiving",
+	}
+	default = NotReady;
+	error ArchiveStateFromStringError = "invalid archive state; expected one of: not-ready, ready, waiting-restart, archiving";
+}
+
+text_enum! {
+	/// Which of a machine's two schedule chains for a type applies: the
+	/// ordinary one, or the one used while the type's cluster archives WAL.
+	// spec: BKO#while-wal-is-archived
+	pub enum ScheduleChain {
+		/// The ordinary schedule.
+		Ordinary = "ordinary",
+		/// The schedule used while WAL is archived.
+		Archiving = "archiving",
+	}
+	default = Ordinary;
+	error ScheduleChainFromStringError = "invalid schedule chain; expected one of: ordinary, archiving";
+}
+
+text_enum! {
 	/// Outcome of a reported backup or restore run.
 	pub enum RunOutcome {
 		/// The run completed successfully.

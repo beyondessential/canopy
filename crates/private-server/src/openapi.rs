@@ -51,6 +51,7 @@ use utoipa::{
 		(name = "tamanu_sign_in", description = "Signing in to a Tamanu through Canopy."),
 		(name = "versions", description = "Canopy release versions and downloadable artifacts."),
 		(name = "vulnerabilities", description = "Published vulnerabilities in what the production fleet runs, and their triage."),
+		(name = "wal_archiving", description = "Continuous WAL archiving for postgres clusters: the switch at each layer, how each archive is faring, and the schedule base backups follow while WAL is archived."),
 	),
 )]
 pub struct ApiDoc;

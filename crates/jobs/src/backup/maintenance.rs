@@ -303,6 +303,29 @@ fn spawn_maint(worker: &Worker, config: ServerGroupBackupConfig, kind: Maintenan
 		};
 
 		let result = run_maint_op(&worker, &config, kind).await;
+
+		// The archives are kept to what their base backups need once kopia has
+		// applied the repository's retention, under the same claim but on a
+		// backoff of its own: a role that cannot prune the archives would
+		// otherwise mark every maintenance run failed and push the
+		// repository's own maintenance, the more important of the two, into
+		// backoff behind it.
+		// spec: BKJ#wal-archive-maintenance
+		if result.is_ok()
+			&& !worker
+				.backoffs
+				.blocked(group_id, OpKind::WalRetention, Timestamp::now())
+		{
+			match super::wal::prune_group(&worker, &config).await {
+				Ok(()) => worker.backoffs.succeeded(group_id, OpKind::WalRetention),
+				Err(e) => {
+					error!(group = %group_id, "WAL archive retention failed: {e:#}");
+					worker
+						.backoffs
+						.failed(group_id, OpKind::WalRetention, Timestamp::now());
+				}
+			}
+		}
 		// Feed the retry backoff before anything that can early-return, so a
 		// group whose op always fails can't keep re-spawning every tick and
 		// monopolising the concurrency permits.

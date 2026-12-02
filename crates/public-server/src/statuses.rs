@@ -8,10 +8,12 @@ use axum::{
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{
-	backup_jobs::backups_due_now_for_machine, device_auth::ServerDevice, headers::VersionHeader,
+	backup_jobs::{PushAnswer, push_answer_for_machine},
+	device_auth::ServerDevice,
+	headers::VersionHeader,
 };
 use commons_types::{
-	backup::BackupType,
+	backup::{ArchiveState, BackupType},
 	device::DeviceRole,
 	namespace::{Namespace, RESERVED_SOURCES, is_reserved},
 	server::{TagMap, app_type::ApplicationType},
@@ -107,6 +109,15 @@ pub struct StatusPayload {
 	/// does not already hold is created.
 	pub applications: Option<BTreeMap<String, ApplicationReport>>,
 
+	/// The machine's postgres clusters that the reporter can archive WAL for,
+	/// and where each stands with archiving. The list is the machine's whole
+	/// set: a cluster left out of a later push is no longer archivable, and a
+	/// push without the field leaves the set as it was. Read only from
+	/// `alertd`, the source that runs backups, and ignored from any other.
+	// spec: STA#push
+	// spec: BAK#archivable-clusters
+	pub wal_archives: Option<Vec<WalArchiveReport>>,
+
 	/// Free-form additional data (uptime, database version, timezone,
 	/// hostname, etc.). Stored verbatim and surfaced as raw JSON in the
 	/// status view.
@@ -123,6 +134,109 @@ pub struct StatusPayload {
 	#[serde(flatten)]
 	#[schema(additional_properties = true, value_type = Object)]
 	pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// One postgres cluster the reporter can archive WAL for.
+///
+/// A field this Canopy does not know is ignored, as everywhere else in the
+/// push: the device deploys on its own cadence, so a newer agent reporting
+/// something more must not cost the machine the whole push, health checks and
+/// all.
+// spec: BAK#archivable-clusters
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct WalArchiveReport {
+	/// The cluster's postgres system identifier, in decimal as postgres prints
+	/// it. It names the cluster and its archive.
+	pub system_identifier: String,
+	/// The backup type whose runs are this cluster's base backups.
+	#[schema(value_type = String)]
+	pub base_backup_type: BackupType,
+	/// The cluster's postgres major version.
+	pub major_version: i32,
+	/// The cluster's WAL segment size in bytes, a power of two from 1MiB to
+	/// 1GiB. Absent means postgres's default of 16MiB.
+	pub segment_size: Option<i64>,
+	/// Where the cluster stands with archiving.
+	pub state: ArchiveState,
+	/// Why the cluster cannot archive, when it is `not-ready`.
+	pub not_ready_reason: Option<String>,
+	/// The cluster's current timeline, while archiving or waiting on a restart.
+	pub timeline: Option<i64>,
+	/// How far the cluster has written WAL, as an LSN (`0/1A2B3C4D`).
+	pub written_lsn: Option<String>,
+	/// The name of the WAL segment the cluster is writing.
+	pub writing_segment: Option<String>,
+	/// The name of the last WAL segment the cluster archived.
+	pub last_archived_segment: Option<String>,
+	/// When the cluster archived `last_archived_segment`.
+	pub last_archived_at: Option<Timestamp>,
+}
+
+impl WalArchiveReport {
+	fn into_reported(self) -> database::backup::wal::ReportedCluster {
+		database::backup::wal::ReportedCluster {
+			system_identifier: self.system_identifier,
+			base_type: self.base_backup_type,
+			major_version: self.major_version,
+			segment_size: self.segment_size,
+			state: self.state,
+			not_ready_reason: self.not_ready_reason,
+			timeline: self.timeline,
+			written_lsn: self.written_lsn,
+			writing_segment: self.writing_segment,
+			last_archived_segment: self.last_archived_segment,
+			last_archived_at: self.last_archived_at,
+		}
+	}
+}
+
+/// `wal_archives`: a list of clusters, each named by a system identifier that
+/// is a decimal number and appears once, with segment names that are names
+/// and a segment size that is one.
+// spec: BAK#archivable-clusters
+fn parse_wal_archives(value: serde_json::Value) -> Result<Vec<WalArchiveReport>> {
+	let list: Vec<WalArchiveReport> = serde_json::from_value(value)
+		.map_err(|e| AppError::BadRequest(format!("`wal_archives` is malformed: {e}")))?;
+	let mut seen = std::collections::HashSet::new();
+	for cluster in &list {
+		let id = &cluster.system_identifier;
+		// Postgres's system identifier is a 64-bit unsigned integer, printed in
+		// decimal. It goes into the archive's key prefix and into the session
+		// policy of a restore naming it, so it is held to exactly that form: an
+		// overlong one would break both, and a leading zero would name the same
+		// cluster's archive twice.
+		if !id.parse::<u64>().is_ok_and(|n| n.to_string() == *id) {
+			return Err(AppError::BadRequest(
+				"`wal_archives[].system_identifier` must be a 64-bit unsigned integer in decimal, \
+				 without leading zeros"
+					.into(),
+			));
+		}
+		if !seen.insert(id.clone()) {
+			return Err(AppError::BadRequest(format!(
+				"`wal_archives` names the cluster {id} more than once"
+			)));
+		}
+		for segment in [&cluster.writing_segment, &cluster.last_archived_segment]
+			.into_iter()
+			.flatten()
+		{
+			segment
+				.parse::<database::backup::wal::barman::SegmentName>()
+				.map_err(|e| AppError::BadRequest(format!("`wal_archives`: {e}")))?;
+		}
+		if let Some(size) = cluster.segment_size {
+			u64::try_from(size)
+				.ok()
+				.and_then(|b| database::backup::wal::barman::SegmentSize::new(b).ok())
+				.ok_or_else(|| {
+					AppError::BadRequest(format!(
+						"`wal_archives[].segment_size` {size} is not a power of two from 1MiB to 1GiB"
+					))
+				})?;
+		}
+	}
+	Ok(list)
 }
 
 /// One target's material within a push: its health checks and its detail.
@@ -287,6 +401,11 @@ pub struct StatusResponse {
 	/// runs backups); other sources always receive an empty list.
 	#[schema(value_type = Vec<String>)]
 	pub backup_now: Vec<BackupType>,
+	/// The system identifiers of the postgres clusters the server should
+	/// archive WAL for. A cluster left out should not archive. Only sent to
+	/// `alertd` pushes; other sources always receive an empty list.
+	// spec: BAK#enabling-archiving
+	pub wal_archive: Vec<String>,
 	/// The effective handling of every healthcheck canopy knows about, keyed
 	/// by check name (as reported in `health[].check`): `skip` (silenced for
 	/// this server, or classified below warning), `warn` (warning), or `fail`
@@ -494,6 +613,7 @@ async fn create(
 		source,
 		healthy,
 		body,
+		wal_archives,
 	} = parse_push(raw)?;
 
 	// Legacy format (no `health` array): Tamanu's direct reporting. It
@@ -884,11 +1004,35 @@ async fn create(
 	// backups — other sources (the tamanu heartbeat, seedling) would
 	// treat an instruction they can't act on as noise at best. Empty for
 	// an ungrouped server or one whose group has no `ready` backup config.
-	let backup_now = match machine.group_id {
+	//
+	// The archivable clusters are recorded first, so what this push reports
+	// is what the answer about archiving and backing up acts on.
+	// spec: STA#response
+	// spec: BAK#enabling-archiving
+	let PushAnswer {
+		backup_now,
+		wal_archive,
+	} = match machine.group_id {
 		Some(group_id) if source == DEFAULT_SOURCE => {
-			backups_due_now_for_machine(&mut db, machine.id, group_id, Timestamp::now()).await?
+			let now = Timestamp::now();
+			let archives = match wal_archives {
+				Some(clusters) if record => {
+					let clusters: Vec<_> = clusters
+						.into_iter()
+						.map(WalArchiveReport::into_reported)
+						.collect();
+					Some(
+						database::backup::wal::WalArchive::observe(
+							&mut db, machine.id, group_id, &clusters, now,
+						)
+						.await?,
+					)
+				}
+				_ => None,
+			};
+			push_answer_for_machine(&mut db, machine.id, group_id, now, archives).await?
 		}
-		_ => Vec::new(),
+		_ => PushAnswer::default(),
 	};
 
 	// A server-wide fact, like the tags: every source gets it, so an agent
@@ -898,6 +1042,7 @@ async fn create(
 
 	Ok(Json(StatusResponse {
 		backup_now,
+		wal_archive,
 		check_severities,
 		names,
 		tags: effective_tags,
@@ -1553,6 +1698,7 @@ struct ParsedPush {
 	source: String,
 	healthy: bool,
 	body: PushBody,
+	wal_archives: Option<Vec<WalArchiveReport>>,
 }
 
 /// Pulls the reserved keys out of the incoming status body and decides which
@@ -1616,6 +1762,16 @@ fn parse_push(raw: serde_json::Value) -> Result<ParsedPush> {
 		None => true,
 		Some(serde_json::Value::Bool(b)) => b,
 		Some(_) => return Err(AppError::BadRequest("`healthy` must be a boolean".into())),
+	};
+
+	// Only the source that runs backups archives WAL, and only its list is
+	// read, so another source's is dropped rather than validated: a malformed
+	// one from a source Canopy would ignore anyway must not cost that source
+	// its whole push, its health checks with it.
+	// spec: STA#push
+	let wal_archives = match obj.remove("wal_archives") {
+		Some(value) if source == DEFAULT_SOURCE => Some(parse_wal_archives(value)?),
+		_ => None,
 	};
 
 	// A `machine` section is what says the reporter separated the grains
@@ -1692,6 +1848,7 @@ fn parse_push(raw: serde_json::Value) -> Result<ParsedPush> {
 		source,
 		healthy,
 		body,
+		wal_archives,
 	})
 }
 

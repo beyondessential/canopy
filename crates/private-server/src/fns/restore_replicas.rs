@@ -717,7 +717,10 @@ pub async fn checks(
 	)
 	.await?
 	.into_iter()
-	.filter(|i| i.purpose == BackupPurpose::Restore && !member_devices.contains(&i.device_id))
+	.filter(|i| {
+		i.purpose == commons_types::backup::IssuancePurpose::Restore
+			&& !member_devices.contains(&i.device_id)
+	})
 	.collect();
 
 	// `list_recent_for_group` is newest-first, which the guesstimate fallback

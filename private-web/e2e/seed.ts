@@ -167,7 +167,7 @@ async function applicationTypeOf(sql: Sql, applicationId: string): Promise<strin
  * statement with CASCADE. */
 export async function resetSeededTables(sql: Sql): Promise<void> {
 	await sql.query(
-		"TRUNCATE statuses, application_reported_detail, machine_reported_detail, issues, device_keys, applications, machines, server_groups, server_group_domains, devices, versions, tailscale_users, check_policies, scoped_check_policies, source_policies, server_group_backup_config, server_group_backup_schedule, machine_backup_capabilities, backup_requests, backup_runs, backup_run_progress, backup_repo_stats, backup_maintenance_runs, backup_credential_issuances, restore_replicas, restore_consumer_capabilities, backup_restore_checks, migration_tests, migration_timings, reporting_schema_builds, reporting_schema_requests, migration_test_requests, upgrade_plans, maintenance_windows, ansible_variables, ansible_leases, ansible_catalogue, version_known_issues, recovery_vault_writes, application_names, application_certificate_names, application_certificates, kubernetes_clusters, compromised_keys, relying_parties, identity_keys, vulnerabilities, repository_reads, repository_packages RESTART IDENTITY CASCADE",
+		"TRUNCATE statuses, application_reported_detail, machine_reported_detail, issues, device_keys, applications, machines, server_groups, server_group_domains, devices, versions, tailscale_users, check_policies, scoped_check_policies, source_policies, server_group_backup_config, server_group_backup_schedule, machine_backup_capabilities, backup_requests, backup_runs, backup_run_progress, backup_repo_stats, backup_maintenance_runs, backup_credential_issuances, wal_archiving_switch, wal_archives, backup_archiving_schedules, machine_schedule_chain, restore_replicas, restore_consumer_capabilities, backup_restore_checks, migration_tests, migration_timings, reporting_schema_builds, reporting_schema_requests, migration_test_requests, upgrade_plans, maintenance_windows, ansible_variables, ansible_leases, ansible_catalogue, version_known_issues, recovery_vault_writes, application_names, application_certificate_names, application_certificates, kubernetes_clusters, compromised_keys, relying_parties, identity_keys, vulnerabilities, repository_reads, repository_packages RESTART IDENTITY CASCADE",
 	);
 	// The truncate takes the migration-seeded nil "Canopy" application with
 	// it; self-alerts attach to that row, so put it back.
@@ -1719,6 +1719,128 @@ export async function seedServerBackupCapability(
 		`INSERT INTO machine_backup_capabilities (machine_id, type, enabled)
 		 VALUES ($1, $2, $3)`,
 		[opts.machineId, opts.type ?? "tamanu-postgres", opts.enabled ?? true],
+	);
+}
+
+/** Set the WAL archiving switch at one layer: the fleet when neither a group
+ * nor a machine is given. */
+export async function seedWalArchivingSwitch(
+	sql: Sql,
+	opts: { groupId?: string; machineId?: string; enabled: boolean },
+): Promise<void> {
+	await sql.query(
+		`INSERT INTO wal_archiving_switch (server_group_id, machine_id, enabled, set_by)
+		 VALUES ($1, $2, $3, 'seed@localhost')`,
+		[opts.groupId ?? null, opts.machineId ?? null, opts.enabled],
+	);
+}
+
+export type WalArchiveState =
+	| "not-ready"
+	| "ready"
+	| "waiting-restart"
+	| "archiving";
+
+/** A contiguous run of segments an inspection found, on timeline 1. */
+export interface SeedWalSpan {
+	first: string;
+	last: string;
+	landedAt: Date;
+}
+
+/** A run of segments an inspection found missing, on timeline 1. */
+export interface SeedWalGap {
+	firstMissing: string;
+	lastMissing: string;
+	count: number;
+	from: Date;
+	to: Date;
+}
+
+/** Seed one archive a machine reported, with what an inspection found when
+ * `spans` is given. */
+export async function seedWalArchive(
+	sql: Sql,
+	opts: {
+		groupId: string;
+		machineId: string;
+		systemIdentifier: string;
+		baseType?: string;
+		state: WalArchiveState;
+		notReadyReason?: string;
+		lastArchivedSegment?: string;
+		stalledSince?: Date;
+		spans?: SeedWalSpan[];
+		/** Gaps the inspection found, the newest of them uncovered. */
+		gaps?: SeedWalGap[];
+		sizeBytes?: number;
+	},
+): Promise<string> {
+	const archiving = opts.state === "archiving";
+	const newest = opts.spans?.[opts.spans.length - 1];
+	const rows = await sql.query<{ id: string }>(
+		`INSERT INTO wal_archives
+		 (group_id, machine_id, system_identifier, base_type, major_version, state,
+		  not_ready_reason, timeline, written_lsn, last_archived_segment, stalled_since,
+		  inspected_at, size_bytes, newest_segment, newest_landed_at, analysis)
+		 VALUES ($1, $2, $3, $4, 17, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
+		 RETURNING id`,
+		[
+			opts.groupId,
+			opts.machineId,
+			opts.systemIdentifier,
+			opts.baseType ?? "tamanu-postgres",
+			opts.state,
+			opts.notReadyReason ?? null,
+			archiving ? 1 : null,
+			archiving ? "0/9000000" : null,
+			opts.lastArchivedSegment ?? null,
+			opts.stalledSince ?? null,
+			opts.spans ? new Date() : null,
+			opts.spans ? (opts.sizeBytes ?? 16777216 * opts.spans.length) : null,
+			newest?.last ?? null,
+			newest?.landedAt ?? null,
+			opts.spans ? JSON.stringify(walAnalysis(opts.gaps ?? [])) : null,
+		],
+	);
+	const id = rows[0].id;
+	for (const span of opts.spans ?? []) {
+		await sql.query(
+			`INSERT INTO wal_archive_spans
+			 (archive_id, timeline, first_segment, last_segment, first_landed_at, last_landed_at)
+			 VALUES ($1, 1, $2, $3, $4, $4)`,
+			[id, span.first, span.last, span.landedAt],
+		);
+	}
+	return id;
+}
+
+/** The analysis an inspection stores, with no base backups. */
+function walAnalysis(gaps: SeedWalGap[]) {
+	const stored = gaps.map((g) => ({
+		timeline: 1,
+		first_missing: g.firstMissing,
+		last_missing: g.lastMissing,
+		count: g.count,
+		from: g.from.toISOString(),
+		to: g.to.toISOString(),
+	}));
+	return {
+		gaps: stored,
+		ranges: [],
+		base_backups: [],
+		uncovered_gap: stored[stored.length - 1] ?? null,
+	};
+}
+
+/** Put a machine on a schedule chain for a type, as its archives would. */
+export async function seedMachineScheduleChain(
+	sql: Sql,
+	opts: { machineId: string; type?: string; chain: "ordinary" | "archiving" },
+): Promise<void> {
+	await sql.query(
+		`INSERT INTO machine_schedule_chain (machine_id, type, chain) VALUES ($1, $2, $3)`,
+		[opts.machineId, opts.type ?? "tamanu-postgres", opts.chain],
 	);
 }
 

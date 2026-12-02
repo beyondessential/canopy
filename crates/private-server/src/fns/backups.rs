@@ -22,6 +22,7 @@ use commons_types::{
 	Uuid,
 	backup::{
 		BackupConfigStatus, BackupPlacement, BackupPurpose, BackupRepoMode, BackupType, RunOutcome,
+		ScheduleChain,
 		schedule::{
 			CronExpr, EffectiveSchedule, NextBackup, Schedule, ScheduleLayer, ZoneUsed,
 			resolve_zone, schedule_seed,
@@ -752,6 +753,7 @@ fn build_recent_runs_with_progress(
 			continue;
 		}
 		let status = attempt.status(now);
+		let purpose = attempt.purpose;
 		let first = attempt.first;
 		// The issuance's run correlation is what ties this inferred row to the
 		// progress its run has been reporting. An issuance without one (a client
@@ -773,7 +775,7 @@ fn build_recent_runs_with_progress(
 				.get(&first.device_id)
 				.and_then(|id| machine_names.get(id).cloned()),
 			r#type: first.r#type,
-			purpose: first.purpose,
+			purpose,
 			status,
 			outcome: None,
 			error: None,
@@ -1806,6 +1808,10 @@ pub struct ScheduleHistoryArgs {
 	pub group_id: Option<Uuid>,
 	/// The machine, for the `machine` layer.
 	pub machine_id: Option<Uuid>,
+	/// Which chain's layer: the ordinary schedule (the default) or the one used
+	/// while WAL is archived.
+	#[serde(default)]
+	pub chain: ScheduleChain,
 }
 
 /// One change to a schedule layer.
@@ -1853,7 +1859,7 @@ pub async fn schedule_history(
 		}
 	};
 	let mut conn = state.db.get().await?;
-	let changes = ScheduleChange::list_for_layer(&mut conn, key, &args.r#type).await?;
+	let changes = ScheduleChange::list_for_layer(&mut conn, key, args.chain, &args.r#type).await?;
 	Ok(Json(
 		changes
 			.into_iter()
@@ -3217,7 +3223,7 @@ mod tests {
 			r#type: BackupType::TamanuPostgres,
 			issued_at: ts(issued),
 			expires_at: ts(expires),
-			purpose,
+			purpose: purpose.into(),
 			sts_assumed_role: String::new(),
 			sts_request_id: None,
 			access_key_id: None,

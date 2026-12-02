@@ -60,6 +60,7 @@ import TimeAgo from "../components/TimeAgo";
 import { LatestSnapshot, SnapshotId } from "../components/SnapshotId";
 import { BackupProcessingChip } from "../components/BackupProcessingChip";
 import { BackupLiveProgress } from "../components/BackupLiveProgress";
+import { GroupWalArchiving } from "../components/WalArchiving";
 import RestoreReplicasSection from "../components/RestoreReplicasSection";
 import RunThroughputChart from "../components/RunThroughputChart";
 import {
@@ -257,6 +258,7 @@ export default function BackupPanel() {
 				<>
 					<ServersPanel groupId={id} members={members} isAdmin={isAdmin} />
 					<SchedulesPanel groupId={id} isAdmin={isAdmin} />
+					<GroupWalArchiving groupId={id} />
 					<MaintenancePanel
 						groupId={id}
 						config={data}

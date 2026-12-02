@@ -38,6 +38,7 @@ The request body is a JSON object:
 | `machine` | object | no | the [target report](#health-and-detail) of the machine |
 | `applications` | object | no | the applications the check source found, keyed as [Identifying an application](#identifying-an-application) defines |
 | `health` | array | no | the health checks of a [unified push](#unified-pushes) |
+| `wal_archives` | array of object | no | the postgres clusters on the machine able to archive WAL, as [BAK](backup.md#archivable-clusters) defines |
 | any other member | any | no | a detail field of a unified push or of a [application push](#application-pushes) |
 
 Canopy MUST refuse a `source` that is not a non-empty string, and a `source` that is a reserved name (see [CHK](../monitoring/checks.md#check-sources)).
@@ -48,6 +49,7 @@ Canopy MUST refuse a `healthy` that is not a boolean, and MUST take an absent `h
 Canopy MUST record `healthy` with the status, and MUST NOT read it in grading a check or in any decision about an incident.
 
 Canopy MUST read `applications` only in a push that carries `machine`.
+Canopy MUST read `wal_archives` only from `alertd`, and MUST NOT record it from any other check source.
 In a push that carries `machine`, Canopy MUST NOT read `health` or any member outside the table.
 
 A status is its check source's complete set of checks for each target it describes, as [CHK](../monitoring/checks.md#reporting-semantics) defines.
@@ -231,6 +233,7 @@ Canopy answers an accepted push with status 200 and a JSON object:
 | member | type | present | meaning |
 | --- | --- | --- | --- |
 | `backup_now` | array of string | always | the backup types the machine is to back up now (see [BAK](backup.md)) |
+| `wal_archive` | array of string | always | the system identifiers of the machine's postgres clusters that are to archive WAL (see [BAK](backup.md#enabling-archiving)) |
 | `check_severities` | object | always | the treatment of each check, keyed by bare check name |
 | `tags` | object | always | the effective tags of the target the push describes, each value a string |
 | `names` | object | always | the DNS names each application on the machine is entitled to act on (see [DNS](dns-names.md#entitlements)) |
@@ -247,7 +250,7 @@ Canopy answers an accepted push with status 200 and a JSON object:
 Canopy MUST NOT send a check source anything meant for another check source.
 A check source MUST NOT depend on the response carrying anything beyond its own concerns.
 
-Canopy MUST return a non-empty `backup_now` only to the check source that runs backups, `alertd`.
+Canopy MUST return a non-empty `backup_now` or `wal_archive` only to the check source that runs backups, `alertd`.
 Canopy MUST return `tags` and `names` to every check source.
 
 A `check_severities` object MUST hold every check the catalogue holds for the check source in the target's namespace, each with one of:

@@ -12,6 +12,8 @@
 //! - `POST /backup-progress` — record a sample from a run still in flight into
 //!   `backup_run_progress`.
 //! - `POST /backup-report` — record a run outcome into `backup_runs`.
+//! - `GET  /wal-archive-target` — `{storage, bucket, prefix, region}` of a WAL
+//!   archive's destination, the machine's own or one a restore names.
 //!
 //! They all resolve `device → live server → group_id → group backup config`
 //! identically: **412** when the device is bound to no live server, **409**
@@ -35,7 +37,9 @@ use commons_servers::{
 	device_auth::ServerDevice,
 	effect::EffectFailed,
 };
-use commons_types::backup::{BackupConfigStatus, BackupPurpose, BackupType, RunOutcome};
+use commons_types::backup::{
+	BackupConfigStatus, BackupPurpose, BackupType, IssuancePurpose, RunOutcome,
+};
 use database::{
 	Db,
 	audit::{Action, Record, RecordKind},
@@ -71,10 +75,23 @@ pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(public, silent: capabilities))
 		.routes(routes!(public, audit(BackupCredentialsIssued): credentials))
+		.routes(routes!(public, audit(BackupCredentialsIssued): wal_archive_credentials))
 		.routes(routes!(public, silent: target))
 		.routes(routes!(public, silent: progress))
 		.routes(routes!(public, silent: report))
+		.routes(routes!(public, silent: wal_archive_target))
 }
+
+/// Where a machine's WAL archives live in its group's bucket: beneath this, the
+/// device writes barman's layout with each cluster's system identifier as the
+/// server name.
+// spec: BAK#target
+pub fn archive_prefix(machine_id: Uuid) -> String {
+	format!("barman/{machine_id}/")
+}
+
+/// The prefix every machine's WAL archive destination sits under.
+const ARCHIVES_ROOT: &str = "barman/";
 
 // ---------------------------------------------------------------------------
 // Shared resolution: device → live server → group_id → ready config
@@ -181,6 +198,48 @@ fn require_restore_allowed(machine: &Machine) -> Result<()> {
 	}
 }
 
+/// The **archive**-issuance gate: the type is the base backup type of a cluster
+/// Canopy currently names to archive on this machine.
+// spec: BAK#credentials
+async fn require_archivable(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	machine_id: Uuid,
+	group_id: Uuid,
+	r#type: &BackupType,
+) -> Result<()> {
+	let named = database::backup::wal::named_clusters(conn, machine_id, group_id).await?;
+	if named.iter().any(|a| &a.base_type == r#type) {
+		Ok(())
+	} else {
+		Err(AppError::Conflict(format!(
+			"no cluster whose base backup type is {type} is named to archive WAL on this machine",
+			type = r#type
+		)))
+	}
+}
+
+/// The archive a restore names, which must be in the restoring machine's group.
+// spec: BAK#the-restore-window
+async fn require_named_archive(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	group_id: Uuid,
+	archive: &ArchiveRef,
+) -> Result<database::backup::wal::WalArchive> {
+	database::backup::wal::WalArchive::find(
+		conn,
+		group_id,
+		archive.machine_id,
+		&archive.system_identifier,
+	)
+	.await?
+	.ok_or_else(|| {
+		AppError::Conflict(
+			"no WAL archive by that machine and system identifier is held in this machine's group"
+				.into(),
+		)
+	})
+}
+
 // ---------------------------------------------------------------------------
 // POST /backup-capabilities
 // ---------------------------------------------------------------------------
@@ -265,14 +324,30 @@ pub struct BackupCredentialsArgs {
 	pub r#type: BackupType,
 	/// What the credentials will be used for. `backup` (the default) grants
 	/// write access for uploading backups; `restore` grants strictly read-only
-	/// access. Either way the credentials are scoped to the group's backup
-	/// storage only.
+	/// access. Both are scoped to the group's backup storage, and neither
+	/// reaches a WAL archive unless the request is a `restore` naming one.
+	/// Credentials for archiving WAL come from `POST /wal-archive-credentials`
+	/// instead.
 	#[serde(default)]
 	pub purpose: BackupPurpose,
 	/// This must be the run-uuid the client minted for this run.
 	/// The field is optional only so older clients don't break; it WILL be made
 	/// mandatory in future.
 	pub run_id: Option<Uuid>,
+	/// For a `restore` that replays WAL: the archive it reads, which may be
+	/// another machine's in the same group. The credentials then read that
+	/// archive and nothing else. Refused for any other purpose.
+	pub archive: Option<ArchiveRef>,
+}
+
+/// A WAL archive, named by the machine whose archive it is and the cluster's
+/// system identifier.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct ArchiveRef {
+	/// The machine whose archive it is.
+	pub machine_id: Uuid,
+	/// The cluster's postgres system identifier, in decimal.
+	pub system_identifier: String,
 }
 
 /// Short-lived AWS credentials in the AWS `credential_process` output format,
@@ -300,13 +375,107 @@ pub struct CredentialProcessOutput {
 /// own unconditioned statement (the `s3:prefix` context key isn't populated for
 /// it, so folding it under the prefix condition would silently deny it).
 pub fn restore_session_policy(bucket: &str, prefix: &str) -> String {
+	let mut statements = vec![
+		serde_json::json!({
+			"Effect": "Allow",
+			"Action": ["s3:GetObject"],
+			"Resource": format!("arn:aws:s3:::{bucket}/{prefix}*"),
+		}),
+		serde_json::json!({
+			"Effect": "Allow",
+			"Action": ["s3:GetBucketLocation"],
+			"Resource": format!("arn:aws:s3:::{bucket}"),
+		}),
+		serde_json::json!({
+			"Effect": "Allow",
+			"Action": ["s3:ListBucket"],
+			"Resource": format!("arn:aws:s3:::{bucket}"),
+			"Condition": { "StringLike": { "s3:prefix": [format!("{prefix}*")] } },
+		}),
+	];
+	statements.extend(archives_denied(bucket));
+	serde_json::json!({ "Version": "2012-10-17", "Statement": statements }).to_string()
+}
+
+/// Explicit denies keeping a backup or restore credential out of every
+/// machine's WAL archive destination. They matter when the kopia prefix is
+/// empty, which makes the kopia grant cover the whole bucket, and an explicit
+/// deny wins over any allow.
+///
+/// `s3:prefix` reads the prefix the request asks for, not the keys it would
+/// return, so the listing deny stops a list *of* an archive rather than one
+/// that happens to reach into it: under an empty kopia prefix, a listing of
+/// the bucket root still returns archive key names. Reading or writing an
+/// archive's objects is denied either way.
+// spec: BAK#credentials
+fn archives_denied(bucket: &str) -> [serde_json::Value; 2] {
+	[
+		serde_json::json!({
+			"Effect": "Deny",
+			"Action": [
+				"s3:GetObject",
+				"s3:PutObject",
+				"s3:DeleteObject",
+				"s3:AbortMultipartUpload",
+				"s3:ListMultipartUploadParts",
+			],
+			"Resource": format!("arn:aws:s3:::{bucket}/{ARCHIVES_ROOT}*"),
+		}),
+		serde_json::json!({
+			"Effect": "Deny",
+			"Action": ["s3:ListBucket"],
+			"Resource": format!("arn:aws:s3:::{bucket}"),
+			"Condition": { "StringLike": { "s3:prefix": [format!("{ARCHIVES_ROOT}*"), "barman"] } },
+		}),
+	]
+}
+
+/// Build the **archive** session policy: put and get WAL under one machine's
+/// archive destination, and list beneath it. No delete, so a compromised
+/// device cannot remove what it archived, and nothing outside its own
+/// destination.
+// spec: BAK#credentials
+pub fn archive_session_policy(bucket: &str, destination: &str) -> String {
+	serde_json::json!({
+		"Version": "2012-10-17",
+		"Statement": [
+			{
+				"Effect": "Allow",
+				"Action": [
+					"s3:GetObject",
+					"s3:PutObject",
+					"s3:AbortMultipartUpload",
+					"s3:ListMultipartUploadParts",
+				],
+				"Resource": format!("arn:aws:s3:::{bucket}/{destination}*"),
+			},
+			{
+				"Effect": "Allow",
+				"Action": ["s3:GetBucketLocation"],
+				"Resource": format!("arn:aws:s3:::{bucket}"),
+			},
+			{
+				"Effect": "Allow",
+				"Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
+				"Resource": format!("arn:aws:s3:::{bucket}"),
+				"Condition": { "StringLike": { "s3:prefix": [format!("{destination}*")] } },
+			},
+		],
+	})
+	.to_string()
+}
+
+/// Build the read-only session policy for a restore naming one archive: that
+/// archive's objects and nothing else.
+// spec: BAK#the-restore-window
+pub fn archive_restore_session_policy(bucket: &str, archive: &str) -> String {
 	serde_json::json!({
 		"Version": "2012-10-17",
 		"Statement": [
 			{
 				"Effect": "Allow",
 				"Action": ["s3:GetObject"],
-				"Resource": format!("arn:aws:s3:::{bucket}/{prefix}*"),
+				"Resource": format!("arn:aws:s3:::{bucket}/{archive}*"),
 			},
 			{
 				"Effect": "Allow",
@@ -317,7 +486,7 @@ pub fn restore_session_policy(bucket: &str, prefix: &str) -> String {
 				"Effect": "Allow",
 				"Action": ["s3:ListBucket"],
 				"Resource": format!("arn:aws:s3:::{bucket}"),
-				"Condition": { "StringLike": { "s3:prefix": [format!("{prefix}*")] } },
+				"Condition": { "StringLike": { "s3:prefix": [format!("{archive}*")] } },
 			},
 		],
 	})
@@ -365,6 +534,8 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 				"Resource": format!("arn:aws:s3:::{bucket}"),
 				"Condition": { "StringLike": { "s3:prefix": [format!("{prefix}*")] } },
 			},
+			archives_denied(bucket)[0],
+			archives_denied(bucket)[1],
 		],
 	})
 	.to_string()
@@ -376,18 +547,21 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 /// calling server's group, in the `credential_process` output format. With
 /// `purpose: backup` the credentials can upload and manage backup data but
 /// cannot destroy existing backups; with `purpose: restore` they are strictly
-/// read-only. They expire after at most one hour, so request a fresh set for
-/// each run rather than caching them. Every issuance is recorded for audit.
+/// read-only. Neither reaches any WAL archive. A `restore` naming an `archive`
+/// instead reads that archive alone. They expire after at most one hour, so
+/// request a fresh set for each run rather than caching them. Every issuance
+/// is recorded for audit.
 ///
 /// The storage coordinates the credentials apply to (bucket, prefix, region)
-/// come from `GET /backup-target`.
+/// come from `GET /backup-target`, or `GET /wal-archive-target` for an archive.
 ///
-/// Errors: 409 when the server is not in a group, when the group's backup
-/// configuration is not ready, when a `backup` type is neither an enabled
-/// capability of this server nor the subject of a pending "backup now" request,
-/// or when a `restore` is requested but the server's restore window is not
-/// open; 412 when the device is not bound to a live server; 502 when the
-/// credential issuer is unavailable or not configured.
+/// Errors: 400 when an `archive` is named for a `backup`; 409 when the server
+/// is not in a group, when the group's backup configuration is not ready, when
+/// a `backup` type is neither an enabled capability of this server nor the
+/// subject of a pending "backup now" request, when a `restore` is requested but
+/// the server's restore window is not open, or when a named archive is not held
+/// in the server's group; 412 when the device is not bound to a live server;
+/// 502 when the credential issuer is unavailable or not configured.
 #[utoipa::path(
 	post,
 	path = "/backup-credentials",
@@ -397,7 +571,8 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 	request_body = BackupCredentialsArgs,
 	responses(
 		(status = 200, body = CredentialProcessOutput),
-		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, or restore window not open.", body = ProblemDetailsSchema),
+		(status = 400, description = "An archive named for a backup.", body = ProblemDetailsSchema),
+		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, restore window not open, or no such archive.", body = ProblemDetailsSchema),
 		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
 		(status = 502, description = "STS issuance failed or is not configured.", body = ProblemDetailsSchema),
 	),
@@ -410,26 +585,177 @@ async fn credentials(
 	Json(args): Json<BackupCredentialsArgs>,
 ) -> Result<Json<CredentialProcessOutput>> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
 	audit.acting_as(device_actor(&device.0.0, None));
 
-	let machine = resolve_machine(&mut conn, device_id).await?;
+	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
 	let group_id = require_group(&machine)?;
 	let cfg = require_ready_config(&mut conn, group_id).await?;
-	match args.purpose {
-		BackupPurpose::Backup => {
-			require_backupable_capability(&mut conn, machine.id, &args.r#type).await?
-		}
-		BackupPurpose::Restore => require_restore_allowed(&machine)?,
-	}
-
 	// Always attach a bucket-scoped session policy so the issued creds can only
 	// reach this group's bucket — redundant for a dedicated per-bucket role
 	// (external placement), essential for the shared device role (shared).
-	let session_policy = match args.purpose {
-		BackupPurpose::Restore => restore_session_policy(&cfg.bucket, &cfg.prefix),
-		BackupPurpose::Backup => backup_session_policy(&cfg.bucket, &cfg.prefix),
+	let scope = match (args.purpose, &args.archive) {
+		(BackupPurpose::Backup, Some(_)) => {
+			return Err(AppError::BadRequest(
+				"only a restore names an archive to read".into(),
+			));
+		}
+		(BackupPurpose::Backup, None) => {
+			require_backupable_capability(&mut conn, machine.id, &args.r#type).await?;
+			Scope {
+				policy: backup_session_policy(&cfg.bucket, &cfg.prefix),
+				prefix: cfg.prefix.clone(),
+				archive: None,
+			}
+		}
+		(BackupPurpose::Restore, None) => {
+			require_restore_allowed(&machine)?;
+			Scope {
+				policy: restore_session_policy(&cfg.bucket, &cfg.prefix),
+				prefix: cfg.prefix.clone(),
+				archive: None,
+			}
+		}
+		(BackupPurpose::Restore, Some(named)) => {
+			require_restore_allowed(&machine)?;
+			let held = require_named_archive(&mut conn, group_id, named).await?;
+			let archive = format!(
+				"{}{}/",
+				archive_prefix(held.machine_id),
+				held.system_identifier
+			);
+			Scope {
+				policy: archive_restore_session_policy(&cfg.bucket, &archive),
+				prefix: archive.clone(),
+				archive: Some(archive),
+			}
+		}
 	};
+	issue(
+		conn,
+		sts,
+		&audit,
+		&device,
+		&machine,
+		&cfg,
+		Issue {
+			r#type: args.r#type,
+			purpose: args.purpose.into(),
+			run_id: args.run_id,
+			scope,
+		},
+	)
+	.await
+}
+
+/// Request body for minting WAL archive credentials.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct WalArchiveCredentialsArgs {
+	/// The base backup type of the cluster to archive, which must be named to
+	/// archive in the status response.
+	#[schema(value_type = String)]
+	pub r#type: BackupType,
+}
+
+/// Mint short-lived S3 credentials for archiving WAL.
+///
+/// The credentials put and get objects under this machine's own WAL archive
+/// destination (see `GET /wal-archive-target`) and nothing else: no deletion,
+/// and no other machine's destination. They are issued for a `type` that is the
+/// base backup type of a cluster named to archive in the status response, and
+/// expire after at most one hour. No run is reported for them.
+///
+/// Errors: 409 when the server is not in a group, the group's backup
+/// configuration is not ready, or no cluster with that base backup type is
+/// named to archive; 412 when the device is not bound to a live server; 502
+/// when the credential issuer is unavailable or not configured.
+// spec: BAK#credentials
+#[utoipa::path(
+	post,
+	path = "/wal-archive-credentials",
+	operation_id = "mint_wal_archive_credentials",
+	tag = "backup",
+	security(("server-device" = [])),
+	request_body = WalArchiveCredentialsArgs,
+	responses(
+		(status = 200, body = CredentialProcessOutput),
+		(status = 409, description = "Application ungrouped, no ready config, or nothing named to archive for the type.", body = ProblemDetailsSchema),
+		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
+		(status = 502, description = "STS issuance failed or is not configured.", body = ProblemDetailsSchema),
+	),
+)]
+async fn wal_archive_credentials(
+	State(db): State<Db>,
+	State(sts): State<Option<aws_sdk_sts::Client>>,
+	audit: Audit,
+	device: ServerDevice,
+	Json(args): Json<WalArchiveCredentialsArgs>,
+) -> Result<Json<CredentialProcessOutput>> {
+	let mut conn = db.get().await?;
+	audit.acting_as(device_actor(&device.0.0, None));
+
+	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
+	let group_id = require_group(&machine)?;
+	let cfg = require_ready_config(&mut conn, group_id).await?;
+	require_archivable(&mut conn, machine.id, group_id, &args.r#type).await?;
+	let destination = archive_prefix(machine.id);
+	let scope = Scope {
+		policy: archive_session_policy(&cfg.bucket, &destination),
+		prefix: destination.clone(),
+		archive: Some(destination),
+	};
+	issue(
+		conn,
+		sts,
+		&audit,
+		&device,
+		&machine,
+		&cfg,
+		Issue {
+			r#type: args.r#type,
+			purpose: IssuancePurpose::Archive,
+			run_id: None,
+			scope,
+		},
+	)
+	.await
+}
+
+/// What a credential reaches: its session policy, the prefix recorded on the
+/// issuance, and the archive it is for, when it is for one.
+struct Scope {
+	policy: String,
+	prefix: String,
+	archive: Option<String>,
+}
+
+/// One credential to issue.
+struct Issue {
+	r#type: BackupType,
+	purpose: IssuancePurpose,
+	run_id: Option<Uuid>,
+	scope: Scope,
+}
+
+/// Assume the group's storage role under the issue's session policy, recording
+/// the issuance before the credentials are returned.
+async fn issue(
+	conn: database::PooledConnection,
+	sts: Option<aws_sdk_sts::Client>,
+	audit: &Audit,
+	device: &ServerDevice,
+	machine: &Machine,
+	cfg: &ServerGroupBackupConfig,
+	issue: Issue,
+) -> Result<Json<CredentialProcessOutput>> {
+	let mut conn = conn;
+	let device_id = device.0.0.id;
+	let group_id = cfg.group_id;
+	let Issue {
+		r#type,
+		purpose,
+		run_id,
+		scope,
+	} = issue;
 
 	let Some(sts) = sts else {
 		tracing::error!(group = %group_id, "backup-credentials: STS client not configured");
@@ -438,7 +764,7 @@ async fn credentials(
 		));
 	};
 
-	let session_name = format!("canopy-{purpose}-{device_id}", purpose = args.purpose);
+	let session_name = format!("canopy-{purpose}-{device_id}");
 
 	let group = Record::group(&mut conn, group_id).await?;
 	// Not held across the issuer's round trip: the issuance is recorded in the
@@ -451,9 +777,10 @@ async fn credentials(
 		.commit_ahead(Action::BackupCredentialsIssued {
 			group,
 			machine: Record::new(RecordKind::Machine, machine.id, machine.name.clone()),
-			backup_type: args.r#type.to_string(),
-			purpose: args.purpose.to_string(),
-			run_id: args.run_id.map(|run| run.to_string()),
+			backup_type: r#type.to_string(),
+			purpose: purpose.to_string(),
+			run_id: run_id.map(|run| run.to_string()),
+			archive: scope.archive,
 		})
 		.await?;
 
@@ -461,7 +788,7 @@ async fn credentials(
 		.assume_role()
 		.role_arn(&cfg.target_role_arn)
 		.role_session_name(session_name)
-		.policy(session_policy)
+		.policy(scope.policy)
 		// Chained sessions cap at 1h regardless; ask for the max.
 		.duration_seconds(3600)
 		.send()
@@ -520,15 +847,15 @@ async fn credentials(
 		NewBackupCredentialIssuance {
 			device_id,
 			group_id,
-			r#type: args.r#type.clone(),
+			r#type,
 			expires_at,
-			purpose: args.purpose,
+			purpose,
 			sts_assumed_role: cfg.target_role_arn.clone(),
 			sts_request_id,
 			access_key_id: Some(access_key_id.clone()),
 			bucket: cfg.bucket.clone(),
-			prefix: cfg.prefix.clone(),
-			run_id: args.run_id,
+			prefix: scope.prefix,
+			run_id,
 		},
 	)
 	.await?;
@@ -631,6 +958,116 @@ async fn target(
 		prefix: cfg.prefix,
 		region,
 		repo_password,
+	}))
+}
+
+// ---------------------------------------------------------------------------
+// GET /wal-archive-target
+// ---------------------------------------------------------------------------
+
+/// Where a WAL archive lives: the group's bucket and region, and the prefix of
+/// the machine whose archive it is. Beneath the prefix the device writes and
+/// reads barman's WAL layout, with each cluster's system identifier as
+/// barman's server name.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WalArchiveTarget {
+	/// Kind of storage backend. Always `"s3"`.
+	pub storage: String,
+	/// Name of the S3 bucket holding the group's backups.
+	pub bucket: String,
+	/// The archive destination's key prefix within the bucket, ending in `/`.
+	pub prefix: String,
+	/// AWS region of the bucket.
+	pub region: String,
+}
+
+/// Which archive a restore reads, when it reads one.
+#[derive(Debug, Deserialize)]
+struct WalArchiveTargetQuery {
+	machine_id: Option<Uuid>,
+	system_identifier: Option<String>,
+}
+
+/// Fetch where WAL is archived.
+///
+/// Without parameters, returns this machine's own archive destination, for
+/// archiving the clusters named in the status response. With `machine_id` and
+/// `system_identifier`, returns the destination of that archive for a restore
+/// that replays it, which may be another machine's archive in the same group;
+/// the machine's restore window must be open, as for restore credentials. S3
+/// credentials are obtained separately: `POST /wal-archive-credentials` to
+/// archive, or `POST /backup-credentials` with a `restore` naming the same
+/// archive to read it.
+///
+/// Errors: 400 when only one of `machine_id` and `system_identifier` is given;
+/// 409 when the machine is not in a group, the group's backup configuration is
+/// not ready, no cluster is named to archive on this machine, the restore
+/// window is not open, or the named archive is not held in this machine's
+/// group; 412 when the device is not bound to a live machine.
+// spec: BAK#target
+#[utoipa::path(
+	get,
+	path = "/wal-archive-target",
+	tag = "backup",
+	security(("server-device" = [])),
+	params(
+		("machine_id" = Option<Uuid>, Query, description = "For a restore: the machine whose archive to read."),
+		("system_identifier" = Option<String>, Query, description = "For a restore: the archived cluster's system identifier."),
+	),
+	responses(
+		(status = 200, body = WalArchiveTarget),
+		(status = 400, description = "Only one of machine_id and system_identifier given.", body = ProblemDetailsSchema),
+		(status = 409, description = "Machine ungrouped, no ready config, nothing named to archive, restore window not open, or no such archive.", body = ProblemDetailsSchema),
+		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
+	),
+)]
+async fn wal_archive_target(
+	State(db): State<Db>,
+	device: ServerDevice,
+	axum::extract::Query(query): axum::extract::Query<WalArchiveTargetQuery>,
+) -> Result<Json<WalArchiveTarget>> {
+	let mut conn = db.get().await?;
+	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
+	let group_id = require_group(&machine)?;
+	let cfg = require_ready_config(&mut conn, group_id).await?;
+
+	let owner = match (query.machine_id, query.system_identifier) {
+		(None, None) => {
+			if database::backup::wal::named_clusters(&mut conn, machine.id, group_id)
+				.await?
+				.is_empty()
+			{
+				return Err(AppError::Conflict(
+					"no cluster is named to archive WAL on this machine".into(),
+				));
+			}
+			machine.id
+		}
+		(Some(machine_id), Some(system_identifier)) => {
+			require_restore_allowed(&machine)?;
+			require_named_archive(
+				&mut conn,
+				group_id,
+				&ArchiveRef {
+					machine_id,
+					system_identifier,
+				},
+			)
+			.await?
+			.machine_id
+		}
+		_ => {
+			return Err(AppError::BadRequest(
+				"name an archive by both machine_id and system_identifier".into(),
+			));
+		}
+	};
+
+	Ok(Json(WalArchiveTarget {
+		storage: "s3".into(),
+		bucket: cfg.bucket,
+		prefix: archive_prefix(owner),
+		region: cfg.region.unwrap_or_else(instance_default_region),
 	}))
 }
 
@@ -956,13 +1393,13 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn restore_policy_has_three_statements_and_prefix_substitution() {
+	fn restore_policy_has_three_grants_and_prefix_substitution() {
 		let policy = restore_session_policy("my-bucket", "");
 		let v: serde_json::Value = serde_json::from_str(&policy).unwrap();
 
 		assert_eq!(v["Version"], "2012-10-17");
 		let stmts = v["Statement"].as_array().unwrap();
-		assert_eq!(stmts.len(), 3);
+		assert_eq!(allows(&policy).len(), 3);
 
 		// 1: GetObject scoped to the prefix.
 		assert_eq!(stmts[0]["Action"], serde_json::json!(["s3:GetObject"]));
@@ -988,8 +1425,10 @@ mod tests {
 			serde_json::json!(["*"]),
 		);
 
-		// No mutation actions anywhere.
-		let blob = policy.to_lowercase();
+		// No mutation actions granted.
+		let blob = serde_json::Value::Array(allows(&policy))
+			.to_string()
+			.to_lowercase();
 		for forbidden in ["putobject", "deleteobject", "abortmultipart"] {
 			assert!(
 				!blob.contains(forbidden),
@@ -1050,6 +1489,124 @@ mod tests {
 			assert!(
 				!blob.contains(forbidden),
 				"backup policy must not grant {forbidden}"
+			);
+		}
+	}
+
+	/// The policy's allow statements.
+	fn allows(policy: &str) -> Vec<serde_json::Value> {
+		let v: serde_json::Value = serde_json::from_str(policy).unwrap();
+		v["Statement"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter(|s| s["Effect"] == "Allow")
+			.cloned()
+			.collect()
+	}
+
+	/// Whether the policy explicitly denies object access, and listing, under
+	/// every machine's WAL archive destination.
+	fn denies_archives(policy: &str) -> bool {
+		let v: serde_json::Value = serde_json::from_str(policy).unwrap();
+		let denies: Vec<&serde_json::Value> = v["Statement"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter(|s| s["Effect"] == "Deny")
+			.collect();
+		let objects = denies.iter().any(|s| {
+			s["Resource"] == "arn:aws:s3:::my-bucket/barman/*"
+				&& ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+					.iter()
+					.all(|a| {
+						s["Action"]
+							.as_array()
+							.unwrap()
+							.contains(&serde_json::json!(a))
+					})
+		});
+		let listing = denies.iter().any(|s| {
+			s["Action"] == serde_json::json!(["s3:ListBucket"])
+				&& s["Condition"]["StringLike"]["s3:prefix"]
+					.as_array()
+					.unwrap()
+					.contains(&serde_json::json!("barman/*"))
+		});
+		objects && listing
+	}
+
+	// spec: BAK#credentials
+	#[test]
+	fn backup_and_restore_policies_deny_every_archive() {
+		assert!(denies_archives(&backup_session_policy("my-bucket", "")));
+		assert!(denies_archives(&restore_session_policy("my-bucket", "")));
+		assert!(denies_archives(&backup_session_policy(
+			"my-bucket",
+			"repo/"
+		)));
+	}
+
+	// spec: BAK#credentials
+	#[test]
+	fn archive_policy_puts_and_gets_its_own_destination_without_delete() {
+		let machine = Uuid::nil();
+		let destination = archive_prefix(machine);
+		let policy = archive_session_policy("my-bucket", &destination);
+		let grants = allows(&policy);
+		assert_eq!(
+			grants[0]["Resource"],
+			format!("arn:aws:s3:::my-bucket/barman/{machine}/*")
+		);
+		let actions = grants[0]["Action"].as_array().unwrap();
+		for needed in ["s3:GetObject", "s3:PutObject"] {
+			assert!(
+				actions.contains(&serde_json::json!(needed)),
+				"missing {needed}"
+			);
+		}
+		// Every listing, of objects or of uploads in progress, is held to the
+		// machine's own destination: only the bucket's location is bucket-wide.
+		assert_eq!(
+			grants[1]["Action"],
+			serde_json::json!(["s3:GetBucketLocation"])
+		);
+		assert_eq!(
+			grants[2]["Action"],
+			serde_json::json!(["s3:ListBucket", "s3:ListBucketMultipartUploads"])
+		);
+		assert_eq!(
+			grants[2]["Condition"]["StringLike"]["s3:prefix"],
+			serde_json::json!([format!("barman/{machine}/*")]),
+		);
+		let blob = policy.to_lowercase();
+		for forbidden in ["deleteobject", "retention", "objectlock"] {
+			assert!(
+				!blob.contains(forbidden),
+				"archive policy must not grant {forbidden}"
+			);
+		}
+	}
+
+	// spec: BAK#the-restore-window
+	#[test]
+	fn archive_restore_policy_reads_one_archive() {
+		let policy = archive_restore_session_policy("my-bucket", "barman/m/7001/");
+		let grants = allows(&policy);
+		assert_eq!(grants[0]["Action"], serde_json::json!(["s3:GetObject"]));
+		assert_eq!(
+			grants[0]["Resource"],
+			"arn:aws:s3:::my-bucket/barman/m/7001/*"
+		);
+		assert_eq!(
+			grants[2]["Condition"]["StringLike"]["s3:prefix"],
+			serde_json::json!(["barman/m/7001/*"]),
+		);
+		let blob = policy.to_lowercase();
+		for forbidden in ["putobject", "deleteobject"] {
+			assert!(
+				!blob.contains(forbidden),
+				"archive restore must not grant {forbidden}"
 			);
 		}
 	}

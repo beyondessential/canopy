@@ -757,7 +757,15 @@ actions! {
 	/// when it is settled.
 	BackupCredentialsIssued = "backup_credentials_issued", "Issue backup credentials", tier = Routine {
 		records { group: Record, machine: Record }
-		detail { backup_type: String, purpose: String, run_id: Option<String> }
+		detail { backup_type: String, purpose: String, run_id: Option<String>, archive: Option<String> }
+	}
+
+	/// A layer of the WAL archiving switch was set or cleared. `enabled` is
+	/// none when the layer was cleared, falling back to the next.
+	// spec: BKO#wal-archiving
+	WalArchivingSet = "wal_archiving_set", "Set WAL archiving", retention = Year {
+		records { group: Option<Record>, machine: Option<Record> }
+		detail { layer: String, enabled: Option<bool> }
 	}
 
 	BackupCapabilitySet = "backup_capability_set", "Turn backup type on or off", retention = Year {

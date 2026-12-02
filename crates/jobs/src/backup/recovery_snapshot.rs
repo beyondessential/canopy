@@ -36,7 +36,10 @@ use database::{
 	ServerGroupBackupSchedule,
 	ansible_variables::{AnsibleVariable, HeldSecretValue, VariableScope},
 	applications::Application,
-	backup::schedules::{MachineBackupSchedule, ScheduleChange},
+	backup::{
+		schedules::{ArchivingSchedule, MachineBackupSchedule, ScheduleChange},
+		wal::WalArchivingSwitch,
+	},
 	self_alerts::{self, RECOVERY_ESCROW_DOC, RECOVERY_ESCROW_REF},
 	server_groups::ServerGroup,
 };
@@ -78,7 +81,9 @@ const REPO_PASSWORD_KEY: &str = "password";
 /// be read are listed under `unreadable`.
 /// Version 5 adds each scope's `held` secret values: earlier values a change
 /// replaced or removed, each named by its variable and the change.
-const SCHEMA_VERSION: u32 = 5;
+/// Version 6 adds the WAL archiving switch's layers and the archiving schedule
+/// chain's layers; the schedule history names the chain of each change.
+const SCHEMA_VERSION: u32 = 6;
 
 /// Where + how the recovery vault is written. Recipients are mandatory; the rest
 /// comes from `CANOPY_RECOVERY_VAULT_*`.
@@ -137,6 +142,9 @@ struct RecoverySnapshot {
 	backup_type_defaults: Vec<BackupTypeDefault>,
 	machine_backup_schedules: Vec<MachineBackupSchedule>,
 	backup_schedule_history: Vec<ScheduleChange>,
+	// spec: BKJ#recovery-escrow
+	backup_archiving_schedules: Vec<ArchivingSchedule>,
+	wal_archiving_switch: Vec<WalArchivingSwitch>,
 	/// Older snapshots in the vault carry the key under its earlier name.
 	#[serde(rename = "inventory_variables")]
 	ansible_variables: Vec<RecoveryAnsibleVariables>,
@@ -455,6 +463,12 @@ pub async fn build_snapshot(
 		backup_schedule_history: ScheduleChange::list_all(db)
 			.await
 			.context("list backup schedule history")?,
+		backup_archiving_schedules: ArchivingSchedule::list(db, None, None)
+			.await
+			.context("list archiving schedules")?,
+		wal_archiving_switch: WalArchivingSwitch::list_all(db)
+			.await
+			.context("list WAL archiving switch")?,
 		ansible_variables,
 	};
 	Ok(Snapshot {
@@ -755,6 +769,43 @@ mod tests {
 			let group = &value["groups"][0]["config"]["schedules"][0];
 			assert_eq!(group["expected_cron"], "0 2 * * *");
 			assert_eq!(group["schedule_zone"], "Pacific/Auckland");
+		})
+		.await;
+	}
+
+	/// The escrow carries the archiving chain's layers and every layer of the
+	/// WAL archiving switch, and the history names each change's chain.
+	// spec: BKJ#recovery-escrow
+	#[tokio::test(flavor = "multi_thread")]
+	async fn snapshot_includes_the_archiving_chain_and_switch() {
+		TestDb::run(|mut conn, _url| async move {
+			let group_id = uuid::Uuid::new_v4();
+			let machine_id = uuid::Uuid::new_v4();
+			conn.batch_execute(&format!(
+				"INSERT INTO server_groups (id, name) VALUES ('{group_id}', 'g');
+				 INSERT INTO machines (id, name, group_id) VALUES ('{machine_id}', 'box', '{group_id}');
+				 INSERT INTO backup_archiving_schedules (layer, type, group_id, interval)
+				 VALUES ('group', 'tamanu-postgres', '{group_id}', INTERVAL '3 days');
+				 INSERT INTO backup_schedule_history (layer, type, group_id, kind, interval, chain)
+				 VALUES ('group', 'tamanu-postgres', '{group_id}', 'interval', INTERVAL '3 days', 'archiving');
+				 INSERT INTO wal_archiving_switch (server_group_id, machine_id, enabled)
+				 VALUES (NULL, NULL, TRUE), ('{group_id}', NULL, FALSE), (NULL, '{machine_id}', TRUE);"
+			))
+			.await
+			.unwrap();
+
+			let snapshot = build_snapshot(&mut conn, &BackupSecrets::memory(), Timestamp::now())
+				.await
+				.unwrap();
+			let value: serde_json::Value = serde_json::from_slice(&snapshot.json).unwrap();
+
+			let archiving = value["backup_archiving_schedules"].as_array().unwrap();
+			assert_eq!(archiving.len(), 1);
+			assert_eq!(archiving[0]["group_id"], group_id.to_string());
+			let history = value["backup_schedule_history"].as_array().unwrap();
+			assert!(history.iter().any(|h| h["chain"] == "archiving"));
+			let switch = value["wal_archiving_switch"].as_array().unwrap();
+			assert_eq!(switch.len(), 3, "fleet, group and machine layers");
 		})
 		.await;
 	}
