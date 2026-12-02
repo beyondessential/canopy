@@ -152,7 +152,7 @@ TOMAS_SUSPENDED = suspended_by("mei.tanaka", "3 Nov 2026", "Laptop reported stol
 def suspended_beside(actor, date, reason=""):
     """The Suspended state beside a name, for tables with no Status column."""
     return (status("suspended").replace('class="chip "', 'class="chip" style="margin-left:8px"')
-            + cap(f"suspended by {actor}, {date}") + cap(reason))
+            + cap(f"by {actor}, {date}") + cap(reason))
 
 def through(*pairs):
     """One line per role that is not plainly held directly: the tailnet grant that
