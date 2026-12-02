@@ -45,10 +45,6 @@ aws-sdk-sts = { version = "1.107.0", default-features = false, features = [
 aws-smithy-mocks = "0.3.0"
 axum = "0.8.9"
 axum-test = "21.0.0"
-# bestool-kopia's SigV4 re-signing proxy (S3P spec), and its barman-layout WAL
-# archive layer (bestool's WAL spec), whose naming, classification and
-# reachability Canopy reads archives with. The proxy feature uses the
-# workspace's `aws-lc-rs` rustls provider.
 bestool-kopia = { version = "0.5.6", features = ["proxy", "barman"] }
 clap = "4.6.1"
 diesel = "2.3.9"
@@ -57,9 +53,6 @@ futures = "0.3.32"
 http = "1.4.0"
 jiff = { version = "0.2.24", features = ["serde"] }
 k8s-openapi = { version = "0.28.0", features = ["v1_32"] }
-# Disable kube's default `ring` crypto backend and use `aws-lc-rs` instead, so
-# we don't pull in a second rustls provider alongside the one the AWS SDK and
-# the rest of the workspace already use.
 kube = { version = "4.0.0", default-features = false, features = [
 	"client",
 	"config",
