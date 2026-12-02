@@ -4,7 +4,7 @@
 //! client classifies, and the alerting decides what to report from the
 //! classification. Which of those two a failure belongs to is the whole
 //! distinction the alerting rests on.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 
 use serde::{Deserialize, Serialize};
 

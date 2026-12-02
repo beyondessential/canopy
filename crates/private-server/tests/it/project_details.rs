@@ -220,7 +220,7 @@ async fn an_all_level_caller_is_refused_and_a_pm_cannot_use_the_groups_own_edit(
 	.await;
 }
 
-// spec: ADM#how-a-level-is-held
+// spec: ADM#sources-of-a-level
 #[tokio::test(flavor = "multi_thread")]
 async fn removing_someone_from_the_pm_list_refuses_their_next_project_details_edit() {
 	trust_headers();

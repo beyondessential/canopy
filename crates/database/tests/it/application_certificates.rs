@@ -660,11 +660,16 @@ async fn revoking_the_grant_or_archiving_the_server_silences_the_alert() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_first_issuance_that_keeps_failing_is_told_apart() {
 	TestDb::run(async |mut conn, _url| {
-		let server = insert_server(&mut conn, "central").await;
-		let never =
-			ApplicationCertificate::request(&mut conn, server, "never.tamanu.app", KEY_B, b"csr-2")
-				.await
-				.expect("request");
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		let never = ApplicationCertificate::request(
+			&mut conn,
+			server,
+			"never.fiji.tamanu.app",
+			KEY_B,
+			b"csr-2",
+		)
+		.await
+		.expect("request");
 		for _ in 0..4 {
 			ApplicationCertificate::record_failure(&mut conn, never.id, "nope")
 				.await
@@ -676,6 +681,35 @@ async fn a_first_issuance_that_keeps_failing_is_told_apart() {
 			.expect("stuck");
 		assert_eq!(stuck.len(), 1, "only the one that never produced a chain");
 		assert_eq!(stuck[0].id, never.id);
+
+		// A paused application raises nothing, as for expiry.
+		// spec: CRT#issuance-failures
+		sql_query("UPDATE applications SET name_management_paused_at = now() WHERE id = $1")
+			.bind::<sql_types::Uuid, _>(server)
+			.execute(&mut conn)
+			.await
+			.expect("pause");
+		assert!(
+			ApplicationCertificate::stuck_first_issuances(&mut conn, 3)
+				.await
+				.expect("stuck")
+				.is_empty(),
+			"a paused application raises no issuance failure"
+		);
+		sql_query(
+			"UPDATE applications SET name_management_paused_at = NULL, may_manage_tls = false WHERE id = $1",
+		)
+		.bind::<sql_types::Uuid, _>(server)
+		.execute(&mut conn)
+		.await
+		.expect("revoke the grant");
+		assert!(
+			ApplicationCertificate::stuck_first_issuances(&mut conn, 3)
+				.await
+				.expect("stuck")
+				.is_empty(),
+			"an application without the grant raises no issuance failure"
+		);
 	})
 	.await;
 }
@@ -1316,7 +1350,7 @@ async fn declaring_a_name_another_application_holds_names_the_holder() {
 			.expect_err("the second is refused");
 		let message = refusal.to_string();
 		assert!(
-			message.contains("the-holder") && message.contains(&holder.to_string()),
+			message.contains("the-holder on box") && !message.contains(&holder.to_string()),
 			"the refusal names the holder so an operator can see what to release \
 			 first, but said: {message}"
 		);

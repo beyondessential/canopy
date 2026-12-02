@@ -464,14 +464,28 @@ impl Status {
 		let now = Timestamp::now();
 		let mut filed = 0usize;
 		for machine in machines {
-			let graded = grade_reachability(
-				"Machine",
-				&machine.name,
-				machine.alert_when_down_for.0,
-				expected.get(&machine.id).map(Vec::as_slice).unwrap_or(&[]),
-				last_reported.get(&machine.id).copied(),
-				now,
-			);
+			let expected = expected.get(&machine.id).map(Vec::as_slice).unwrap_or(&[]);
+			let last_reported = last_reported.get(&machine.id).copied();
+			// A machine nothing has reported about is awaiting check-in, which
+			// is not an error: its reachability stays ungraded, and a failure
+			// filed before it was is closed.
+			// spec: FLT#machine-creation
+			let graded = if expected.is_empty() && last_reported.is_none() {
+				(
+					CheckResult::Passed,
+					format!("Machine {} is awaiting check-in", machine.name),
+					crate::check_detail! { "threshold_secs": machine.alert_when_down_for.0.as_secs() },
+				)
+			} else {
+				grade_reachability(
+					"Machine",
+					&machine.name,
+					machine.alert_when_down_for.0,
+					expected,
+					last_reported,
+					now,
+				)
+			};
 			if !worth_filing(&graded.0, open.get(&machine.id).copied()) {
 				continue;
 			}
@@ -741,7 +755,7 @@ impl Status {
 	/// still pushing the unified shape files no such row at all, which is how a
 	/// split push is told from a unified one when reading history back.
 	// spec: FIG#point-in-time
-	// spec: STA#transitional-unified-pushes
+	// spec: STA#unified-pushes
 	pub async fn machine_latest_per_source_at(
 		db: &mut AsyncPgConnection,
 		machine: Uuid,
@@ -775,7 +789,7 @@ impl Status {
 	/// same moment; a unified push records the application's alone. Asked of
 	/// each row's own moment, not of the machine's latest, since a machine
 	/// keeps reporting after it stops naming an application.
-	// spec: STA#transitional-unified-pushes
+	// spec: STA#unified-pushes
 	pub async fn split_push_moments(
 		db: &mut AsyncPgConnection,
 		machine: Uuid,
@@ -987,7 +1001,7 @@ impl MergedDetail {
 	/// distinguishes a Windows build from any other but says nothing finer.
 	/// So an unreported platform degrades to the family rather than to
 	/// nothing.
-	// spec: FIG#figures
+	// spec: FIG
 	pub fn platform(&self) -> Option<String> {
 		self.os_platform()
 			.or_else(|| self.pg_version_banner().map(platform_family_of))
@@ -1045,7 +1059,7 @@ impl MergedDetail {
 
 	/// Version of bestool itself, which it reports alongside the rest of its
 	/// server-wide detail. Absent for a server no bestool reports on.
-	// spec: FIG#figures
+	// spec: FIG
 	pub fn bestool_version(&self) -> Option<String> {
 		self.string("bestoolVersion")
 	}

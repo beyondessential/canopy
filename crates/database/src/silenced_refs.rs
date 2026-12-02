@@ -305,7 +305,7 @@ pub struct ServerGroupSilencedRef {
 /// A box's own checks are the subject here — a full disk, a drifting clock —
 /// not those of the applications running on it, which are silenced against
 /// each application.
-// spec: CHK#silences-follow-the-event
+// spec: CHK#silence-scopes
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct MachineSilencedRef {
 	/// The machine this silence applies to.
@@ -340,7 +340,7 @@ pub struct MachineSilencedRef {
 ///
 /// A cluster belongs to no group, so this is the only scope its checks are
 /// silenced at.
-// spec: CHK#silences-follow-the-event
+// spec: CHK#silence-scopes
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ClusterSilencedRef {
 	/// The cluster this silence applies to.
@@ -380,7 +380,7 @@ pub struct ClusterSilencedRef {
 /// machine, an application's against the application. Silencing a check
 /// everywhere is not a silence at all but the check's own ceiling, so no scope
 /// above the group is consulted here.
-// spec: CHK#silences-follow-the-event
+// spec: CHK#silence-scopes
 pub async fn is_silenced(
 	db: &mut AsyncPgConnection,
 	scope: Scope,
@@ -583,7 +583,7 @@ impl ServerSilencedRef {
 	/// one form holds a section per application on the box, and each section's
 	/// unreachability switch is that application's own silence. Asking per
 	/// section would put a round trip on every workload.
-	// spec: FLT#navigating-the-two-grains
+	// spec: FLT#navigation
 	pub async fn list_for_servers(
 		db: &mut AsyncPgConnection,
 		application_ids: &[Uuid],

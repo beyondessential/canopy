@@ -115,8 +115,20 @@ async fn publish_addresses(
 		}
 	}
 
+	// A family Canopy has not published at this name may already hold a set
+	// someone else made, which Canopy does not replace: it is created, and the
+	// creation fails where a set is already there.
+	// spec: ADR#registering
+	let published_kinds: HashSet<RecordKind> = RecordSet::addresses(&row.name, &row.published())
+		.iter()
+		.map(|set| set.kind)
+		.collect();
 	for set in &wanted_sets {
-		dns.upsert(zone, set).await?;
+		if published_kinds.contains(&set.kind) {
+			dns.upsert(zone, set).await?;
+		} else {
+			dns.create(zone, set).await?;
+		}
 	}
 
 	if row.is_withdrawing() {
@@ -151,7 +163,7 @@ pub async fn work_orders(
 	// still queued behind it is abandoned for this round rather than worked:
 	// those limits are shared across every group in the zone, so spending what is
 	// left retrying a name that has just failed is the one thing not to do.
-	// spec: CRT#when-issuance-fails
+	// spec: CRT#issuance-failures
 	let throttled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
 	let outcomes: Vec<Option<Fault>> = futures::stream::iter(claimed)
@@ -222,7 +234,7 @@ use OrderOutcome::{Faulted, Issued, Skipped};
 
 /// Work one order to a conclusion, recording whichever conclusion it reached.
 /// Returns whether a certificate came out of it.
-// spec: CRT#fulfilment-is-not-immediate
+// spec: CRT#fulfilment
 async fn work_order(
 	db: &mut database::diesel_async::AsyncPgConnection,
 	dns: &DnsProvider,
@@ -301,7 +313,7 @@ async fn attempt_order(
 
 	// A zone Canopy cannot write is a configuration problem, not a decision: the
 	// order keeps its place and recovers when the configuration does.
-	// spec: DOM#when-the-zone-configuration-changes
+	// spec: DOM#zone-configuration-changes
 	let zone = match_zone(&cert.name, zones).ok_or_else(|| {
 		Failure::from(AppError::Conflict(format!(
 			"no configured DNS zone covers {}, so Canopy cannot prove control of it",

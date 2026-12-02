@@ -290,11 +290,10 @@ diesel::table! {
 }
 
 diesel::table! {
-	backup_requests (machine_id, type_, purpose) {
+	backup_requests (machine_id, type_) {
 		machine_id -> Uuid,
 		#[sql_name = "type"]
 		type_ -> Text,
-		purpose -> Text,
 		requested_at -> Timestamptz,
 		requested_by -> Nullable<Text>,
 	}

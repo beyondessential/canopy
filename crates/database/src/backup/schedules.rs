@@ -471,7 +471,7 @@ pub async fn clear_machine_schedule(
 
 /// The operating system timezone a machine last reported, and when it last
 /// changed.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 #[derive(Debug, Clone, Serialize, Deserialize, Queryable, Selectable)]
 #[diesel(table_name = crate::schema::machine_reported_timezone)]
 #[diesel(check_for_backend(diesel::pg::Pg))]

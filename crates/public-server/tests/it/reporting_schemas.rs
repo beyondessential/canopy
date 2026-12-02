@@ -949,7 +949,7 @@ async fn a_build_report_settles_the_pair_it_names() {
 
 /// A build that registered its reports beside the schema names both, the way
 /// pgro reports them, and the pair it settles offers each for download.
-// spec: RPT#what-a-build-reports
+// spec: RPT#build-report
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_naming_its_schema_and_reports_settles_the_pair_with_both() {
 	commons_tests::server::run_with_device_auth(
@@ -1008,7 +1008,7 @@ async fn a_build_naming_its_schema_and_reports_settles_the_pair_with_both() {
 /// A build report naming another group's artifact is not this group's build,
 /// even at the same environment, so the pair is left unsettled rather than
 /// offering operators that group's file.
-// spec: RPT#what-a-build-reports
+// spec: RPT#build-report
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_naming_another_group_s_artifact_settles_nothing() {
 	commons_tests::server::run_with_device_auth(
@@ -1297,7 +1297,7 @@ async fn a_registered_schema_is_offered_back_byte_for_byte() {
 /// The reports a build publishes beside its schema are for an operator to
 /// import by hand, so the machines of the environment are neither offered them
 /// nor able to fetch them by id.
-// spec: RPT#the-build-contract, ART#who-is-offered-a-group-scoped-artifact
+// spec: RPT#the-build-contract, ART#caller-scope
 #[tokio::test(flavor = "multi_thread")]
 async fn reports_are_registered_but_offered_to_no_machine() {
 	commons_tests::server::run_with_device_auth(

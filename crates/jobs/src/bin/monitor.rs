@@ -310,7 +310,7 @@ pub fn spawn() -> JoinHandle<()> {
 			// dropped from the configuration, or a configuration that no longer
 			// parses. Read fresh each pass so restoring the configuration (and
 			// restarting this pod) recovers the alert.
-			// spec: DOM#when-the-zone-configuration-changes
+			// spec: DOM#zone-configuration-changes
 			let (zones, zone_error) = match ManagedZone::list_from_env() {
 				Ok(zones) => (zones, None),
 				Err(err) => (Vec::new(), Some(err.to_string())),
@@ -330,7 +330,7 @@ pub fn spawn() -> JoinHandle<()> {
 			// against its server. All DB-only reads over what the domains pod
 			// recorded, so they ride this loop rather than that one — and they keep
 			// reporting when the domains pod is the thing that is down.
-			// spec: CRT#when-issuance-fails
+			// spec: CRT#issuance-failures
 			match database::certificate_alerts::sweep(&mut db).await {
 				Ok(0) => {}
 				Ok(n) => debug!("filed {n} certificate/name events"),

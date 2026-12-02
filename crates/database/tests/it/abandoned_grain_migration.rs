@@ -63,7 +63,7 @@ async fn issue(
 	row.id
 }
 
-// spec: CHK#each-check-is-held-at-one-grain
+// spec: CHK#filing-target
 #[tokio::test(flavor = "multi_thread")]
 async fn canopys_states_at_an_abandoned_grain_are_resolved() {
 	commons_tests::db::TestDb::run(async |mut conn, _| {

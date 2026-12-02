@@ -60,7 +60,7 @@ pub struct NewReportingSchemaBuild {
 impl ReportingSchemaBuild {
 	/// Record a build: the replica's restore report first, then the build that
 	/// rode on it.
-	// spec: RPT#what-a-build-reports
+	// spec: RPT#build-report
 	pub async fn record(
 		db: &mut AsyncPgConnection,
 		report: NewBackupRestoreCheck,
@@ -607,7 +607,7 @@ async fn versions_and_applications(
 	for rank in environments {
 		// A target yanked after the plan was recorded has no artefacts to
 		// fetch, so it steers no testing and is no pair.
-		// spec: UPG#what-reads-a-plan
+		// spec: UPG#readers-of-a-plan
 		let Some(target) = open
 			.iter()
 			.find(|plan| plan.rank == rank)

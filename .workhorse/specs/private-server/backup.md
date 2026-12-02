@@ -4,157 +4,269 @@ id: BKO
 
 # Operator backup control
 
-An operator configures, through Canopy, how a server group backs up: where its repo lives, on what cadence, with what retention, and which machines and types participate.
-Canopy owns the repo passphrase throughout — it is generated or accepted once, stored in Canopy's secret store, and never handed back except through the audited recovery ceremony (see [ESC](../jobs/escrow.md)).
+These requirements apply to an operator's control of a group's backups: the group's backup configuration and its lifecycle, schedules and retention, each machine's participation, on-demand backups and maintenance, restore windows, and the backup status the operator interface presents.
 
-## Scope
+## Terminology
 
-This spec covers the operator-facing control surface: per-group backup configuration and its lifecycle, scheduling and retention, per-machine participation, on-demand backups, and the status view.
+### Backup configuration
 
-It does not cover the device contract (see [BAK](../public-server/backup.md)) or Canopy's autonomous maintenance, inspection, detection, and alerting (see [BKJ](../jobs/backup.md)).
+The record of where a group's backup repository lives and how Canopy reaches it.
 
-Reads are available to any tailnet user; changes require an administrator.
+### Schedule
+
+The rule that decides when a machine's backup of one [backup type](../public-server/backup.md#backup-type) is due.
+
+### Restore window
+
+A span of time during which a machine may obtain credentials to restore from its group's repository.
+
+## Access
+
+Canopy MUST offer the reads this spec describes to any operator.
+Canopy MUST require the admin access level for every change this spec describes (see [ADM](access-levels.md)).
 
 ## Per-group configuration
 
-A group has at most one backup configuration: the bucket, prefix, region, the cross-account roles Canopy assumes, the reference to the group's passphrase, and its placement and lifecycle state.
+A group MUST have at most one backup configuration.
 
-Placement is one of:
+| field | meaning |
+| --- | --- |
+| bucket | the bucket holding the group's repository |
+| prefix | the key prefix the repository lives under |
+| region | the bucket's region |
+| storage role | the role Canopy assumes to issue a machine agent its credentials (see [BAK](../public-server/backup.md#credentials)) |
+| maintenance role | the role Canopy assumes for its own work on the repository (see [BKJ](../jobs/backup.md)) |
+| passphrase reference | where Canopy's secret store holds the group's repository passphrase |
+| placement | as defined below |
+| state | provisioning or ready (see [Lifecycle and provisioning](#lifecycle-and-provisioning)) |
 
-- **external** — the operator brings their own bucket and supplies the role ARNs Canopy will assume.
-- **shared** — Canopy provisions and names a bucket in its own shared account; the operator supplies nothing about location.
+A backup configuration's placement MUST be one of:
 
-A configuration is created once and its structural fields (bucket, roles, placement) are immutable; the region and the operational settings below are editable.
-Decommissioning a group deletes its configuration row — which stops all credential issuance for the group — and deletes the Canopy-owned passphrase.
-The bucket and its object-locked contents persist independently and are not Canopy's to delete; teardown is a separate, deliberate act gated by the lock window.
+- external, where an administrator supplies the bucket and the roles Canopy assumes;
+- shared, where Canopy provisions and names a bucket in its own shared account, and an administrator supplies at most a region.
+
+Canopy MUST NOT change a backup configuration's bucket, prefix or placement once the configuration is created.
+Canopy MUST offer an administrator to change a backup configuration's region.
+
+Canopy MUST offer an administrator to decommission a group's backups.
+Decommissioning MUST delete the group's backup configuration, and MUST delete the group's passphrase from Canopy's secret store.
+Decommissioning MUST leave the bucket and its contents in place.
+Decommissioning a group whose configuration is already deleted MUST delete the group's passphrase.
+
+> [!NOTE]
+> A decommission that deleted the configuration and then failed to reach the secret store would otherwise leave a live credential for the retained bucket that nothing removes, the retry having nothing left to read the passphrase's name from.
 
 ## Lifecycle and provisioning
 
-A configuration moves from **provisioning** to **ready**; devices are refused until it is ready.
-Creating a configuration sets it provisioning and asks Canopy to create or connect the repo; that work transitions the configuration to ready, or records the error it failed with so the operator sees why.
-The operator interface depends only on these observable states, not on how provisioning is carried out.
+A backup configuration is either provisioning or ready.
+Canopy MUST create a backup configuration as provisioning, and MUST then create or connect its repository.
+Canopy MUST make the configuration ready once that work succeeds.
+Where that work fails, Canopy MUST record the error against the configuration, and the operator interface MUST present it.
+The effect of a configuration's state on a machine agent is defined by [BAK](../public-server/backup.md#credentials).
 
-A configuration may also be created or reconciled idempotently by machine — for infrastructure-as-code — under administrator-equivalent authentication, with the same probe and provisioning behaviour as the interactive path.
+Canopy MUST offer an administrator a second, idempotent means of creating an external configuration, for use by infrastructure-as-code.
+By that means Canopy MUST create a configuration only onto an empty bucket that no other group's configuration names.
+Repeating that request for a group that already has an external configuration MUST reconcile the configuration's roles and region to the request, and MUST retry provisioning that has not yet succeeded.
+Canopy MUST refuse a repeated request that names a different bucket or prefix.
+Canopy MUST refuse that request for a group whose configuration is shared.
 
 ## Setup and the passphrase
 
-When a configuration is created, Canopy probes the target bucket and classifies it: empty, an existing kopia repo, holding unrelated content, or inaccessible.
-The classification chooses the mode:
+When an external configuration is created, Canopy MUST probe the target bucket and classify it as exactly one of:
 
-- **from-birth** — an empty bucket; Canopy generates a fresh passphrase and creates a new repo.
-- **passphrase** — an existing repo; the operator supplies its passphrase and Canopy connects to it. On adoption Canopy disables any repo-level object-lock retention the existing repo carries: immutability is the bucket's Object Lock and expiry is Canopy's maintenance, and a live repo-level retention mode would block both device writes and maintenance reclamation.
+- empty;
+- holding a kopia repository;
+- holding unrelated content;
+- inaccessible.
 
-A bucket holding unrelated content is refused rather than written into; Canopy never deletes to make room.
-Either way Canopy creates and owns the passphrase secret, and configuration and secret are created together — if the secret cannot be stored, the configuration is rolled back, so a configuration never exists without its passphrase.
-The supplied or generated passphrase is only the starting point: Canopy rotates it on a cadence thereafter (see [BKJ](../jobs/backup.md)), and the recovery ceremony recovers whatever the current passphrase is.
+The classification chooses the mode the configuration is created in:
+
+- from-birth, for an empty bucket, where Canopy generates a passphrase and creates a new repository;
+- passphrase, for a bucket holding a repository, where an administrator supplies the repository's passphrase and Canopy connects to it.
+
+Canopy MUST create a shared configuration from-birth.
+Canopy MUST refuse to create a configuration onto a bucket holding unrelated content.
+Canopy MUST NOT delete anything from a bucket to make room for a repository.
+
+On connecting to an existing repository, Canopy MUST disable any repository-level object-lock retention the repository carries.
+
+> [!NOTE]
+> A repository's immutability comes from the bucket's object lock, and the expiry of its snapshots from Canopy's maintenance.
+> A repository-level retention mode left in force blocks both a machine agent's writes and the storage maintenance reclaims.
+
+In either mode Canopy MUST hold the group's passphrase in its own secret store.
+Canopy MUST store the passphrase as part of creating the configuration, and MUST remove the configuration where the passphrase cannot be stored.
+A backup configuration MUST NOT exist without its passphrase.
+Canopy MUST NOT offer an operator any means of reading a group's passphrase.
+
+The rotation of a group's passphrase is defined by [BKJ](../jobs/backup.md#passphrase-rotation), and its recovery without Canopy by [ESC](../jobs/escrow.md).
 
 ## Scheduling
 
-Each `(machine, type)` has a schedule, which is one of:
+Every pairing of a machine and a backup type has one schedule, which MUST be one of:
 
-- **manual-only**, backed up only on an explicit request;
-- **an interval**, of at least an hour;
-- **a cron expression**, optionally with the timezone it is read in.
+- manual-only, where a backup is due only on an explicit request (see [Participation and on-demand](#participation-and-on-demand));
+- an interval, of at least one hour;
+- a cron expression, with or without a timezone to read it in.
 
-A machine's schedule for a type is the `(machine, type)` override when one is set, otherwise the `(group, type)` override, otherwise the fleet-wide default for the type.
-An override replaces the schedule beneath it whole: its kind, its timing, and its timezone.
-Each layer is set and cleared on its own, and clearing one falls back to the next.
-A machine's override stays with the machine when it moves to another group or the type is disabled on it.
-Wherever a schedule is shown, it says which layer it comes from.
-Every change to a layer, setting or clearing it, is recorded with who made it and when, and each layer's history is shown where it is edited.
+Canopy MUST resolve a machine's schedule for a type as the override set for that machine and type, otherwise the override set for the machine's group and that type, otherwise the fleet-wide default for the type.
+A type with no fleet-wide default is manual-only.
+An override MUST replace the schedule beneath it whole: its kind, its timing and its timezone.
+
+Canopy MUST offer an administrator to set and to clear each of the three layers independently of the others.
+Canopy MUST refuse an interval shorter than one hour.
+Canopy MUST keep a machine's override with the machine when the machine moves to another group, and when the type is disabled on the machine.
+
+Wherever the operator interface presents a schedule, it MUST name the layer the schedule comes from.
+Canopy MUST record every setting and every clearing of a layer, with the operator who made it and the time.
+The operator interface MUST present each layer's history where that layer is edited.
 
 ### Cron expressions
 
-A cron expression has the five standard fields: minute, hour, day of month, month, and day of week.
-Each field takes single values, ranges, steps, and lists, months and weekdays may be given by their three-letter English names, and Sunday is either 0 or 7.
-Day of month also takes `L` for the last day of the month and `15W` for the weekday nearest the 15th; day of week also takes `5L` for the month's last Friday and `5#3` for its third Friday.
-When either day field starts with `*` a day must match both of them, and otherwise a day matching either one fires, as in Vixie cron.
-Any field may instead be `H` on its own, standing for a single value Canopy derives from the machine and the type and maps into that field's range.
-The derived value is stable, so a machine's backup of a type always lands in the same slot, while a box's types and a group's machines spread out across the field.
+A cron expression MUST have five fields, in this order.
 
-An expression is refused when it would never fire, when any two consecutive firings would be less than an hour apart, or when it is far longer than any schedule needs.
-Validation considers every value `H` could take, so an expression accepted for one machine is valid for every machine.
-Validation reads the expression on a clock without daylight-saving changes; what those changes do to firings is settled when the expression runs.
-An expression is validated when it is set and only read when it runs.
-A stored expression that can no longer be read makes no backup due, is shown as unreadable wherever the machine's next backup is shown, and counts as missing every firing, so the machine goes stale rather than appearing manual-only.
+| field | values |
+| --- | --- |
+| minute | 0 to 59 |
+| hour | 0 to 23 |
+| day of month | 1 to 31 |
+| month | 1 to 12, or a three-letter English month name |
+| day of week | 0 to 7, where 0 and 7 are both Sunday, or a three-letter English weekday name |
 
-An expression is read in the timezone set on its schedule, otherwise in the operating system timezone the machine reports (see [FIG](figures.md)), otherwise in UTC.
-A reported Windows zone name is read as its IANA equivalent.
-So a fleet default of nightly at 2am backs each machine up at its own 2am.
-A machine whose cron schedule falls back to UTC because it has reported no timezone, or one Canopy does not recognise, is flagged as such wherever its schedule or next backup is shown, and in the firing preview, so an operator can tell a deliberate UTC schedule from one waiting on the machine.
-Firings follow the zone's wall clock across daylight-saving changes, so a firing at a time the clocks skip does not happen that day.
-A firing is skipped when it falls less than an hour after the previous one, or repeats the previous one's wall-clock time as the clocks go back: it opens no window and does not count as a firing, so the previous firing's window runs on to halfway to the next firing that is kept.
+Canopy MUST accept in each field a single value, a range, a step and a list.
+Canopy MUST accept in the day of month field `L`, for the last day of the month, and the form `15W`, for the weekday nearest the 15th.
+Canopy MUST accept in the day of week field the form `5L`, for the month's last Friday, and the form `5#3`, for its third Friday.
+When either day field starts with `*`, a day MUST match both day fields for a firing to fall on it.
+Otherwise a day that matches either day field MUST carry the firing, as in Vixie cron.
 
-### When a backup is due
+Canopy MUST accept `H` alone in any field, standing for a single value that Canopy derives from the machine and the type and maps into that field's range.
+The value derived for a field MUST be the same every time for one machine and type.
+The values derived SHOULD spread the types of one machine, and the machines of one group, across the field.
 
-A machine's backup of a type is due only while the type is an enabled capability of the machine and the group's configuration is ready, and Canopy tells the machine on its next status report (see [STA](../public-server/statuses.md)).
+Canopy MUST refuse an expression that would never fire.
+Canopy MUST refuse an expression in which any two consecutive firings would be less than one hour apart.
+Canopy MUST refuse an expression longer than 512 characters.
+Validation MUST consider every value `H` could take.
+Validation MUST read the expression on a clock with no daylight-saving changes.
 
-Under an interval, the backup is due once the interval has passed since the snapshot moment of the machine's latest successful backup of the type, or immediately if there is none, and stays due until one succeeds.
+Canopy MUST validate an expression when it is set, and MUST read a stored expression without validating it again when it runs.
+A stored expression that Canopy cannot read MUST make no backup due.
+The operator interface MUST present such an expression as unreadable wherever it presents the machine's next backup.
+Canopy MUST count such an expression as missing every firing (see [BKJ](../jobs/backup.md#staleness)).
 
-Under a cron expression, each firing opens a due window that closes halfway to the next firing.
-The backup is due while a window is open and no backup of the type has succeeded with a snapshot moment since its firing, so a failed run is retried within the window.
-A window that closes unmet is a missed firing: the backup waits for the next firing rather than running whenever the machine is next in contact, so it never runs outside the time the operator chose.
-A machine that starts participating while a window is open is due at once, since that is still within the time the operator chose.
+Canopy MUST read an expression in the timezone set on its schedule, otherwise in the operating system timezone the machine reports (see [FIG](figures.md#machine-figures)), otherwise in UTC.
+Canopy MUST read a reported Windows zone name as its IANA equivalent.
+Where a machine's cron schedule is read in UTC because the machine has reported no timezone, or has reported one Canopy does not recognise, the operator interface MUST mark it as such wherever it presents the machine's schedule or next backup, and in the firing preview.
 
-An expression without `H` opens each machine's window a short distance after the firing, derived stably from the machine and the type, so a group sharing one schedule does not reach its storage all at once.
-The distance stays small against the window, so the backup still starts close to the time the operator chose.
-An expression with `H` is the operator's own spread, and its windows open at the firing exactly.
+Firings MUST follow the zone's wall clock across daylight-saving changes.
+A firing at a wall-clock time the clocks skip MUST NOT happen that day.
+Canopy MUST skip a firing that falls less than one hour after the previous firing, and a firing that repeats the previous firing's wall-clock time as the clocks go back.
+A skipped firing opens no due window and does not count as a firing.
+The due window of the firing before a skipped one MUST run on to halfway to the next firing that is kept.
 
-A backup is always due according to the machine's schedule as it stands.
-Canopy records when each machine's schedule for a type took effect: the latest moment a change at any layer altered what the schedule resolves to, or the timezone it is read in changed, including the machine reporting a different one.
-A machine reporting another name for the zone it was read in, or one unrecognised name in place of another, has not changed its timezone.
-A firing from before that moment opens no window, so a change never makes a backup due at a time neither the old schedule nor the new one chose.
-A run already in progress is unaffected.
+### Due backups
+
+A machine's backup of a type MUST be due only while the type is an enabled capability of the machine and the group's backup configuration is ready.
+Canopy MUST tell the machine agent of a due backup in its answer to the machine's next status report (see [STA](../public-server/statuses.md#response)).
+
+Under an interval, a backup MUST become due once the interval has passed since the [snapshot moment](../public-server/backup.md#snapshot-moment) of the machine's latest successful backup of the type, or at once where the machine has none.
+A backup due under an interval MUST stay due until a backup of the type succeeds.
+
+Under a cron expression, each firing opens a due window, which closes halfway to the next firing.
+A backup MUST be due while a due window is open and no backup of the type has succeeded with a snapshot moment since that window's firing.
+A due window that closes with no such success is a missed firing.
+After a missed firing, the backup MUST NOT become due before the next firing.
+A machine that starts participating while a due window is open MUST be due at once.
+
+For an expression without `H`, Canopy MUST open each machine's due window a delay after the firing.
+The delay MUST be derived stably from the machine and the type.
+The delay MUST NOT exceed 15 minutes, nor a quarter of the due window.
+For an expression with `H`, Canopy MUST open each due window at the firing.
+
+Canopy MUST decide whether a backup is due from the machine's schedule as it stands.
+Canopy MUST record the moment each machine's schedule for a type took effect.
+That moment is the latest at which a change at any layer altered the schedule the machine resolves to, or at which the timezone the schedule is read in changed, a change in the timezone the machine reports included.
+A machine that reports another name for the zone its schedule was read in, or one unrecognised name in place of another, has not changed its timezone.
+A firing from before that moment MUST NOT open a due window.
+A change of schedule MUST NOT affect a run already in progress.
 
 ### Editing schedules
 
-The fleet-wide default is edited on the backup defaults settings page and the `(group, type)` override on the group's backup view, each offering all three kinds.
-A `(machine, type)` override is edited both beside the machine's participation on the group's backup view and on the machine's own page, each showing the schedule the machine inherits when it has no override.
+The operator interface SHOULD offer the fleet-wide default for editing on the backup defaults settings page, and a group's override on the group's backup view.
+The operator interface SHOULD offer a machine's override for editing both beside the machine's participation on the group's backup view and on the machine's own page.
+Each place a schedule is edited MUST offer all three kinds.
+Each place a machine's override is edited MUST present the schedule the machine inherits when it has no override.
 
-While a cron expression is being edited, the operator sees the next few firings it produces, in the zone each is read in and with `H` resolved, so a mistyped expression is caught before it is saved.
-For a machine override these are the machine's own; for a group override or fleet default they are shown for one machine in each distinct timezone among the machines it applies to.
-An expression that would be refused is reported as the operator types it, saying why.
+While a cron expression is being edited, the operator interface MUST present the next few firings the expression produces, each in the zone it is read in and with `H` resolved.
+For a machine's override, the firings presented MUST be that machine's own.
+For a group's override or a fleet-wide default, the firings MUST be presented for one machine in each distinct timezone among the machines the schedule applies to.
+The operator interface MUST report an expression that would be refused while it is being typed, with the reason.
 
-Each machine's next scheduled backup of each type is shown against it wherever its backups are listed.
-Under a cron expression that is the next firing in the zone the expression is read in, or, while a window is open, that the backup is due until the window closes.
-Under an interval it is when the backup next falls due, or that it is due now.
-A manual-only type is shown as manual.
+Wherever the operator interface lists a machine's backups, it MUST present the machine's next scheduled backup of each type.
+Under a cron expression, the next scheduled backup is the next firing, in the zone the expression is read in, or, while a due window is open, that the backup is due until the window closes.
+Under an interval, the next scheduled backup is the moment the backup next falls due, or that it is due now.
+The operator interface MUST present a manual-only type as manual.
 
 ## Retention
 
-Each `(group, type)` has a retention policy, taken from a per-`(group, type)` override when set, otherwise from the fleet-wide default for that type.
-Retention belongs to the group because its machines share one repository.
-Retention is floored to an organisational minimum; a configuration may deliberately opt out of the floor, which is recorded as the dangerous choice it is.
+Every pairing of a group and a backup type has one retention policy.
+Canopy MUST take that policy from the override set for the group and type, otherwise from the fleet-wide default for the type.
+Canopy MUST NOT hold a retention policy against a machine.
+
+> [!NOTE]
+> The machines of a group share one repository, so a retention policy applies to all of them.
+
+Canopy MUST refuse a retention policy that keeps fewer than 7 daily, 4 weekly or 6 monthly backups, unless the override or default it is set on opts out of that floor.
+Canopy MUST record an opt-out from the floor as such.
+
+The enforcement of a retention policy is defined by [BKJ](../jobs/backup.md#maintenance).
 
 ## Participation and on-demand
 
-A machine participates in a type when that type is an enabled capability on it; an operator toggles participation per `(machine, type)`.
-Participation is a machine's, not an application's: a box hosting two workloads is one participant, and an operator configures it once (see [FLT](../servers/overview.md)).
-An operator may queue a one-off backup — or restore — for a `(machine, type)` to run on the next cycle, and may cancel a queued one before it runs.
-An operator may also request a one-off full maintenance run for a group, to reclaim storage or apply repo-settings changes without waiting for the scheduled cadence, and may cancel it before the scheduler picks it up (see [BKJ](../jobs/backup.md)); at most one such request is pending per group.
+A machine participates in a backup type while that type is an enabled capability of the machine (see [BAK](../public-server/backup.md#capabilities)).
+Canopy MUST offer an administrator to enable and to disable each capability of each machine.
+Canopy MUST hold participation against the machine, once per type, however many applications run on it.
+
+Canopy MUST offer an administrator to queue a one-off backup of a type for a machine, to run on the machine's next cycle.
+Canopy MUST offer an administrator to cancel a queued one-off backup before it runs.
+
+Canopy MUST offer an administrator to request a one-off full maintenance run for a group whose backup configuration is ready (see [BKJ](../jobs/backup.md#maintenance)).
+Canopy MUST offer an administrator to cancel that request before Canopy starts the run.
+A group MUST have at most one such request pending.
 
 ### Allowing a restore
 
-An ad-hoc restore reads the group's whole backup history, so it is refused unless an operator has deliberately allowed it for the machine being restored.
-An operator opens the machine's restore window; it stays open for a day and then closes on its own, and opening it again restarts that day.
-An operator may close it early, and closing an already-closed window is accepted without effect.
+Canopy MUST offer an administrator to open a machine's restore window.
+An open restore window MUST close by itself 24 hours after it was opened.
+Opening a restore window that is already open MUST restart the 24 hours.
+Canopy MUST offer an administrator to close a restore window early.
+Canopy MUST accept the closing of a restore window that is already closed, without effect.
 
-The window is opened over a machine, since a restore rewrites the box rather than one workload on it.
-Canopy records who opened it and shows the operator when it closes, both on the group's backup view and on the machine's own page.
-An expired window reads as closed everywhere it is shown, so the figure an operator reads is what a device would be granted.
+A restore window MUST belong to a machine, and MUST cover the machine however many applications run on it.
+The effect of a restore window on a machine agent is defined by [BAK](../public-server/backup.md#the-restore-window).
+
+Canopy MUST record the operator who opened a restore window.
+The operator interface MUST present the moment an open restore window closes, on the group's backup view and on the machine's own page.
+Wherever the operator interface presents a restore window, it MUST present an expired one as closed.
 
 ## Status
 
-The operator can see, per group: the repo's size and cost basis, recent runs with their outcomes and errors, recent maintenance, the latest snapshot per machine, and any in-flight or pending one-off requests — including a pending on-demand full maintenance request and who made it.
+The operator interface MUST present, for each group, the repository's size and cost basis, recent runs with their outcomes and errors, recent maintenance, and the latest snapshot of each machine.
+The operator interface MUST present each one-off request that is pending or in flight, a pending full maintenance request and the operator who made it among them.
 
-Each run's duration is the time from its first credential issuance to its report; a run that re-issues credentials while it runs is measured from the first issuance of the sequence.
-A run for which credentials were issued but no report has arrived is shown from that issuance: in progress while the credentials remain valid, otherwise as a run whose outcome is unknown. This makes runs that don't report — such as an ad-hoc restore — visible; a later report for the same run replaces its issuance-derived entry.
-Where a run reported the moment its data was frozen (see [BAK](../public-server/backup.md)), that moment is shown alongside its report time, so a backup whose data is materially older than its upload is not read as a fresh one.
+Canopy MUST take a run's duration as the time from the first issuance of credentials recorded under its run identifier to its report (see [BAK](../public-server/backup.md#credentials)).
+Where credentials were issued for a run and no report has arrived, the operator interface MUST present the run from that issuance: as in progress while the credentials remain valid, and as a run of unknown outcome once they have expired.
+A report that arrives for such a run MUST replace the entry derived from its issuance.
+Where a run reported a snapshot moment, the operator interface MUST present that moment alongside the time of the run's report.
 
-For a run reporting progress, the operator can see how far it has got without waiting for it to finish: what it has transferred against the total it expects, its current transfer rate, and how long since the device last made contact.
-These figures advance while the view stays open, without the operator reloading it; the view watches more closely while a run is in flight than when it is showing settled history.
-They appear wherever a backup of a type is shown as running — on the group's activity and per-machine views, and on the machine's own page — so an operator watching a particular machine need not go to the group to see whether its backup is moving.
-A run whose device reports no progress is still shown as in progress, unchanged from a run that cannot report it — an absent figure reads as unknown rather than as zero or as a fault.
-The rate over a run's life is available as a series, for a run in flight or a finished one, for as long as its progress is retained.
-The backup engine's own transferred figure and the object-storage traffic Canopy's proxy tallied are shown against each other, so a divergence between what a run believes it sent and what crossed the wire is visible.
-Engine-specific detail a device reported that Canopy does not model is available verbatim for inspection.
+For a run that reports progress (see [BAK](../public-server/backup.md#progress)), the operator interface MUST present the amount the run has transferred against the total it expects, its current transfer rate, and the time since the device last made contact.
+Those figures MUST advance while the view stays open, without the operator reloading it.
+The view SHOULD refresh more often while a run is in flight than while it presents only settled history.
+The operator interface MUST present those figures wherever it presents a backup of a type as running: on the group's activity and per-machine views, and on the machine's own page.
+
+The operator interface MUST present a run that reports no progress as in progress.
+The operator interface MUST present a figure no progress report carried as unknown, and MUST NOT present it as zero or as a fault.
+
+The operator interface MUST offer a run's transfer rate over the run's life as a series, for a run in flight and for a finished one, for as long as the run's progress series is kept (see [BKJ](../jobs/backup.md#housekeeping)).
+The operator interface MUST present the backup engine's own transferred figure against the object-storage traffic reported for the run.
+The operator interface MUST offer the engine-specific detail a device reported, verbatim.

@@ -820,7 +820,7 @@ pub async fn snapshot(
 	// filed this push is only that push's provenance. It is the *latest*
 	// connection either way — that metadata isn't versioned in lockstep with
 	// status pushes, so looking it up "as of" a time would mostly mislead.
-	// spec: FIG#figures
+	// spec: FIG
 	let device_id = match server.machine_id {
 		Some(machine_id) => {
 			database::machines::Machine::get_by_id(&mut conn, machine_id)
@@ -957,7 +957,7 @@ async fn consolidated_checks_at(
 	// every check under the application is the application's, whatever it is
 	// called; a unified push carries the box's checks among the application's,
 	// told apart by name — the same rule ingestion applies.
-	// spec: STA#transitional-unified-pushes
+	// spec: STA#unified-pushes
 	let split_pushes = match server.machine_id {
 		Some(machine_id) => {
 			Status::split_push_moments(conn, machine_id, &statuses.iter().collect::<Vec<_>>())
@@ -1037,7 +1037,7 @@ async fn consolidated_checks_at(
 		let quiet = as_of.duration_since(status.created_at) >= down_after;
 		// The application's own silences and its group's: the box's are the
 		// box's, as in the live view.
-		// spec: CHK#silences-follow-the-event
+		// spec: CHK#silence-scopes
 		let silenced = silenced_health_checks_of_application(conn, server, &status.source).await?;
 		let empty = serde_json::Map::new();
 		let status_extra = status.extra.as_object().unwrap_or(&empty);
@@ -1047,7 +1047,7 @@ async fn consolidated_checks_at(
 		for (name, reported) in ReportedCheck::all_in(&status.health) {
 			// A unified push's machine-subject checks were filed against the
 			// box, so they are the machine's to present.
-			// spec: STA#transitional-unified-pushes
+			// spec: STA#unified-pushes
 			if !split && CheckSubject::of(&name).is_machine() {
 				continue;
 			}

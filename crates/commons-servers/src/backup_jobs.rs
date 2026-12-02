@@ -9,7 +9,7 @@ use commons_errors::Result;
 use commons_types::{
 	Uuid,
 	backup::{
-		BackupConfigStatus, BackupPurpose, BackupType,
+		BackupConfigStatus, BackupType,
 		schedule::{Schedule, schedule_seed},
 	},
 	server::{app_type::ApplicationType, rank::ServerRank, tags::TagMap},
@@ -165,8 +165,7 @@ pub async fn effective_interval_for_group(
 
 /// The backup types a server should back up *now*: every enabled `(server,
 /// type)` whose schedule says it is due, unioned with operator one-off
-/// [`BackupRequest`]s (`purpose = backup` only — restore is operator-directed,
-/// not delivered over the heartbeat). Manual-only types appear only when
+/// [`BackupRequest`]s. Manual-only types appear only when
 /// explicitly requested. Sorted by type name for a stable wire order.
 ///
 /// Under an interval a type is due once the interval has passed since its last
@@ -178,7 +177,7 @@ pub async fn effective_interval_for_group(
 /// successful run reports (advancing the staleness anchor), and a one-off until
 /// the run is reported (which clears the request). The device is responsible
 /// for not starting a second run while one is already in flight.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 pub async fn backups_due_now_for_machine(
 	db: &mut AsyncPgConnection,
 	machine_id: Uuid,
@@ -196,9 +195,7 @@ pub async fn backups_due_now_for_machine(
 	let mut due: std::collections::HashSet<BackupType> = std::collections::HashSet::new();
 
 	for req in BackupRequest::pending_for_machine(db, machine_id).await? {
-		if req.purpose == BackupPurpose::Backup {
-			due.insert(req.r#type);
-		}
+		due.insert(req.r#type);
 	}
 
 	let book = ScheduleBook::load(db, Some(&[group_id]), Some(&[machine_id])).await?;

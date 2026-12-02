@@ -766,7 +766,7 @@ mod tests {
 	/// escrowed beside the scope's variables, even where the scope now sets
 	/// nothing, and a held value the store has lost is named as a missing secret
 	/// is.
-	// spec: ESC#what-a-recovery-needs, ANSVAR#history
+	// spec: ESC#recovery-requirements, ANSVAR#history
 	#[tokio::test(flavor = "multi_thread")]
 	async fn snapshot_includes_ansible_variables() {
 		TestDb::run(|mut conn, _url| async move {
@@ -971,7 +971,7 @@ mod tests {
 
 	/// A passphrase keyset that can't be read is written as absent, not as an
 	/// empty keyset, and the snapshot is still written.
-	// spec: ESC#what-a-recovery-needs
+	// spec: ESC#recovery-requirements
 	#[tokio::test(flavor = "multi_thread")]
 	async fn unreadable_keyset_is_written_as_absent() {
 		TestDb::run(|mut conn, _url| async move {
@@ -1003,7 +1003,7 @@ mod tests {
 
 	/// A configuration still being onboarded has no Secret yet; that is not
 	/// a gap until it has been that way for longer than onboarding takes.
-	// spec: ESC#what-a-recovery-needs
+	// spec: ESC#recovery-requirements
 	#[tokio::test(flavor = "multi_thread")]
 	async fn keyset_not_yet_created_is_a_gap_only_once_onboarding_should_be_over() {
 		TestDb::run(|mut conn, _url| async move {
@@ -1030,7 +1030,7 @@ mod tests {
 
 	/// A keyset that reads but holds no current passphrase can't open the
 	/// repository either, so it counts as left out too.
-	// spec: ESC#what-a-recovery-needs
+	// spec: ESC#recovery-requirements
 	#[tokio::test(flavor = "multi_thread")]
 	async fn keyset_without_a_password_is_a_gap() {
 		TestDb::run(|mut conn, _url| async move {

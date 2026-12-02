@@ -96,7 +96,7 @@ impl Error {
 /// body rather than flattening them into a message. The message does include
 /// the reason canopy gave for a refusal whose body is a problem document, so a
 /// consumer that reports the error as text says why the request was refused.
-// spec: APIC#the-consumer-supplies-the-transport
+// spec: APIC#unsuccessful-responses
 #[derive(Debug, thiserror::Error)]
 #[error("canopy returned {status} for {path}{}", self.reason().map(|r| format!(": {r}")).unwrap_or_default())]
 pub struct CanopyHttpError {

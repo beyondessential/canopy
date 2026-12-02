@@ -64,11 +64,15 @@ async fn entitled_server(conn: &mut AsyncPgConnection, domain: &str) -> Uuid {
 }
 
 /// The record sets written at `name`, by kind, in the order they were written.
-fn upserts(dns: &DnsProvider, name: &str) -> Vec<(RecordKind, Vec<String>)> {
+fn written(dns: &DnsProvider, name: &str) -> Vec<(RecordKind, Vec<String>)> {
 	dns.recorded()
 		.into_iter()
 		.filter_map(|change| match change {
-			RecordChange::Upsert { set, .. } if set.name == name => Some((set.kind, set.values)),
+			RecordChange::Create { set, .. } | RecordChange::Upsert { set, .. }
+				if set.name == name =>
+			{
+				Some((set.kind, set.values))
+			}
 			_ => None,
 		})
 		.collect()
@@ -108,7 +112,7 @@ async fn a_registered_name_is_published_and_settles() {
 		assert_eq!(done, 1);
 
 		assert_eq!(
-			upserts(&dns, "a.fiji.tamanu.app"),
+			written(&dns, "a.fiji.tamanu.app"),
 			vec![
 				(RecordKind::A, vec!["192.0.2.1".to_string()]),
 				(RecordKind::Aaaa, vec!["2001:db8::1".to_string()]),
@@ -275,6 +279,79 @@ async fn a_failing_zone_write_leaves_the_intent_to_retry() {
 	.await;
 }
 
+/// A family Canopy has not published at a name may already hold a set someone
+/// made by hand, which Canopy does not replace: the publish fails, naming why,
+/// and the name stays on the work list.
+// spec: ADR#registering
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_set_canopy_did_not_publish_is_not_replaced() {
+	TestDb::run(async |mut conn, url| {
+		let pool = database::init_to(&url);
+		let dns = DnsProvider::fake();
+		dns.hold_foreign("a.fiji.tamanu.app", RecordKind::A, &["198.51.100.7"]);
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		ApplicationName::register(&mut conn, server, "a.fiji.tamanu.app", &[addr("192.0.2.1")])
+			.await
+			.expect("register");
+
+		assert_eq!(
+			reconcile_addresses(&pool, &dns, &zones())
+				.await
+				.expect("reconcile"),
+			0
+		);
+		assert!(
+			written(&dns, "a.fiji.tamanu.app").is_empty(),
+			"nothing replaced"
+		);
+		let row = ApplicationName::for_name(&mut conn, "a.fiji.tamanu.app")
+			.await
+			.expect("read")
+			.expect("present");
+		assert!(
+			row.last_error
+				.as_deref()
+				.is_some_and(|e| e.contains("was not published by Canopy")
+					&& e.contains("remove it in the zone")),
+			"the error says the set is not Canopy's and what clears it, but said {:?}",
+			row.last_error
+		);
+		assert!(row.published().is_empty());
+	})
+	.await;
+}
+
+/// A set already holding exactly what Canopy wants is Canopy's own earlier
+/// write whose recording was lost, so the publish succeeds and the name is
+/// recorded as published rather than retrying for good.
+// spec: ADR#registering
+#[tokio::test(flavor = "multi_thread")]
+async fn a_set_already_holding_what_canopy_wants_is_taken_as_published() {
+	TestDb::run(async |mut conn, url| {
+		let pool = database::init_to(&url);
+		let dns = DnsProvider::fake();
+		dns.hold_foreign("a.fiji.tamanu.app", RecordKind::A, &["192.0.2.1"]);
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		ApplicationName::register(&mut conn, server, "a.fiji.tamanu.app", &[addr("192.0.2.1")])
+			.await
+			.expect("register");
+
+		assert_eq!(
+			reconcile_addresses(&pool, &dns, &zones())
+				.await
+				.expect("reconcile"),
+			1
+		);
+		let row = ApplicationName::for_name(&mut conn, "a.fiji.tamanu.app")
+			.await
+			.expect("read")
+			.expect("present");
+		assert_eq!(row.last_error, None);
+		assert_eq!(row.published(), vec![addr("192.0.2.1")]);
+	})
+	.await;
+}
+
 // ── Certificates ────────────────────────────────────────────────────────────
 
 #[tokio::test(flavor = "multi_thread")]
@@ -335,7 +412,7 @@ async fn the_challenge_record_is_published_under_the_name_and_removed() {
 
 		let challenge = "_acme-challenge.a.fiji.tamanu.app";
 		assert_eq!(
-			upserts(&dns, challenge).len(),
+			written(&dns, challenge).len(),
 			1,
 			"the proof is published: {:?}",
 			dns.recorded()
@@ -652,7 +729,9 @@ async fn the_challenge_goes_to_the_zone_that_covers_the_name() {
 			.recorded()
 			.into_iter()
 			.map(|change| match change {
-				RecordChange::Upsert { zone, .. } | RecordChange::Delete { zone, .. } => zone,
+				RecordChange::Create { zone, .. }
+				| RecordChange::Upsert { zone, .. }
+				| RecordChange::Delete { zone, .. } => zone,
 			})
 			.collect();
 		assert!(

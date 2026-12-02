@@ -1087,7 +1087,7 @@ async fn snapshot_leaves_a_unified_pushs_machine_checks_to_the_machine() {
 /// under the application is the application's whatever it is called, and the
 /// box's own row stays the box's.
 // spec: CHK#presentation
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 #[tokio::test(flavor = "multi_thread")]
 async fn snapshot_takes_a_split_pushs_application_row_as_given() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -1141,7 +1141,7 @@ async fn snapshot_takes_a_split_pushs_application_row_as_given() {
 /// A machine keeps reporting after it stops naming an application, so whether
 /// the application's last report was a split push is a question about that
 /// report's moment, not about the machine's latest.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 #[tokio::test(flavor = "multi_thread")]
 async fn snapshot_reads_a_split_push_as_split_after_the_machine_moves_on() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -1183,7 +1183,7 @@ async fn snapshot_reads_a_split_push_as_split_after_the_machine_moves_on() {
 
 /// A silence on the box is the box's: it does not quiet a same-named check the
 /// application reports about itself, in a past moment any more than now.
-// spec: CHK#silences-follow-the-event
+// spec: CHK#silence-scopes
 #[tokio::test(flavor = "multi_thread")]
 async fn snapshot_reads_the_applications_own_silences_not_the_boxs() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -1305,7 +1305,7 @@ async fn snapshot_figures_include_the_machines_own_rows() {
 }
 
 /// A server no bestool reports on presents no bestool version.
-// spec: FIG#figures
+// spec: FIG
 #[tokio::test(flavor = "multi_thread")]
 async fn snapshot_has_no_bestool_version_when_unreported() {
 	commons_tests::server::run(async |mut conn, _, private| {

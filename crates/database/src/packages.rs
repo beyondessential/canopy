@@ -243,7 +243,7 @@ impl RepositoryRead {
 	/// attempt goes with the commit: the ask is made on knowing better, so it
 	/// does not wait out the backoff an automatic retry does. What is held
 	/// stays until the read that replaces it lands.
-	// spec: VUL#where-a-package-sits
+	// spec: VUL#repository-reads
 	pub async fn mark_due(conn: &mut AsyncPgConnection, repository: &str) -> Result<()> {
 		diesel::sql_query(
 			"UPDATE repository_reads SET commit_sha = NULL, failure = NULL \

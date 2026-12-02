@@ -78,7 +78,7 @@ pub async fn get_self(device: ServerDevice, State(db): State<Db>) -> Result<Json
 /// The type, product, kind and rank tags are an application's, and so are the
 /// billing labels, which attribute a workload to a group. A box with no
 /// workload has none of them rather than a made-up default.
-// spec: FLT#what-each-carries
+// spec: FLT#record-fields
 pub async fn effective_tags_for_machine(
 	conn: &mut AsyncPgConnection,
 	machine: &database::machines::Machine,

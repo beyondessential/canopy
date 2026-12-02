@@ -319,7 +319,7 @@ impl ApplicationName {
 	/// Paused applications are excluded for the same reason they are excluded from the
 	/// reconcile — Canopy was told to stop changing their records, so nothing being
 	/// changed is the intended outcome.
-	// spec: ADR#registering
+	// spec: ADR#publishing-failures
 	pub async fn failing_to_publish(db: &mut AsyncPgConnection) -> Result<Vec<Self>> {
 		use crate::schema::{application_names, applications};
 		let rows: Vec<Self> = application_names::table

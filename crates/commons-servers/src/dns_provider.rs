@@ -112,6 +112,7 @@ impl RecordSet {
 /// assert on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordChange {
+	Create { zone: String, set: RecordSet },
 	Upsert { zone: String, set: RecordSet },
 	Delete { zone: String, set: RecordSet },
 }
@@ -132,6 +133,10 @@ pub struct FakeDns {
 	pub changes: Vec<RecordChange>,
 	/// When set, every write fails with this message.
 	pub fail_with: Option<String>,
+	/// The values the zone holds at each name and kind, so a create where a set
+	/// is already held is answered as Route 53 answers it: taken as Canopy's
+	/// own where the values are the same, refused where they differ.
+	pub held: HashMap<(String, RecordKind), Vec<String>>,
 }
 
 impl std::fmt::Debug for DnsProvider {
@@ -174,7 +179,29 @@ impl DnsProvider {
 		}
 	}
 
-	/// Publish `set` at its name, replacing whatever Canopy had there before.
+	/// Put a record set Canopy did not write into a [`DnsProvider::Fake`]'s
+	/// zone, holding `values` at the name and kind, as one an operator made by
+	/// hand. No effect on the AWS provider.
+	pub fn hold_foreign(&self, name: &str, kind: RecordKind, values: &[&str]) {
+		if let Self::Fake(state) = self {
+			state.lock().expect("fake dns lock").held.insert(
+				(name.to_owned(), kind),
+				sorted(&values.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>()),
+			);
+		}
+	}
+
+	/// Publish `set` at a name and kind where Canopy has published nothing,
+	/// failing where the zone already holds a set there, so a record Canopy did
+	/// not publish is never replaced. A set already holding exactly these values
+	/// is taken as published, being Canopy's own write whose recording was lost.
+	// spec: ADR#registering
+	pub async fn create(&self, zone: &ManagedZone, set: &RecordSet) -> Result<()> {
+		self.change(zone, set, ChangeAction::Create).await
+	}
+
+	/// Publish `set` at its name, replacing the set Canopy published there
+	/// before.
 	pub async fn upsert(&self, zone: &ManagedZone, set: &RecordSet) -> Result<()> {
 		self.change(zone, set, ChangeAction::Upsert).await
 	}
@@ -205,15 +232,38 @@ impl DnsProvider {
 				if let Some(message) = &state.fail_with {
 					return Err(AppError::Upstream(format!("fake dns: {message}")));
 				}
+				let key = (set.name.clone(), set.kind);
 				let change = match action {
-					ChangeAction::Delete => RecordChange::Delete {
-						zone: zone.apex.clone(),
-						set: set.clone(),
-					},
-					_ => RecordChange::Upsert {
-						zone: zone.apex.clone(),
-						set: set.clone(),
-					},
+					ChangeAction::Delete => {
+						state.held.remove(&key);
+						RecordChange::Delete {
+							zone: zone.apex.clone(),
+							set: set.clone(),
+						}
+					}
+					ChangeAction::Create => {
+						if let Some(held) = state.held.get(&key) {
+							// Already holding exactly these values: Canopy's own
+							// earlier write, so the zone is as asked and nothing
+							// is written.
+							if *held == sorted(&set.values) {
+								return Ok(());
+							}
+							return Err(foreign_set(zone, set));
+						}
+						state.held.insert(key, sorted(&set.values));
+						RecordChange::Create {
+							zone: zone.apex.clone(),
+							set: set.clone(),
+						}
+					}
+					_ => {
+						state.held.insert(key, sorted(&set.values));
+						RecordChange::Upsert {
+							zone: zone.apex.clone(),
+							set: set.clone(),
+						}
+					}
 				};
 				state.changes.push(change);
 				Ok(())
@@ -242,7 +292,7 @@ impl DnsProvider {
 				let batch = ChangeBatch::builder()
 					.changes(
 						Change::builder()
-							.action(action)
+							.action(action.clone())
 							.resource_record_set(record_set)
 							.build()
 							.map_err(|e| AppError::Upstream(format!("route53 change: {e}")))?,
@@ -262,6 +312,18 @@ impl DnsProvider {
 					// Deleting a set that isn't there is the state the caller
 					// asked for, so it isn't a failure.
 					Err(e) if is_absent(&e) => Ok(()),
+					// A set already there with exactly these values is Canopy's
+					// own earlier write; any other is not Canopy's to replace,
+					// and only a person can clear it.
+					Err(e) if action == ChangeAction::Create && already_exists(&e) => {
+						if held_values(&client, zone, set).await?.as_deref()
+							== Some(sorted(&set.values).as_slice())
+						{
+							Ok(())
+						} else {
+							Err(foreign_set(zone, set))
+						}
+					}
 					Err(e) => Err(AppError::Upstream(format!(
 						"route53 could not change {} {} in zone {}: {}",
 						set.kind.as_str(),
@@ -300,10 +362,108 @@ impl DnsProvider {
 	}
 }
 
+type ChangeError = aws_sdk_route53::error::SdkError<
+	aws_sdk_route53::operation::change_resource_record_sets::ChangeResourceRecordSetsError,
+>;
+
+/// The messages of a change Route 53 refused as an invalid batch.
+///
+/// Route 53 names which change of the batch it refused, and why, only in these
+/// messages: an invalid batch carries no finer code.
+fn invalid_batch_messages(error: &ChangeError) -> Vec<&str> {
+	use aws_sdk_route53::operation::change_resource_record_sets::ChangeResourceRecordSetsError;
+
+	match error.as_service_error() {
+		Some(ChangeResourceRecordSetsError::InvalidChangeBatch(batch)) => batch
+			.messages()
+			.iter()
+			.map(String::as_str)
+			.chain(batch.message())
+			.collect(),
+		_ => Vec::new(),
+	}
+}
+
+/// Whether a Route 53 error is "the set you asked me to create is already there".
+fn already_exists(error: &ChangeError) -> bool {
+	invalid_batch_messages(error)
+		.iter()
+		.any(|message| message.contains("already exists"))
+}
+
+/// The refusal to publish where the zone already holds a set Canopy did not
+/// publish.
+///
+/// It names what is in the way and what clears it: nothing Canopy does resolves
+/// this, so a message reading as a transient fault would leave the name failing
+/// on every tick with no one knowing to act.
+// spec: ADR#registering
+fn foreign_set(zone: &ManagedZone, set: &RecordSet) -> AppError {
+	AppError::Conflict(format!(
+		"a {} record set already exists at {} in zone {} and was not published by Canopy, \
+		 so Canopy will not replace it: remove it in the zone to publish {}",
+		set.kind.as_str(),
+		set.name,
+		zone.apex,
+		set.values.join(", "),
+	))
+}
+
+fn sorted(values: &[String]) -> Vec<String> {
+	let mut values = values.to_vec();
+	values.sort();
+	values
+}
+
+/// The values of the set a zone holds at a name and kind, sorted, if it holds
+/// one.
+async fn held_values(
+	client: &aws_sdk_route53::Client,
+	zone: &ManagedZone,
+	set: &RecordSet,
+) -> Result<Option<Vec<String>>> {
+	let listed = client
+		.list_resource_record_sets()
+		.hosted_zone_id(&zone.provider_zone_id)
+		.start_record_name(&set.name)
+		.start_record_type(set.kind.as_route53())
+		.max_items(1)
+		.send()
+		.await
+		.map_err(|e| {
+			AppError::Upstream(format!(
+				"route53 could not read {} {} in zone {}: {}",
+				set.kind.as_str(),
+				set.name,
+				zone.apex,
+				aws_error_message(&e),
+			))
+		})?;
+	let wanted = set.name.trim_end_matches('.');
+	Ok(listed
+		.resource_record_sets()
+		.iter()
+		.find(|held| {
+			held.name()
+				.trim_end_matches('.')
+				.eq_ignore_ascii_case(wanted)
+				&& *held.r#type() == set.kind.as_route53()
+		})
+		.map(|held| {
+			let values: Vec<String> = held
+				.resource_records()
+				.iter()
+				.map(|record| record.value().to_owned())
+				.collect();
+			sorted(&values)
+		}))
+}
+
 /// Whether a Route 53 error is "the thing you asked me to remove isn't here".
-fn is_absent<E: std::fmt::Debug>(error: &E) -> bool {
-	let rendered = format!("{error:?}");
-	rendered.contains("InvalidChangeBatch") && rendered.contains("not found")
+fn is_absent(error: &ChangeError) -> bool {
+	invalid_batch_messages(error)
+		.iter()
+		.any(|message| message.contains("not found"))
 }
 
 /// The most specific message an AWS SDK error carries, for an operator to read.
@@ -337,6 +497,55 @@ pub fn by_zone<'z>(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use aws_sdk_route53::operation::change_resource_record_sets::ChangeResourceRecordSetsError;
+	use aws_smithy_mocks::{RuleMode, mock, mock_client};
+
+	/// The error Route 53 answers a change with when it refuses the batch for
+	/// the reason given.
+	async fn refused_batch(message: &'static str) -> ChangeError {
+		let refused =
+			mock!(aws_sdk_route53::Client::change_resource_record_sets).then_error(move || {
+				ChangeResourceRecordSetsError::InvalidChangeBatch(
+					aws_sdk_route53::types::error::InvalidChangeBatch::builder()
+						.messages(message)
+						.build(),
+				)
+			});
+		mock_client!(aws_sdk_route53, RuleMode::MatchAny, [&refused])
+			.change_resource_record_sets()
+			.hosted_zone_id("Z1")
+			.change_batch(
+				ChangeBatch::builder()
+					.set_changes(Some(Vec::new()))
+					.build()
+					.expect("batch"),
+			)
+			.send()
+			.await
+			.expect_err("refused")
+	}
+
+	/// A create refused because the set is there, and a delete refused because it
+	/// is not, are told apart by Route 53's own messages, and told from any other
+	/// refusal.
+	#[tokio::test]
+	async fn a_refused_batch_is_read_by_its_messages() {
+		let exists = refused_batch(
+			"Tried to create resource record set [name='a.tamanu.app.', type='A'] but it already exists",
+		)
+		.await;
+		assert!(already_exists(&exists) && !is_absent(&exists));
+
+		let absent = refused_batch(
+			"Tried to delete resource record set [name='a.tamanu.app.', type='A'] but it was not found",
+		)
+		.await;
+		assert!(is_absent(&absent) && !already_exists(&absent));
+
+		let other =
+			refused_batch("RRSet of type CNAME with DNS name a.tamanu.app. is not permitted").await;
+		assert!(!is_absent(&other) && !already_exists(&other));
+	}
 
 	fn zones() -> Vec<ManagedZone> {
 		ManagedZone::parse_list("tamanu.app=Z1, demo.tamanu.app=Z2", None).expect("zones")

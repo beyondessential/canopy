@@ -80,7 +80,7 @@ pub struct ServerDetailData {
 	/// only the id `server.machine_id` carries — and it needs it whether or
 	/// not the application is grouped, which is why it is not read out of
 	/// `group_machines`.
-	// spec: FLT#navigating-the-two-grains
+	// spec: FLT#navigation
 	pub machine_name: Option<String>,
 	/// The rank the box this application runs on serves: the one its workloads
 	/// share, absent while the box is pending.
@@ -97,7 +97,7 @@ pub struct ServerDetailData {
 	// spec: APP#billing-attribution
 	pub billing_labels: Vec<super::server_groups::BillingTag>,
 	/// Sign-in beside the application link, where it can be chosen there.
-	// spec: TSI#where-it-is-offered
+	// spec: TSI#sign-in-offer
 	pub sign_in: Option<super::tamanu_sign_in::SignInOffer>,
 }
 
@@ -790,7 +790,7 @@ pub async fn get_detail(
 		// names a runtime is the one reporting on the application's machine,
 		// already fetched above. Whichever identity filed any one push is that
 		// push's provenance and says nothing about what the box runs.
-		// spec: FIG#figures
+		// spec: FIG
 		let connection = device_with_info
 			.as_ref()
 			.and_then(|d| d.latest_connection.clone());

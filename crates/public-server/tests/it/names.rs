@@ -600,7 +600,7 @@ async fn a_name_held_elsewhere_is_refused_exactly_as_an_unheld_one() {
 
 /// An agent holds a machine identity, so it asks on behalf of the box and gets
 /// an answer for every workload on it.
-// spec: DNS#what-an-application-may-act-on
+// spec: DNS#entitlements
 #[tokio::test(flavor = "multi_thread")]
 async fn entitlements_carry_one_entry_per_application_on_the_machine() {
 	configure_zones("tamanu.app=Z1");
@@ -669,7 +669,7 @@ async fn entitlements_carry_one_entry_per_application_on_the_machine() {
 /// The push response is not a summary of the entitlements answer, it is the
 /// answer: an agent that only ever pushes status learns of a new domain or a
 /// withdrawn grant without asking a second question.
-// spec: DNS#what-an-application-may-act-on
+// spec: DNS#entitlements
 // spec: STA
 #[tokio::test(flavor = "multi_thread")]
 async fn the_push_response_carries_the_whole_entitlements_answer() {
@@ -1434,7 +1434,7 @@ async fn an_accepted_request_ends_only_its_own_kinds_record() {
 /// The entitlements answer keeps the two kinds apart: a name held only for
 /// certificates is not one the application registered addresses for, and is
 /// listed among its certificate declarations before anything is issued for it.
-// spec: DNS#what-an-application-may-act-on
+// spec: DNS#entitlements
 #[tokio::test(flavor = "multi_thread")]
 async fn entitlements_keep_the_kinds_apart() {
 	configure_zones("tamanu.app=Z1");

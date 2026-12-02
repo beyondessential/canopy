@@ -413,7 +413,7 @@ impl Application {
 	/// Concurrent reports for one box are serialised by the caller on the
 	/// machine row (see [`crate::machines::Machine::get_by_id_for_update`]),
 	/// so two arriving together cannot both create.
-	// spec: FLT#applications-come-from-reports
+	// spec: FLT#application-creation
 	pub async fn from_report(
 		db: &mut AsyncPgConnection,
 		machine: &crate::machines::Machine,
@@ -724,7 +724,7 @@ impl Application {
 	/// An identity belongs to a machine, so the answer is what runs on that
 	/// machine. A box with two workloads answers with both, which is the
 	/// point: one agent reports for everything on its box.
-	// spec: FLT#identities
+	// spec: FLT#machine-resolution
 	pub async fn live_by_device_id(db: &mut AsyncPgConnection, dev_id: Uuid) -> Result<Vec<Self>> {
 		use crate::schema::{applications, machines};
 		applications::table
@@ -834,7 +834,7 @@ impl Application {
 	/// listing types can offer the ones the fleet actually uses as well as the
 	/// ones Canopy has handling for. The set is open, so the catalogue cannot
 	/// be a constant.
-	// spec: APP#where-a-type-comes-from
+	// spec: APP#type-origin
 	pub async fn distinct_types(db: &mut AsyncPgConnection) -> Result<Vec<ApplicationType>> {
 		use crate::schema::applications::dsl;
 		let rows: Vec<String> = dsl::applications
@@ -851,7 +851,7 @@ impl Application {
 	}
 
 	/// Every application this identity speaks for, archived ones included.
-	// spec: FLT#identities
+	// spec: FLT#machine-resolution
 	pub async fn get_by_device_id(db: &mut AsyncPgConnection, dev_id: Uuid) -> Result<Vec<Self>> {
 		use crate::schema::{applications, machines};
 		applications::table
@@ -1241,7 +1241,7 @@ impl Application {
 
 		// The type is what an application is, and what a rule or silence
 		// written against the classification should match on.
-		// spec: APP#where-a-type-comes-from
+		// spec: APP#type-origin
 		tags.0.insert(
 			format!("{RESERVED_TAG_PREFIX}type"),
 			self.r#type.to_string(),

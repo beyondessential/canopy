@@ -52,7 +52,7 @@ pub struct Homepage {
 		(status = 401, body = ProblemDetailsSchema),
 	),
 )]
-// spec: HOME#what-the-root-opens
+// spec: HOME#root-page
 pub async fn get(State(state): State<AppState>, user: TailscaleUser) -> Result<Json<Homepage>> {
 	let mut conn = state.db.get().await?;
 	let chosen = OperatorHomepage::get(&mut conn, &user.login).await?;

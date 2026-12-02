@@ -360,22 +360,18 @@ pub struct ClearMachineScheduleArgs {
 	pub r#type: BackupType,
 }
 
-/// Identifies a one-off backup or restore request for a server.
+/// Identifies a one-off backup request for a machine.
 #[derive(Deserialize, ToSchema)]
 pub struct RequestArgs {
-	/// The box to back up or restore.
+	/// The machine to back up.
 	pub machine_id: Uuid,
 	/// Backup type to run.
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,
-	/// Why this run is requested: `backup` to write new data, or `restore` to
-	/// read existing data.
-	#[schema(value_type = String)]
-	pub purpose: BackupPurpose,
 }
 
-/// A pending one-off backup or restore request.
+/// A pending one-off backup request.
 #[derive(Serialize, ToSchema)]
 pub struct PendingRequestRow {
 	/// The box the request is for.
@@ -384,10 +380,6 @@ pub struct PendingRequestRow {
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,
-	/// Why this run was requested: `backup` to write new data, or `restore`
-	/// to read existing data.
-	#[schema(value_type = String)]
-	pub purpose: BackupPurpose,
 	/// When the request was made.
 	pub requested_at: Timestamp,
 	/// Identity of the operator who made the request (Tailscale login), if
@@ -1070,10 +1062,13 @@ pub async fn list(
 
 /// Register a new external (bring-your-own-account) backup configuration.
 ///
-/// This only records the configuration, in a provisioning state; it does not
-/// create the backup repository itself — call the `/backups/create_repo`
-/// endpoint next. Returns 409 if the group already has a backup
-/// configuration, or 404 if the group doesn't exist.
+/// Probes the bucket first, and refuses a mode its contents do not call for:
+/// from-birth needs an empty bucket, passphrase mode an existing repository,
+/// and other content is refused either way. This only records the
+/// configuration, in a provisioning state; it does not create the backup
+/// repository itself — call the `/backups/create_repo` endpoint next. Returns
+/// 409 if the group already has a backup configuration, or 404 if the group
+/// doesn't exist.
 #[utoipa::path(
 	post,
 	path = "/create",
@@ -1100,6 +1095,52 @@ pub async fn create(
 		AppError::Upstream("secret store not configured; cannot create repo passphrase".into())
 	})?;
 
+	// The bucket's contents choose the mode: an empty bucket is created from
+	// birth, one holding a repository is connected to with its passphrase, and
+	// one holding anything else is not written over.
+	// spec: BKO#setup-and-the-passphrase
+	{
+		use crate::backup_probe::ProbeState;
+		let probe = state
+			.prober
+			.probe(
+				&args.bucket,
+				&args.prefix,
+				args.region.as_deref(),
+				&args.maintenance_role_arn,
+				Some(&args.target_role_arn),
+			)
+			.await?;
+		match (probe.state, args.mode) {
+			(ProbeState::Empty, BackupRepoMode::FromBirth)
+			| (ProbeState::KopiaRepo, BackupRepoMode::Passphrase) => {}
+			(ProbeState::Empty, BackupRepoMode::Passphrase) => {
+				return Err(AppError::Conflict(
+					"the bucket is empty, so there is no repository to connect to; create one from birth"
+						.into(),
+				));
+			}
+			(ProbeState::KopiaRepo, BackupRepoMode::FromBirth) => {
+				return Err(AppError::Conflict(
+					"an existing kopia repository is here; connect to it with its passphrase"
+						.into(),
+				));
+			}
+			(ProbeState::OtherContent, _) => {
+				return Err(AppError::Conflict(
+					"bucket/prefix holds other (non-kopia) content; Canopy won't write over it"
+						.into(),
+				));
+			}
+			(ProbeState::Inaccessible, _) => {
+				return Err(AppError::Upstream(format!(
+					"cannot access the bucket: {}",
+					probe.error.unwrap_or_else(|| "unknown error".into())
+				)));
+			}
+		}
+	}
+
 	// Canopy owns the passphrase Secret for both modes: generate one for
 	// from-birth, take the operator's for passphrase mode.
 	let passphrase = match args.mode {
@@ -1116,7 +1157,7 @@ pub async fn create(
 	};
 
 	// Stored under a deterministic, group-keyed Secret name.
-	let repo_password_ref = format!("backup-repo-{}", args.server_group_id);
+	let repo_password_ref = repo_password_ref(args.server_group_id);
 
 	// Insert the config first (PK-guards a duplicate create → 409), then store
 	// the passphrase Secret Canopy owns.
@@ -1204,7 +1245,7 @@ pub async fn create_shared(
 	let bucket = commons_servers::backup_jobs::shared_bucket_name(&group.name, &random[..8]);
 
 	let passphrase = commons_servers::backup_secrets::generate_passphrase();
-	let repo_password_ref = format!("backup-repo-{}", args.server_group_id);
+	let repo_password_ref = repo_password_ref(args.server_group_id);
 
 	// The shared role ARNs + default region are the backups pod's concern (it has
 	// `CANOPY_SHARED_BACKUP_*`): it stamps them into this row and provisions the
@@ -1363,7 +1404,7 @@ pub async fn upsert(
 					"secret store not configured; cannot create repo passphrase".into(),
 				)
 			})?;
-			let repo_password_ref = format!("backup-repo-{}", args.server_group_id);
+			let repo_password_ref = repo_password_ref(args.server_group_id);
 			ServerGroupBackupConfig::insert(
 				&mut conn,
 				NewServerGroupBackupConfig {
@@ -2217,10 +2258,10 @@ pub async fn create_repo(
 	Ok(Json(BackupConfigView::build(&mut conn, config).await?))
 }
 
-/// Request a one-off backup or restore for a server.
+/// Request a one-off backup of a type for a machine.
 ///
-/// Idempotent per server, type, and purpose — re-requesting refreshes the
-/// existing pending request rather than creating a duplicate.
+/// Idempotent per machine and type: re-requesting refreshes the existing
+/// pending request rather than creating a duplicate.
 #[utoipa::path(
 	post,
 	path = "/request_now",
@@ -2236,21 +2277,14 @@ pub async fn request_now(
 	Json(args): Json<RequestArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	BackupRequest::enqueue(
-		&mut conn,
-		args.machine_id,
-		&args.r#type,
-		args.purpose,
-		Some(&admin.login),
-	)
-	.await?;
+	BackupRequest::enqueue(&mut conn, args.machine_id, &args.r#type, Some(&admin.login)).await?;
 	Ok(Json(()))
 }
 
-/// Cancel a pending one-off backup or restore request.
+/// Cancel a pending one-off backup request.
 ///
-/// Removes the pending request matching the given server, type, and
-/// purpose. Cancelling when nothing is pending succeeds without effect.
+/// Removes the pending request matching the given machine and type.
+/// Cancelling when nothing is pending succeeds without effect.
 #[utoipa::path(
 	post,
 	path = "/cancel_request",
@@ -2266,7 +2300,7 @@ pub async fn cancel_request(
 	Json(args): Json<RequestArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	BackupRequest::clear(&mut conn, args.machine_id, &args.r#type, args.purpose).await?;
+	BackupRequest::clear(&mut conn, args.machine_id, &args.r#type).await?;
 	Ok(Json(()))
 }
 
@@ -2489,7 +2523,7 @@ pub async fn stats(
 	// the standard lookback so a restore-only group (no runs) still shows rows.
 	// An identity belongs to a machine, so this maps a device to the box it
 	// authenticates rather than to a workload on it.
-	// spec: FLT#identities
+	// spec: FLT#machine-resolution
 	let device_to_machine: std::collections::HashMap<Uuid, Uuid> = machines
 		.iter()
 		.filter_map(|m| m.device_id.map(|d| (d, m.id)))
@@ -2592,7 +2626,6 @@ pub async fn stats(
 			pending_requests.push(PendingRequestRow {
 				machine_id: req.machine_id,
 				r#type: req.r#type,
-				purpose: req.purpose,
 				requested_at: req.requested_at,
 				requested_by: req.requested_by,
 			});
@@ -2855,12 +2888,24 @@ pub async fn set_capability(
 	Ok(Json(()))
 }
 
+/// The Secret name a group's repository passphrase is stored under.
+///
+/// Derived from the group, so a decommission whose passphrase delete failed
+/// finds it again on a retry, when the configuration row that carried the name
+/// is already gone.
+fn repo_password_ref(group_id: Uuid) -> String {
+	format!("backup-repo-{group_id}")
+}
+
 /// Delete a group's backup configuration (decommission).
 ///
 /// The bucket and its existing backups are left untouched — object lock
 /// prevents deletion — but this stops credential issuance for the group and
 /// deletes the stored repository passphrase, which must not outlive its
 /// configuration.
+///
+/// Retrying after a failure part-way finishes the decommission: a group with no
+/// configuration left still has its passphrase deleted.
 #[utoipa::path(
 	post,
 	path = "/delete",
@@ -2876,12 +2921,29 @@ pub async fn delete(
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	let config = require_config(&mut conn, args.server_group_id).await?;
-	ServerGroupBackupConfig::delete(&mut conn, args.server_group_id).await?;
-	// The Canopy-owned passphrase Secret should not outlive its config.
-	if let Some(kube) = state.kube.as_ref() {
-		kube.delete_password(&config.repo_password_ref).await?;
+	let config = ServerGroupBackupConfig::get(&mut conn, args.server_group_id).await?;
+	// The Canopy-owned passphrase must not outlive its configuration, so a
+	// decommission that cannot reach the secret store is refused rather than
+	// leaving it behind.
+	//
+	// The configuration goes first. A passphrase delete that fails after it
+	// leaves the secret behind, which a retry removes: the name is derived from
+	// the group, so it is still found once the row is gone. The other order
+	// would leave a live configuration whose passphrase is gone, and every
+	// credential and target issuance for the group fails until the escrow is
+	// opened.
+	// spec: BKO#per-group-configuration
+	let kube = state.kube.as_ref().ok_or_else(|| {
+		AppError::Upstream("secret store not configured; cannot delete the repo passphrase".into())
+	})?;
+	let password_ref = config
+		.as_ref()
+		.map(|config| config.repo_password_ref.clone())
+		.unwrap_or_else(|| repo_password_ref(args.server_group_id));
+	if config.is_some() {
+		ServerGroupBackupConfig::delete(&mut conn, args.server_group_id).await?;
 	}
+	kube.delete_password(&password_ref).await?;
 	Ok(Json(()))
 }
 

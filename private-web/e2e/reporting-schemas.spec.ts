@@ -223,7 +223,7 @@ test.describe("reporting schemas", () => {
 	/// failed one carries the builder's own description, which is the only
 	/// place an operator can read why it failed.
 	///
-	/// spec: RPT#presentation
+	/// spec: RPT#alerting
 	test("a built pair and a failed one read differently", async ({
 		page,
 		sql,

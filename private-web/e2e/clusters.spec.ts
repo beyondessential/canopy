@@ -73,7 +73,7 @@ test.describe("a cluster's page", () => {
 	/// A cluster belongs to no group, so its checks are silenced against the
 	/// cluster alone.
 	///
-	/// spec: CHK#silences-follow-the-event
+	/// spec: CHK#silence-scopes
 	test("a cluster's check is silenced on the cluster, with no group scope offered", async ({
 		page,
 		sql,

@@ -413,9 +413,9 @@ where
 				tailnet_directory: Some(directory),
 				kube: Some(public_server::state::BackupSecrets::memory()),
 				sts: None,
-				prober: private_server::backup_probe::BucketProber::fake(
-					private_server::backup_probe::ProbeState::Empty,
-				),
+				// Bucket-name-derived, as the e2e fixture's: a test names its
+				// bucket for the state it wants probed (see `fake_state_for`).
+				prober: private_server::backup_probe::BucketProber::Fake(None),
 				artifacts: Some(store_for(database_name(&url))),
 				recovery_recipients: None,
 				recovery_challenge: std::sync::Arc::new(std::sync::Mutex::new(None)),

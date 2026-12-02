@@ -429,7 +429,7 @@ test.describe("maintenance windows", () => {
 	/// A group's backup failure joins its headline environment's incident, and a
 	/// window over that environment leaves it watched, so the dialog says so and
 	/// only the group carries no mark.
-	/// spec: MNT#choosing-what-to-cover
+	/// spec: MNT#choice-of-grain
 	test("an incident's declaration marks the choices that leave failures alerting", async ({
 		page,
 		sql,
@@ -512,7 +512,7 @@ test.describe("maintenance windows", () => {
 		);
 		// The plan stays open for the work on its environment, so the
 		// declaration it offers stays there too.
-		// spec: MNT#choosing-what-to-cover
+		// spec: MNT#choice-of-grain
 		await expect(page.getByRole("combobox", { name: "Covers" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -602,7 +602,7 @@ test.describe("maintenance windows", () => {
 
 	/// Retargeting onto someone else's window shows what it holds, and changes
 	/// only what the operator changes.
-	/// spec: MNT#choosing-what-to-cover
+	/// spec: MNT#choice-of-grain
 	test("retargeting onto another window keeps what was not changed", async ({
 		page,
 		sql,
@@ -665,7 +665,7 @@ test.describe("maintenance windows", () => {
 
 	/// What was entered before retargeting was entered for a different target,
 	/// so landing on another operator's window starts from that window's own.
-	/// spec: MNT#choosing-what-to-cover
+	/// spec: MNT#choice-of-grain
 	test("an end chosen before retargeting does not reach another window", async ({
 		page,
 		sql,
@@ -987,7 +987,7 @@ test.describe("maintenance windows", () => {
 			.toEqual(["restore is slow"]);
 	});
 
-	// spec: MNT#declaring, MNT#what-a-window-suspends
+	// spec: MNT#declaring, MNT#suspension
 	test("declaring from a clone's plan covers the clone and not production", async ({
 		page,
 		sql,

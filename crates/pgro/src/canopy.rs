@@ -8,7 +8,7 @@
 //! wrapper exists as the integration seam tests inject a stub at, and as the
 //! place to hang pgro-specific logging / retry / cache concerns later.
 
-// spec: PGRO#what-drives-it
+// spec: PGRO#direction
 
 use bes_canopy_api::{
 	CanopyClient, CanopyTransport,

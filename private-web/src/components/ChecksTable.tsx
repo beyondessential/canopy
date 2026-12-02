@@ -121,7 +121,7 @@ export function HealthIndicator({
 /** What these checks are filed against. A check is silenced at its own target
  * and at that target's group, so the table needs to know which grain it is
  * presenting to offer the right pair.
- * spec: CHK#silences-follow-the-event */
+ * spec: CHK#silence-scopes */
 export type CheckTarget =
 	| { kind: "application"; id: string }
 	| { kind: "machine"; id: string }
@@ -159,7 +159,7 @@ export function ChecksTable(props: {
 		{ skip: props.target.kind !== "machine" },
 	);
 	// A cluster belongs to no group, so its own silences are all it has.
-	// spec: CHK#silences-follow-the-event
+	// spec: CHK#silence-scopes
 	const clusterApi = useApi(
 		"silenced_refs",
 		"list_for_cluster",

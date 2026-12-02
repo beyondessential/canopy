@@ -26,8 +26,8 @@ import type { ServerRank, TagMap, TailnetLiveInfo } from "../types";
 /// A machine is what an operator adds; the applications on it arrive by report
 /// and take its group and rank. So there is nothing here about an
 /// application's type, URL or public name.
-/// spec: APP#where-a-type-comes-from
-/// spec: FLT#machines-come-from-operators
+/// spec: APP#type-origin
+/// spec: FLT#machine-creation
 export default function MachineCreate() {
 	usePageTitle("Add machine");
 	const navigate = useNavigate();
@@ -43,8 +43,8 @@ export default function MachineCreate() {
 	// reachability check — the same one the check itself offers, so either
 	// place reflects the other. A box being added has no alerting to remove,
 	// so this stays at the creation's write grade.
-	// spec: CHK#silences-follow-the-event
-	// spec: SAFE#grading-the-operator-surface
+	// spec: CHK#silence-scopes
+	// spec: SAFE#handler-grades
 	const [alertWhenUnreachable, setAlertWhenUnreachable] = useState(true);
 	const [alertWhenDownMinutes, setAlertWhenDownMinutes] = useState("10");
 	const [groupId, setGroupId] = useState<string | null>(presetGroupId ?? null);

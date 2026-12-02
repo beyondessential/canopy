@@ -60,7 +60,7 @@ async fn a_refused_addition_leaves_no_machine() {
 
 /// A machine added with a rank carries it from the start, so what arrives on
 /// it is never pending; one added without stays pending until ranked.
-// spec: FLT#machines-come-from-operators
+// spec: FLT#machine-creation
 #[tokio::test(flavor = "multi_thread")]
 async fn adding_a_machine_ranks_it() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -91,7 +91,7 @@ async fn adding_a_machine_ranks_it() {
 /// Adding a machine with its reachability alert off writes the machine-scoped
 /// silence on canopy's reachability check as part of the addition, so the one
 /// write-graded call covers it. Left on, nothing is silenced.
-// spec: SAFE#grading-the-operator-surface
+// spec: SAFE#handler-grades
 #[tokio::test(flavor = "multi_thread")]
 async fn adding_a_machine_can_silence_its_reachability() {
 	commons_tests::server::run(async |_conn, _, private| {

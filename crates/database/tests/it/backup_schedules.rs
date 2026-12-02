@@ -375,7 +375,7 @@ async fn a_refused_schedule_is_not_stored() {
 /// The moment a schedule took effect is the latest history entry on the
 /// resolution path that changed what it resolves to. A change to a layer that
 /// is shadowed doesn't count, and clearing the layer that shadows does.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 #[tokio::test(flavor = "multi_thread")]
 async fn a_schedule_took_effect_when_its_resolution_last_changed() {
 	TestDb::run(|mut conn, _url| async move {
@@ -508,7 +508,7 @@ async fn a_schedule_took_effect_when_its_resolution_last_changed() {
 
 /// A schedule read in the machine's zone takes effect anew when the machine
 /// reports a different zone; one with a zone of its own doesn't.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_reported_zone_moves_when_a_machine_zoned_schedule_took_effect() {
 	TestDb::run(|mut conn, _url| async move {
@@ -588,7 +588,7 @@ async fn the_zone_falls_back_to_utc_and_says_why() {
 
 /// The moment a machine's timezone changed moves only when it is a different
 /// zone, and is recorded as the report comes in.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 #[tokio::test(flavor = "multi_thread")]
 async fn a_report_moves_the_zone_change_only_when_the_zone_is_different() {
 	TestDb::run(|mut conn, _url| async move {

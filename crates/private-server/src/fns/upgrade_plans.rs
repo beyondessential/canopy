@@ -4,7 +4,10 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{audit::Audit, tailscale_auth::TailscaleAdmin};
+use commons_servers::{
+	audit::Audit,
+	tailscale_auth::{TailscaleAdmin, TailscaleUser},
+};
 use commons_types::server::rank::ServerRank;
 use database::{
 	audit::{Action, Record},
@@ -86,12 +89,12 @@ pub struct PlannedUpgrade {
 	/// When the plan's own window opens and closes, where it recorded one. The
 	/// hours the operator said the work runs, so declaring over it can offer
 	/// exactly those rather than a guess from now.
-	// spec: UPG#when-a-plan-is-met
+	// spec: UPG#meeting-a-plan
 	pub planned_window: Option<PlannedWindow>,
 	/// The window holding over this environment or its group, where one is.
 	/// This is what holds an open plan open, so the view can both say why one
 	/// has not closed and amend the work from there.
-	// spec: UPG#when-a-plan-is-met
+	// spec: UPG#meeting-a-plan
 	pub maintenance_window: Option<database::maintenance_windows::MaintenanceWindow>,
 }
 
@@ -105,7 +108,7 @@ pub struct PlannedUpgrade {
 	path = "/fleet",
 	operation_id = "upgrade_plans_fleet",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	responses(
 		(status = 200, description = "One row per environment of each live group.", body = Vec<PlannedUpgrade>),
 		(status = 401, body = ProblemDetailsSchema),
@@ -114,7 +117,7 @@ pub struct PlannedUpgrade {
 )]
 pub async fn fleet(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 ) -> Result<Json<Vec<PlannedUpgrade>>> {
 	let mut conn = state.db.get().await?;
 	// Late is judged against the server's own day; nothing depends on it beyond
@@ -394,7 +397,7 @@ pub struct PastPlan {
 	path = "/history",
 	operation_id = "upgrade_plans_history",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	responses(
 		(status = 200, description = "Closed plans, most recently closed first.", body = Vec<PastPlan>),
 		(status = 401, body = ProblemDetailsSchema),
@@ -403,7 +406,7 @@ pub struct PastPlan {
 )]
 pub async fn history(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 ) -> Result<Json<Vec<PastPlan>>> {
 	let mut conn = state.db.get().await?;
 	let plans = UpgradePlan::closed_recent(&mut conn, HISTORY_LIMIT).await?;
@@ -453,13 +456,13 @@ pub struct PlansForGroupArgs {
 ///
 /// The history is the record of what a group planned, when for, and when
 /// it landed.
-// spec: UPG#when-a-plan-is-met
+// spec: UPG#meeting-a-plan
 #[utoipa::path(
 	post,
 	path = "/for_group",
 	operation_id = "upgrade_plans_for_group",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	request_body = PlansForGroupArgs,
 	responses(
 		(status = 200, description = "Every plan the group has had, newest first.", body = Vec<UpgradePlan>),
@@ -469,7 +472,7 @@ pub struct PlansForGroupArgs {
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 	Json(args): Json<PlansForGroupArgs>,
 ) -> Result<Json<Vec<UpgradePlan>>> {
 	let mut conn = state.db.get().await?;
@@ -511,7 +514,7 @@ pub struct TargetsArgs {
 	path = "/targets",
 	operation_id = "upgrade_plans_targets",
 	tag = "upgrade_plans",
-	security(("tailscale-admin" = [])),
+	security(("tailscale-user" = [])),
 	request_body = TargetsArgs,
 	responses(
 		(status = 200, description = "Plannable versions, newest first.", body = Vec<PlannableVersion>),
@@ -521,7 +524,7 @@ pub struct TargetsArgs {
 )]
 pub async fn targets(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	_user: TailscaleUser,
 	Json(args): Json<TargetsArgs>,
 ) -> Result<Json<Vec<PlannableVersion>>> {
 	let mut conn = state.db.get().await?;

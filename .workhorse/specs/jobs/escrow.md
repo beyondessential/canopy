@@ -4,57 +4,74 @@ id: ESC
 
 # Recovery escrow
 
-Canopy holds the only copy of some of what it keeps: a group's repo passphrase, an environment's secret variables.
-It continuously escrows that state so it can be recovered without Canopy, and does so in a way a compromise of Canopy cannot read back.
+These requirements apply to the recovery escrow: the keys it is encrypted to, the storage it is written to, the content a recovery needs of it, and the proof that a recovery remains possible.
 
-## Scope
+## Terminology
 
-This spec covers the escrow itself: what it is encrypted to, where it is written, what recovering from it takes, and how the ability to recover is kept proven.
-What each area puts in it is that area's to say.
+### Escrow
+
+The copy Canopy writes of the state only Canopy holds, from which that state can be recovered without Canopy.
+
+### Recipient
+
+A public key the escrow is encrypted to.
 
 ## The mechanism
 
-The escrow is encrypted to a set of recipient public keys whose private halves Canopy never holds.
-So Canopy can write the escrow and never read it back: a full compromise of Canopy discloses nothing that is only in there.
+Canopy MUST encrypt the escrow to a set of recipients, in the [age](https://age-encryption.org/v1) format.
+Canopy MUST NOT hold the private half of any recipient.
+Canopy MUST refuse to run without a recipient set.
+A recipient set is identified by its public keys.
 
-Recipients are mandatory.
-Canopy refuses to run without them, so there is never a silent recovery gap.
-A recipient set is identified by its public keys, which is what a reader compares to tell a deliberate rotation from a substitution.
+> [!NOTE]
+> Canopy can write the escrow and cannot read it back, so a full compromise of Canopy discloses nothing that is held only in the escrow.
 
-The escrow is written to versioned, object-locked storage, so a past version stays undeletable until its retention expires.
-Canopy writes the current state on a cadence to one object rather than accumulating objects; the storage's own versioning is the history.
+Canopy MUST write the escrow to versioned, object-locked storage.
+Canopy MUST write the current state on a cadence, to the one object `canopy-recovery/state.age`, each write a new version of that object.
+The storage's versioning is the escrow's history.
 
-The same storage holds the audit log's archive, under a prefix of its own (see [AUD](../platform/audit-log.md)).
-That archive is not escrow: it is not encrypted to the recipients, and Canopy reads it back.
+The state each area escrows is defined by that area's spec.
 
-## What a recovery needs
+## Recovery requirements
 
-One recipient's private key decrypts the escrow, so recovery needs no quorum and no other recipient's cooperation.
+The private key of any one recipient MUST suffice to decrypt the escrow.
 
-The escrow carries its own version, so a reader knows the shape it is reading rather than inferring it.
-It records when it was taken, since a recovery has to know how stale what it holds is.
+The escrow MUST carry the version of its own shape.
+The escrow MUST record the time it was taken.
 
-A value Canopy could not read when the escrow was taken is left out and logged, rather than failing the whole write: a snapshot missing one group's passphrase is worth more than none at all.
-The escrow names each value it left out, so a reader can tell a value Canopy could not read from one that never existed, and knows to look for it in an earlier version.
-A group's passphrase keyset that reads but holds no current passphrase counts as left out, since it cannot open the repository.
-A Secret with one unreadable key still yields the keys beside it.
-A group whose backup configuration is still being onboarded may have no passphrase Secret yet; that is not left out until onboarding has had time to finish.
+Where Canopy cannot read a value at the time an escrow is taken, Canopy MUST leave that value out, log it, and write the rest of the escrow.
+The escrow MUST name each value it left out.
+A group's passphrase keyset that can be read and holds no current passphrase MUST count as left out.
+Where one key of a secret cannot be read, the escrow MUST still carry the keys beside it.
+The passphrase of a group whose backup configuration is still provisioning (see [BKO](../private-server/backup.md#lifecycle-and-provisioning)) MUST NOT count as left out until the configuration is ten minutes old.
+
+> [!NOTE]
+> A reader of the escrow tells a value Canopy could not read from one that never existed by the escrow naming it, and looks for it in an earlier version.
 
 ## Keeping the escrow whole
 
-An escrow that could not be written, or was written with values left out, raises a self-alert naming what is missing (see [SELF](../private-server/self-alerts.md)).
-It recovers on the next escrow written whole.
+An escrow is whole when it was written with no value left out.
 
-While the escrow is not whole, Canopy retries it hourly rather than waiting out its cadence, so a passing fault leaves the latest version incomplete only briefly.
-Each write is a new version that stays until its retention expires, so an escrow rewritten a few times over with the same values left out goes back to its cadence until what it left out changes.
-An escrow that could not be written keeps being retried hourly, since it adds no version.
-An earlier version still holds what a later one left out, but only until its retention expires: a value that stays unreadable is one whose last escrowed copy is running out.
+Where an escrow could not be written, or was written with values left out, Canopy MUST raise a [self-alert](../private-server/self-alerts.md) naming the values that are missing.
+Canopy MUST register that self-alert's check with a ceiling of warning.
+That self-alert MUST recover on the next escrow written whole.
+
+While the escrow is not whole, Canopy MUST retry it hourly, without waiting out its cadence.
+Once an escrow has been rewritten three times running with the same values left out, Canopy MUST return to its cadence until the values left out change.
+Canopy MUST keep retrying hourly an escrow that could not be written.
+
+> [!NOTE]
+> Each write is a new version that stays until its retention expires, so retrying an escrow that keeps leaving out the same values only accumulates versions.
+> An escrow that could not be written adds no version.
+> An earlier version still holds a value a later one left out, but only until that version's retention expires, so a value that stays unreadable is one whose last escrowed copy is running out.
 
 ## The verification ceremony
 
-An escrow nobody has ever decrypted is not a recovery path, so the ability to recover is proven rather than assumed.
-Canopy issues a challenge, an operator answers it with a recipient's private key, and Canopy records the proof.
-The private half never reaches Canopy: what it holds is that somebody demonstrated they still have one.
+Canopy MUST offer an administrator a ceremony that proves a recipient's private key is still held.
+In the ceremony Canopy MUST issue a challenge, which the administrator answers using a recipient's private key.
+Canopy MUST record a proof for each challenge answered correctly.
+The ceremony MUST NOT bring any part of a private key to Canopy.
 
-A proof names the recipients it was made against, so a changed recipient set does not inherit the last one.
-Canopy surfaces how long it has been since the last successful proof, since recipients quietly rotating away is a recovery gap nobody would otherwise see.
+A proof MUST name the recipient set it was made against.
+A proof made against one recipient set MUST NOT count as a proof of another.
+The operator interface MUST present the time since the last successful proof.

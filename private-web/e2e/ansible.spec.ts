@@ -242,7 +242,7 @@ test.describe("group Ansible", () => {
 
 	// Whether a machine is managed is a switch on it, not a listed variable; a
 	// machine that is not managed is greyed and starts collapsed.
-	// spec: INV#managed-machines
+	// spec: ANSVAR#managed-machines
 	test("switches a machine to managed by Ansible", async ({ page, sql }) => {
 		const { group } = await seedProductionGroup(sql);
 

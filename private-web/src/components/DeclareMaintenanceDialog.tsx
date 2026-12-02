@@ -111,7 +111,7 @@ function TargetLabel({ choice }: { choice: MaintenanceTargetChoice }) {
  * grain it was offered over and can be retargeted to anything on that grain's
  * line of descent; amending a window can move it along its own. Offered over a
  * target that already has a window, it amends that window from the start. */
-// spec: MNT#choosing-what-to-cover
+// spec: MNT#choice-of-grain
 export default function DeclareMaintenanceDialog({
 	open,
 	onClose,
@@ -230,7 +230,7 @@ export default function DeclareMaintenanceDialog({
 
 	// What the operator entered was entered for the window they were looking
 	// at, so landing on another one starts from that window's own settings.
-	// spec: MNT#choosing-what-to-cover
+	// spec: MNT#choice-of-grain
 	const amendingId = amending?.id ?? null;
 	useEffect(() => {
 		setEndsAt(null);

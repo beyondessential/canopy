@@ -961,7 +961,7 @@ fn usable_name(name: &str) -> bool {
 /// what a run may do to one machine, and is set by a switch on the machine, so a
 /// wider value would be one no switch shows.
 // spec: ANSVAR#catalogue
-// spec: INV#managed-machines
+// spec: ANSVAR#managed-machines
 pub(super) fn variable_problems(
 	scope: ScopeKind,
 	name: &str,

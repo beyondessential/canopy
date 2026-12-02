@@ -1193,6 +1193,8 @@ struct KeyWork {
 	/// A `migrate` declaration covers it, so restore health is not what it is
 	/// for — whether its candidate version applies is.
 	migrates: bool,
+	/// Its intent carries `check`, so Canopy raises checks for it at all.
+	checks: bool,
 	/// Whether the key's latest report is allowed to drive its checks: either a
 	/// declaration covers the key, or its `(group, type)` is still covered, so
 	/// another report could yet arrive to change the answer.
@@ -1370,6 +1372,7 @@ pub async fn sweep_restore_checks(db: &mut AsyncPgConnection) -> Result<usize> {
 			w.declared = true;
 			w.reports_count = true;
 			w.migrates |= migrates;
+			w.checks |= checks;
 			w.overdue |= overdue;
 			w.once |= overdue && once;
 			if untried.is_some() {
@@ -1445,8 +1448,13 @@ pub async fn sweep_restore_checks(db: &mut AsyncPgConnection) -> Result<usize> {
 		});
 
 		// A declaration for something other than migrating is a replica whose
-		// restore health is expected; so is any key with a report to read.
-		if (w.declared && !w.migrates) || latest.is_some() {
+		// restore health is expected, but only where its intent carries
+		// `check`: that semantic is what says Canopy expects a report at all.
+		// A report Canopy holds grades on its own account whatever the
+		// consumer advertises now, so a finding outlives the capability it
+		// came from.
+		// spec: RST#semantics
+		if (w.checks && w.declared && !w.migrates) || latest.is_some() {
 			instances
 				.verification
 				.push(verification_instance(&key, &label, w, latest));

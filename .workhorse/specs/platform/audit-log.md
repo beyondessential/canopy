@@ -4,135 +4,159 @@ id: AUD
 
 # Audit log
 
-Canopy records who did what across the operator surface, the device API, the fleet query interface, and its own background work.
-The log is written as a condition of the action it records, and is archived offsite once it ages out of Canopy's own database.
+These requirements apply to Canopy's record of the actions taken through the operator interface, the device API and the fleet query interface and by its own background work.
 
-## What is recorded
+## Terminology
 
-The log records actions: what was done, by whom, to what.
-It is not a log of requests, so an entry says what happened rather than what a caller sent.
-This spec covers what holds for every entry; which actions a feature records, and what each holds, is that feature's to say.
+### Entry
 
-Every handler on the operator surface, the device API, and the fleet query interface declares whether it is audited or audit-silent, and a handler that declares neither fails the build.
-Being silent is therefore a deliberate choice rather than something a new handler slips into.
-An audited handler declares the actions it takes, and records an entry for each action it takes.
-One request can take several actions, as a bulk change does, and then records an entry for each.
-An audited handler that completes without recording an action, or records one it did not declare, fails, and what it changed is rolled back.
-A handler can instead declare that the request changed nothing, such as a save that sends what is already held, which is a valid outcome with no entry.
-A handler that declares no change and records an action fails.
-A silent handler never records an entry.
-A handler that records only for what it creates, as a status report does for an application or a check it brings, declares its actions as ones it may record, and completes without an entry when it creates nothing.
-It is still held to the actions it declares.
+The record of one action taken: when, by whom, on which records, and with which detail.
 
-Whether a handler is audited is independent of its safety grade (see [SAFE](../private-server/safety-modes.md)).
-A read can be audited, as running a query in the SQL playground is, and a change can be silent.
+### Action
 
-On the device API, the handlers that issue a credential or trust material, or that change Canopy's records beyond reporting status, are audited.
-Reporting status and reading are silent, except that a report records an entry for each record it creates, such as an application arriving or a check being registered.
+A kind of thing done, named in Canopy's catalogue of actions.
 
-Canopy's own background work records an entry where a job declares the change it makes worth recording.
+### Actor
 
-An action that errors is rolled back and leaves no entry, unless it committed an entry ahead of the rest of its work (see "Writing as a condition of the action").
+The operator, device, fleet query access token or Canopy job that took an action.
+
+### Audited handler
+
+A handler that declares the actions it takes and records an entry for each one it takes.
+
+### Silent handler
+
+A handler that declares that it records no entry.
+
+### Pending entry
+
+An entry committed ahead of its action and not yet settled.
+
+### Lapsed entry
+
+A pending entry past the hour in which it can be settled.
+
+## Coverage
+
+An entry MUST record an action taken, and MUST NOT record the request a caller sent.
+
+Every handler of the operator interface, the device API and the fleet query interface MUST declare itself audited or silent.
+Canopy's build MUST fail on a handler that declares neither.
+Canopy MUST NOT derive whether a handler is audited from the handler's safety grade (see [SAFE](../private-server/safety-modes.md)).
+
+An audited handler MUST declare the actions it takes.
+An audited handler MUST record an entry for each action it takes, including where one request takes several.
+Canopy MUST fail a request whose audited handler completes without recording an action, and MUST roll back every change that handler made.
+Canopy MUST fail a request whose audited handler records an action it did not declare, and MUST roll back every change that handler made.
+A silent handler MUST NOT record an entry.
+
+An audited handler MAY declare that a request changed nothing, as where a save sends the values already held, and the request then completes with no entry.
+Canopy MUST fail a request whose handler declares that nothing changed and records an action.
+
+A handler that records only for the records it creates MAY declare its actions as optional, and then completes with no entry when it creates nothing.
+Such a handler MUST NOT record an action it did not declare.
+
+On the device API, a handler that issues a credential or trust material, or that changes Canopy's records beyond reporting status, MUST be audited.
+A device API handler that only reads MUST be silent.
+A status report MUST record an entry for each record it creates, such as an application or a check, and MUST NOT record any other entry.
+
+A background job of Canopy's own MUST record an entry for each change the job declares as recorded.
+
+Canopy MUST roll back an action that errors.
+An action that errors MUST leave no entry, other than an entry committed ahead of it (see [Writing as a condition of the action](#writing-as-a-condition-of-the-action)).
 
 ## Actions
 
-Every entry names its action from Canopy's catalogue of actions, such as revoking a certificate, declaring a maintenance window, or issuing restore credentials.
-An action names a kind of thing done, never one instance of it: what varies between instances is in the entry's detail.
-An action's name is stable, and does not change when the operator interface or an API is reorganised, so a search by action reaches the whole log, the archive included.
-An action is recorded the same way whichever surface it is taken through.
-An action is important or routine.
-A routine action is one taken at high volume that is not what a reader of the log is looking for by default, such as issuing credentials to a backup run or serving an environment to an Ansible run.
+Every entry MUST name its action from Canopy's catalogue of actions.
+An action MUST name a kind of thing done, and MUST NOT name one instance of it.
+The facts that vary between instances of an action MUST be held in the entry's detail.
+
+An action's name MUST NOT change, including when the operator interface or an API is reorganised.
+An action MUST be recorded the same way whichever interface it is taken through.
+
+> [!NOTE]
+> A search by action reaches the whole audit log only while the action's name stays the same.
+
+Every action MUST be either important or routine.
+A routine action is one taken at high volume that a reader of the audit log does not look for by default, such as issuing credentials to a backup run or serving an environment to an Ansible run.
 
 ## Actors
 
-Every entry names its actor, which is one of:
+Every entry MUST name its actor, which is one of:
 
 - an operator, by their tailnet login;
-- a device, presented by its role as a machine device, a relay device and so on (see [DTR](../private-server/device-trust.md)), and the application it acted for where it acted for one;
+- a device, by its role (see [DTR](../private-server/device-trust.md)), and by the application it acted for where it acted for one;
 - a fleet query access token, by the token (see [MCP](../private-server/mcp.md));
 - Canopy itself, by the job that acted.
 
-A device's enrolment is its own action, its actor being the device the enrolment creates.
+Canopy MUST record a device's enrolment as an action whose actor is the device the enrolment creates.
 
-## What an entry holds
+## Entry contents
 
-An entry holds when it happened, its actor, its action, the records it acted on, and the action's detail.
-The records acted on are the machines, groups, applications, configurations, credentials and the like that the action concerned, and an action that creates a record names the record it created.
-Each record acted on is held by its identifier and by its name as it was when the action was taken, so an entry still reads after the record is renamed or gone.
-The detail is what the action defines as worth knowing about it: the reason given for a revocation, the intent a lease was taken with, what the action produced.
-Nothing reaches an entry that its action does not define.
+An entry MUST hold the time its action was taken, its actor, its action, the records it acted on, and the action's detail.
 
-An entry holds identifiers, never a secret.
-A credential issued is recorded by its identifier, and no action holds a secret in its detail.
+The records acted on are the machines, groups, applications, configurations, credentials and other records the action concerned.
+An action that creates a record MUST name the record it created among the records acted on.
+An entry MUST hold each record acted on by the record's identifier and by the record's name as it was when the action was taken.
 
-Canopy can look entries up by the records they acted on and by values in their detail, and count them by those values over a window of time.
+The detail holds the facts its action defines for an instance, such as the reason given for a revocation or the intent a lease was taken with.
+An entry MUST NOT hold anything its action does not define.
+
+An entry MUST NOT hold a secret.
+An entry MUST record an issued credential by the credential's identifier.
+An action MUST NOT define a secret as part of its detail.
+
+Canopy MUST be able to look entries up by the records they acted on and by values in their detail.
+Canopy MUST be able to count entries by values in their detail over a window of time.
 
 ## Writing as a condition of the action
 
-An audited action is not carried out unless its entry is written.
-The entry and the change it records are committed together, so either both stand or neither does.
+Canopy MUST NOT carry out an audited action unless the action's entry is written.
+Canopy MUST commit an entry together with the change it records, so that both stand or neither does.
 
-A handler can commit an entry ahead of the rest of its action, so that the entry stands whatever becomes of the action.
-An entry committed ahead is pending until the action settles it, once, as done or failed.
-Settling it done commits together with the rest of the action's work; settling it failed commits on its own, since that work is rolled back.
-An action settles its entry failed only when it knows its effect did not take place.
-Settling can add to the entry's detail what the action has learned since, such as the identifier of a credential an outside service issued.
+A handler MAY commit an entry ahead of the rest of its action.
+An entry committed ahead MUST stand whatever becomes of its action.
+An action MUST settle its pending entry at most once, as done or as failed.
+Settling a pending entry as done MUST commit together with the rest of the action's work.
+Settling a pending entry as failed MUST commit on its own.
+An action MUST NOT settle its pending entry as failed unless it knows that its effect did not take place.
+Settling MAY add to the entry's detail the facts the action has learned since the entry was committed, such as the identifier of a credential an outside service issued.
 
-A pending entry lapses an hour after it was committed, and can no longer be settled once it has.
-A pending entry is not presented while it can still be settled.
-A lapsed entry is presented as unconfirmed, because what it records may have taken place even though the action did not complete.
+A pending entry lapses one hour after it was committed.
+Canopy MUST refuse to settle a lapsed entry.
+Canopy MUST NOT present a pending entry while it can still be settled.
+Canopy MUST present a lapsed entry as unconfirmed.
 
-Committing ahead is how:
+> [!NOTE]
+> The effect a lapsed entry records may have taken place although its action did not complete.
 
-- an action with an effect outside Canopy's own records, such as issuing cloud credentials or changing something on a cluster, is recorded before the effect;
-- an audited read is recorded before it reads, so a read that fails is recorded as failed;
-- a feature records a decision it wants kept when the action does not go ahead, such as a refusal with its reason, where that feature's spec calls for one.
+An action with an effect outside Canopy's own records, such as issuing cloud credentials or changing something on a Kubernetes cluster, MUST commit its entry ahead of the effect.
+An audited read MUST commit its entry ahead of the read.
+Canopy MUST settle the entry of an audited read that fails as failed.
+A feature MAY commit an entry ahead in order to keep a decision when its action does not go ahead, such as a refusal with its reason, where that feature's spec requires such an entry.
 
 ## Keeping entries
 
-Canopy's database holds the recent log, stored in weekly ranges provisioned ahead like the other histories (see [HST](history-storage.md)).
-An entry stays there for ninety days.
-An action can be kept for a year instead, where its entries are few and matter long after the fact.
-An entry leaves the database only once its retention has passed and its week has been archived; an unarchived week is never removed, however old.
+Canopy MUST store the audit log in its database as a history (see [HST](history-storage.md)).
+Canopy MUST keep an entry in its database for ninety days.
+An action MAY set the retention of its entries to one year, where its entries are few and matter long after the fact.
 
-## Archive
-
-The archive is where the log is kept for good, rather than a copy of it.
-It is written to the recovery escrow's storage (see [ESC](../jobs/escrow.md)) under its own prefix, and is not encrypted to the escrow recipients, since Canopy reads it back.
-
-The archive is written one closed week at a time, as one object per week, so periods never overlap and every entry is archived exactly once.
-A week is written only once every entry in it is settled or lapsed, so what is archived is final.
-Each week's object holds every entry recorded in that week, whatever its retention in the database.
-A week with no entries is written as an object too.
-The object is in Parquet format, so that it can be read without Canopy.
-
-A week counts as archived once its object has been written, read back and checked against what was sent, and is under object lock.
-Until then, none of its entries leave the database.
-
-Each week's object records the hash of the previous week's object, and the first week's records that it has none.
-Before writing a week, Canopy reads back the previous week's object and checks it is unchanged since it was archived, and a missing or substituted week raises a self-alert (see "Self-alerts").
-Each archived week loaded for the log page is checked against the hash the week after it records, and a break is shown where it falls.
-
-Archived weeks are kept indefinitely.
-Each is under object lock for the same retention as the escrow's own versions, and remains after the lock expires.
+Canopy MUST NOT remove an entry from its database until the entry's retention has passed.
 
 ## Reading the log
 
-Any administrator can read the whole log from the operator interface.
-The log page lists the last ninety days newest first, from the database alone, and can be filtered by actor, action, time within those ninety days, and the records acted on.
-It lists important actions unless the reader asks for routine ones too, or names a routine action, which is then listed whatever its tier.
-Older entries come from the archive, and are loaded only when the operator asks for them, so consulting the log puts no load on the archive by itself.
-Each such request loads further back, within the filters in force.
+Reading the audit log in the operator interface MUST require the admin access level.
 
-The fleet query interface offers the last ninety days of the log to any caller it serves, on the same terms for routine actions.
+The log page MUST list the entries of the last ninety days from Canopy's database alone, and SHOULD list them newest first.
+The log page MUST offer filters by actor, by action, by time within those ninety days, and by the records acted on.
+The log page MUST list important actions only, unless the reader asks for routine actions too.
+Where the reader filters by a routine action, the log page MUST list that action.
+
+The fleet query interface MUST offer the last ninety days of the audit log to every fleet query client it serves, on the same terms for routine actions (see [MCP](../private-server/mcp.md#audit-log)).
 
 ## Self-alerts
 
-The log's weekly ranges are provisioned ahead and alerted on as they run short, as for every history (see [HST](history-storage.md), "Running short").
-Running out matters more here than for the other histories, because without a range to write into no audited action can be carried out.
+The audit log's weekly ranges are provisioned ahead and alerted on as [HST](history-storage.md#running-short) requires of every history.
 
-Canopy raises a self-alert (see [SELF](../private-server/self-alerts.md)) when archiving falls behind.
-It warns when a closed week has gone a day without being archived, and fails once an unarchived week's earliest entries are ninety days old, since from then on the database is holding entries it would otherwise have let go.
-It names the weeks outstanding, and clears once every closed week is archived.
-
-Canopy raises a failure self-alert when an archived week reads back missing or changed since it was archived, naming the week, and clears it once that week reads back as it was archived.
+> [!NOTE]
+> With no weekly range to write an entry into, no audited action can be carried out.

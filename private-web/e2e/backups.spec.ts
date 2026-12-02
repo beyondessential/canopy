@@ -845,7 +845,7 @@ test.describe("backups ready: stats + backup-now", () => {
 
 		await expect(async () => {
 			const rows = await sql.query<{ type: string }>(
-				`SELECT type FROM backup_requests WHERE machine_id = $1 AND purpose = 'backup'`,
+				`SELECT type FROM backup_requests WHERE machine_id = $1`,
 				[server.machineId],
 			);
 			expect(rows).toHaveLength(1);
@@ -932,7 +932,7 @@ test.describe("backups ready: stats + backup-now", () => {
 			.click();
 		await expect(async () => {
 			const rows = await sql.query<{ type: string }>(
-				`SELECT type FROM backup_requests WHERE machine_id = $1 AND purpose = 'backup'`,
+				`SELECT type FROM backup_requests WHERE machine_id = $1`,
 				[server.machineId],
 			);
 			expect(rows).toHaveLength(1);

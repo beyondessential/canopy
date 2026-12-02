@@ -412,7 +412,7 @@ function Header({
 						</GradedAction>
 						{/* It starts at the incident's environment, and marks the
 						    choices that leave some of its failures contributing. */}
-						{/* spec: MNT#choosing-what-to-cover */}
+						{/* spec: MNT#choice-of-grain */}
 						<DeclareMaintenanceDialog
 							open={maintenanceOpen}
 							onClose={() => setMaintenanceOpen(false)}

@@ -85,7 +85,7 @@ async fn group(conn: &mut AsyncPgConnection, name: &str) -> ServerGroup {
 /// application and it carries the type, so an application without one does not
 /// arise — and recording one as a Tamanu central it is not would be a guess
 /// presented as a fact.
-/// spec: APP#where-a-type-comes-from
+/// spec: APP#type-origin
 #[tokio::test(flavor = "multi_thread")]
 async fn an_application_has_no_type_to_fall_back_on() {
 	commons_tests::db::TestDb::run(|mut conn, _url| async move {

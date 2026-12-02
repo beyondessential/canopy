@@ -63,7 +63,7 @@ pub(super) const ANSIBLE_HOST: &str = "ansible_host";
 
 /// The variable saying whether a run acts on a machine, set on the machine
 /// alone.
-// spec: INV#managed-machines
+// spec: ANSVAR#managed-machines
 pub(super) const MANAGED: &str = "managed_by_ansible";
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -243,7 +243,7 @@ pub struct AnsibleView {
 	pub rank: ServerRank,
 	/// The lease it is served under, whose intent, playbook, limit and tags the
 	/// run takes rather than how it was started.
-	// spec: INV#what-a-run-is-served
+	// spec: ANSRUN#served-environment
 	pub lease: AnsibleLease,
 	/// The group's and the environment's variables, merged. Every machine
 	/// below carries these too, under its own overrides.
@@ -386,7 +386,7 @@ async fn resolve_environment(
 	// A run reaches a machine only once a device is bound to it or something on
 	// it has reported, so the rest are left out rather than refusing the
 	// environment: a run is how a bound machine's applications get there.
-	// spec: INV#what-a-run-is-served
+	// spec: ANSRUN#served-environment
 	let machines: Vec<Machine> = at_rank
 		.iter()
 		.filter(|machine| {
@@ -885,7 +885,7 @@ pub async fn for_group(
 			secret_vars: effective.secret.into_iter().collect(),
 		});
 	}
-	// spec: INV#reaching-a-machine
+	// spec: ANSRUN#addresses-and-host-names
 	let names = hosts::host_names(
 		&hosts
 			.iter()

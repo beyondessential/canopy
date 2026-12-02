@@ -360,7 +360,7 @@ async fn passphrase_mode_requires_a_passphrase() {
 			.post("/api/backups/create")
 			.json(&serde_json::json!({
 				"server_group_id": group_id,
-				"bucket": "b",
+				"bucket": "existing-b",
 				"target_role_arn": "arn",
 				"maintenance_role_arn": "maint-arn",
 				"mode": "passphrase",
@@ -373,7 +373,7 @@ async fn passphrase_mode_requires_a_passphrase() {
 			.post("/api/backups/create")
 			.json(&serde_json::json!({
 				"server_group_id": group_id,
-				"bucket": "b",
+				"bucket": "existing-b",
 				"target_role_arn": "arn",
 				"maintenance_role_arn": "maint-arn",
 				"mode": "passphrase",
@@ -451,7 +451,6 @@ async fn request_now_upserts_and_cancel_deletes() {
 		let req = serde_json::json!({
 			"machine_id": machine_id,
 			"type": "tamanu-postgres",
-			"purpose": "backup",
 		});
 
 		private
@@ -689,8 +688,8 @@ async fn stats_includes_runs_and_pending_requests() {
 				(device_id, group_id, type, issued_at, expires_at, purpose, sts_assumed_role, bucket, prefix) \
 				VALUES ('{consumer_id}', '{group_id}', 'tamanu-postgres', now() - interval '30 seconds', \
 					now() + interval '3570 seconds', 'restore', 'arn:test', 'b', '');
-			 INSERT INTO backup_requests (machine_id, type, purpose) VALUES \
-				('{machine_id}', 'tamanu-postgres', 'backup');
+			 INSERT INTO backup_requests (machine_id, type) VALUES \
+				('{machine_id}', 'tamanu-postgres');
 			 INSERT INTO machine_backup_capabilities (machine_id, type, enabled) VALUES \
 				('{machine_id}', 'tamanu-postgres', true);"
 		))
@@ -731,7 +730,7 @@ async fn stats_includes_runs_and_pending_requests() {
 		assert!(restore["outcome"].is_null());
 		assert!(restore["duration_seconds"].is_null());
 		assert_eq!(body["pending_requests"].as_array().unwrap().len(), 1);
-		assert_eq!(body["pending_requests"][0]["purpose"], "backup");
+		assert_eq!(body["pending_requests"][0]["type"], "tamanu-postgres");
 		// The member's declared capabilities ride along so the "back up now"
 		// panel knows which types to offer per server.
 		assert_eq!(body["capabilities"].as_array().unwrap().len(), 1);
@@ -1001,6 +1000,52 @@ async fn upsert_rolls_back_the_config_when_the_secret_cannot_be_created() {
 			.await;
 		resp.assert_status(axum::http::StatusCode::BAD_GATEWAY);
 		assert_no_config!(private, group_id);
+	})
+	.await;
+}
+
+/// A decommission that deleted the configuration and then could not reach the
+/// secret store leaves the passphrase behind, and the name it is stored under
+/// with it. Retried, it removes the passphrase, so the group can be onboarded
+/// again rather than keeping a live credential for its bucket for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_decommission_retried_without_its_config_still_removes_the_passphrase() {
+	commons_tests::server::run(async |mut conn, _public, private| {
+		let group_id = seed_group(&mut conn).await;
+		let onboard = serde_json::json!({
+			"server_group_id": group_id,
+			"bucket": "bes-iac",
+			"target_role_arn": "arn:aws:iam::123:role/dev",
+			"maintenance_role_arn": "arn:aws:iam::123:role/maint",
+			"mode": "from_birth",
+		});
+		private
+			.post("/api/backups/create")
+			.json(&onboard)
+			.await
+			.assert_status_ok();
+
+		// The configuration delete landed and the passphrase delete did not:
+		// where a decommission interrupted part-way leaves the group.
+		conn.batch_execute(&format!(
+			"DELETE FROM server_group_backup_config WHERE group_id = '{group_id}'"
+		))
+		.await
+		.expect("drop config row");
+
+		private
+			.post("/api/backups/delete")
+			.json(&serde_json::json!({ "server_group_id": group_id }))
+			.await
+			.assert_status_ok();
+
+		// Onboarding again proves the passphrase went: its create-if-absent
+		// write fails while a secret is still held under the group's name.
+		private
+			.post("/api/backups/create")
+			.json(&onboard)
+			.await
+			.assert_status_ok();
 	})
 	.await;
 }
@@ -1607,6 +1652,47 @@ async fn upsert_refuses_a_shared_placement_group() {
 			"expected the placement-guard message, got: {}",
 			resp.text()
 		);
+	})
+	.await;
+}
+
+/// Creating an external configuration probes the bucket, and its contents choose
+/// the mode: a bucket holding unrelated content is refused, and so is a mode the
+/// bucket does not call for.
+// spec: BKO#setup-and-the-passphrase
+#[tokio::test(flavor = "multi_thread")]
+async fn create_probes_the_bucket_and_refuses_a_mismatched_mode() {
+	commons_tests::server::run(async |mut conn, _public, private| {
+		let group_id = seed_group(&mut conn).await;
+		let create = |bucket: &'static str, mode: &'static str| {
+			serde_json::json!({
+				"server_group_id": group_id,
+				"bucket": bucket,
+				"target_role_arn": "arn",
+				"maintenance_role_arn": "maint-arn",
+				"mode": mode,
+				"passphrase": "an-existing-repo-passphrase",
+			})
+		};
+
+		for (bucket, mode) in [
+			("other-content", "from_birth"),
+			("other-content", "passphrase"),
+			("existing-repo", "from_birth"),
+			("fresh", "passphrase"),
+		] {
+			private
+				.post("/api/backups/create")
+				.json(&create(bucket, mode))
+				.await
+				.assert_status_conflict();
+		}
+
+		private
+			.post("/api/backups/create")
+			.json(&create("existing-repo", "passphrase"))
+			.await
+			.assert_status_ok();
 	})
 	.await;
 }

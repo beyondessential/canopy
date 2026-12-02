@@ -4,36 +4,164 @@ id: DTR
 
 # Device trust model
 
-Every identity Canopy records holds a role that grants access: administrator, machine, releaser, backup-restore, or relay.
-The role names what the identity authenticates, so a machine role belongs to a box rather than to the software on it (see [FLT](../servers/overview.md), "Identities").
-Enrolment inputs accept `server` as an alias for the machine role, so an agent deployed before the rename keeps working.
-There is no untrusted or pending state.
-A device exists only because a deliberate act created it, and that act records the device at its role from the outset.
+These requirements apply to the devices Canopy records: the role each holds, how a device comes to exist, how it authenticates, and how its access is revoked.
 
-## How a device comes to exist
+## Terminology
 
-A device is recorded through one of:
+### Device
 
-- Machine enrolment — a box proves possession of its key against a gated enrolment ticket and is recorded at the machine role (see [FLT](../servers/overview.md), "Machines come from operators").
-- Tailnet attachment — an operator binds a known tailnet identity to a device, which is trusted at the machine role and thereafter authenticates by that identity.
-- Provisioning — an operator has Canopy mint a credential at a chosen role (see [DPK](provisioned-credentials.md)).
+A record that authenticates to Canopy, holding a role.
 
-A device is never created merely because a client connected.
-An mTLS client presenting an unrecognised key, and a tailnet node with no device record, do not authenticate and cause no record to be created.
+### Identity
+
+The active keys and tailnet identity a device authenticates by.
+
+## Borrowed terms
+
+| term | meaning |
+| --- | --- |
+| age | the file encryption format defined by the [age specification](https://age-encryption.org/v1), here with its scrypt recipient, which encrypts to a passphrase |
+| subject public key info | the public key and its algorithm as an X.509 certificate carries them, defined by [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280), here in its DER encoding |
+| TLS exporter | the keying material exported from a TLS connection for channel binding, defined by [RFC 9266](https://www.rfc-editor.org/rfc/rfc9266) |
+
+## Roles
+
+Every device MUST hold exactly one role, which is one of `admin`, `machine`, `releaser`, `backup-restore` and `relay`.
+Canopy MUST record a device at its role from the moment it creates the device.
+Canopy MUST read `server`, given to it as a role, as the `machine` role, and MUST store and present that role as `machine`.
+Wherever Canopy admits a device by its role, it MUST also admit a device of the `admin` role, except on the [Kubernetes cluster relay connection](../monitoring/kubernetes.md#kubernetes-cluster-relay-connection), which MUST admit the `relay` role alone.
+
+The machine a device belongs to is governed by [FLT](../servers/overview.md#cardinality), and the resolution of that machine for a request by [FLT](../servers/overview.md#machine-resolution).
+
+> [!NOTE]
+> The `admin` role is a device's role and confers no access level on an operator (see [ADM](access-levels.md#the-levels)).
+
+## Device creation
+
+Canopy MUST NOT create a device other than by [enrolment](#enrolment), by [tailnet attachment](#tailnet-attachment), or by provisioning a credential (see [DPK](provisioned-credentials.md)).
+Canopy MUST NOT create a device in authenticating a request.
+
+## Enrolment
+
+Enrolment binds a device to a machine at the request of the [machine agent](../overview.md#machine-agent) on that machine.
+
+Canopy MUST NOT enrol a machine unless the machine agent presents the machine's current enrolment ticket (see [FLT](../servers/overview.md#machine-creation)) and proves possession of the private key whose public key it enrols.
+Canopy MUST NOT accept an enrolment ticket for more than one enrolment.
+Canopy MUST refuse to enrol an archived machine.
+Canopy MUST refuse to enrol a key that is an active key of a device belonging to another live machine.
+
+An enrolment MUST leave the machine with a device at the `machine` role that holds the enrolled key as an active key.
+Where the machine's device holds no active key, the enrolment MUST add the enrolled key to that device.
+Where the machine's device holds a different active key, the enrolment MUST revoke that device and MUST bind another device to the machine in its place.
+
+Canopy MUST audit each enrolment (see [AUD](../platform/audit-log.md#actors)).
+
+### Enrolment ticket
+
+Canopy MUST refuse to issue an enrolment ticket for an archived machine.
+An enrolment ticket MUST carry the machine's identifier, the address of the device API and a secret, encrypted to a passphrase as an age file.
+Canopy MUST generate a new passphrase for each ticket, and MUST return it with the ticket.
+The passphrase MUST be four words drawn at random from a word list of at least 7,000 words, joined by hyphens.
+The word list MUST NOT hold a word containing a hyphen.
+An enrolment ticket MUST expire seven days after it is issued.
+
+> [!NOTE]
+> A ticket's secret can be attacked offline until the ticket expires, so its strength is the passphrase's alone: four words from a list that size carry about 51 bits.
+> A word containing a hyphen would make the boundaries between words ambiguous to the operator typing the passphrase in.
+
+Canopy MUST offer an administrator the revocation of a machine's outstanding enrolment ticket.
+The operator interface MUST present when a machine enrolled and, while a ticket for it is outstanding, when that ticket was issued and when it expires.
+Canopy MUST NOT present the ticket's secret other than in the response that issues it.
+
+### Enrolment exchange
+
+A machine agent enrols in two requests to the device API: it obtains a challenge with `POST /register/begin`, and completes the enrolment with `POST /register/complete`.
+
+`POST /register/begin` takes a JSON object:
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `server_id` | string (UUID) | yes | the identifier of the machine to enrol |
+| `token` | string | yes | the secret the enrolment ticket carries |
+| `spki` | string | on the tailnet path | the subject public key info of the key to enrol, in standard base64 |
+
+Canopy answers it with a JSON object:
+
+| member | type | meaning |
+| --- | --- | --- |
+| `nonce` | string | a 32-byte challenge, in standard base64 |
+| `channel_binding_required` | boolean | whether the signed transcript carries the TLS exporter of the connection |
+
+`POST /register/complete` takes a JSON object:
+
+| member | type | required | meaning |
+| --- | --- | --- | --- |
+| `server_id` | string (UUID) | yes | the identifier of the machine being enrolled, as sent to begin |
+| `nonce` | string | yes | the challenge begin returned |
+| `signature` | string | yes | an ECDSA P-256 signature with SHA-256 over the transcript, DER-encoded, in standard base64 |
+| `spki` | string | on the tailnet path | the subject public key info sent to begin |
+
+Canopy answers a completed enrolment with a JSON object carrying `server_id`, the machine enrolled, and `device_id`, the device the machine agent authenticates as from then on.
+
+On the internet-facing path, Canopy MUST take the key to enrol from the client certificate presented over mutual TLS, and MUST ignore `spki`.
+On the tailnet path, Canopy MUST take the key to enrol from `spki`.
+Canopy MUST check the ticket's secret at begin, and MUST spend it only on a completed enrolment.
+Canopy MUST bind the challenge to the machine, the ticket and the key, and MUST refuse a completion that names another machine or key.
+A challenge MUST expire five minutes after it is issued, and MUST be spent by the first completion that presents it, whether or not that completion succeeds.
+The transcript is the challenge, the sixteen bytes of the machine's identifier and the subject public key info, followed by the connection's TLS exporter where `channel_binding_required` is true.
+Canopy MUST require channel binding on the internet-facing path where it is configured with the header carrying the TLS exporter, and MUST NOT require it on the tailnet path.
+
+Canopy MUST refuse, with status 429, more than sixty enrolment requests a minute from one source address, and more than twenty a minute for one machine.
+Canopy MUST refuse every other failed enrolment request with status 403, and MUST NOT say which check failed.
+
+## Tailnet attachment
+
+Tailnet attachment gives a device the tailnet identity of a tailnet node an administrator names.
+A device holds at most one tailnet identity, which names one tailnet node.
+A tailnet identity MUST be held by at most one device.
+
+Canopy MUST NOT attach a tailnet identity other than at an administrator's request.
+Canopy MUST refuse an attachment that names no node on the tailnet.
+Canopy MUST refuse to attach to a device a tailnet identity that another device holds.
+
+Attaching a tailnet node to a machine MUST bind to the machine the device that holds the node's tailnet identity.
+Where no device holds it, Canopy MUST create a device at the `machine` role that holds it, and MUST bind that device to the machine.
+Canopy MUST refuse to attach a tailnet node to a machine where the device holding the node's tailnet identity belongs to another live machine.
+Where the machine already has another device, the attachment MUST revoke that device, as [enrolment](#enrolment) does.
+
+## Device administration
+
+Canopy MUST offer an administrator the change of a device's role.
+Canopy MUST refuse a role change that would leave a device of any role other than `machine` belonging to a machine (see [FLT](../servers/overview.md#cardinality)).
+
+Canopy MUST offer an administrator the addition of a public key to a device as an active key, given as subject public key info in PEM or in standard base64.
+Canopy MUST refuse a key that does not read as subject public key info.
+Canopy MUST offer an administrator the reactivation of a device's deactivated key, and a reactivated key MUST authenticate from that moment.
+
+Canopy MUST offer an administrator the merging of one device into another.
+A merge MUST move to the remaining device the merged device's keys, connections, tailnet identity and machine, and every record naming the merged device, and MUST then remove the merged device.
+The remaining device MUST keep its role.
+Canopy MUST refuse to merge a device into itself.
+Canopy MUST refuse a merge where both devices hold a tailnet identity, or where both belong to a machine.
+Canopy MUST refuse a merge that would leave a device of any role other than `machine` belonging to a machine.
+
+> [!NOTE]
+> A merge reconciles a device Canopy created on tailnet attachment with the device the same machine authenticates as by its own key.
 
 ## Authentication
 
-A device authenticates by one of two means, according to the path it arrives on:
+Canopy MUST authenticate a request as a device by the device's [identity](#identity), by exactly one means, fixed by the path the request arrives on.
+On the internet-facing path, Canopy MUST authenticate a request as the device that holds, as an active key, the public key of the certificate the client presents over mutual TLS.
+On the tailnet path, Canopy MUST authenticate a request as the device whose tailnet identity names the calling tailnet node.
 
-- mTLS: the public key derived from the presented certificate matches an active key on the device.
-- Tailnet identity: the calling node's identity matches the device's recorded tailnet identity.
-
-A request is authorised only when it resolves to an existing device whose role permits the endpoint.
-A tailnet identity may be held by at most one device; attaching one already held elsewhere is refused.
+Canopy MUST refuse a request that authenticates as no device.
+Canopy MUST refuse a request whose device holds a role the endpoint does not admit.
 
 ## Revocation
 
-An operator revokes a device's access by deactivating its keys and detaching its tailnet identity.
-The device record and its role are retained as history; a revoked device simply can no longer authenticate.
-Archiving a machine revokes its bound identity the same way, so the box can only return through enrolment.
-Archiving an application revokes nothing, an application holding no identity of its own.
+A device is revoked once none of its keys is active and it holds no tailnet identity.
+Canopy MUST offer an administrator the deactivation of a device's keys and the detachment of its tailnet identity.
+Canopy MUST keep a revoked device and its role.
+
+Archiving a machine MUST revoke its device and MUST unbind that device from the machine.
+Archiving an application MUST NOT revoke a device.

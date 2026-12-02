@@ -256,7 +256,7 @@ impl UpgradePlan {
 	}
 
 	/// Every plan a group's environments have had, newest first.
-	// spec: UPG#when-a-plan-is-met
+	// spec: UPG#meeting-a-plan
 	pub async fn history_for_group(
 		db: &mut AsyncPgConnection,
 		group_id: Uuid,
@@ -448,7 +448,7 @@ const DEFAULT_WINDOW: SignedDuration = SignedDuration::from_hours(2);
 /// the evidence for whether the work is still going and the hours to suspend
 /// when declaring over it. A window closing earlier in the day than it opened
 /// runs into the next morning.
-// spec: UPG#when-a-plan-is-met
+// spec: UPG#meeting-a-plan
 pub fn planned_window(plan: &UpgradePlan) -> Option<(Timestamp, Timestamp)> {
 	let date = plan.planned_for?;
 	let opens = plan.planned_time?;
@@ -505,7 +505,7 @@ pub fn planned_window_end(plan: &UpgradePlan) -> Option<Timestamp> {
 /// the plan's own window, which is the operator saying when the work runs, and a
 /// maintenance window declared over the environment, which is the operator
 /// saying they are in there now.
-// spec: UPG#when-a-plan-is-met
+// spec: UPG#meeting-a-plan
 pub async fn close_met_plans(db: &mut AsyncPgConnection) -> Result<usize> {
 	use crate::schema::upgrade_plans::dsl;
 
@@ -569,7 +569,7 @@ pub async fn close_met_plans(db: &mut AsyncPgConnection) -> Result<usize> {
 /// This is what pre-upgrade testing targets in preference to the newest
 /// published version, so an environment deliberately moving to an older minor is
 /// held against that minor instead.
-// spec: UPG#what-reads-a-plan
+// spec: UPG#readers-of-a-plan
 pub async fn planned_target(
 	db: &mut AsyncPgConnection,
 	group_id: Uuid,
@@ -586,7 +586,7 @@ pub async fn planned_target(
 ///
 /// A target yanked after the plan was recorded has no artefacts to fetch, so it
 /// cannot steer testing; the plan stays open for the operator to revisit.
-// spec: UPG#what-reads-a-plan
+// spec: UPG#readers-of-a-plan
 pub async fn target_of(db: &mut AsyncPgConnection, plan: &UpgradePlan) -> Result<Option<Version>> {
 	let target = Version::get_by_id(db, plan.target_version_id).await?;
 	if target.status != commons_types::version::VersionStatus::Published {

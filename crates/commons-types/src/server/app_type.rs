@@ -199,7 +199,7 @@ impl ApplicationType {
 	/// Emitted alongside the type wherever the pair used to appear, so a
 	/// client or rule reading the old shape keeps working across the
 	/// transition. Nothing in Canopy decides anything on it.
-	// spec: APP#where-a-type-comes-from
+	// spec: APP#type-origin
 	pub fn role(&self) -> &'static str {
 		match self {
 			Self::TamanuCentral => "central",
@@ -293,7 +293,7 @@ pub struct ApplicationTypeFromStringError(String);
 /// stored, and used to address reported material. The set is open, not
 /// unconstrained: anything that is not a slug is a reporting error rather than
 /// a new type, and is refused at the point it arrives.
-// spec: APP#where-a-type-comes-from
+// spec: APP#type-origin
 fn is_type_slug(s: &str) -> bool {
 	let mut segments = s.split('-');
 	segments.next().is_some_and(|first| {

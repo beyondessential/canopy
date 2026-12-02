@@ -777,7 +777,7 @@ async fn each_environment_is_planned_apart() {
 /// application at a rank leaves the group with a plan and nowhere to read or
 /// withdraw it, so the view carries a row with no running version rather than
 /// dropping it.
-// spec: UPG#the-fleet-view
+// spec: UPG#the-dashboard
 #[tokio::test(flavor = "multi_thread")]
 async fn a_plan_whose_environment_has_no_live_application_is_still_listed() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -961,7 +961,7 @@ async fn an_ask_shows_on_the_row_until_a_verdict_answers_it() {
 
 /// A group with nothing ranked has no environment, so the fleet view lists none
 /// of it, while a group with something ranked is listed.
-// spec: UPG#the-fleet-view
+// spec: UPG#the-dashboard
 #[tokio::test(flavor = "multi_thread")]
 async fn only_a_group_with_something_ranked_is_in_the_fleet_view() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -1049,6 +1049,26 @@ async fn a_schema_build_alone_does_not_test_the_plan() {
 			.json(&json!({ "group_id": GROUP, "rank": "production" }))
 			.await
 			.assert_status_bad_request();
+	})
+	.await;
+}
+
+/// Every operator reads the fleet's plans; only an administrator changes them.
+// spec: ADM#the-levels
+#[tokio::test(flavor = "multi_thread")]
+async fn every_operator_reads_the_plans() {
+	crate::access_levels::trust_headers();
+
+	crate::access_levels::run_with_policy(None, async |_conn, private, _| {
+		for path in ["/api/upgrade_plans/fleet", "/api/upgrade_plans/history"] {
+			private
+				.post(path)
+				.add_header("Tailscale-User-Login", "stranger@example.com")
+				.add_header("Tailscale-User-Name", "Someone")
+				.json(&json!({}))
+				.await
+				.assert_status_ok();
+		}
 	})
 	.await;
 }

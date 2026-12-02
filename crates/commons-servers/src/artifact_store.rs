@@ -7,7 +7,7 @@
 //!
 //! `S3` is the real store; `Memory` is an in-process map for tests and the e2e
 //! binary, mirroring [`crate::backup_secrets::BackupSecrets`].
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 
 use std::{
 	collections::BTreeMap,
@@ -220,7 +220,7 @@ impl ArtifactStore {
 
 	/// Every artifact the store holds, with when each was last written. The time
 	/// is what keeps a sweep off a registration still in flight.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	pub async fn stored(&self) -> Result<Vec<(Uuid, Timestamp)>> {
 		match self {
 			Self::S3 {
@@ -399,7 +399,7 @@ mod tests {
 	/// An object that is not there is `None` rather than an error, which is what
 	/// lets the read answer as missing, identically to an artifact the caller is
 	/// not offered, instead of reporting a fault.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	#[tokio::test]
 	async fn a_missing_object_is_absent_rather_than_a_fault() {
 		let get = mock!(aws_sdk_s3::Client::get_object)

@@ -4,99 +4,168 @@ id: IDP
 
 # Identity provider
 
-Canopy is an OpenID Connect issuer for its fleet.
-It publishes the keys its identity tokens are signed with, keeps the register of relying parties those tokens are issued for, and holds which machines and applications may obtain tokens for each.
-How a machine requests a token, and what the token carries, are in [IDT](../public-server/identity-tokens.md).
-The same keys sign the tokens a person signs in to Tamanu with (see [TSI](tamanu-sign-in.md)), and wherever this spec speaks of the tokens a key signed, it means both kinds.
+These requirements apply to Canopy as an OpenID Connect issuer: its configuration, its discovery documents, its signing keys, its register of relying parties, and the grants that let machines and applications obtain tokens.
+
+## Terminology
+
+### Token
+
+An [identity token](../public-server/identity-tokens.md#identity-token) or a [sign-in token](tamanu-sign-in.md#sign-in-token), signed with one of Canopy's signing keys.
+
+### Grant
+
+A permission for one machine, or one application, to obtain identity tokens for one relying party.
+
+## Borrowed terms
+
+| term | meaning |
+| --- | --- |
+| issuer | the entity that issues tokens, named by an `https` URL, as defined by [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) |
+| relying party | a service that accepts tokens from an issuer, as defined by OpenID Connect Core 1.0 |
+| audience | the value of a token's `aud` claim, naming the relying party it is for, as defined by OpenID Connect Core 1.0 |
+| discovery document | the issuer's provider metadata, as defined by [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html) |
+| key set | the issuer's public signing keys as a JWK Set, as defined by [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517) |
 
 ## Configuration
 
-The issuer and the signing keys come from the Canopy instance's configuration, set by the infrastructure that provisions Canopy, rather than from operator-editable state.
-Each Canopy instance has an issuer of its own, so a token from one instance is never accepted where another's is trusted.
-The issuer is a name of its own, apart from the device API's, because it is fixed in every relying party's trust configuration while the device API is free to move.
-Canopy reads the configuration when it starts, so a change takes effect once Canopy restarts.
+Canopy MUST take its issuer and its signing keys from the Canopy instance's configuration.
+Canopy MUST NOT offer an operator a means of changing the issuer or the signing keys.
+Each Canopy instance MUST have an issuer no other Canopy instance has.
+The issuer MUST be a name apart from the device API's.
+Canopy MUST read the configuration once, when it starts.
 
-A Canopy instance with no issuer or no signing key configured issues no tokens.
-Its identity provider settings present that, and the grant choices are withheld (see "Presentation").
+> [!NOTE]
+> Every relying party's trust configuration fixes the issuer, while the device API's name can change.
+
+A Canopy instance with no issuer or no signing key configured MUST NOT issue tokens.
 
 ## Discovery
 
-The discovery document is served at `<issuer>/.well-known/openid-configuration`, and the key set it names is served beside it, both at the issuer name itself.
-So a relying party registers Canopy in ordinary discovery mode, finding the documents where it expects them and checking the document's issuer against where it fetched it.
+Canopy MUST serve the discovery document at `<issuer>/.well-known/openid-configuration`, and the key set at `<issuer>/.well-known/jwks.json`.
 
-The two documents are served by a component of their own that serves nothing else.
-It is unauthenticated, holds no access to Canopy's database and no ability to sign, and builds the key set from the public halves of the configured keys.
-The only internet-facing part of the identity provider therefore holds nothing secret.
+The discovery document is a JSON object:
+
+| member | value |
+| --- | --- |
+| `issuer` | the issuer |
+| `jwks_uri` | `<issuer>/.well-known/jwks.json` |
+| `response_types_supported` | `["id_token"]` |
+| `subject_types_supported` | `["public"]` |
+| `id_token_signing_alg_values_supported` | `["ES256"]` |
+| `claims_supported` | the claims an identity token can carry (see [IDT](../public-server/identity-tokens.md#the-token)) |
+
+Canopy MUST serve the two documents from a component that serves nothing else.
+That component MUST serve them without authentication.
+That component MUST NOT hold access to Canopy's database, and MUST NOT be able to sign.
+That component MUST build the key set from the public halves of the configured keys.
 
 ## Signing keys
 
-Signing keys are P-256 keys held by a managed key service that signs on Canopy's behalf and never releases the private key, so no copy of a signing key exists anywhere for Canopy to lose.
+Each signing key MUST be a P-256 key held by a key service that signs on Canopy's behalf.
+A signing key's private half MUST NOT leave the key service.
 
-Every configured key is published in the key set.
-Canopy signs with the newest configured key that has matured, a key maturing once it has been served at the issuer for long enough that relying parties' cached key sets include it.
-The first key a Canopy instance is configured with is mature from the outset, there being no earlier key for relying parties to rely on meanwhile.
-Signing only moves forward: once Canopy has signed with a key, it never signs with an older one.
-A key is older or newer than the key that last signed by their order in the configuration.
-So while the key that last signed cannot be read, the keys older than it still never sign, and a newer one that has matured signs in its place.
-While the key that last signed is not configured at all, no configured key can be placed against it, and none signs until it is configured again.
-Canopy judges maturity from the key set as actually served at the issuer, which it fetches and observes, rather than from its own configuration, because the discovery component and the device API take up a configuration change separately.
-The moment Canopy first observes a key served is recorded once and stands.
+Canopy MUST publish in the key set every configured key whose public half it has read from the key service.
 
-Each configured key is in one of five states:
+Canopy MUST order the configured keys by their place in the configuration, the first being the oldest.
+Canopy MUST sign with the newest configured key that has matured.
+A key matures thirty minutes after Canopy first observes it served at the issuer.
+While no key has signed, the oldest configured key MUST count as mature.
+Once Canopy has signed with a key, it MUST NOT sign with an older key.
+While the key that last signed is configured but cannot be read, Canopy MUST sign with a newer key that has matured.
+While the key that last signed is not configured, Canopy MUST NOT sign with any key.
 
-- not yet served, while Canopy has not observed it served at the issuer;
-- waiting to sign, while it is served and newer than the key signing, but has not matured;
-- signing;
-- retired, while it is older than the key signing and a token it signed has not yet expired;
-- removable, once it is older than the key signing and every token it signed has expired, which a key that never signed is from the moment a newer key signs.
+> [!NOTE]
+> By the time a key matures, relying parties' cached key sets include it.
 
-A key older than the key signing never signs again, so a removable key can be taken out of the configuration without affecting any token, and removing one follows Canopy's record rather than an estimate.
+Canopy MUST judge a key's maturity from the key set it fetches from the issuer, and MUST NOT judge it from its own configuration.
+Canopy MUST record the moment it first observes a key served, and MUST NOT change that record.
 
-Each key is presented as signing, published, or removable, a key in any of the other states being presented as published.
-A key not yet served is a fault, raised by the self-alert below, and a key stays retired for no longer than a token lifetime, so neither needs a presentation of its own.
-Each key is also presented with when it was first served, when it last signed, and how many tokens it signed in the last thirty days, to two significant figures.
-Those figures are derived from the audit log's record of issuing each kind (see [IDT](../public-server/identity-tokens.md), "Recording", and [TSI](tamanu-sign-in.md), "Recording").
+> [!NOTE]
+> The discovery component and the device API take up a configuration change separately.
 
-When the documents served at the issuer cannot be fetched, name a different issuer, or carry a key set that differs from the configured keys, or when no configured key can sign, Canopy raises a self-alert (see [SELF](self-alerts.md)).
+Each configured key is in one of these states:
+
+| state | holds while the key |
+| --- | --- |
+| not yet served | has not been observed served at the issuer |
+| waiting to sign | is served and newer than the key signing, and has not matured |
+| signing | is the key Canopy signs with |
+| retired | is older than the key signing, and a token it signed has not yet expired |
+| removable | is older than the key signing, and every token it signed has expired, which a key that never signed is from the moment a newer key signs |
+
+> [!NOTE]
+> A removable key can be taken out of the configuration without affecting any token.
+
+The operator interface MUST present a signing key as signing, a removable key as removable, and a key in any other state as published.
+The operator interface MUST present each key with the time it was first served, the time it last signed within the last ninety days, and the number of tokens it signed in the last thirty days, to two significant figures.
+Canopy MUST derive those figures from the audit log's entries for tokens issued (see [IDT](../public-server/identity-tokens.md#recording) and [TSI](tamanu-sign-in.md#recording)).
+
+Canopy MUST raise a [self-alert](self-alerts.md) when the documents served at the identity provider's issuer cannot be fetched, name a different issuer, or carry a key set that differs from the configured signing keys, and when no configured key can sign.
+
+The self-alert MUST fail when no configured key can sign, and MUST say why.
+The self-alert MUST fail when relying parties cannot verify the tokens Canopy signs: when the documents cannot be fetched, name a different issuer, or omit the key that signs.
+The self-alert MUST warn when the key set differs in any other way.
+The self-alert MUST warn when a configured key has never been read from the key service.
+Canopy MUST raise documents that cannot be fetched only once they have stayed so for a few minutes.
+
+The self-alert's detail MUST name the keys configured and not served, the keys served and not configured, and, by its reference, each key never read.
+The operator interface MUST lead from each of them to the identity provider settings.
+The self-alert MUST clear when the documents served match the configuration again and a key can sign.
+
+> [!NOTE]
+> A key set that differs otherwise leaves signing unaffected.
+> A key never read can be neither served nor compared, so a mistyped key reference shows as this warning.
 
 ## Relying parties
 
-An operator registers each relying party with a name, its audience, and the lifetime of the tokens issued for it.
-The name is what operators see; the audience is what a token carries and what a machine names when it asks for one, so two relying parties never share an audience.
-A token lifetime is a whole number of minutes, from one minute to an hour, defaulting to five minutes.
+Canopy MUST NOT register a relying party other than at an administrator's request.
+Canopy MUST register a relying party with a name, an audience and a token lifetime.
+Canopy MUST trim the name and the audience, and MUST refuse a blank one.
+Canopy MUST refuse to register a relying party whose audience another relying party holds.
+A token lifetime MUST be a whole number of minutes from one to sixty, and MUST default to five minutes.
 
-A relying party's name and token lifetime can be edited.
-A changed lifetime applies to tokens issued from then on, and tokens already issued keep the expiry they were issued with.
-The audience is fixed once registered, since every workload asking for tokens for the relying party names it.
+Canopy MUST offer an administrator the editing of a relying party's name and token lifetime.
+A changed lifetime MUST apply to tokens issued from then on, and MUST NOT change the expiry of a token already issued.
+Canopy MUST NOT change a relying party's audience once it is registered.
 
-The register presents each relying party with its audience, its token lifetime, how many machines and applications hold a grant for it, and when a token was last issued for it.
-When a token was last issued is read from the audit log's recent entries, so a relying party with no token issued in the last ninety days is presented as having none in that time.
+Canopy MUST offer an administrator the removal of a relying party.
+Removing a relying party MUST revoke every grant for it.
+The operator interface MUST ask the administrator to confirm a removal first, saying how many grants it revokes.
 
-Removing a relying party revokes every grant for it, and a request naming its audience is then refused as unknown.
-Removal is confirmed first, the confirmation saying how many grants it revokes.
-
-Registering, editing and removing a relying party are audited actions (see [AUD](../platform/audit-log.md)), each acting on the relying party, and each grant a removal revokes is recorded as a revocation of its own.
-An edit records the name and lifetime it changed from and to.
-A save that changes nothing records nothing.
+Canopy MUST audit registering, editing and removing a relying party, each acting on the relying party (see [AUD](../platform/audit-log.md)).
+Canopy MUST record each grant a removal revokes as a revocation of its own.
+An edit's entry MUST record the name and the token lifetime it changed from and to.
+A save that changes nothing MUST NOT record an entry.
 
 ## Grants
 
-A grant lets one machine, or one application, obtain tokens for one relying party.
-Grants are withheld by default, and a subject without one is refused and told so (see [IDT](../public-server/identity-tokens.md), "Refusals").
+Canopy MUST NOT create a grant other than at an administrator's request.
+Canopy MUST offer an administrator granting and revoking.
+Canopy MUST NOT issue an identity token to a subject that holds no grant for its relying party (see [IDT](../public-server/identity-tokens.md#refusals)).
 
-A machine's grant covers tokens naming the machine itself, and an application's covers tokens naming that application.
-Neither covers the other, because a relying party sees them as different principals, and a machine carrying several workloads must not let one stand in for another.
+A machine's grant MUST cover only tokens naming the machine itself.
+An application's grant MUST cover only tokens naming that application.
 
-Revoking a grant refuses the subject's next request; tokens already issued run until they expire.
-An archived machine or application keeps its grants but obtains nothing while archived, since an archived machine cannot authenticate and an archived application is not live, and restoring it returns its grants.
-A restored machine obtains tokens again once it is enrolled again, its identity having been released when it was archived (see [FLT](../servers/overview.md), "Archival").
-Granting and revoking are audited actions, each acting on the subject and the relying party, and a save that leaves a subject's grants as they were records nothing.
-Grants are few and matter long after they are given, so these entries, and those for relying parties, are kept for a year.
+> [!NOTE]
+> A relying party sees a machine and each application on it as different principals, and no workload on a machine stands in for another.
+
+Revoking a grant MUST refuse the subject's next request.
+A token already issued remains valid until it expires.
+
+Canopy MUST keep the grants of an archived machine or application, and restoring the machine or application MUST return them.
+
+Canopy MUST audit granting and revoking, each acting on the subject and the relying party.
+A save that leaves a subject's grants as they were MUST NOT record an entry.
+Canopy MUST keep the entries for granting and revoking, and for registering, editing and removing relying parties, for one year (see [AUD](../platform/audit-log.md#keeping-entries)).
 
 ## Presentation
 
-The identity provider has its own page among Canopy's settings, presenting the issuer, the discovery document's address, the signing keys, and the register of relying parties, where relying parties are added, edited and removed.
+The operator interface MUST present the identity provider on a page of its own among Canopy's settings, holding the issuer, the discovery document's address, the signing keys and the register of relying parties.
+Where the Canopy instance issues no tokens, the page MUST say so.
+The register MUST offer the addition, editing and removal of relying parties.
+The register MUST present each relying party with its audience, its token lifetime, the number of machines and of applications holding a grant for it, and the time a token was last issued for it within the last ninety days.
 
-A machine's edit page offers, for the machine and for each of its applications, a searchable choice of the registered relying parties it may obtain tokens for, beside the other permissions an operator holds over it.
-Each choice also shows the subject its tokens carry, ready to copy into a relying party's rule.
-The choice is not offered while no relying party is registered, the Canopy instance issues no tokens, or the machine is pending or belongs to no group, unless the machine or application already holds a grant, so a held grant can always be withdrawn.
+A machine's edit page MUST offer, for the machine and for each of its applications, a searchable choice of the registered relying parties it may obtain tokens for.
+The choice SHOULD sit beside the other permissions the page offers over the machine.
+Each choice MUST present the subject its tokens carry, and MUST offer to copy it.
+The operator interface MUST NOT offer the choice for a machine or application that holds no grant while no relying party is registered, while the Canopy instance issues no tokens, or while the machine is pending or belongs to no group.

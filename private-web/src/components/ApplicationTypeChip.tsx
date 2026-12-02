@@ -8,7 +8,7 @@ import type { ApplicationType } from "../types";
 // Types are an open set, so this covers the ones Canopy knows and anything
 // else takes the neutral colour. Deriving a colour from an unknown slug would
 // make two unrelated products collide on one at random.
-// spec: APP#where-a-type-comes-from
+// spec: APP#type-origin
 const COLORS: Record<string, "success" | "secondary" | "default"> = {
 	"tamanu-central": "success",
 	"tamanu-facility": "success",

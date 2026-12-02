@@ -96,7 +96,7 @@ pub struct SignInAt<'a> {
 impl Target {
 	/// What a token for `address` is made from, or why none can be: the one
 	/// test of where sign-in is possible, whether or not a source declares it.
-	// spec: TSI#where-it-is-offered
+	// spec: TSI#sign-in-offer
 	pub fn sign_in_at(&self, address: Address) -> std::result::Result<SignInAt<'_>, Unavailable> {
 		let reported_key = self.reported_key.as_deref().ok_or(Unavailable::Unnamed)?;
 		let key = self.key.as_ref().ok_or(Unavailable::NoKey)?;

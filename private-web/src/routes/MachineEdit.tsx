@@ -673,7 +673,7 @@ function Form({
 ///
 /// No group and no location: those are the box's, and offering them per
 /// workload is what made "where do I edit this" have two answers.
-/// spec: FLT#what-each-carries
+/// spec: FLT#record-fields
 function ApplicationFields({
 	application,
 	groupId,
@@ -705,7 +705,7 @@ function ApplicationFields({
 					</Typography>
 					{/* The type is reported rather than entered, so it is shown
 					    and not offered. */}
-					{/* spec: APP#where-a-type-comes-from */}
+					{/* spec: APP#type-origin */}
 					<ApplicationTypeChip type={application.type} />
 				</Stack>
 

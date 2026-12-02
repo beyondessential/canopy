@@ -13,7 +13,7 @@ use commons_types::server::rank::ServerRank;
 use crate::versions::Version;
 
 /// Which artifacts a read may see.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
 	/// The unscoped artifacts alone: a read carrying no identity, or one whose
@@ -53,7 +53,7 @@ impl Scope {
 	/// the predicate out, since the two disagreeing would offer an artifact on
 	/// one and withhold it on the other, and the listing marks as served what
 	/// the public path passes over.
-	// spec: ART#who-is-offered-a-group-scoped-artifact
+	// spec: ART#caller-scope
 	fn narrow<'a, ST>(
 		self,
 		query: crate::schema::artifacts::BoxedQuery<'a, diesel::pg::Pg, ST>,
@@ -193,7 +193,7 @@ pub const REPORTING_SCHEMA_TYPE: &str = "reporting-schema";
 
 /// The archive of an environment's reports a reporting-schema build publishes
 /// beside its schema, for an operator to import by hand. No machine is offered it.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 pub const REPORTS_TYPE: &str = "reports";
 
 /// The digest Canopy records and verifies bytes against.
@@ -227,7 +227,7 @@ pub fn parse_sri(value: &str) -> Result<Vec<u8>> {
 /// The trimmed value is what is kept: a plain-text body picks up whatever
 /// newline the shell that sent it added, and a URL nothing can parse is offered
 /// to every device that asks.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 pub fn location(url: Option<String>) -> Option<String> {
 	url.map(|url| url.trim().to_owned())
 		.filter(|url| !url.is_empty())
@@ -252,7 +252,7 @@ impl NewArtifact {
 	///
 	/// The database constrains the same shape, so a write that skips this
 	/// answers a caller with a 500 rather than a refusal.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	fn resting(mut self) -> Result<Self> {
 		self.download_url = location(self.download_url);
 
@@ -277,7 +277,7 @@ impl NewArtifact {
 impl Artifact {
 	/// The artifacts of a version that `scope` may see, one per type and
 	/// platform, most specific first.
-	// spec: ART#what-a-version-offers
+	// spec: ART#offered-artifacts
 	pub async fn get_for_version(
 		db: &mut AsyncPgConnection,
 		target_version_id: Uuid,
@@ -289,7 +289,7 @@ impl Artifact {
 
 	/// The artifacts of a sorted match set that `scope` is actually served:
 	/// the most specific of each type and platform it can see.
-	// spec: ART#what-a-version-offers
+	// spec: ART#offered-artifacts
 	fn offered(artifacts: Vec<Self>, scope: Scope) -> Vec<Self> {
 		let offered = Self::offered_ids(&artifacts, scope);
 		artifacts
@@ -304,7 +304,7 @@ impl Artifact {
 	/// rule lives here rather than being written out again beside it: the two
 	/// disagreeing would have the listing mark an artifact as served that the
 	/// public path passes over.
-	// spec: ART#what-a-version-offers
+	// spec: ART#offered-artifacts
 	fn offered_ids(artifacts: &[Self], scope: Scope) -> std::collections::HashSet<Uuid> {
 		let mut seen = std::collections::HashSet::new();
 		artifacts
@@ -322,7 +322,7 @@ impl Artifact {
 	/// exactly the way one that never existed is. Read by id rather than by
 	/// taking the version's whole match set, which is every range artifact in
 	/// the table on the path every machine fetches from.
-	// spec: ART#who-is-offered-a-group-scoped-artifact
+	// spec: ART#caller-scope
 	pub async fn of_version(
 		db: &mut AsyncPgConnection,
 		artifact_id: Uuid,
@@ -361,7 +361,7 @@ impl Artifact {
 
 	/// Every artifact of a version that `scope` may see, sorted most specific
 	/// first and not deduplicated. For operator views.
-	// spec: ART#what-a-version-offers
+	// spec: ART#offered-artifacts
 	pub async fn get_for_version_all_matches(
 		db: &mut AsyncPgConnection,
 		target_version_id: Uuid,
@@ -417,7 +417,7 @@ impl Artifact {
 	/// 2. Exact version matches (version_id set)
 	/// 3. More specific ranges (range that allows_all of other matching ranges)
 	/// 4. When ranges are incomparable, use pattern specificity: ^ > ~ > .x > others
-	// spec: ART#what-a-version-offers
+	// spec: ART#offered-artifacts
 	fn sort_by_specificity(artifacts: &mut [Self]) {
 		artifacts.sort_by(|a, b| {
 			// An artifact for the caller's environment is more specific than one
@@ -559,7 +559,7 @@ impl Artifact {
 
 	/// The ids of every artifact whose bytes Canopy holds. An object under an id
 	/// not in here is one no artifact reaches.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	pub async fn held_ids(db: &mut AsyncPgConnection) -> Result<HashSet<Uuid>> {
 		use crate::schema::artifacts::dsl::*;
 
@@ -627,7 +627,7 @@ impl Artifact {
 
 		// An artifact Canopy holds has no location to change. Replacing its
 		// bytes is a registration, which is what carries the digest.
-		// spec: ART#where-an-artifact-rests
+		// spec: ART#artifact-storage
 		let (scoped, current_url): (Option<Uuid>, Option<String>) = artifacts
 			.filter(id.eq(artifact_id))
 			.select((group_id, download_url))
@@ -723,7 +723,7 @@ impl Artifact {
 		// right, since a group scope sees only what names no environment, and
 		// leaving it out would mark the artifact a group's machines are
 		// actually served as one nothing resolves to.
-		// spec: ART#what-a-version-offers
+		// spec: ART#offered-artifacts
 		let scopes: Vec<Scope> = match scope {
 			Scope::Fleet => {
 				let mut groups: Vec<Uuid> = matching_artifacts
@@ -800,7 +800,7 @@ impl Artifact {
 				// displaces, and a group's range outranks an unscoped exact, so
 				// what an exact artifact overrides is a range of its own group
 				// or an unscoped one.
-				// spec: ART#what-a-version-offers
+				// spec: ART#offered-artifacts
 				&& (other.group_id.is_none() || other.group_id == artifact.group_id)
 		})
 	}

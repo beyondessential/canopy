@@ -104,7 +104,7 @@ test.describe("the group's tree on the detail pages", () => {
 	/// environment, so an operator who has just had one report in sees it needs
 	/// a rank. Its workloads' dots are drawn as on any other box.
 	///
-	/// spec: FLT#what-each-carries
+	/// spec: FLT#record-fields
 	test("a pending box is listed under awaiting a rank, after the environments", async ({
 		page,
 		sql,
@@ -137,7 +137,7 @@ test.describe("the group's tree on the detail pages", () => {
 	/// A box with nothing on it has not reported, which is a different wait
 	/// from a reported box waiting for a rank.
 	///
-	/// spec: FLT#what-each-carries
+	/// spec: FLT#record-fields
 	test("a box with nothing on it reads as awaiting check-in, not awaiting a rank", async ({
 		page,
 		sql,
@@ -157,7 +157,7 @@ test.describe("the group's tree on the detail pages", () => {
 	/// A box ranked before anything on it has reported is in its environment
 	/// already, and still says it is waiting to hear from the box.
 	///
-	/// spec: FLT#navigating-the-two-grains
+	/// spec: FLT#navigation
 	test("a ranked box with nothing on it sits under its rank, awaiting check-in", async ({
 		page,
 		sql,

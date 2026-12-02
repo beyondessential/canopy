@@ -107,7 +107,7 @@ async fn ready_matching(
 /// one to move to, which is a fact about where a fleet should go rather than
 /// about what is published for where it already is. A range is a question about
 /// where to go, so it resolves to the latest ready version it covers.
-// spec: ART#what-a-version-offers
+// spec: ART#offered-artifacts
 async fn version_named(conn: &mut AsyncPgConnection, named: &str) -> Result<Version> {
 	if let Ok(exact) = node_semver::Version::parse(named) {
 		let version =
@@ -772,13 +772,13 @@ async fn download_artifact(
 	// a URL Canopy handed out keeps working after a more specific artifact of
 	// the same type and platform is registered. An artifact this caller may not
 	// see is missing in exactly the way one that never existed is.
-	// spec: ART#who-is-offered-a-group-scoped-artifact
+	// spec: ART#caller-scope
 	let artifact = ArtifactRow::of_version(&mut db, artifact_uuid, &version, scope)
 		.await?
 		.ok_or(AppError::ArtifactNotFound)?;
 
 	// An artifact with no location of its own is one Canopy holds.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	if artifact.download_url.is_none() {
 		let store = state
 			.artifacts

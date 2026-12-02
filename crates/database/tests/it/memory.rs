@@ -470,3 +470,127 @@ async fn the_index_shows_what_is_known_and_where_trouble_has_no_memory() {
 	})
 	.await
 }
+
+/// A link names a check by its presented name, which carries the application
+/// type for a check in an application's namespace, and either separator reads
+/// the same.
+// spec: MEM#entry-contents, CHK#names
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_link_is_matched_by_its_presented_name() {
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		let s = seed(&mut conn).await;
+		let by = Author::operator("alice");
+		conn.batch_execute(&format!(
+			"INSERT INTO check_policies (source, check_name, ceiling, escalates, subject, application_type) \
+				VALUES ('alertd', 'sync', 'failed', false, 'application', 'tamanu-central'); \
+			 INSERT INTO issues \
+				(id, application_id, source, ref, check_name, observed_result, effective_result, message, active, first_seen, last_seen) \
+			   SELECT '{issue}', a.id, 'alertd', 'sync', 'sync', 'failed', 'failed', 'm', true, NOW(), NOW() \
+			   FROM applications a WHERE a.type = 'tamanu-central' LIMIT 1; \
+			 INSERT INTO incident_issues (incident_id, issue_id, joined_at) VALUES ('{i}', '{issue}', NOW());",
+			issue = Uuid::new_v4(),
+			i = s.incident,
+		))
+		.await
+		.expect("seed a namespaced check");
+
+		assert!(
+			memory::record(
+				&mut conn,
+				entry(
+					"bare",
+					Some(Link::Check {
+						source: "alertd".into(),
+						name: "sync".into()
+					})
+				),
+				by
+			)
+			.await
+			.is_err(),
+			"the bare name is not the check's presented name"
+		);
+		memory::record(
+			&mut conn,
+			entry(
+				"dotted",
+				Some(Link::Check {
+					source: "alertd".into(),
+					name: "tamanu-central.sync".into(),
+				}),
+			),
+			by,
+		)
+		.await
+		.expect("the dotted presented name is accepted");
+
+		let by_check = memory::find(
+			&mut conn,
+			&Find {
+				check: Some(("alertd".into(), "tamanu-central:sync".into())),
+				limit: 50,
+				..Default::default()
+			},
+		)
+		.await
+		.unwrap();
+		assert_eq!(by_check.total, 1, "stored in the canonical form");
+
+		let relevant = memory::find(
+			&mut conn,
+			&Find {
+				relevant_to_incident: Some(s.incident),
+				link_kind: Some(LinkKind::Check),
+				limit: 50,
+				..Default::default()
+			},
+		)
+		.await
+		.unwrap();
+		assert_eq!(relevant.total, 1, "relevant to the incident its issue is in");
+	})
+	.await
+}
+
+/// A check name is an arbitrary reported string, so one whose own name reads as
+/// `<type>.<check>` is linked and found by that name whole.
+// spec: MEM#entry-contents, CHK#names
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_whose_name_splits_is_linked_by_its_whole_name() {
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		conn.batch_execute(
+			"INSERT INTO check_policies (source, check_name, ceiling, escalates, subject) \
+				VALUES ('alertd', 'db.lock.wait', 'failed', false, 'machine')",
+		)
+		.await
+		.expect("seed a machine check");
+
+		let recorded = memory::record(
+			&mut conn,
+			entry(
+				"locks",
+				Some(Link::Check {
+					source: "alertd".into(),
+					name: "db.lock.wait".into(),
+				}),
+			),
+			Author::operator("alice"),
+		)
+		.await
+		.expect("the check's whole name is accepted");
+		assert_eq!(recorded.check_name.as_deref(), Some("db.lock.wait"));
+
+		let found = memory::find(
+			&mut conn,
+			&Find {
+				check: Some(("alertd".into(), "db.lock.wait".into())),
+				limit: 50,
+				..Default::default()
+			},
+		)
+		.await
+		.unwrap();
+		assert_eq!(found.total, 1);
+	})
+	.await
+}

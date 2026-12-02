@@ -4,111 +4,151 @@ id: DOM
 
 # Server group domains
 
-Canopy manages DNS names on its fleet's behalf.
-A *managed zone* is a DNS zone Canopy can create and change records in; a *group domain* is a domain inside such a zone that a server group controls.
-Together they answer which DNS names Canopy will act on for which group: the association an application's own DNS records and TLS certificates are authorised against.
+These requirements apply to the DNS zones Canopy manages, the domains a group claims within them, and the permission an application holds to act on DNS names beneath its group's domains.
+
+## Terminology
+
+### Managed zone
+
+A DNS zone Canopy can create and change records in.
+
+### Group domain
+
+A domain within a managed zone that a group controls.
+
+### Claim
+
+The record that a group controls a group domain.
+
+### Uncovered claim
+
+A claim whose domain lies within no configured managed zone.
 
 ## Managed zones
 
-A managed zone is named by its apex domain and identified by the identifier its DNS provider knows the zone by.
-Canopy holds write access to every managed zone, and can create, change, and delete records anywhere within it.
+A [managed zone](#managed-zone) carries:
 
-Managed zones come from the Canopy instance's own configuration, set by the infrastructure that provisions Canopy, rather than from operator-editable state.
-An operator cannot add, change, or remove a managed zone through Canopy: a zone Canopy has not actually been granted write access to would be authority Canopy could not honour, and granting that access is the provisioning infrastructure's job.
-Canopy reads the configured zones when it starts, so a change to the configuration takes effect once Canopy restarts.
+| field | meaning |
+| --- | --- |
+| apex | the zone's apex domain, which names the zone |
+| provider identifier | the identifier the zone's DNS provider knows the zone by |
+| role | the role Canopy assumes to reach the zone, where it has one |
 
-A managed zone is not dedicated to a single group.
-Zones are shared: the domains of several groups live in one zone, and DNS names Canopy does not manage at all may live in it beside them.
-So Canopy never treats a zone as belonging to a group, and never assumes it is the only writer of records in a zone.
+Canopy holds write access to every managed zone, and can create, change and delete records anywhere within it.
+
+Canopy MUST take its managed zones from the Canopy instance's configuration.
+Canopy MUST NOT offer an operator any means of adding, changing or removing a managed zone.
+Canopy MUST read the configured zones when it starts, and a change to the configuration takes effect when Canopy next starts.
+
+> [!NOTE]
+> A zone Canopy has not been granted write access to is authority Canopy cannot honour, and granting that access is the work of the infrastructure that provisions Canopy.
+
+A managed zone can hold the group domains of several groups, and DNS names Canopy does not manage.
+Canopy MUST NOT treat a managed zone as belonging to a group.
+Canopy MUST NOT assume that it is the only writer of records in a managed zone.
 
 ## Group domains
 
-A group domain is a domain name that a server group controls.
-A group may control more than one domain, and controls everything beneath each of them.
+Canopy MUST allow a group to control any number of [group domains](#group-domain).
+A group controls every DNS name at or beneath each of its group domains.
 
-A group domain lies within a managed zone: it is either a zone's apex or a domain beneath one.
-A domain outside every managed zone cannot be claimed, because Canopy could create no records for it.
-Claiming an apex gives the group the whole zone, which is how infrastructure that means to dedicate a zone to one group configures it.
+A group domain MUST lie within a managed zone, as the zone's apex or as a domain beneath it.
+Canopy MUST refuse a claim to a domain that lies within no managed zone.
 
-A group domain resolves to exactly one managed zone: the longest configured apex the domain lies within, so a zone configured beneath another zone takes the DNS names beneath itself.
+Canopy MUST resolve a group domain to exactly one managed zone: the configured zone with the longest apex the domain lies within.
 
 ## Exclusivity within Canopy
 
-Within Canopy, a group domain is exclusive.
-No two group domains overlap: claiming a domain already claimed, a domain beneath an existing claim, or a domain above an existing claim is refused, whether the existing claim belongs to the same group or to another one.
-The refusal names the overlapping domain and the group holding it, so an operator can see whom to ask.
+Canopy MUST refuse a [claim](#claim) to a domain already claimed, to a domain beneath an existing claim, and to a domain above an existing claim, whether the existing claim is the same group's or another group's.
+The refusal MUST name the overlapping domain and the group holding it.
 
-Exclusivity is Canopy's own rule and not an assertion about the wider DNS.
-A domain a group controls in Canopy may also be served by systems outside Canopy, and Canopy neither detects nor prevents that.
-What Canopy guarantees is that no other group within Canopy holds a domain overlapping it.
+Canopy MUST authorise every action on a DNS name against the one group that controls it.
 
-A DNS name is controlled by a group when it is at or beneath one of that group's domains.
-Because claims never overlap, at most one group controls any given DNS name, and that group is the one every feature acting on it is authorised against.
+> [!NOTE]
+> Exclusivity holds among the groups of one Canopy instance.
+> A group domain can also be served by systems outside Canopy, which Canopy does not observe.
 
 ## Claiming and releasing
 
-An operator claims a domain for a group and releases it again; both are administrative actions, while reading a group's domains and the configured zones is open to any operator.
-A claim records the operator who made it and when.
+Canopy MUST offer an administrator to claim a domain for a group, and to release a claim.
+Canopy MUST offer every operator the reading of a group's domains and of the configured zones.
+A claim MUST record the administrator who made it and the time it was made.
 
-A claimed domain is normalised: case and a trailing dot are not significant, and the domain is held in lower case without one.
-A domain is claimed in the form DNS uses, so an internationalised domain is claimed in its ASCII-compatible form rather than its unicode spelling.
-A claim is refused when the domain is not a syntactically valid domain name of at least two labels.
+Canopy MUST treat case and a trailing dot in a claimed domain as not significant, and MUST hold the domain in lower case without a trailing dot.
+Canopy MUST accept an internationalised domain only in its ASCII-compatible form.
+Canopy MUST refuse a claim to a domain that is not a syntactically valid domain name of at least two labels.
 
-Releasing a domain ends the group's control of it and of every DNS name beneath it.
-Releasing is the only way a claim goes away: nothing Canopy observes about its own configuration ever drops one.
+Releasing a claim MUST end the group's control of the domain and of every DNS name beneath it.
+Canopy MUST NOT drop a claim by any means other than its release.
 
-Archiving a group keeps its domains, so restoring the group restores its control of them.
+Archiving a group MUST keep its claims, and restoring the group MUST restore its control of them.
 
-## When the zone configuration changes
+## Zone configuration changes
 
-A claim outlives the zone that admitted it.
-Removing a zone from Canopy's configuration, or breaking the configuration outright, leaves every claim inside it standing, still excluding other groups from overlapping it, and still the group's to release.
-What stops is Canopy acting: no DNS name beneath an uncovered claim resolves to a zone, so Canopy publishes and renews nothing there.
-Canopy holds the claim rather than dropping it because a claim is an operator's decision about a group, and a configuration Canopy cannot read is no evidence that the decision was withdrawn; inferring release from it would silently hand a live group's domains to whoever asked next.
+A claim MUST outlive the managed zone that admitted it.
+When a managed zone leaves the configuration, or the configuration cannot be read, Canopy MUST keep every claim within that zone.
+Canopy MUST keep refusing a claim that overlaps an [uncovered claim](#uncovered-claim).
+Canopy MUST keep offering an administrator the release of an uncovered claim.
+Canopy MUST NOT publish or renew anything for a DNS name beneath an uncovered claim.
 
-Because the configuration is the only thing that changed, and it is a Canopy-level fault rather than any one group's, Canopy reports the shortfall as a self-alert against itself rather than as an issue on the affected groups (see [SELF](../private-server/self-alerts.md)).
-One alert covers every uncovered claim at once and names each domain with the group holding it, so an operator sees the whole blast radius in one place instead of visiting each group.
-The alert distinguishes what happened, because the two cases are fixed differently:
+> [!NOTE]
+> A claim is an administrator's decision about a group, and a configuration Canopy cannot read is no evidence that the decision was withdrawn.
+> Dropping the claim would hand a live group's domains to whichever group asked for them next.
 
-- Some claims are uncovered while other zones remain configured, which is what removing one zone of several looks like.
-  This is a warning: the rest of the fleet is unaffected, and an operator either restores the zone or releases the claims that no longer belong.
-- The configuration cannot be read, or names no zones at all while domains stand claimed.
-  This is a failure: Canopy can act on no group's DNS names, so it reports the parse error where there is one, and says it is treating itself as having no zones.
+Canopy MUST report uncovered claims as one self-alert against itself, and MUST NOT file them as issues on the groups holding them (see [SELF](../private-server/self-alerts.md#conditions)).
+The self-alert MUST cover every uncovered claim of every live group, and MUST name each uncovered domain with the group holding it.
+Canopy MUST grade the self-alert by its cause:
 
-A configuration that names no zones while nothing is claimed raises nothing, that being the feature simply not in use rather than a fault.
-An archived group's uncovered claims raise nothing either, a group that has been put away not being something to call an operator about.
+| cause | result |
+| --- | --- |
+| some claims are uncovered while at least one managed zone is configured | warning |
+| the configuration names no managed zone while claims stand | failed |
+| the configuration cannot be read | failed |
 
-The alert recovers on its own once every live group's claims sit within a configured zone again, whether that came about by restoring the zone or by releasing the claims.
-A group's own page flags each of its uncovered claims besides, so an operator arriving from the alert sees which of that group's domains are the problem.
+Where the configuration cannot be read, the self-alert MUST carry the parse error where there is one, and MUST say that Canopy is treating itself as having no zones.
+
+A configuration that names no managed zone while no domain is claimed MUST NOT raise the self-alert.
+An archived group's uncovered claims MUST NOT raise the self-alert.
+The self-alert MUST recover once every live group's claims lie within a configured zone, whether a zone was restored or the claims were released.
 
 ## Permission for an application to manage its own DNS names
 
-An application manages DNS names under its group's domains only where an operator has explicitly permitted it to.
-The permission is two separate grants, held per application and both withheld by default: one to manage the application's own DNS records, and one to obtain TLS certificates for the application's own DNS names.
-They are separate because a group whose records are managed elsewhere may still want its certificates from Canopy, and a group may be given a domain before it is trusted to hold a certificate for it.
+Canopy MUST NOT let an application act on a DNS name beneath its group's domains unless the application holds the grant the action needs:
 
-Both grants are per application rather than per group, so one member of a group may manage its DNS names while its neighbours may not.
+| grant | permits the application to |
+| --- | --- |
+| DNS records | manage its own DNS records |
+| TLS certificates | obtain TLS certificates for its own DNS names |
 
-An application that has not been granted the permission it needs is refused, and told that it is: the request is authenticated as the application it claims to be, and denied on the permission rather than ignored, so an operator reading the application's logs sees a permission to grant rather than a silence to explain.
-An application whose group controls no domain is likewise refused, but for want of a domain rather than for want of permission, so the two misconfigurations are told apart.
+Canopy MUST hold each grant per application, apart from the other.
+Canopy MUST withhold both grants until an administrator gives them.
 
-Revoking a grant takes effect on the application's next request.
-It stops the application making further changes and leaves the records and certificates already in place, since withdrawing a live application's address records on a change of permission would take it off the air.
+Canopy MUST refuse a request that needs a grant its application does not hold, and the refusal MUST state that the permission is withheld.
+Canopy MUST refuse a request from an application whose group controls no domain, and the refusal MUST state the want of a domain, apart from the want of a permission.
+Canopy MUST authenticate either request as the application it is made for before refusing it, and MUST NOT leave it unanswered.
 
-## What an application may reach
+Revoking a grant MUST take effect on the application's next request.
+Revoking a grant MUST stop the application making further changes, and MUST NOT remove the records and certificates already in place.
 
-A group's domains bound what its applications can act on: an application manages DNS names at or beneath one of its own group's domains, and nothing else.
-A DNS name within another group's domain, or within no group's domain, is refused, and refused the same way in both cases: an application learns that its group does not control it, never that another group does.
+> [!NOTE]
+> Withdrawing a live application's address records when its permission changes would take the application off the air.
 
-The group domain is therefore the whole of the authorisation: the grants say whether an application may act, and the group's domains say where.
-Which application a request is about is a separate question, answered by the declared DNS name it asks about rather than by the credential it presents (see [DNS](../public-server/dns-names.md), "Declared DNS names").
-What an application does with that is publishing the addresses its DNS name resolves to, which is [ADR](../public-server/addresses.md), and obtaining a certificate for it, which is [CRT](../public-server/certificates.md).
+## Application reach
+
+Canopy MUST confine an application to DNS names at or beneath one of its own group's domains.
+Canopy MUST refuse a request about a DNS name within another group's domain, and a request about a DNS name within no group's domain.
+Canopy MUST refuse the two alike, stating that the application's group does not control the DNS name, and MUST NOT disclose that another group does.
+
+The application a request is about is defined by [DNS](../public-server/dns-names.md#declared-dns-names), the publishing of the addresses a DNS name resolves to by [ADR](../public-server/addresses.md), and the obtaining of a certificate by [CRT](../public-server/certificates.md).
 
 ## Presentation
 
-A group presents the domains it controls, each with the managed zone it resolves to, and flags a claim no configured zone covers.
-Canopy's settings list the configured managed zones, each with its apex, the identifier its DNS provider knows it by, and the role Canopy assumes to reach it where it has one, so an operator can check the configuration Canopy was provisioned with.
-A zone configuration Canopy cannot read is reported there with the reason, rather than presented as having no zones.
-A group with no domains in a Canopy configured with no zones presents nothing at all, so a group that has not been given zones carries no standing notice about a feature it is not using.
+A group's page MUST present the domains the group controls, each with the managed zone it resolves to, and MUST flag each uncovered claim.
+The group's page SHOULD NOT present anything about domains for a group with no claims where the Canopy instance has no managed zones.
 
-An application presents whether it may manage its own DNS and whether it may obtain its own certificates, alongside the other permissions an operator holds over it, and an operator grants and revokes each there.
+Canopy's settings MUST list the configured managed zones, each with its apex, its provider identifier, and its role where it has one.
+Where the zone configuration cannot be read, the settings MUST report that with the reason, and MUST NOT present Canopy as having no zones.
+
+An application's page MUST present whether the application holds each grant, alongside the other permissions held over the application, and MUST offer an administrator to give and to revoke each grant there.
+Where the application's group controls no domain, the operator interface SHOULD present the grant controls disabled, with that reason.
+Where the Canopy instance has no managed zones and no group holds a claim, the operator interface SHOULD NOT present the grant controls, unless the application already holds a grant.

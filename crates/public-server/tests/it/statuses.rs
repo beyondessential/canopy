@@ -2815,7 +2815,7 @@ async fn status_one_off_request_surfaced_then_cleared_by_report() {
 			// No enabled capability: the type appears only via the explicit request,
 			// so clearing it (not a due schedule) is what empties the signal.
 			sql_query(
-				"INSERT INTO backup_requests (machine_id, type, purpose) VALUES ($1, 'tamanu-postgres', 'backup')",
+				"INSERT INTO backup_requests (machine_id, type) VALUES ($1, 'tamanu-postgres')",
 			)
 			.bind::<sql_types::Uuid, _>(server_id)
 			.execute(&mut conn)
@@ -3460,7 +3460,7 @@ async fn a_machine_check_keeps_its_reporters_source() {
 /// of checks is not the absence of one: a source with nothing to report is
 /// still that source describing the target, and recovers what it last reported
 /// rather than being re-attributed to Tamanu.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 #[tokio::test(flavor = "multi_thread")]
 async fn an_empty_health_set_is_the_source_reporting_nothing_not_a_legacy_push() {
 	commons_tests::server::run_with_device_auth(
@@ -3601,7 +3601,7 @@ async fn a_bare_check_name_is_catalogued_under_the_reporting_types_namespace() {
 /// unified shape, with no `machine` section and detail spread flat across the
 /// envelope. Canopy separates that push itself, so the box's checks and fields
 /// reach the machine and the workload's reach the application.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 #[tokio::test(flavor = "multi_thread")]
 async fn a_unified_push_from_a_fielded_agent_still_files_its_checks() {
 	commons_tests::server::run_with_device_auth(
@@ -3691,7 +3691,7 @@ async fn a_unified_push_from_a_fielded_agent_still_files_its_checks() {
 // workload on that box the push describes. It correlates on the type the
 // push names, falls back to the box's one application where it names none,
 // and refuses rather than guessing when neither answers.
-// spec: STA#transitional-unified-pushes, FLT#applications-come-from-reports
+// spec: STA#unified-pushes, FLT#application-creation
 // -----------------------------------------------------------------
 
 /// A bare box bound to the authenticated identity, carrying no applications.
@@ -3802,7 +3802,7 @@ async fn push_naming_a_type_creates_the_application_it_describes() {
 /// The fleet holds boxes that run nothing Canopy models, and their agents push
 /// the same unified shape as everyone else. There is no second grain for such a
 /// push to split into, so it is the box's in full.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 #[tokio::test(flavor = "multi_thread")]
 async fn a_push_from_a_bare_box_is_the_machines_in_full() {
 	commons_tests::server::run_with_device_auth(

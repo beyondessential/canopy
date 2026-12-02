@@ -41,7 +41,7 @@ async fn artifact_multiple_ranges_pattern_specificity_private_endpoint() {
 		// The operator view shows every artifact that matches, including the
 		// ones specificity passed over, and marks which one is actually served.
 		// What resolution hides is a fact about how a version was published.
-		// spec: ART#what-a-version-offers
+		// spec: ART#offered-artifacts
 		let response = private
 			.post("/api/versions/get_version_artifacts")
 			.json(&serde_json::json!({"version": "2.44.5"}))
@@ -76,7 +76,7 @@ async fn artifact_multiple_ranges_pattern_specificity_private_endpoint() {
 /// and a location, or carries bytes without a group, is a client mistake and is
 /// refused as one. Writing the row and letting the check constraint catch it
 /// answers 500 for input the operator controls.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn a_registration_that_rests_nowhere_is_refused() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -143,7 +143,7 @@ async fn a_registration_that_rests_nowhere_is_refused() {
 /// Editing only an artifact's type or platform must not take its location away.
 /// The field is optional on the wire, so an omitted URL used to null the column
 /// and fail the constraint, losing the artifact and answering 500.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unscoped_artifact_cannot_lose_its_location() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -189,7 +189,7 @@ async fn an_unscoped_artifact_cannot_lose_its_location() {
 /// An operator registers a group-scoped artifact by carrying its bytes. Canopy
 /// holds them, takes the digest of what it received, and offers the group's
 /// name back so the operator can see whose it is.
-// spec: ART#where-an-artifact-rests, ART#digests
+// spec: ART#artifact-storage, ART#digests
 #[tokio::test(flavor = "multi_thread")]
 async fn an_operator_registers_a_group_scoped_artifact() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -295,7 +295,7 @@ async fn a_digest_against_a_location_is_recorded() {
 /// A blank location is no location. The check constraint only tests for NULL,
 /// so an empty string would pass it and leave an artifact nothing can be
 /// fetched from.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn a_blank_download_url_is_not_a_location() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -348,7 +348,7 @@ async fn a_blank_download_url_is_not_a_location() {
 /// upload well past axum's 2 MB default is accepted, and one past the cap is
 /// refused by the handler naming the limit rather than by axum with a
 /// plain-text 413 the SPA has nothing structured to render.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn an_upload_over_the_limit_is_told_what_it_is() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -406,7 +406,7 @@ async fn an_upload_over_the_limit_is_told_what_it_is() {
 /// the group's own that displaces it are both served, to different callers, and
 /// both say so. A range the exact displaces inside one scope is served to
 /// nobody.
-// spec: ART#what-a-version-offers
+// spec: ART#offered-artifacts
 #[tokio::test(flavor = "multi_thread")]
 async fn the_listing_says_which_artifacts_are_offered() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -474,7 +474,7 @@ async fn the_listing_says_which_artifacts_are_offered() {
 /// nothing in a group whose own range outranks it. The registration answers
 /// with what the listing would say rather than describing the row a second
 /// time.
-// spec: ART#what-a-version-offers
+// spec: ART#offered-artifacts
 #[tokio::test(flavor = "multi_thread")]
 async fn a_registration_answers_what_it_overrides() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -580,7 +580,7 @@ async fn an_upload_without_the_fetch_header_is_refused() {
 /// type, platform and group, and the bytes it replaces go with it: the artifact
 /// rests under its id, so a rebuild is put where the old build was rather than
 /// beside it.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rebuild_replaces_the_bytes_where_they_rest() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -624,7 +624,7 @@ async fn a_rebuild_replaces_the_bytes_where_they_rest() {
 
 /// Canopy keeps none of what it has stopped serving, so deregistering an
 /// artifact takes its bytes out of the store as well as its row.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_an_artifact_takes_its_bytes() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -671,7 +671,7 @@ async fn deleting_an_artifact_takes_its_bytes() {
 /// group or version that does not exist, is the one case where an object can
 /// outlive the registration that put it there. Reachable by typing an id wrong
 /// rather than by a crash.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_registration_leaves_no_bytes() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -711,7 +711,7 @@ async fn a_refused_registration_leaves_no_bytes() {
 /// An operator downloads the schema and the reports a build published, and
 /// nothing else a group holds: every other held artifact is a file a machine
 /// runs, read through the rules the public path keeps.
-// spec: RPT#alerting, ART#who-is-offered-a-group-scoped-artifact
+// spec: RPT#alerting, ART#caller-scope
 #[tokio::test(flavor = "multi_thread")]
 async fn an_operator_downloads_a_pair_s_schema_and_reports_alone() {
 	commons_tests::server::run(async |mut conn, _public, private| {

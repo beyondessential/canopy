@@ -165,7 +165,7 @@ pub struct MachineDetailData {
 	pub machine: Machine,
 	/// The environment the box serves: its rank, absent while it is pending
 	/// or once it is archived.
-	// spec: FLT#environments
+	// spec: GRP#environments
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub environment_rank: Option<ServerRank>,
 	/// The group this machine belongs to, with its notes and tags, so the page
@@ -706,7 +706,7 @@ pub async fn restore(
 /// The identity for a tailnet node, reusing the one already on it or minting
 /// one. An identity resolved this way holds the machine role: a tailnet node an
 /// operator points at is a box.
-// spec: FLT#identities
+// spec: FLT#machine-resolution
 async fn resolve_tailnet_device(
 	state: &AppState,
 	conn: &mut database::diesel_async::AsyncPgConnection,
@@ -724,6 +724,13 @@ async fn resolve_tailnet_device(
 
 	Ok(
 		match Device::from_tailscale_node_id(conn, &entry.node_id).await? {
+			// spec: FLT#cardinality
+			Some(existing) if existing.role != DeviceRole::Machine => {
+				return Err(AppError::Conflict(format!(
+					"the device on that tailnet node holds the {} role, and only a device at the machine role belongs to a machine",
+					existing.role
+				)));
+			}
 			Some(existing) => existing.id,
 			None => {
 				Device::create_with_tailscale(
@@ -796,7 +803,7 @@ pub async fn attach_tailscale_device(
 		)));
 	}
 
-	Machine::bind_device(&mut conn, args.machine_id, device_id).await?;
+	Machine::replace_device(&mut conn, args.machine_id, device_id).await?;
 	Ok(Json(device_id))
 }
 

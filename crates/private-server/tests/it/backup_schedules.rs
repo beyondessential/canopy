@@ -353,7 +353,7 @@ async fn the_preview_lists_firings_per_distinct_zone() {
 /// A fleet default of nightly at 2am backs each machine up at its own 2am, from
 /// when the window opens until halfway to the next firing, and a window that
 /// closes unmet is not caught up.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cron_default_is_due_in_each_machines_own_window() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -417,7 +417,7 @@ async fn a_cron_default_is_due_in_each_machines_own_window() {
 
 /// Changing a schedule must not make a backup due at a time neither schedule
 /// chose: from nightly 2am to 6am at 14:00, nothing is due until 06:00 tomorrow.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 #[tokio::test(flavor = "multi_thread")]
 async fn a_changed_schedule_is_not_due_for_firings_it_never_had() {
 	commons_tests::server::run(async |mut conn, _public, private| {
@@ -460,7 +460,7 @@ async fn a_changed_schedule_is_not_due_for_firings_it_never_had() {
 
 /// An interval is due once the interval has passed since the last success, as
 /// it was before cron, and manual-only never is.
-// spec: BKO#when-a-backup-is-due
+// spec: BKO#due-backups
 #[tokio::test(flavor = "multi_thread")]
 async fn interval_and_manual_only_are_due_as_they_were() {
 	commons_tests::server::run(async |mut conn, _public, private| {

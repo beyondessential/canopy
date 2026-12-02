@@ -1347,7 +1347,7 @@ test.describe("upgrade windows", () => {
 	});
 
 
-	// spec: UPG#when-a-plan-is-met
+	// spec: UPG#meeting-a-plan
 	test("a plan held open by maintenance says so", async ({ page, sql }) => {
 		const group = await seedServerGroup(sql, { name: "kamaka" });
 		const production = await seedServer(sql, {

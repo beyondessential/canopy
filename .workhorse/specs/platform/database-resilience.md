@@ -4,29 +4,34 @@ id: DBR
 
 # Database connection resilience
 
-Canopy's private and public servers reach their own database through a pool of connections to its current primary.
-A request that needs a connection during a brief loss of that primary succeeds instead of failing, because the attempt is retried for a short window rather than reported on the first failure.
+These requirements apply to how Canopy's private and public servers obtain a connection to Canopy's own database from a pool of connections to the database's current primary.
 
-## The guarantee
+## Retry
 
-A connection attempt that fails because the primary is unreachable is retried, with the wait between attempts growing each time, until a connection succeeds or the retry window has passed.
-The window covers the primary failovers seen in production, and is short enough that an operator can still tell a passing failover from a database that is actually down.
-Each attempt to reach the server is limited in time, so a server that has stopped answering counts as a failed attempt promptly rather than holding the attempt open.
-The whole of a request's wait for a connection, retries included, has a fixed upper limit.
-A request that acquires a connection within the window proceeds and returns normally, with nothing in the response indicating a retry happened.
+Canopy MUST retry a connection attempt that fails because the primary is unreachable, until a connection succeeds or the retry window has passed.
+The wait between attempts MUST grow with each attempt, up to a ceiling.
+The retry window MUST cover a failover of the primary.
+The retry window MUST be short enough that an operator can tell a passing failover from a database that is down.
+
+Each attempt to reach the database server MUST be limited in time, so that a server that has stopped answering counts as a failed attempt.
+The whole of a request's wait for a connection, retries included, MUST have a fixed upper limit.
+
+A request that obtains a connection within the retry window MUST proceed and return as a request that obtained one on its first attempt does.
+The response to such a request MUST NOT indicate that a retry happened.
 
 ## Waiting for a busy pool
 
-A request that finds every connection in use waits for one to be returned, up to the same upper limit.
-That wait is not a failure to reach the primary, so running out of it is reported straight away rather than retried.
+A request that finds every connection in use MUST wait for a connection to be returned, up to the same upper limit.
+Canopy MUST report a wait that reaches that limit at once, and MUST NOT retry it.
 
-## A still-down database fails the same way
+## Persistent failure
 
-A failure that persists past the retry window is reported exactly as a connection failure without retry would be: the same error, the same status, nothing marking it as having been retried.
-So logging, alerting, and client error handling are unchanged; a database that is genuinely down is still reported as down, only after the window rather than on the first attempt.
+Canopy MUST report a failure that persists past the retry window exactly as it reports a connection failure that was not retried, with the same error and the same status.
+The report MUST NOT mark the failure as having been retried.
 
 ## Connection reuse
 
-A connection a request returns in good order goes back to the pool and serves later requests.
-A connection returned broken, or still inside a transaction because its request ended part-way through, is closed and never handed to another request.
-A pooled connection is checked against the server before it is handed out, and one that fails the check is replaced with a fresh connection.
+Canopy MUST return to the pool a connection that a request hands back in good order.
+Canopy MUST close a connection that a request hands back broken, or still inside a transaction because the request ended part-way through.
+Canopy MUST NOT hand such a connection to another request.
+Canopy MUST check a pooled connection against the database server before handing it out, and MUST replace a connection that fails the check with a fresh connection.

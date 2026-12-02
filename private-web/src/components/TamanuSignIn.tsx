@@ -10,7 +10,7 @@ import ActionButton from "./ActionButton";
 /// Set to `1` in a browser's local storage to offer sign-in where everything
 /// else holds but no source declares the Tamanu accepts sign-in tokens, for
 /// testing a Tamanu and agent before their reporter says so.
-/// spec: TSI#where-it-is-offered
+/// spec: TSI#sign-in-offer
 export const DEV_MODE_KEY = "canopy:dev:tamanu-sign-in";
 
 function devMode(): boolean {
@@ -26,7 +26,7 @@ function devMode(): boolean {
 /// be issued in a browser set for testing. The projects view and an
 /// application's page are read by every level, but only a PM can be issued a
 /// token, so below that the control is left out rather than refused on click.
-/// spec: ADM, TSI#where-it-is-offered
+/// spec: ADM, TSI#sign-in-offer
 export function useShownOffer(): (offer: SignInOffer | null | undefined) => boolean {
 	const level = useAccessLevel();
 	const atLevel = level === "pm" || level === "admin";

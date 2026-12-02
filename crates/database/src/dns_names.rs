@@ -81,12 +81,24 @@ pub async fn holder(db: &mut AsyncPgConnection, name: &str) -> Result<Option<Uui
 /// operator already sees the whole fleet and needs to know what to release
 /// first.
 pub async fn held_elsewhere(db: &mut AsyncPgConnection, name: &str, holder: Uuid) -> AppError {
+	// An operator reads an application by its name and the machine it runs
+	// on, never by its identifier.
+	// spec: FLT#naming
 	let described = match crate::applications::Application::get_by_id(db, holder).await {
-		Ok(app) => match app.name {
-			Some(name) => format!("{name} ({holder})"),
-			None => holder.to_string(),
-		},
-		Err(_) => holder.to_string(),
+		Ok(app) => {
+			let machine = match app.machine_id {
+				Some(machine) => crate::machines::Machine::get_by_id(db, machine)
+					.await
+					.ok()
+					.map(|machine| machine.name),
+				None => None,
+			};
+			match machine {
+				Some(machine) => format!("{} on {machine}", app.display_name()),
+				None => app.display_name(),
+			}
+		}
+		Err(_) => "another application".to_owned(),
 	};
 	AppError::Conflict(format!(
 		"{name} is already declared by {described}; release it there before declaring it here"

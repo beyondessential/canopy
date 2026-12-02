@@ -4,20 +4,30 @@ id: PLACE
 
 # Pod placement defaults
 
-pgro stamps cluster-wide scheduling defaults onto every pod it creates: restore Jobs, replica Deployments, and the other Jobs that run against a restore.
-They belong to the cluster pgro runs in rather than to any replica, so they are configured on pgro's ConfigMap.
+These requirements apply to the scheduling defaults [PGRO](overview.md) gives every pod it creates in its Kubernetes cluster.
 
 ## Configuration
 
-The ConfigMap carries three keys, each a comma-separated list.
-`nodeSelector` holds `key=value` node selector entries.
-`podAnnotations` holds `key=value` pod annotations, and a value may itself contain `=`.
-`tolerations` holds tolerations, each `key=value:Effect` to tolerate a taint with that exact value, or `key:Effect` to tolerate the key with any value, where the effect is `NoSchedule`, `PreferNoSchedule` or `NoExecute`.
-A malformed entry is logged and skipped, and the remaining entries of its key still apply.
-A change to the ConfigMap applies to pods created afterwards, without restarting pgro.
+PGRO MUST read the placement defaults from its ConfigMap, `postgres-restore-operator-config`.
+Each of these keys is optional and holds a comma-separated list:
+
+| key | entry | meaning |
+| --- | --- | --- |
+| `nodeSelector` | `key=value` | a node selector entry |
+| `podAnnotations` | `key=value` | a pod annotation, whose value may itself contain `=` |
+| `tolerations` | `key=value:Effect` | a toleration of the taint with that key, that exact value and that effect |
+| `tolerations` | `key:Effect` | a toleration of the taint with that key and effect, whatever its value |
+
+An effect is one of `NoSchedule`, `PreferNoSchedule` and `NoExecute`.
+
+PGRO MUST log and skip a malformed entry, and MUST apply the remaining entries of its key.
+PGRO MUST apply a change to the ConfigMap to the pods it creates afterwards, without restarting.
+
+> [!NOTE]
+> Rejecting a whole key for one malformed entry would return every pod to unconstrained scheduling.
 
 ## Application
 
-Every pod pgro creates carries the configured node selector entries, annotations and tolerations.
-A node selector or annotation key pgro already set on a pod for its own reasons keeps its value, and a default only fills keys that are absent.
-A configured toleration is added to a pod unless the pod already carries the same one.
+PGRO MUST give the configured node selector entries, annotations and tolerations to every pod it creates: the pods of restore Jobs, of replica Deployments, and of every other Job that runs against a restore.
+PGRO MUST NOT replace the value of a node selector key or an annotation key a pod already carries.
+PGRO MUST add a configured toleration to a pod unless the pod already carries the same one.

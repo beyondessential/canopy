@@ -4,72 +4,95 @@ id: ANSIMP
 
 # Importing an Ansible inventory file
 
-An administrator can import an Ansible YAML inventory file into an environment, carrying across the variables it was configured with before Canopy served it to Ansible (see [INV](overview.md)).
-An import is offered only while neither the environment nor any of its machines carries a variable, so it never meets a value already set.
-Whether a machine is managed is a switch rather than a variable, and holds an import back no more than it is listed among the variables (see [INV](overview.md), "Managed machines").
-Variables set on the whole group do not hold it back, since an imported environment variable overrides one of the same name rather than clashing with it.
+These requirements apply to importing an Ansible YAML inventory file into an environment, carrying its variables and comments into Canopy.
+
+## Borrowed terms
+
+| term | meaning |
+| --- | --- |
+| inventory, host, group, `ansible_group_priority`, vault | as defined by the [Ansible documentation](https://docs.ansible.com/ansible/latest/) |
+
+## Eligibility
+
+Canopy MUST refuse to preview or apply an import for any operator other than an [administrator](../../overview.md#administrator).
+Canopy MUST refuse an import into an environment that carries a variable, or any of whose machines carries a variable other than `managed_by_ansible` (see [ANSVAR](variables.md#managed-machines)).
+Canopy MUST NOT refuse an import on account of the variables set on the environment's group.
+
+> [!NOTE]
+> An imported environment variable takes precedence over a group variable of the same name (see [ANSVAR](variables.md#variables)), so the two never clash.
 
 ## Reading the file
 
-The file is a tree of groups under `all`, each with optional `vars`, `hosts`, and `children`.
-A value is carried as the JSON of what Ansible reads it as, so `yes` and `no` are booleans as they were to a run.
-A value with no JSON form, such as a date, is carried as the text Ansible renders it as.
-A file that does not parse as an inventory, or has no `all` group, is refused, naming where it fails.
-A vault-encrypted value cannot be carried, so a file holding one is refused, naming the variable.
+The file is a tree of groups under `all`, each with optional `vars`, `hosts` and `children`.
+Canopy MUST carry each value as the JSON of the value Ansible reads, so that `yes` and `no` are booleans.
+Canopy MUST carry a value with no JSON form, such as a date, as the text Ansible renders it as.
+Canopy MUST refuse a file that does not parse as an inventory, or that has no `all` group, naming where it fails.
+Canopy MUST refuse a file holding a vault-encrypted value, naming the variable.
 
-The variables under `all` are set on the environment.
-A host's own variables are set on the machine it is matched to.
-A variable on a group below `all` is set on each machine matched to a host in that group or beneath it, a host's own value winning over a group's and a nearer group's over a farther one's.
-Where a host sits in groups at the same depth that set the same variable, the value Ansible would have used is carried: the group with the higher `ansible_group_priority`, then the one whose name sorts later.
-The file's groups carry no further meaning, since a run groups a machine by the applications on it.
-Variables the catalogue marks reserved, such as `canopy_intent` and `tamanu_clone`, are left out, since a run sets them for itself.
-Where Canopy has read no catalogue, `canopy_intent` and `tamanu_clone` are left out all the same.
-Where the file's `tamanu_clone` disagrees with whether the environment is a clone, the preview says so, since the file may have been meant for another environment.
+Canopy MUST set the variables under `all` on the environment.
+Canopy MUST set a host's own variables on the machine the host is matched to.
+Canopy MUST set a variable of a group below `all` on each machine matched to a host in that group or in a group beneath it.
+A host's own value MUST take precedence over a group's, and a nearer group's over a farther group's.
+Where a host sits in groups at the same depth that set the same variable, Canopy MUST carry the value Ansible would use: the group with the higher `ansible_group_priority`, then the group whose name sorts later.
+Canopy MUST NOT carry the file's groups as anything other than the source of these variables.
 
-Ansible reaches a host with no `ansible_host` at its key, so where that key is not the address Canopy reaches the machine at, it becomes the machine's `ansible_host`.
-A `:port` suffix on the key becomes the machine's `ansible_port` where the host sets none of its own.
-A key that is the machine's tailnet name, in full or by its first label, adds nothing.
+> [!NOTE]
+> An Ansible run groups a machine by the applications on it (see [ANSRUN](runs.md#served-environment)).
 
-Every machine a host is imported onto has `managed_by_ansible` set, since the file names it as one a run configures.
-A `managed_by_ansible` the file sets on a group adds nothing, since it is set on machines alone (see [INV](overview.md), "Managed machines").
+Canopy MUST leave out every [reserved variable](variables.md#reserved-variable).
+Where Canopy has read no [variable catalogue](variables.md#variable-catalogue), it MUST leave out `canopy_intent` and `tamanu_clone`.
+Where the file's `tamanu_clone` disagrees with whether the environment is a clone, the preview MUST say so.
 
-The file's comment lines hold what an operator needs to know before a run, such as where a key is kept or which network to join, so they are carried as notes.
-A comment within a host's entry, or in the run of comment lines directly above its key, is about that host, and is appended to the notes of the machine it is matched to.
-A host listed in several groups gathers the comments from each place it is listed.
-A skipped host's comments are not imported.
-Every other comment is appended to the group's notes (see [GRP](../../servers/groups.md)), under a heading naming the environment.
+Where a host sets no `ansible_host`, and its key is not an address Canopy reaches the machine at, Canopy MUST set the key as the machine's `ansible_host`.
+A key is an address Canopy reaches the machine at where it is the tailnet name of the machine's device, in full or by its first label, or, for a machine with no device, the recorded host of an application on it.
+Where a host's key carries a `:port` suffix and the host sets no `ansible_port` of its own, Canopy MUST set the port as the machine's `ansible_port`.
+
+> [!NOTE]
+> Ansible reaches a host that sets no `ansible_host` at its key.
+
+Canopy MUST set `managed_by_ansible` to true on every machine a host is imported onto.
+Canopy MUST NOT carry a `managed_by_ansible` the file sets on a group.
+
+Canopy MUST carry the file's comment lines as notes.
+Canopy MUST append each comment within a host's entry, or in the run of comment lines directly above its key, to the notes of the machine the host is matched to.
+Canopy MUST gather a host's comments from each place the file lists it.
+Canopy MUST NOT import the comments of a skipped host.
+Canopy MUST append every other comment to the group's notes (see [GRP](../../servers/groups.md#group-state)), under a heading naming the environment.
 
 ## Matching hosts to machines
 
-Each host is matched against the environment's members by the names and addresses it gives: its key, and its `tailscale_name`, `public_hostname`, and `ansible_host`.
-Those are compared with each machine's name, the tailnet name of the device bound to it, and the hosts recorded for its applications.
-A machine need not be on the tailnet to be matched, and one with no bound device matches by its name and its applications' hosts.
-A host that matches exactly one machine is proposed for it, and one that matches none or several is left for the operator to assign.
+Canopy MUST match each host against the live machines at the environment's rank by the names and addresses the host gives: its key, and its `tailscale_name`, `public_hostname` and `ansible_host`.
+Canopy MUST compare those with each machine's name, the tailnet name of the device bound to it, and the hosts recorded for its applications.
+Canopy MUST match a machine with no device by its name and its applications' hosts alone.
+Canopy MUST propose a host that matches exactly one machine for that machine, and MUST leave a host that matches none or several for the operator to assign.
 
 ## Preview
 
-Nothing is applied until the operator has reviewed a preview of the import.
-It lists each host beside the machine it is matched to, and every variable that would be set, with its value and where it would be set.
-It lists the reserved variables left out, and any group variable an imported environment variable would override.
-It shows the comments that would be added to the group's notes and to each machine's, which the operator can edit or remove before applying.
-The operator can assign any host to a different member of the environment, or skip it, and a skipped host's variables are not imported.
-The import cannot be applied while a host is neither matched nor skipped, or while two hosts are matched to one machine.
+Canopy MUST NOT apply an import until the operator has reviewed a preview of it.
+The preview MUST list each host beside the machine it is matched to, and every variable the import would set, with its value and where it would be set.
+The preview MUST list the reserved variables left out, and every group variable an imported environment variable would override.
+The preview MUST show the comments the import would add to the group's notes and to each machine's, and MUST offer to edit or remove them before the import is applied.
+The preview MUST offer to assign any host to a different machine of the environment, or to skip it.
+Canopy MUST NOT import the variables of a skipped host.
+Canopy MUST refuse to apply an import while a host is neither matched nor skipped, or while two hosts are matched to one machine.
 
-A variable the catalogue describes is secret as the catalogue says.
-Any other is proposed as secret when its name, or the name of any key within its value, contains `salt`, `token`, `secret`, `password`, or `key`, and the operator can mark or unmark it before applying.
-Secrecy applies to a whole value, so a structured value with one secret field inside it is secret as a whole (see [ANSVAR](variables.md), "Variables").
+A variable the variable catalogue describes MUST be secret exactly where the variable catalogue says so.
+Canopy MUST propose any other variable as secret where its name, or the name of any key within its value, contains `salt`, `token`, `secret`, `password` or `key` in any letter case.
+The preview MUST offer to mark or unmark as secret each variable the variable catalogue does not describe.
+Secrecy applies to a whole value (see [ANSVAR](variables.md#secrecy)).
 
-Each variable is held to the same rules as setting one by hand, its catalogue entry among them (see [ANSVAR](variables.md)), and the preview names any that breaks them.
-It also names any two members the import would give the same address or host name (see [INV](overview.md), "Reaching a machine").
-An import holding either cannot be applied.
+Canopy MUST hold each imported variable to the rules for setting a variable by hand (see [ANSVAR](variables.md)), and the preview MUST name each variable that breaks them.
+The preview MUST name any two members the import would give the same address or the same host name (see [ANSRUN](runs.md#addresses-and-host-names)).
+Canopy MUST refuse to apply an import holding either.
 
 ## Applying
 
-An import applies in full or changes nothing.
-It is checked again against the environment as it stands when applied, and refused if a variable has been set on the environment or its machines, or its members have changed, since the preview.
-The environment's presentation shows the imported variables as soon as it is applied.
+Canopy MUST apply an import in full or not at all.
+Canopy MUST check an import again against the environment as it stands when it is applied.
+Canopy MUST refuse to apply an import where a variable has been set on the environment or its machines, or the live machines at its rank have changed, since the preview.
+Canopy MUST refuse to apply an import while a run lease holds the environment (see [ANSRUN](runs.md#run-leases)).
+The environment's presentation SHOULD show the imported variables as soon as the import is applied.
 
 ## Audit
 
-Importing a file is audited as one entry naming the environment and the variables it set, with the machine each was set on, and the notes it added to, the group's and each machine's (see [AUD](../../platform/audit-log.md)).
-A secret's value never appears in a log.
+Canopy MUST audit an import as one entry naming the environment, each variable it set with the machine it was set on, and the notes it added to, the group's and each machine's (see [AUD](../../platform/audit-log.md)).

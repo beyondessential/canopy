@@ -203,7 +203,7 @@ function Labelled({ label, children }: { label: string; children: React.ReactNod
 /// The Tamanu in a group's production environment, central first, each named
 /// as everywhere in the fleet, and the machine telling apart any sharing a
 /// name.
-/// spec: PRJ#what-each-group-shows
+/// spec: PRJ#group-entries
 /// spec: FLT#naming
 function TamanuTable({ group }: { group: ProjectGroup }) {
 	const names = group.tamanu.map(applicationName);
@@ -282,7 +282,7 @@ function TamanuName({ app, toldApart }: { app: ProjectTamanu; toldApart: boolean
 
 /// A way to reach an application, opening in a new tab, or none where it isn't
 /// known.
-/// spec: PRJ#what-each-group-shows
+/// spec: PRJ#group-entries
 function offerAt(app: ProjectTamanu, address: SignInOffer["address"]) {
 	return app.sign_in.find((offer) => offer.address === address);
 }

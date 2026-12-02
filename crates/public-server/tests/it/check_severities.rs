@@ -223,7 +223,7 @@ async fn status_response_carries_check_severities() {
 /// A unified push answers and grades a box check at the box's grain, so the
 /// box's group decides its silences even when the application on it is in
 /// another group.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 #[tokio::test(flavor = "multi_thread")]
 async fn unified_answer_reads_a_box_check_through_the_boxs_group() {
 	commons_tests::server::run_with_device_auth(

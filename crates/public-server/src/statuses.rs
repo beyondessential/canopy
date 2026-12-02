@@ -303,7 +303,7 @@ pub struct StatusResponse {
 	/// newly granted permission without asking separately. Identical to what
 	/// `GET /names/entitlements` returns. Clients that predate this field can
 	/// safely ignore it.
-	// spec: DNS#what-an-application-may-act-on
+	// spec: DNS#entitlements
 	pub names: crate::names::Entitlements,
 	/// The server's effective tags: its own tags overlaid on its group's,
 	/// plus the synthetic read-only `canopy:` tags and effective `billing.*`
@@ -359,7 +359,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// what I am". `tamanuServerKind` is the one thing in it that does: it named
 /// the role a Tamanu application played, and role and software together are
 /// what a type is. Anything else falls through to the machine's own record.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 fn reported_application_type(extra: &serde_json::Value) -> Option<ApplicationType> {
 	// The same mapping the split itself used to collapse product and kind
 	// into a type, so a box reports the type it was backfilled with.
@@ -388,7 +388,7 @@ fn reported_application_type(extra: &serde_json::Value) -> Option<ApplicationTyp
 /// speaks for is a genuinely new situation, and attributing a box's whole
 /// picture to an arbitrary one of its workloads is the failure this card
 /// exists to stop.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 async fn resolve_unified_application(
 	db: &mut AsyncPgConnection,
 	machine: &Machine,
@@ -539,7 +539,7 @@ async fn create(
 	// creates one, and two arriving together for one box would otherwise each
 	// see nothing and each create. An ignored source records nowhere, so it
 	// reads without creating.
-	// spec: FLT#applications-come-from-reports
+	// spec: FLT#application-creation
 	let (resolved, arrived) = db
 		.transaction::<_, AppError, _>(async |conn| {
 			// What is adopted takes the box's rank as the locked row holds it,
@@ -893,7 +893,7 @@ async fn create(
 
 	// A server-wide fact, like the tags: every source gets it, so an agent
 	// reporting status learns of a new domain or grant without a second call.
-	// spec: DNS#what-an-application-may-act-on
+	// spec: DNS#entitlements
 	let names = crate::names::entitlements_for(&mut db, &machine, &dns_zones).await?;
 
 	Ok(Json(StatusResponse {
@@ -1063,7 +1063,7 @@ async fn application_check_severities(
 /// grains: each name is answered from the grain ingest files it at, the
 /// machine's for a machine-subject name and the application's for the rest.
 /// A push naming no application is the box's in full.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 async fn unified_check_severities(
 	db: &mut AsyncPgConnection,
 	application: Option<&Application>,
@@ -1100,7 +1100,7 @@ fn resolve_version(extra: &serde_json::Value, header: Option<VersionStr>) -> Opt
 }
 
 /// How a push's checks map onto the two grains.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 #[derive(Debug, Clone, Copy)]
 enum SubjectSplit {
 	/// A unified push, carrying both grains' checks in one set: each check's
@@ -1159,7 +1159,7 @@ async fn file_health_events(
 	// name reported under an application is that application's check, which is
 	// what lets a reporter carry a check Canopy does not recognise as
 	// machine-subject.
-	// spec: STA#transitional-unified-pushes
+	// spec: STA#unified-pushes
 	let server_id = application.map(|a| a.id);
 	let machine_id = machine.id;
 	// The application a check files against, or `None` for the box's. Every
@@ -1529,7 +1529,7 @@ struct ApplicationReportBody {
 }
 
 /// What a push carries, once its shape is known.
-// spec: STA#transitional-unified-pushes
+// spec: STA#unified-pushes
 enum PushBody {
 	/// The current format: the reporter separated the machine's material from
 	/// each application's, and named each application by a key of its own.

@@ -4,61 +4,90 @@ id: MEM
 
 # Incident memory
 
-A store of short titled entries that carry what was learned from past incidents to the next investigation, written and read by AI agents and by operators.
+These requirements apply to the incident memory, the store of short titled entries that carry knowledge from past incidents to later investigations: the entries it holds, how they change, who reads and writes them, and the page that presents them.
 
-## What an entry holds
+## Terminology
 
-An entry holds a title, a body of free-form markdown, and optionally one link.
-A link names a group, a check, or an incident, and an entry with no link applies to the fleet as a whole.
-A check is named by its source and its presented name (see [CHK](checks.md), "Names"), so an entry about a check applies wherever that check is filed.
+### Memory entry
 
-An entry records who recorded it and when, who last amended it and when, and whether it is retired.
-A title is at most 512 characters and a body at most 16,384, and an entry over either is refused with the limit named.
+One titled entry in the incident memory.
 
-An entry is for what a later investigator would otherwise rediscover: a recurring cause, how a check's failure was told apart from another, a standing quirk of a site, a reading that misleads, where a fix is kept, who answered for a site or check.
-The [alert triage](alert-triage.md#what-triage-keeps) agent keeps what it learns here.
-It is not a log of what happened during one incident, which is the incident's own timeline and notes (see [INC](incidents.md)).
+## Entry contents
+
+A memory entry holds:
+
+| member | meaning |
+| --- | --- |
+| title | at most 512 characters |
+| body | free-form markdown, at most 16,384 characters |
+| link | optional: one group, one check, or one incident |
+| recorded | who recorded the memory entry, and when |
+| amended | who last amended the memory entry, and when |
+| retired | whether the memory entry is retired, and if so who retired it, when and why |
+| revision | the memory entry's revision, which changes whenever the memory entry changes |
+
+A memory entry with no link MUST apply to the fleet as a whole.
+A link to a check MUST name the check by its [check source](checks.md#check-source) and its presented name (see [CHK](checks.md#names)), and the memory entry MUST apply wherever that check is filed.
+Canopy MUST refuse a link to a group, a check or an incident it holds no record of.
+
+Canopy MUST trim a memory entry's title and body.
+Canopy MUST refuse a memory entry whose title is blank.
+Canopy MUST refuse a title over 512 characters or a body over 16,384 characters, naming the limit.
+
+A memory entry carries knowledge a later investigator would otherwise rediscover, such as a recurring cause, how a check's failure was told apart from another, a standing quirk of a site, a misleading reading, where a fix is kept, or who answered for a site or check.
+The [triage agent](alert-triage.md#triage-agent) keeps its knowledge here (see [TRI](alert-triage.md#memory-upkeep)).
+The record of one incident's span is the incident's own timeline and notes (see [INC](incidents.md#membership)).
 
 ## Changing entries
 
-An entry can be amended: its title, body, and link are each replaceable.
-An amendment states the revision of the entry it was made against and is refused if the entry has changed since, so two writers cannot silently overwrite each other.
+Canopy MUST offer the amendment of a memory entry's title, body and link, each replaceable on its own.
+An amendment MUST state the revision of the memory entry it was made against, and Canopy MUST refuse it if the memory entry has changed since.
+An amendment that changes nothing MUST NOT make a new revision.
+Canopy MUST refuse to amend a retired memory entry.
 
-An entry can be retired, recording who and why.
-A retired entry is no longer offered by default and is kept in full, with its history, and can be found by asking for retired entries.
+Canopy MUST offer the retirement of a memory entry, recording who retired it and a reason.
+Canopy MUST refuse a retirement with a blank reason or a reason over 500 characters.
+Canopy MUST refuse to retire a memory entry already retired.
+Canopy MUST NOT offer a retired memory entry by default.
+Canopy MUST keep a retired memory entry in full, with its history, and MUST offer it to a search that asks for retired memory entries.
 
-An entry can be restored to an earlier version of itself.
-A restoration states the revision of the entry it was made against, as an amendment does, and the version to restore, and is refused if the entry has changed since.
-It gives the entry that version's title, body, and link, and makes it current again if it was retired.
-A restoration is a new version in the entry's history, not a rewind of it.
+Canopy MUST offer the restoration of a memory entry to an earlier version of itself.
+A restoration MUST state the revision of the memory entry it was made against and the version to restore, and Canopy MUST refuse it if the memory entry has changed since.
+A restoration MUST give the memory entry that version's title, body and link, and MUST make the memory entry current if it was retired.
+A restoration MUST be a new version in the memory entry's history, and MUST NOT remove the versions after the one restored.
 
-The history of an entry keeps every version it has had, every retirement, and every restoration, each with who made it, how, and when: an operator in the operator interface, or a fleet query access token through the fleet query interface (see [MCP](../private-server/mcp.md)).
-It is shown newest first.
+Canopy MUST keep in a memory entry's history every version it has had, every retirement and every restoration, each with who made it, the means, and when.
+The means MUST be one of the [operator interface](../overview.md#operator-interface), and a fleet query access token through the [fleet query interface](../private-server/mcp.md#incident-memory).
+The operator interface SHOULD present the history newest first.
 
-Recording, amending, retiring, and restoring an entry are audited actions (see [AUD](../platform/audit-log.md)).
-An entry's text is held in its history, and the audit entry names the entry and the revision it concerns rather than repeating the text.
+Canopy MUST audit the recording, amending, retiring and restoring of a memory entry (see [AUD](../platform/audit-log.md)).
+The audit entry MUST name the memory entry and the revision it concerns, and MUST NOT carry the memory entry's text.
 
-## Who can read and write
+## Access
 
-Any tailnet user can read entries in the operator interface.
-Recording, amending, retiring, and restoring there are for administrators.
-Through the fleet query interface, an agent reads entries freely and writes them where its access token carries the notes grant.
-An agent that writes entries can amend, retire, and restore any entry, whoever recorded it.
+Canopy MUST offer memory entries to every [operator](../overview.md#operator) to read in the operator interface.
+Canopy MUST NOT record, amend, retire or restore a memory entry through the operator interface other than at an [administrator](../overview.md#administrator)'s request.
+Through the fleet query interface, Canopy MUST offer memory entries to every caller to read.
+Through the fleet query interface, Canopy MUST NOT record, amend, retire or restore a memory entry other than at the request of an administrator, or of a fleet query access token holding the notes grant (see [MCP](../private-server/mcp.md#access-tokens)).
+A caller that may write memory entries MUST be able to amend, retire and restore any memory entry, whoever recorded it.
 
 > [!NOTE]
-> Memory is the agents' store, which operators read and contribute to, so an agent keeps it correct whoever wrote what it corrects. An incident's notes are each a person's or an agent's own statement on the record, which is why an agent cannot edit an operator's note.
+> The incident memory is kept chiefly by fleet query clients, with operators reading and contributing to it, so a fleet query client keeps it correct whoever wrote the memory entry it corrects.
+> A note on an issue or an incident is its author's own statement on the record, which is why a fleet query client cannot edit a note an operator wrote (see [INC](incidents.md#notes)).
 
 ## The memory page
 
-The operator interface offers a page under incidents that lists the entries, newest amended first.
-The list can be searched by free text matched against titles and bodies, narrowed to one link kind, to one group, check, or incident, or to the entries relevant to an incident, and widened to include retired entries.
-The entries relevant to an incident are those linked to the incident, to its target's group, or to a check among its issues.
-The search and every filter are held in the page's address, so a filtered list can be linked to.
-Each entry opens to its body, rendered as markdown (see [FLT](../servers/overview.md), "Notes"), its link resolved to the group, check, or incident it names, and its history.
-Administrators record, amend, retire, and restore from the same page.
+The operator interface MUST offer a page, under incidents, listing the memory entries.
+The list SHOULD be ordered newest amended first.
+The page MUST offer a free-text search matched against titles and bodies.
+The page MUST offer filters narrowing the list to one link kind, to one group, check or incident, or to the memory entries relevant to an incident, and MUST offer to include retired memory entries.
+The memory entries relevant to an incident MUST be those linked to the incident, to the group of its [incident target](incidents.md#incident-target), or to a check among its issues.
+The page MUST hold the search and every filter in its address.
+Each memory entry MUST open to its body, rendered as [FLT](../servers/overview.md#notes) defines, its link resolved to the group, check or incident it names, and its history.
+The page MUST offer an administrator the recording, amending, retiring and restoring of memory entries.
 
-An incident's page shows how many entries are relevant to it, as a link to the memory page filtered to those entries.
+An incident's page MUST present how many memory entries are relevant to it, leaving retired memory entries out, as a link to the memory page filtered to those memory entries.
 
-## Reading for context across incidents
+## Memory index
 
-The fleet query interface offers the index described in [MCP](../private-server/mcp.md), "Incident memory", so an agent starting an investigation can see what is already known, where it applies, and where recurring trouble has no memory yet.
+Canopy MUST offer the index of the incident memory through the fleet query interface, as [MCP](../private-server/mcp.md#incident-memory) defines.

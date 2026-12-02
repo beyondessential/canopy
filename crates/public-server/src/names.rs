@@ -328,7 +328,7 @@ pub struct Entitlements {
 	/// The DNS names this server declares for certificates, whether or not a
 	/// certificate has been issued for them yet. Kept apart from
 	/// `registered_names`, which are for addresses.
-	// spec: DNS#what-an-application-may-act-on
+	// spec: DNS#entitlements
 	#[serde(default)]
 	pub certificate_names: Vec<String>,
 	/// The certificates Canopy holds for this server.
@@ -340,7 +340,7 @@ pub struct Entitlements {
 	/// describe a single-application machine, which is every machine today;
 	/// on a machine hosting several they are left at their defaults and this
 	/// list is the answer.
-	// spec: DNS#what-an-application-may-act-on
+	// spec: DNS#entitlements
 	#[serde(default)]
 	pub applications: Vec<ApplicationEntitlements>,
 }
@@ -367,7 +367,7 @@ pub struct ApplicationEntitlements {
 	pub registered_names: Vec<String>,
 	/// The DNS names it declares for certificates, whether or not a
 	/// certificate has been issued for them yet.
-	// spec: DNS#what-an-application-may-act-on
+	// spec: DNS#entitlements
 	#[serde(default)]
 	pub certificate_names: Vec<String>,
 	/// The certificates Canopy holds for it.
@@ -454,7 +454,7 @@ pub async fn entitlements(
 /// status learns of a new domain without asking. The answer carries an entry
 /// per application on the box; the flat fields describe `server` itself, which
 /// on a single-application machine is the whole answer.
-// spec: DNS#what-an-application-may-act-on
+// spec: DNS#entitlements
 pub async fn entitlements_for(
 	conn: &mut AsyncPgConnection,
 	machine: &database::machines::Machine,

@@ -610,7 +610,7 @@ async fn provenance_is_recorded_and_replaced() {
 
 /// Canopy keeps none of what it has stopped serving, so deleting an artifact
 /// takes the registration the bytes rest under with it.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_an_artifact_takes_its_registration() {
 	TestDb::run(|mut conn, _url| async move {
@@ -638,7 +638,7 @@ async fn deleting_an_artifact_takes_its_registration() {
 
 /// An artifact Canopy does not hold records a location and nothing else, which
 /// is what makes the download fall through to that location instead.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unscoped_artifact_records_only_a_location() {
 	TestDb::run(|mut conn, _url| async move {
@@ -656,7 +656,7 @@ async fn an_unscoped_artifact_records_only_a_location() {
 
 /// A group's artifacts go with the group. Bytes Canopy holds for a group that
 /// no longer exists are bytes it has stopped serving.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_a_group_takes_its_artifacts() {
 	TestDb::run(|mut conn, _url| async move {
@@ -934,7 +934,7 @@ async fn moving_an_artifact_drops_the_digest_of_where_it_was() {
 /// A URL is stored as it was tested. A plain-text body picks up whatever the
 /// shell that sent it added, and a location nothing can parse is handed to
 /// every device that asks.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn a_location_is_recorded_trimmed() {
 	TestDb::run(|mut conn, _url| async move {
@@ -957,7 +957,7 @@ async fn a_location_is_recorded_trimmed() {
 /// A group's production, clone and demo hold different configuration, so a
 /// schema built from one of them is wrong for the others. The scope is what
 /// keeps them apart, and the group's own unranked callers see none of them.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 #[tokio::test(flavor = "multi_thread")]
 async fn an_environments_artifact_is_withheld_from_every_other() {
 	TestDb::run(|mut conn, _url| async move {
@@ -1050,7 +1050,7 @@ async fn an_environments_artifact_is_withheld_from_every_other() {
 
 /// An environment's artifact is preferred over its group's, which is preferred
 /// over one belonging to no group.
-// spec: ART#what-a-version-offers
+// spec: ART#offered-artifacts
 #[tokio::test(flavor = "multi_thread")]
 async fn the_narrowest_scope_is_the_one_offered() {
 	TestDb::run(|mut conn, _url| async move {

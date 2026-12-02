@@ -12,7 +12,7 @@
 //!
 //! The routes stay mounted under `/servers` because that is where fielded
 //! agents call them, and the id those agents send is the machine's.
-// spec: FLT#identities
+// spec: FLT#machine-resolution
 
 use std::time::Duration;
 

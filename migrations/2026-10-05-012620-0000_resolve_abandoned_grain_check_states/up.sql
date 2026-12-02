@@ -14,7 +14,7 @@
 -- a second state for its check. Clearing `check_name` takes them out of every
 -- check-state read while leaving them in the issue and incident history.
 --
--- spec: CHK#each-check-is-held-at-one-grain
+-- spec: CHK#filing-target
 
 -- 1. Canopy's own states at an abandoned grain.
 UPDATE issues

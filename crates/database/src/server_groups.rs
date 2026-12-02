@@ -134,7 +134,7 @@ pub struct ServerGroup {
 }
 
 /// A group as the projects view lists it: its name and project details.
-// spec: PRJ#what-each-group-shows
+// spec: PRJ#group-entries
 #[derive(Debug, Clone)]
 pub struct ProjectListing {
 	pub id: Uuid,
@@ -260,7 +260,7 @@ impl ProjectDetailsChange {
 }
 
 /// A production Tamanu central or facility, as the projects view lists it.
-// spec: PRJ#what-each-group-shows
+// spec: PRJ#group-entries
 #[derive(Debug, Clone)]
 pub struct ProductionTamanu {
 	pub group_id: Uuid,
@@ -413,7 +413,7 @@ impl ServerGroup {
 	/// a production application in it, or a production machine, which is in
 	/// its environment whether or not anything on it has reported. Each is read
 	/// only as far as the projects view shows it.
-	// spec: PRJ#which-groups-it-lists
+	// spec: PRJ#listed-groups
 	// spec: GRP#environments
 	pub async fn with_production_environment(
 		db: &mut AsyncPgConnection,
@@ -463,7 +463,7 @@ impl ServerGroup {
 	/// the machine each runs on and the tailnet name of the device bound to
 	/// it. A pending application, or one at another rank, is in no production
 	/// environment and is left out.
-	// spec: PRJ#what-each-group-shows
+	// spec: PRJ#group-entries
 	pub async fn production_tamanu(
 		db: &mut AsyncPgConnection,
 		group_ids: &[Uuid],

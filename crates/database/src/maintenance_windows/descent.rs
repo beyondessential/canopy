@@ -147,7 +147,7 @@ impl Descent {
 	/// Would a window over `grain` cover a check filed against `target`? It
 	/// does where `grain` is the target or contains it, which is how
 	/// suspension reaches a check.
-	// spec: MNT#choosing-what-to-cover
+	// spec: MNT#choice-of-grain
 	pub fn covers(&self, grain: Grain, target: Grain) -> bool {
 		let mut at = Some(target);
 		while let Some(node) = at {
@@ -163,7 +163,7 @@ impl Descent {
 /// The grains `start` can be retargeted to, itself among them: whatever
 /// contains it and whatever it contains. A grain it has none of is passed
 /// over, so a machine in no group lists its applications alone.
-// spec: MNT#choosing-what-to-cover
+// spec: MNT#choice-of-grain
 pub async fn line_of_descent(db: &mut AsyncPgConnection, start: Grain) -> Result<Descent> {
 	let group_id = match start.scope() {
 		Scope::Group(group_id) => Some(group_id),
@@ -327,7 +327,7 @@ pub async fn line_of_descent(db: &mut AsyncPgConnection, start: Grain) -> Result
 /// several machines sits in its environment with them: it can move to its
 /// group, the environment, any of the environment's machines, and the
 /// applications on the machines it names.
-// spec: MNT#choosing-what-to-cover
+// spec: MNT#choice-of-grain
 pub async fn line_of_descent_for(db: &mut AsyncPgConnection, cover: &Cover) -> Result<Descent> {
 	match cover {
 		Cover::Grain(grain) => line_of_descent(db, *grain).await,

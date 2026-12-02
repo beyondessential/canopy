@@ -256,7 +256,7 @@ impl ApplicationCertificate {
 	/// agent polling mid-renewal is told it has nothing and stops serving TLS on a
 	/// name whose certificate has weeks left. What disqualifies a chain is being
 	/// revoked or being expired, not there being newer work under way.
-	// spec: CRT#fulfilment-is-not-immediate
+	// spec: CRT#fulfilment
 	pub fn is_collectable(&self) -> bool {
 		!self.is_revoked()
 			&& self.chain.is_some()
@@ -613,7 +613,7 @@ impl ApplicationCertificate {
 	/// behind that no action could clear. Entitlement is asked here rather than
 	/// remembered from when renewal stopped, so a domain reclaimed by its group
 	/// brings its certificates back into scope.
-	// spec: CRT#when-issuance-fails
+	// spec: CRT#issuance-failures
 	pub async fn at_risk(db: &mut AsyncPgConnection) -> Result<Vec<(Self, Risk)>> {
 		use crate::schema::{application_certificates, applications};
 
@@ -702,6 +702,7 @@ impl ApplicationCertificate {
 			.filter(applications::deleted_at.is_null())
 			.filter(applications::may_manage_tls.eq(true))
 			.filter(applications::name_management_paused_at.is_not_null())
+			.filter(still_declared())
 			.select((
 				Self::as_select(),
 				applications::group_id,
@@ -760,19 +761,49 @@ impl ApplicationCertificate {
 
 	/// Orders that have never produced a certificate and have failed repeatedly
 	/// — a server that never came up, as distinct from one about to go dark.
+	///
+	/// Held to the same entitlement as [`Self::at_risk`]: an order for a name the
+	/// application no longer declares, under a domain its group no longer
+	/// claims, or for an application archived, paused, given up on or stripped
+	/// of the grant, raises nothing.
+	// spec: CRT#issuance-failures
 	pub async fn stuck_first_issuances(
 		db: &mut AsyncPgConnection,
 		min_attempts: i32,
 	) -> Result<Vec<Self>> {
-		use crate::schema::application_certificates::dsl;
-		dsl::application_certificates
-			.select(Self::as_select())
-			.filter(dsl::chain.is_null())
-			.filter(dsl::attempts.ge(min_attempts))
-			.order(dsl::created_at.asc())
+		use crate::schema::{application_certificates, applications};
+
+		let orders: Vec<(Self, Option<Uuid>)> = application_certificates::table
+			.inner_join(applications::table)
+			.filter(application_certificates::chain.is_null())
+			.filter(application_certificates::attempts.ge(min_attempts))
+			.filter(application_certificates::state.eq(OrderState::Pending.as_str()))
+			.filter(applications::deleted_at.is_null())
+			.filter(applications::may_manage_tls.eq(true))
+			.filter(applications::name_management_paused_at.is_null())
+			.filter(still_declared())
+			.order(application_certificates::created_at.asc())
+			.select((Self::as_select(), applications::group_id))
 			.load(db)
 			.await
-			.map_err(AppError::from)
+			.map_err(AppError::from)?;
+		if orders.is_empty() {
+			return Ok(Vec::new());
+		}
+
+		let claims = crate::server_domains::ServerGroupDomain::list_all(db).await?;
+		Ok(orders
+			.into_iter()
+			.filter(|(order, group_id)| {
+				group_id.is_some_and(|group| {
+					claims.iter().any(|claim| {
+						claim.group_id == group
+							&& commons_types::dns::is_within(&order.name, &claim.domain)
+					})
+				})
+			})
+			.map(|(order, _)| order)
+			.collect())
 	}
 
 	/// Record a certificate as revoked, once the authority has accepted it.

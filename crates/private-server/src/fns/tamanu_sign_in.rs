@@ -32,7 +32,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 
 /// Sign-in on one of a Tamanu's addresses, where everything a token needs is
 /// held.
-// spec: TSI#where-it-is-offered
+// spec: TSI#sign-in-offer
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct SignInOffer {
 	/// The address sign-in is chosen beside.
@@ -45,7 +45,7 @@ pub struct SignInOffer {
 
 /// The addresses sign-in can be chosen beside, for each of `applications`
 /// that has any. None at all while the Canopy instance cannot sign.
-// spec: TSI#where-it-is-offered
+// spec: TSI#sign-in-offer
 pub async fn offers(
 	state: &AppState,
 	conn: &mut AsyncPgConnection,

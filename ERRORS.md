@@ -114,9 +114,11 @@ flow if those two rows represent the same physical machine.
 ## Device merge conflict
 
 Issued by the admin device-merge flow when source and target both
-hold tailscale identity, or both are attached to a server. The
-operator must clear one side first (detach tailscale or null out
-`servers.device_id`) before retrying the merge.
+hold a tailnet identity, when both belong to a machine, or when the
+merge would leave a device of a role other than machine belonging to a
+machine. The operator must clear one side first (detach the tailnet
+identity, unbind the machine, or set the remaining device's role to
+machine) before retrying the merge.
 
 ## Bad request
 

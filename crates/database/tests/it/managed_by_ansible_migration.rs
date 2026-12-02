@@ -1,7 +1,7 @@
 //! The `managed_by_ansible_on_machines` migration carries a group's or an
 //! environment's `managed_by_ansible` onto each of its machines that sets none
 //! of its own, the environment's over the group's, then drops the wider rows.
-// spec: INV#managed-machines
+// spec: ANSVAR#managed-machines
 
 use diesel::sql_types;
 use diesel_async::{RunQueryDsl, SimpleAsyncConnection as _};

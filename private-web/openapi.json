@@ -10230,15 +10230,11 @@
         "type": "object"
       },
       "PendingRequestRow": {
-        "description": "A pending one-off backup or restore request.",
+        "description": "A pending one-off backup request.",
         "properties": {
           "machine_id": {
             "description": "The box the request is for.",
             "format": "uuid",
-            "type": "string"
-          },
-          "purpose": {
-            "description": "Why this run was requested: `backup` to write new data, or `restore`\nto read existing data.",
             "type": "string"
           },
           "requested_at": {
@@ -10261,7 +10257,6 @@
         "required": [
           "machine_id",
           "type",
-          "purpose",
           "requested_at"
         ],
         "type": "object"
@@ -11643,15 +11638,11 @@
         "description": "Name one variable to forget."
       },
       "RequestArgs": {
-        "description": "Identifies a one-off backup or restore request for a server.",
+        "description": "Identifies a one-off backup request for a machine.",
         "properties": {
           "machine_id": {
-            "description": "The box to back up or restore.",
+            "description": "The machine to back up.",
             "format": "uuid",
-            "type": "string"
-          },
-          "purpose": {
-            "description": "Why this run is requested: `backup` to write new data, or `restore` to\nread existing data.",
             "type": "string"
           },
           "type": {
@@ -11661,8 +11652,7 @@
         },
         "required": [
           "machine_id",
-          "type",
-          "purpose"
+          "type"
         ],
         "type": "object"
       },
@@ -19304,7 +19294,7 @@
     },
     "/api/backups/cancel_request": {
       "post": {
-        "description": "Removes the pending request matching the given server, type, and\npurpose. Cancelling when nothing is pending succeeds without effect.",
+        "description": "Removes the pending request matching the given machine and type.\nCancelling when nothing is pending succeeds without effect.",
         "operationId": "backups_cancel_request",
         "requestBody": {
           "content": {
@@ -19326,7 +19316,7 @@
             "tailscale-admin": []
           }
         ],
-        "summary": "Cancel a pending one-off backup or restore request.",
+        "summary": "Cancel a pending one-off backup request.",
         "tags": [
           "backups"
         ],
@@ -19521,7 +19511,7 @@
     },
     "/api/backups/create": {
       "post": {
-        "description": "This only records the configuration, in a provisioning state; it does not\ncreate the backup repository itself — call the `/backups/create_repo`\nendpoint next. Returns 409 if the group already has a backup\nconfiguration, or 404 if the group doesn't exist.",
+        "description": "Probes the bucket first, and refuses a mode its contents do not call for:\nfrom-birth needs an empty bucket, passphrase mode an existing repository,\nand other content is refused either way. This only records the\nconfiguration, in a provisioning state; it does not create the backup\nrepository itself — call the `/backups/create_repo` endpoint next. Returns\n409 if the group already has a backup configuration, or 404 if the group\ndoesn't exist.",
         "operationId": "backups_create",
         "requestBody": {
           "content": {
@@ -19718,7 +19708,7 @@
     },
     "/api/backups/delete": {
       "post": {
-        "description": "The bucket and its existing backups are left untouched — object lock\nprevents deletion — but this stops credential issuance for the group and\ndeletes the stored repository passphrase, which must not outlive its\nconfiguration.",
+        "description": "The bucket and its existing backups are left untouched — object lock\nprevents deletion — but this stops credential issuance for the group and\ndeletes the stored repository passphrase, which must not outlive its\nconfiguration.\n\nRetrying after a failure part-way finishes the decommission: a group with no\nconfiguration left still has its passphrase deleted.",
         "operationId": "backups_delete",
         "requestBody": {
           "content": {
@@ -20178,7 +20168,7 @@
     },
     "/api/backups/request_now": {
       "post": {
-        "description": "Idempotent per server, type, and purpose — re-requesting refreshes the\nexisting pending request rather than creating a duplicate.",
+        "description": "Idempotent per machine and type: re-requesting refreshes the existing\npending request rather than creating a duplicate.",
         "operationId": "backups_request_now",
         "requestBody": {
           "content": {
@@ -20210,7 +20200,7 @@
             "tailscale-admin": []
           }
         ],
-        "summary": "Request a one-off backup or restore for a server.",
+        "summary": "Request a one-off backup of a type for a machine.",
         "tags": [
           "backups"
         ],
@@ -30180,7 +30170,7 @@
         },
         "security": [
           {
-            "tailscale-admin": []
+            "tailscale-user": []
           }
         ],
         "summary": "Planned upgrades across the fleet.",
@@ -30242,7 +30232,7 @@
         },
         "security": [
           {
-            "tailscale-admin": []
+            "tailscale-user": []
           }
         ],
         "summary": "A group's plan and the plans it has had before.",
@@ -30294,7 +30284,7 @@
         },
         "security": [
           {
-            "tailscale-admin": []
+            "tailscale-user": []
           }
         ],
         "summary": "The plans that have closed, across the fleet.",
@@ -30427,7 +30417,7 @@
         },
         "security": [
           {
-            "tailscale-admin": []
+            "tailscale-user": []
           }
         ],
         "summary": "The versions an environment could be planned onto: published, and ahead of\nwhat it runs.",

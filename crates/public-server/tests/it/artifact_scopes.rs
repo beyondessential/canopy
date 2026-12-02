@@ -106,7 +106,7 @@ async fn a_machine_is_offered_its_own_group_s_artifact() {
 			// A caller is offered one artifact per type and platform. Which
 			// group it belongs to is how Canopy chose it, not part of what
 			// the caller is told.
-			// spec: ART#what-a-version-offers
+			// spec: ART#offered-artifacts
 			assert!(
 				artifacts[0].get("group_id").is_none(),
 				"the scope is not disclosed, but got {}",
@@ -212,7 +212,7 @@ async fn corrupted_bytes_fail_the_read() {
 /// exactly the way one that never existed is: the read is refused rather than
 /// answered with an empty file, and the caller learns nothing from which of the
 /// two it was.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn an_artifact_whose_bytes_are_gone_is_missing() {
 	commons_tests::server::run_with_device_auth(
@@ -424,7 +424,7 @@ async fn a_device_with_no_group_is_answered_anonymously() {
 /// The public pages and the release feed are read by anyone, so they resolve
 /// unscoped whoever asks. A caller presenting the owning group's credential
 /// still sees no trace of the artifact Canopy holds for it.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 #[tokio::test(flavor = "multi_thread")]
 async fn the_public_pages_never_carry_a_group_s_artifact() {
 	commons_tests::server::run_with_device_auth(
@@ -533,7 +533,7 @@ async fn registering_again_over_the_wire_replaces() {
 /// Deactivating a key stops it reading. A credential that is presented and
 /// rejected fails rather than losing its identity and being served the unscoped
 /// set, which would leave a revoked key reading for as long as it is presented.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 #[tokio::test(flavor = "multi_thread")]
 async fn a_deactivated_key_is_refused_rather_than_read_as_anonymous() {
 	commons_tests::server::run_with_device_auth(
@@ -569,7 +569,7 @@ async fn a_deactivated_key_is_refused_rather_than_read_as_anonymous() {
 /// The media type a registration recorded is what the bytes are served as, and
 /// an artifact registered without one is served as opaque bytes rather than
 /// guessed at.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn held_bytes_are_served_as_the_type_they_were_registered_with() {
 	commons_tests::server::run_with_device_auth(
@@ -609,7 +609,7 @@ async fn held_bytes_are_served_as_the_type_they_were_registered_with() {
 /// Held bytes come off the same origin as this server's own HTML pages, and
 /// the media type is whatever the registration named, so a schema registered
 /// as `text/html` would otherwise render as same-origin content.
-// spec: ART#where-an-artifact-rests
+// spec: ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn held_bytes_are_never_rendered_by_a_browser() {
 	commons_tests::server::run_with_device_auth(
@@ -687,7 +687,7 @@ async fn an_admin_device_registers_for_any_group() {
 /// group at all, are both the registrant's own mistake and are refused as one.
 /// A blank body would otherwise pass the constraint, which only tests for NULL,
 /// and leave an artifact nothing can be fetched from.
-// spec: ART#registration, ART#where-an-artifact-rests
+// spec: ART#registration, ART#artifact-storage
 #[tokio::test(flavor = "multi_thread")]
 async fn a_registration_with_nothing_in_it_is_refused() {
 	commons_tests::server::run_with_device_auth(
@@ -754,7 +754,7 @@ async fn a_registration_with_nothing_in_it_is_refused() {
 /// keys deactivated in one transaction, so the credential that was offered the
 /// group's artifact stops reading rather than keeping the group the box used to
 /// be in or falling back to the unscoped set.
-// spec: ART#who-is-offered-a-group-scoped-artifact, FLT#archival
+// spec: ART#caller-scope, FLT#archival
 #[tokio::test(flavor = "multi_thread")]
 async fn an_archived_machine_s_credential_stops_reading() {
 	commons_tests::server::run_with_device_auth(
@@ -804,7 +804,7 @@ async fn an_archived_machine_s_credential_stops_reading() {
 /// anonymous. A fault reaching that decision is not a credential it cannot
 /// place: answered anonymously it hands a machine that has a group the
 /// unscoped set and presents it as that machine's answer.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fault_placing_a_credential_is_not_anonymity() {
 	commons_tests::server::run_with_device_auth(
@@ -896,7 +896,7 @@ async fn a_releaser_records_the_digest_it_publishes() {
 /// version is not one to move to, and the versions carrying one are exactly the
 /// ones a fleet is still sitting on and still needs a schema for. A range is a
 /// question about where to go, so it still resolves past the version.
-// spec: ART#what-a-version-offers
+// spec: ART#offered-artifacts
 #[tokio::test(flavor = "multi_thread")]
 async fn a_known_issue_does_not_withhold_a_version_s_own_artifacts() {
 	commons_tests::server::run_with_device_auth(
@@ -952,7 +952,7 @@ async fn a_known_issue_does_not_withhold_a_version_s_own_artifacts() {
 /// A URL Canopy handed out keeps working after a more specific artifact of the
 /// same type and platform is registered. Fetchability is what a caller may see,
 /// not which artifact currently wins the offer.
-// spec: ART#who-is-offered-a-group-scoped-artifact
+// spec: ART#caller-scope
 #[tokio::test(flavor = "multi_thread")]
 async fn a_displaced_artifact_is_still_fetchable() {
 	commons_tests::server::run_with_device_auth(

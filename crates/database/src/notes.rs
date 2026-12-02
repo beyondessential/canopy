@@ -1,7 +1,6 @@
 //! Free-text notes attached to issues and incidents.
 //!
-//! Spec: `.workhorse/specs/monitoring/checks.md` (id `CHK`), "Notes", and
-//! `.workhorse/specs/monitoring/incidents.md` (id `INC`).
+//! spec: INC#notes
 //!
 //! A note is written by an operator or by an agent, each recorded as such. It
 //! can be edited, which keeps the text it replaced, and deleted, which keeps

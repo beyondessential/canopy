@@ -51,7 +51,7 @@ pub struct AppState {
 	/// Where the bytes of the artifacts Canopy holds rest. `None` where no
 	/// bucket is configured, in which case serving one reports that rather than
 	/// the edge failing to start.
-	// spec: ART#where-an-artifact-rests
+	// spec: ART#artifact-storage
 	pub artifacts: Option<commons_servers::artifact_store::ArtifactStore>,
 	/// The DNS zones Canopy may write records in, from its instance
 	/// configuration. Empty when none are configured, in which case no name can

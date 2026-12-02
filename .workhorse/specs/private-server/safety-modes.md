@@ -4,152 +4,197 @@ id: SAFE
 
 # Safety modes
 
-Every operator session on the private server's operator surface runs in one of three safety modes, and every handler on that surface is graded to the mode it requires.
-A session is read-only until the operator raises it, and returns to read-only on its own.
-This governs what an operator may do at a given moment, and is distinct from what their access level lets them do at all (see [ADM](access-levels.md)).
-A safety mode guards against mistakes rather than authorising anyone.
+These requirements apply to the safety mode each session of the operator interface runs in, the grade each handler of the private API requires, and the presentation of both in the operator interface.
+
+## Terminology
+
+### Safety mode
+
+The extent of change a session may make at a given moment: read-only, write or danger.
+
+### Session
+
+The record Canopy holds of one client of the operator interface, named by an identifier the client presents with each request, holding a safety mode.
+
+### Grade
+
+The safety mode a handler, or a control in the operator interface, requires.
+
+### Raise
+
+A change of a session to a higher safety mode for a limited time.
+
+### Mode control
+
+The control of the operator interface that presents the session's safety mode and offers to raise and lower it.
+
+### Blocked control
+
+A control the operator could use in a higher safety mode than their session holds.
 
 ## The modes
 
-The modes are read-only, write, and danger.
-They are a ladder: danger permits everything write permits, and write permits everything read-only permits, so an operator in danger mode does ordinary write work without dropping back down.
+The safety modes are read-only, write and danger, in ascending order.
+Each mode MUST permit everything the modes below it permit.
 
-A session begins read-only.
-A raise lasts ten minutes from the moment it is made, and the session returns to read-only when that elapses, whatever the operator has been doing in the meantime.
+A session MUST begin in read-only.
+Canopy MUST return a raised session to read-only ten minutes after the raise, whatever requests the session has made since.
 
-The server accepts requests at a raised grade for one minute longer than the raise lasts.
-That margin is not offered to the operator and does not appear anywhere: it exists so that a request already in flight as the raise ends is not refused for an expiry the operator had no way to anticipate.
+Canopy MUST accept requests at a raised grade for one minute longer than the raise lasts.
+The operator interface MUST NOT present that minute.
+
+> [!NOTE]
+> The extra minute keeps a request already in flight as a raise ends from being refused for an expiry the operator could not anticipate.
 
 ## Raising and lowering
 
-An operator raises from the mode control, or by reaching for a blocked control (see "Raising from a blocked control").
-From the mode control, raising to write takes effect without confirmation, and raising to danger asks the operator to confirm first.
+The operator interface MUST offer a raise from the mode control and from a blocked control (see [Raising from a blocked control](#raising-from-a-blocked-control)).
+From the mode control, a raise to write MUST take effect without confirmation.
+From the mode control, a raise to danger MUST ask the operator to confirm first.
 
-An operator lowers their mode from the mode control at any time, without waiting for the remaining time to run out.
+The mode control MUST offer to lower the mode at any time, taking effect at once.
 
-The mode control offers every mode to every operator, and the server accepts a raise to any mode from any operator, whatever their access level.
+The mode control MUST offer every mode to every operator.
+Canopy MUST accept a raise to any mode from any operator, whatever their access level.
 
 > [!NOTE]
-> A raise authorises nothing: each handler admits callers by their level on its own, so a mode guards against mistakes within what the operator's level already allows.
+> A raise authorises nothing.
+> Each handler admits a caller by the caller's access level (see [ADM](access-levels.md)), and a safety mode guards against mistakes within the actions that level admits.
 
 ## Raising from a blocked control
 
-Activating a blocked control asks the operator to raise to the mode that control requires.
-This holds for write as well as danger, so a stray click on a blocked control raises nothing by itself.
-The confirmation is titled with the name of the action the control takes (see "Presenting graded controls"), and says the action needs that mode.
-Its confirming choice says the action continues in that mode, since confirming both raises and carries the action out.
-For danger, it also says why, giving every reason declared by the handlers the control calls (see "Grading the operator surface"), as in "This action needs danger mode: it acts directly on servers and invalidates credentials."
-A control requiring danger raises straight to danger, from read-only as from write.
-A blocked save asks for the mode its submission needs as the form stands when it is activated.
+Activating a blocked control MUST ask the operator to confirm a raise to the mode the control requires, for a control requiring write as for one requiring danger.
+The confirmation MUST be titled with the control's action name (see [Presenting graded controls](#presenting-graded-controls)), and MUST say the action needs that mode.
+Its confirming choice MUST say the action continues in that mode.
+For a control requiring danger, the confirmation MUST give every reason declared by the handlers the control calls (see [Handler grades](#handler-grades)).
+A control requiring danger MUST raise straight to danger, from write as from read-only.
+A blocked save MUST ask for the mode its submission needs as the form stands when the save is activated.
 
-Confirming raises the session to that mode and then carries out the activation as it would have been carried out unblocked, whether the control makes a change itself or opens or leads to a form, dialog, or confirmation for one.
-A control with a confirmation of its own still shows it after the raise: one confirms the mode, the other the action.
-Activating the control again while its raise is being asked for or made does nothing further, so the action is carried out once.
-A raise made this way lasts as long as one made from the mode control.
+Confirming MUST raise the session to that mode and then carry out the activation as it would be carried out unblocked, whether the control makes a change itself or opens or leads to a form, dialog or confirmation for one.
+A control with a confirmation of its own MUST still present that confirmation after the raise.
+Activating the control again while its raise is being asked for or made MUST do nothing further.
 
-Cancelling leaves the mode and the control as they were.
-If the raise fails, the operator is told their mode is unchanged and the action is not carried out.
-What the operator has entered in a form is kept whether they confirm, cancel, or the raise fails.
+Cancelling MUST leave the mode and the control as they were.
+If the raise fails, the operator interface MUST tell the operator that their mode is unchanged, and MUST NOT carry out the action.
+The operator interface MUST keep the values entered in a form whether the operator confirms, cancels or the raise fails.
 
-A blocked item in a menu closes the menu when chosen, as any other choice does, before asking for the raise.
+A blocked item in a menu MUST close the menu when chosen, before asking for the raise.
 
-A blocked control is reachable from the keyboard, and activating it there does what clicking it does.
-Pressing Enter in a field of a form whose save is blocked does what activating the save does.
-Focus moves into the confirmation without landing on its confirming choice, so the keypress that activated the control cannot also confirm the raise.
-When the confirmation closes without the action opening something of its own, focus returns to the control.
+A blocked control MUST be reachable from the keyboard, and activating it there MUST do as clicking it does.
+Pressing Enter in a field of a form whose save is blocked MUST do as activating the save does.
+Focus MUST move into the confirmation without landing on its confirming choice.
+When the confirmation closes without the action opening something of its own, focus MUST return to the control.
 
 ## The session
 
-A mode belongs to a single client session rather than to the operator's identity.
-One operator working in two clients has two sessions, and those sessions can be in different modes.
+Canopy MUST hold each safety mode against one session, and MUST NOT hold one against an operator.
+An operator working in two clients MUST have two sessions, whose modes are independent.
 
-The server holds each session's mode and decides every graded request against it, so a client reaches no further than its session's mode however it describes itself.
-A session's mode holds however the surface is served, and survives a restart of it.
+Canopy MUST hold each session's mode itself, and MUST decide every graded request against that mode, whatever the client states about its own mode.
+A session's mode MUST hold across every instance of the private server, and MUST survive a restart.
 
-A client that has lost its record of its own mode is read-only, so doubt resolves downwards.
-A request presenting a session identifier that is unknown or has expired is treated as read-only rather than refused outright.
-A session is usable only by the login it belongs to.
-A read-only-graded request needs no session at all, so a client can read before it has one.
-A command or a script has no session to raise, so it names itself as one on each request instead, and a request that does is held to no grade, danger included, and is allowed by the caller's standing alone: an Ansible run takes, extends and releases its lease this way (see [ANSRUN](ansible/runs.md), "Run leases").
-The operator interface never names itself so, and a request that names neither a session nor itself is read-only, so the interface losing its session does not lift the modes.
+A client that has lost its record of its own mode MUST treat itself as read-only.
+Canopy MUST NOT require a session for a request graded read-only.
+Canopy MUST decide as read-only a request presenting a session identifier that is unknown, expired or another login's.
+Canopy MUST decide as read-only a request that presents no session and does not name itself as a command's or a script's.
 
-A session that has not been seen for some time is retired.
+Canopy MUST NOT hold a request that names itself as a command's or a script's to any grade, danger included, and MUST decide it by the caller's access level alone.
+An Ansible run takes, extends and releases its lease this way (see [ANSRUN](ansible/runs.md#run-leases)).
+The operator interface MUST NOT name itself as a command or a script.
 
-## Grading the operator surface
+Canopy MUST retire a session no request has presented for a day.
 
-Every handler on the operator surface declares the mode it requires, and a handler that declares none fails the build, so none can be added ungraded.
-Each handler's grade is available to the operator interface, so that it can present a control according to the mode that control needs.
+## Handler grades
 
-A handler that changes nothing is read-only.
-This holds where the read is a sensitive one: the SQL playground runs operator-supplied queries inside a read-only transaction that is always rolled back, so it is graded read-only.
+Every handler of the private API MUST declare the grade it requires.
+A handler that declares no grade MUST fail the build.
+Canopy MUST make each handler's grade available to the operator interface.
 
-A handler that changes something is danger when any of the following holds, and write otherwise.
+A handler that changes nothing MUST be graded read-only, however sensitive its read.
+The SQL playground, which runs an operator's query in a read-only transaction that is always rolled back, MUST be graded read-only.
 
-- It cannot be undone from the interface. Deleting a backup configuration qualifies; creating one does not.
-- It acts on the fleet rather than amending Canopy's own records. Revoking a machine's certificate qualifies; renaming a group does not.
-- It removes a protection without destroying anything at the time. Closing a machine's restore window and pausing certificate renewal both qualify.
-- It issues or invalidates credentials or trust material. Minting a fleet-query access token and changing the certificate authority both qualify.
+A handler that changes something MUST be graded danger where any of these reasons holds for it, and write otherwise:
 
-A handler graded danger declares which of these hold for it, and one that declares none fails the build.
-Issuing credentials and invalidating them are declared apart, so the reason given to the operator says which.
-The declared reasons are available to the operator interface alongside the grade.
-The operator is given them, in the order of the list above, as: it cannot be undone, it acts directly on servers, it removes a protection, it issues credentials, and it invalidates credentials.
+| reason | holds where the handler | presented as | qualifies | does not qualify |
+| --- | --- | --- | --- | --- |
+| irreversible | makes a change that cannot be undone from the operator interface | it cannot be undone | deleting a backup configuration | creating one |
+| fleet | acts on the fleet, beyond amending Canopy's own records | it acts directly on the fleet | revoking a machine's certificate | renaming a group |
+| unprotects | removes a protection without destroying anything at the time | it removes a protection | closing a machine's restore window, pausing certificate renewal | |
+| issues | issues credentials or trust material | it issues credentials | minting a fleet query access token, changing the certificate authority | |
+| invalidates | invalidates credentials or trust material | it invalidates credentials | | |
 
-Changing a backup schedule at any layer is graded write, including setting it to manual-only or clearing it: a schedule is routine configuration, set back from the same editor, and every change to it is recorded (see [BKO](backup.md)).
+A handler graded danger MUST declare each reason that holds for it.
+A handler graded danger that declares no reason MUST fail the build.
+Canopy MUST make each handler's declared reasons available to the operator interface beside its grade.
+The operator interface MUST give the operator the reasons in the order of the table, worded as its presented column.
 
-Adding a machine is graded write, including adding it with its reachability check silenced: a machine being added has no alerting yet to remove, so that silence is part of the addition rather than the removal of a protection.
-Silencing a check on a machine that already exists removes a protection and is danger.
+Canopy MUST grade a change to a backup schedule write at every layer, including setting it to manual-only and clearing it (see [BKO](backup.md#editing-schedules)).
 
-A handler that lets an already-trusted machine obtain credentials is graded write, because making a machine trusted is itself danger and the decision to trust it has already been made there.
-Opening a machine's restore window is graded on this basis.
+Canopy MUST grade adding a machine write, including adding it with its reachability check silenced.
+Canopy MUST grade silencing a check on an existing machine danger.
 
-Signing in to Tamanu is graded read-only although it issues a token: the token is the caller's own, for one Tamanu, for a minute, and issuing it changes nothing on the fleet or in Canopy's records (see [TSI](tamanu-sign-in.md)).
+> [!NOTE]
+> A machine being added has no alerting yet to remove, so a silence it is added with removes no protection.
 
-Recording, withdrawing or editing a vulnerability triage decision is graded write: it amends Canopy's records, and the item's history keeps what it replaced (see [VTR](../security/vulnerability-triage.md)).
+Canopy MUST grade write a handler that lets an already trusted machine obtain credentials, such as opening a machine's restore window.
 
-The fleet query interface (see [MCP](mcp.md)) changes nothing on the fleet, so every one of its tools is read-only except its triage writes, recording, withdrawing and editing triage decisions, which are graded write.
-That interface has no sessions, so its writes are allowed by the caller's standing instead of a raised mode: an administrator on the operator path, a token with the triage grant on the token path.
-The handlers that mint, revoke, and list its access tokens belong to the operator surface rather than to that interface: minting and revoking are danger, and listing is read-only.
+> [!NOTE]
+> Making a machine trusted is graded danger, and the decision to trust it is made there.
 
-The handlers by which an operator reads and changes their own safety mode or homepage are read-only, because a read-only session has to be able to reach them: what they change is that operator's own session or preference rather than the fleet or Canopy's records (see [HOME](homepage.md)).
+Canopy MUST grade signing in to Tamanu read-only (see [TSI](tamanu-sign-in.md)).
 
-A handler's grade is independent of who may reach it.
-A handler reachable by a caller below the admin level is graded on the same basis as any other, and every operator has a safety mode.
+> [!NOTE]
+> The token signing in issues is the caller's own, for one Tamanu, for a minute, and issuing it changes nothing on the fleet or in Canopy's records.
+
+Canopy MUST grade recording, withdrawing and editing a vulnerability triage decision write (see [VTR](../security/vulnerability-triage.md)).
+
+Canopy MUST grade every tool of the [fleet query interface](mcp.md) read-only, other than recording, withdrawing and editing triage decisions, which Canopy MUST grade write.
+The fleet query interface has no sessions, and Canopy MUST admit its writes by the caller's standing: an administrator on the operator path, and a token holding the triage grant on the token path.
+The handlers that mint, revoke and list fleet query access tokens are handlers of the private API, and Canopy MUST grade minting and revoking danger and listing read-only.
+
+Canopy MUST grade read-only the handlers by which an operator reads and changes their own safety mode or [homepage](homepage.md).
+
+> [!NOTE]
+> A read-only session has to reach these handlers, and they change only the operator's own session or preference.
+
+Canopy MUST grade a handler by the criteria of this section alone, whatever access level the handler admits.
+Every session MUST have a safety mode, whatever the operator's access level.
 
 ## Refusals
 
-A graded request from a session below the mode it requires is refused, and the refusal names the mode required.
-A client refused for its mode returns its indicator to read-only and tells the operator that their raise has lapsed, so client and server agree again without a reload.
+Canopy MUST refuse a graded request from a session below the grade it requires, naming the grade required.
+A client refused for its mode MUST return its mode indicator to read-only, and MUST tell the operator that their raise has lapsed.
 
 ## Presenting the mode
 
-The current mode and the time remaining on it are visible at all times, counting down from ten minutes when a raise is made.
-While raised, the mode control is filled in that mode's colour and wears its stripe (see "Presenting graded controls").
-In the raise control, each mode above read-only wears its stripe in its colour, muted at rest and in full colour under the pointer and for the current mode, so the operator learns the treatment from the control that grants it.
+The operator interface MUST present the current mode and the time remaining on it at all times, counting down from ten minutes when a raise is made.
+While raised, the mode control SHOULD be filled in that mode's colour and wear its stripe (see [Presenting graded controls](#presenting-graded-controls)).
+In the mode control's offer of a raise, each mode above read-only SHOULD wear its stripe in its colour, muted at rest, and in full colour under the pointer and for the current mode.
 
-A reloaded page is read-only.
+A reloaded page MUST be read-only.
 
 ## Presenting graded controls
 
-A control the operator could use in a higher mode is present and blocked rather than removed, so the surface has the same shape whatever mode the operator is in.
-A blocked control names the mode it requires, and activating it offers the raise (see "Raising from a blocked control").
+The operator interface MUST present a control the operator could use in a higher mode as blocked, and MUST NOT remove it.
+A blocked control MUST name the grade it requires, and activating it MUST offer the raise (see [Raising from a blocked control](#raising-from-a-blocked-control)).
 
-Every graded control has a name for its action that says what it acts on, such as "Revoke certificate for host-3", beyond its visible label, and that name titles the raise it offers when blocked.
+Every graded control MUST carry an action name, beyond its visible label, naming the record it acts on, such as "Revoke certificate for host-3".
 
-A control that makes several changes carries the highest of their grades.
-A control that opens a form, dialog, or confirmation for making a change carries the grade of that change, so the operator is never led through filling in something they cannot submit.
-Where what the form saves needs a higher mode for some inputs than for others, its opener carries the lowest of them, and the save carries the grade of the submission it would make.
-A control that opens something also worth reading without making a change, such as a detail view with an edit inside it, is not graded; the change inside it is.
+A control that makes several changes MUST carry the highest of their grades.
+A control that opens a form, dialog or confirmation for making a change MUST carry the grade of that change.
+Where the change a form saves needs a higher grade for some inputs than for others, the form's opener MUST carry the lowest of them, and its save MUST carry the grade of the submission it would make.
+A control that opens something also worth reading without making a change, such as a detail view with an edit inside it, MUST NOT carry a grade, and the change inside it MUST.
 
-A control requiring write or danger carries the grade it requires as a diagonal stripe in that grade's colour, muted while at rest and coming to full colour under the pointer.
-Write and danger stripes differ in angle as well as colour, so the two read apart from the pattern alone.
-The same treatment is used throughout the surface and on the mode control itself, so an operator learns it once.
+A control requiring write or danger SHOULD carry its grade as a diagonal stripe in that grade's colour, muted at rest and in full colour under the pointer.
+Write and danger stripes SHOULD differ in angle as well as colour.
+The operator interface SHOULD use the same treatment throughout, the mode control included.
 
-A control the operator can use is drawn in the colour of the grade it requires, the colour of its stripe when blocked and of the mode that permits it, so what a control takes is readable from the control itself.
-The grade's colour takes the place of any colour the control would otherwise have, so a colour means the same grade wherever it appears.
-A control that requires no mode keeps its own colour.
+A control the operator can use SHOULD be drawn in the colour of the grade it requires, which is the colour of its stripe when blocked and of the mode that permits it.
+The grade's colour SHOULD take the place of any colour the control would otherwise have.
+A control that requires no grade SHOULD keep its own colour.
 
-A control disabled for a reason unrelated to its grade, such as a request in flight or an incomplete form, is disabled rather than blocked whatever the operator's mode: it carries no stripe and offers no raise, so the treatment never misreports why a control is unavailable.
-Once that reason clears, it is blocked or usable according to its grade.
+A control disabled for a reason unrelated to its grade, such as a request in flight or an incomplete form, MUST be presented as disabled and MUST NOT be presented as blocked, whatever the operator's mode.
+Such a control MUST carry no stripe and MUST NOT offer a raise.
+Once that reason clears, the control MUST be blocked or usable according to its grade.
 
-A control the operator can never use, because their access level does not reach it, is absent rather than blocked (see [ADM](access-levels.md)).
+A control the operator's access level does not reach is left out as [ADM](access-levels.md#presenting-controls-by-level) requires.

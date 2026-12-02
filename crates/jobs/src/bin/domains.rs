@@ -23,7 +23,7 @@ use tracing::{debug, error, info, warn};
 /// How long to leave the authority alone after it says Canopy is asking too
 /// fast. Long enough for a rolling window to move on, short enough that a
 /// renewal due today still gets several attempts.
-// spec: CRT#when-issuance-fails
+// spec: CRT#issuance-failures
 const THROTTLED_COOLDOWN: Duration = Duration::from_secs(600);
 
 /// Report whether Canopy can issue at all, from what the round saw.
@@ -138,7 +138,7 @@ pub fn spawn() -> JoinHandle<()> {
 						// Whether Canopy can issue at all is Canopy's to report, and
 						// separately from any one server's certificate. A round that
 						// hit nothing recovers all three conditions.
-						// spec: CRT#when-issuance-fails
+						// spec: CRT#issuance-failures
 						report_authority_health(&pool, round).await;
 
 						// A throttled round is followed by a pause, not by the next

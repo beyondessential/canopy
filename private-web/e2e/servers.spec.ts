@@ -99,7 +99,7 @@ test.describe("server detail page", () => {
 	/// into Canopy outlives a rename — a bookmark, a Slack message, an incident
 	/// writeup — so the old address still lands.
 	///
-	/// spec: FLT#navigating-the-two-grains
+	/// spec: FLT#navigation
 	test("the old /servers address lands on the application", async ({
 		page,
 		sql,
@@ -302,7 +302,7 @@ test.describe("the machine's edit form", () => {
 
 	// The identity belongs to the box and is bound by enrolment, not by
 	// editing a form — so it is offered on neither section.
-	// spec: FLT#identities
+	// spec: FLT#machine-resolution
 	test("offers no identity field", async ({ page, sql }) => {
 		const device = await seedDevice(sql);
 		const server = await seedServer(sql, {

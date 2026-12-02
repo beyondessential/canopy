@@ -3672,7 +3672,7 @@ async fn re_evaluate_membership(
 	// scope is whichever grain it was filed against. Reading the application
 	// id alone left a machine's checks silenceable in the consolidated view and
 	// in what the agent is told, but still able to open an incident.
-	// spec: CHK#silences-follow-the-event
+	// spec: CHK#silence-scopes
 	let silenced = crate::silenced_refs::is_silenced(
 		conn,
 		Scope::from_columns(
@@ -4265,7 +4265,7 @@ pub async fn reevaluate_open_issues_for_server_ref(
 ///
 /// Only the box's own issues: the applications on it are silenced against
 /// themselves, so a silence here does not reach them.
-// spec: CHK#silences-follow-the-event
+// spec: CHK#silence-scopes
 pub async fn reevaluate_open_issues_for_machine_ref(
 	db: &mut AsyncPgConnection,
 	machine_id: Uuid,
@@ -4325,7 +4325,7 @@ pub async fn reevaluate_open_issues_for_group_ref(
 	// group-scoped issues (server_group_id = this group), that match the
 	// silenced (source, ref). A machine's checks are silenced against its
 	// group as an application's are.
-	// spec: CHK#silences-follow-the-event
+	// spec: CHK#silence-scopes
 	let open_issues: Vec<Issue> = issues::table
 		.select(Issue::as_select())
 		.filter(
