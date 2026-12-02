@@ -356,10 +356,33 @@ impl DnsProvider {
 	}
 }
 
+type ChangeError = aws_sdk_route53::error::SdkError<
+	aws_sdk_route53::operation::change_resource_record_sets::ChangeResourceRecordSetsError,
+>;
+
+/// The messages of a change Route 53 refused as an invalid batch.
+///
+/// Route 53 names which change of the batch it refused, and why, only in these
+/// messages: an invalid batch carries no finer code.
+fn invalid_batch_messages(error: &ChangeError) -> Vec<&str> {
+	use aws_sdk_route53::operation::change_resource_record_sets::ChangeResourceRecordSetsError;
+
+	match error.as_service_error() {
+		Some(ChangeResourceRecordSetsError::InvalidChangeBatch(batch)) => batch
+			.messages()
+			.iter()
+			.map(String::as_str)
+			.chain(batch.message())
+			.collect(),
+		_ => Vec::new(),
+	}
+}
+
 /// Whether a Route 53 error is "the set you asked me to create is already there".
-fn already_exists<E: std::fmt::Debug>(error: &E) -> bool {
-	let rendered = format!("{error:?}");
-	rendered.contains("InvalidChangeBatch") && rendered.contains("already exists")
+fn already_exists(error: &ChangeError) -> bool {
+	invalid_batch_messages(error)
+		.iter()
+		.any(|message| message.contains("already exists"))
 }
 
 fn sorted(values: &[String]) -> Vec<String> {
@@ -413,9 +436,10 @@ async fn held_values(
 }
 
 /// Whether a Route 53 error is "the thing you asked me to remove isn't here".
-fn is_absent<E: std::fmt::Debug>(error: &E) -> bool {
-	let rendered = format!("{error:?}");
-	rendered.contains("InvalidChangeBatch") && rendered.contains("not found")
+fn is_absent(error: &ChangeError) -> bool {
+	invalid_batch_messages(error)
+		.iter()
+		.any(|message| message.contains("not found"))
 }
 
 /// The most specific message an AWS SDK error carries, for an operator to read.
@@ -449,6 +473,55 @@ pub fn by_zone<'z>(
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use aws_sdk_route53::operation::change_resource_record_sets::ChangeResourceRecordSetsError;
+	use aws_smithy_mocks::{RuleMode, mock, mock_client};
+
+	/// The error Route 53 answers a change with when it refuses the batch for
+	/// the reason given.
+	async fn refused_batch(message: &'static str) -> ChangeError {
+		let refused =
+			mock!(aws_sdk_route53::Client::change_resource_record_sets).then_error(move || {
+				ChangeResourceRecordSetsError::InvalidChangeBatch(
+					aws_sdk_route53::types::error::InvalidChangeBatch::builder()
+						.messages(message)
+						.build(),
+				)
+			});
+		mock_client!(aws_sdk_route53, RuleMode::MatchAny, [&refused])
+			.change_resource_record_sets()
+			.hosted_zone_id("Z1")
+			.change_batch(
+				ChangeBatch::builder()
+					.set_changes(Some(Vec::new()))
+					.build()
+					.expect("batch"),
+			)
+			.send()
+			.await
+			.expect_err("refused")
+	}
+
+	/// A create refused because the set is there, and a delete refused because it
+	/// is not, are told apart by Route 53's own messages, and told from any other
+	/// refusal.
+	#[tokio::test]
+	async fn a_refused_batch_is_read_by_its_messages() {
+		let exists = refused_batch(
+			"Tried to create resource record set [name='a.tamanu.app.', type='A'] but it already exists",
+		)
+		.await;
+		assert!(already_exists(&exists) && !is_absent(&exists));
+
+		let absent = refused_batch(
+			"Tried to delete resource record set [name='a.tamanu.app.', type='A'] but it was not found",
+		)
+		.await;
+		assert!(is_absent(&absent) && !already_exists(&absent));
+
+		let other =
+			refused_batch("RRSet of type CNAME with DNS name a.tamanu.app. is not permitted").await;
+		assert!(!is_absent(&other) && !already_exists(&other));
+	}
 
 	fn zones() -> Vec<ManagedZone> {
 		ManagedZone::parse_list("tamanu.app=Z1, demo.tamanu.app=Z2", None).expect("zones")
