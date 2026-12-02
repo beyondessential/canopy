@@ -43,7 +43,7 @@ A principal is **matched** by its credentials. A tailnet grant **provisions**: w
   - On screen the column and field are "Condition". Don't call it a match.
 - **Suspending a grant** removes the roles it gave from every principal holding them through it.
 - **Sources are not always groups.** Sources are shown as the policy writes them, and may be a login, a group, `autogroup:member` or anything else. The policy is read today, but Tailscale may later deliver grants with each request, so nothing assumes groups.
-- **Uncovered values.** A key and value the policy carries that no grant's condition covers is listed, with Add grant beside it, which opens the modal with the condition filled in.
+- **Uncovered values.** A key and value the policy carries that no grant's condition covers is listed, with Add grant beside it, which opens the modal with the condition filled in. Keys Canopy reads for something else, such as `home` (a person's default page), are not grant conditions and are not listed.
 
 ## Where things sit
 
