@@ -439,7 +439,6 @@ page("h-suspend.html", "Principal incident-triage-bot: Suspend confirmation open
 # ---- h-roles -------------------------------------------------------------
 
 
-NEW_MACHINES = "given to new machines"
 
 
 def roles_table():
@@ -479,8 +478,8 @@ def roles_table():
         rr("deploy-automation", "1 direct", "Write Ansible variables and maintenance windows", "11 Oct 2026" + cap("edit Ansible variable"),
            suspended_beside("sofia.alvarez", "12 Oct 2026", "Deploys moved to Ansible runs"), "off"),
     ]
-    fleet = row(['<a class="mono" href="#">fleet-machine</a>' + cap(NEW_MACHINES),
-                 f"{FLEET_TOTAL} direct" + cap(f"in {FLEET_GROUPS} groups")
+    fleet = row(['<a class="mono" href="#">fleet-machine</a>',
+                 f"{FLEET_TOTAL} direct" + cap(f"given at enrolment, in {FLEET_GROUPS} groups")
                  + f'<div style="margin-top:4px">{show(FLEET_TOTAL)}</div>',
                  "Report status and vulnerabilities, read Ansible variables",
                  "1 minute ago" + cap("report status")], "held")
