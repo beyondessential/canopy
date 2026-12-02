@@ -18,7 +18,6 @@ members = [
 	"crates/relay-protocol",
 	"vendor/canopy-utoipa-axum",
 ]
-
 exclude = ["crates/canopy-api"]
 
 [workspace.dependencies]
