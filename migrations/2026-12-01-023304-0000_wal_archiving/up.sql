@@ -63,7 +63,9 @@ CREATE TABLE wal_archives (
 	analysis              JSONB,
 	UNIQUE (group_id, machine_id, system_identifier)
 );
-CREATE INDEX wal_archives_machine ON wal_archives (machine_id) WHERE current;
+-- Not partial on current: a status push reads and locks every archive the
+-- machine has, current or not, and the view lists them all.
+CREATE INDEX wal_archives_machine ON wal_archives (machine_id);
 
 -- An inspection's inventory of an archive, as contiguous runs of segments on
 -- one timeline. A gap is the space between two runs on a timeline.
