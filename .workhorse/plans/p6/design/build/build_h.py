@@ -30,9 +30,8 @@ tr.sect td{background:rgba(0,0,0,.03);padding-top:4px;padding-bottom:4px;font-si
 tr.sect td .cap{text-transform:none;letter-spacing:.03333em;font-weight:400;margin-left:8px}
 tr.held td{background:rgba(0,0,0,.02)}
 .chip.role{font-family:monospace;font-size:.75rem}
-.chip.role .sc{font-family:"Roboto","Helvetica","Arial",sans-serif;color:rgba(0,0,0,.6);margin-left:6px}
 .chip.role.x{background:rgba(0,0,0,.04);color:rgba(0,0,0,.38)}
-.chip.role.x .nm,.chip.role.x .sc{text-decoration:line-through;color:inherit}
+.chip.role.x .nm{text-decoration:line-through;color:inherit}
 .matrix th,.matrix td{padding:0 8px;height:32px}
 .matrix th{height:40px}
 .matrix td.noun{white-space:nowrap}
@@ -40,9 +39,6 @@ tr.held td{background:rgba(0,0,0,.02)}
 .matrix td.cell svg{width:20px;height:20px;vertical-align:middle}
 .matrix td.cell svg.on{fill:#ed6c02}
 .matrix td.cell svg.off{fill:rgba(0,0,0,.38)}
-.matrix td.scope{width:200px}
-.matrix td.scope .field{width:180px}
-.matrix td.scope .field .box{height:28px;font-size:.8125rem;padding:0 10px}
 .matrix tr.sect td{height:26px}
 .matrix tr.muted td.noun{color:rgba(0,0,0,.6)}
 .dialog ul{margin:8px 0 0;padding-left:20px;font-size:.875rem;line-height:1.7}
@@ -104,29 +100,12 @@ def page(name, title, selected, body, overlay=""):
 # ---- shared pieces -------------------------------------------------------
 
 
-# The scope a role's matrix rows carry, shown in its chip. One table, so a role's
-# chip reads the same on every page; roles scoped to all groups, or whose rows
-# carry different scopes, are left out.
-ROLE_SCOPES = {
-    "releaser": "bestool",
-    "relay": "syd-1",
-    "maintenance-planner": "harbour",
-    "restore-drill": "harbour",
-    "fleet-machine": "own group",
-    "dns-and-tls": "own group",
-    "sso-grafana": "grafana-sso",
-    "sso-backup-runner": "backup-sts",
-}
-
-
 def role(name, struck=False, locked=False):
-    scope = ROLE_SCOPES.get(name, "")
     cls = "chip role" + (" x" if struck else "")
     # A lock marks a role held through a tailnet grant: it is changed on the grant, not here.
     icon = svg("lock") if locked else ""
     title = ' title="Held through a tailnet grant"' if locked else ""
-    sc = f'<span class="sc">{scope}</span>' if scope else ""
-    return f'<span class="{cls}"{title}>{icon}<span class="nm">{name}</span>{sc}</span>'
+    return f'<span class="{cls}"{title}>{icon}<span class="nm">{name}</span></span>'
 
 
 def roles(*chips):
@@ -182,7 +161,6 @@ def field(label, value, width=None, ph=False, caret=False, mono=False, fw=False)
 
 FLEET_TOTAL = 412
 FLEET_GROUPS = 14
-HARBOUR_FLEET = 38
 # People holding only `everyone`, held back like the fleet. Nine people are listed,
 # so the tailnet has 37 person principals in all.
 PEOPLE_HELD = 28
@@ -478,24 +456,24 @@ def roles_table():
            "3 hours ago" + cap("edit project details")),
         rr("everyone", f"{PEOPLE_TOTAL} direct" + f'<div style="margin-top:4px">{show(PEOPLE_TOTAL)}</div>', "Read everything outside Access",
            "3 minutes ago" + cap("read status"), cap(NEW_PEOPLE)),
-        rr("releaser", "1 direct", "Read and publish versions and artifacts" + cap("bestool"),
+        rr("releaser", "1 direct", "Read and publish versions and artifacts",
            "2 hours ago" + cap("publish version 3.4.1")),
         rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas; "
            "request identity tokens for backup-sts", "1 hour ago" + cap("consume replica, harbour")),
-        rr("relay", "1 direct", "Connect cluster relay" + cap("syd-1"), "1 minute ago" + cap("connect cluster relay")),
+        rr("relay", "1 direct", "Connect cluster relay", "1 minute ago" + cap("connect cluster relay")),
         rr("triage", "3 direct" + cap("including 1 with its token revoked") + "<div>3 through tailnet grant oncall</div>",
            "Read and triage incidents, read vulnerabilities", "9 minutes ago" + cap("triage incident")),
         rr("notes", "1 direct", "Read and write notes", "8 minutes ago" + cap("write note")),
-        rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates" + cap("own group"),
+        rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates",
            "3 hours ago" + cap("manage TLS certificate")),
-        rr("sso-grafana", "2 direct", "Request identity tokens" + cap("grafana-sso"),
+        rr("sso-grafana", "2 direct", "Request identity tokens for grafana-sso",
            "14 minutes ago" + cap("request identity token")),
-        rr("maintenance-planner", "1 through tailnet grant harbour-maintenance", "Write maintenance windows" + cap("harbour"),
+        rr("maintenance-planner", "1 through tailnet grant harbour-maintenance", "Write maintenance windows",
            "2 days ago" + cap("declare maintenance, harbour")),
         rr("backup-verifier", "1 direct", "Read and report backups", "20 minutes ago" + cap("report backup verification")),
-        rr("restore-drill", "1 direct" + cap("until 25 Nov 2026"), "Read, consume and report restore replicas" + cap("harbour"),
+        rr("restore-drill", "1 direct" + cap("until 25 Nov 2026"), "Read and consume restore replicas",
            '<span class="sec2">never</span>'),
-        rr("sso-backup-runner", "1 direct" + cap("until 9 Jan 2027"), "Request identity tokens" + cap("backup-sts"),
+        rr("sso-backup-runner", "1 direct" + cap("until 9 Jan 2027"), "Request identity tokens for backup-sts",
            "9 minutes ago" + cap("request identity token")),
         rr("auditor", '<span class="sec2">none</span>', "Read audit log, roles and principals", '<span class="sec2">never</span>'),
         rr("deploy-automation", "1 direct", "Write Ansible variables and maintenance windows", "11 Oct 2026" + cap("edit Ansible variable"),
@@ -504,7 +482,7 @@ def roles_table():
     fleet = row(['<a class="mono" href="#">fleet-machine</a>' + cap(NEW_MACHINES),
                  f"{FLEET_TOTAL} direct" + cap(f"in {FLEET_GROUPS} groups")
                  + f'<div style="margin-top:4px">{show(FLEET_TOTAL)}</div>',
-                 "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
+                 "Report status and vulnerabilities, read Ansible variables",
                  "1 minute ago" + cap("report status")], "held")
     return f"<table>{head}<tbody>{''.join(R)}{fleet}</tbody></table>"
 
@@ -525,47 +503,48 @@ page("h-roles.html", "Roles list", "Roles",
 # ---- h-role (restore-consumer) -----------------------------------------------
 
 VERBS = ["Read", "Write", "Manage", "Triage", "Publish", "Consume", "Report", "Request", "Connect", "Sign in"]
-# noun: (accepted verbs, scopes offered or None, checked verbs, scope shown)
+# noun: (accepted verbs, checked verbs)
 NOUNS = [
     ("Fleet", None),
-    ("Groups", ("Read Write Manage", "group", "", "")),
-    ("Projects", ("Read Write", "group", "", "")),
-    ("Tamanu", ("Sign_in", "group, environment", "", "")),
-    ("Machines", ("Read Write Manage", "group, environment, machine", "", "")),
-    ("Applications", ("Read Write Manage", "group, environment, application", "", "")),
-    ("Status", ("Read Report", "group, environment, machine", "", "")),
-    ("Maintenance windows", ("Read Write", "group, environment", "", "")),
-    ("Ansible variables", ("Read Write", "group", "", "")),
-    ("Cluster relay", ("Connect", "cluster", "", "")),
+    ("Groups", ("Read Write Manage", "")),
+    ("Projects", ("Read Write", "")),
+    ("Tamanu", ("Sign_in", "")),
+    ("Machines", ("Read Write Manage", "")),
+    ("Applications", ("Read Write Manage", "")),
+    ("Status", ("Read Report", "")),
+    ("Maintenance windows", ("Read Write", "")),
+    ("Ansible variables", ("Read Write", "")),
+    ("Cluster relay", ("Connect", "")),
     ("Names and certificates", None),
-    ("DNS names", ("Read Manage", "group, environment, application", "", "")),
-    ("TLS certificates", ("Read Manage", "group, environment, application", "", "")),
+    ("DNS names", ("Read Manage", "")),
+    ("TLS certificates", ("Read Manage", "")),
     ("Backups", None),
-    ("Backups", ("Read Write Report", "group", "Read", "All groups")),
-    ("Restore replicas", ("Read Consume Report", "group", "Read Consume Report", "All groups")),
+    ("Backups", ("Read Write Report", "Read")),
+    ("Restore replicas", ("Read Consume Report", "Read Consume Report")),
     ("Releases", None),
-    ("Versions", ("Read Publish", "software", "", "")),
-    ("Artifacts", ("Read Publish", "software", "", "")),
+    ("Versions", ("Read Publish", "")),
+    ("Artifacts", ("Read Publish", "")),
     ("Monitoring", None),
-    ("Incidents", ("Read Write Triage", "group, environment", "", "")),
-    ("Vulnerabilities", ("Read Write Report", "group", "", "")),
-    ("Notes", ("Read Write", "group", "", "")),
+    ("Incidents", ("Read Write Triage", "")),
+    ("Vulnerabilities", ("Read Write Report", "")),
+    ("Notes", ("Read Write", "")),
     ("Access", None),
-    ("Roles", ("Read Manage", None, "", "")),
-    ("Principals", ("Read Manage", None, "", "")),
-    ("Audit log", ("Read", None, "", "")),
-    ("Identity tokens", ("Request", "relying party", "Request", "backup-sts")),
+    ("Roles", ("Read Manage", "")),
+    ("Principals", ("Read Manage", "")),
+    ("Audit log", ("Read", "")),
+    ("Identity tokens for backup-sts", ("Request", "Request")),
+    ("Identity tokens for grafana-sso", ("Request", "")),
 ]
 
 
 def matrix():
-    head = '<thead><tr><th>Noun</th>' + "".join(f'<th class="verb">{v}</th>' for v in VERBS) + '<th style="width:200px">Scope</th></tr></thead>'
+    head = '<thead><tr><th>Noun</th>' + "".join(f'<th class="verb">{v}</th>' for v in VERBS) + '</tr></thead>'
     rows = []
     for noun, spec in NOUNS:
         if spec is None:
-            rows.append(f'<tr class="sect"><td colspan="{len(VERBS) + 2}">{noun}</td></tr>')
+            rows.append(f'<tr class="sect"><td colspan="{len(VERBS) + 1}">{noun}</td></tr>')
             continue
-        accepted, scopes, checked, scope = spec
+        accepted, checked = spec
         cells = ""
         for v in VERBS:
             if v.replace(" ", "_") not in accepted.split():
@@ -574,9 +553,8 @@ def matrix():
                 cells += f'<td class="cell">{svg("cbon", "on")}</td>'
             else:
                 cells += f'<td class="cell">{svg("cboff", "off")}</td>'
-        sc = field("", scope, caret=True).replace("<label></label>", "") if checked else ""
         cls = "" if checked else ' class="muted"'
-        rows.append(f'<tr{cls}><td class="noun">{noun}</td>{cells}<td class="scope">{sc}</td></tr>')
+        rows.append(f'<tr{cls}><td class="noun">{noun}</td>{cells}</tr>')
     return f'<table class="matrix">{head}<tbody>{"".join(rows)}</tbody></table>'
 
 
@@ -608,9 +586,9 @@ page("h-role.html", "Role restore-consumer: permissions and members", "Roles", r
 def query_permissions():
     def sel(value):
         return f'<span class="sel">{value}{svg("caret")}</span>'
-    q = f'<p class="q">Who can {sel("consume")} {sel("restore replicas")} in {sel("group harbour")}?</p>'
+    q = f'<p class="q">Who can {sel("consume")} {sel("restore replicas")}?</p>'
     head = ('<thead><tr><th style="width:280px">Principal</th><th style="width:240px">Role</th><th>Held</th>'
-            '<th style="width:170px">Scope</th><th class="r" style="width:170px">Last did this</th></tr></thead>')
+            '<th class="r" style="width:170px">Last did this</th></tr></thead>')
 
     def ans(cells, cls=""):
         c = f' class="{cls}"' if cls else ""
@@ -619,29 +597,28 @@ def query_permissions():
     never = '<span class="sec2">never</span>'
     R = [
         ans([name_cell("restore-operators", "Service, Tailnet tag"), roles(role("restore-consumer")),
-             "Direct", "all groups", "1 hour ago"]),
+             "Direct", "1 hour ago"]),
         ans([name_cell("jonas.keller@example.org", "Person, Tailnet login"), roles(role("restore-drill")),
-             "Direct" + cap("until 25 Nov 2026"), "harbour", never]),
-        ans([name_cell("mei.tanaka@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
-        ans([name_cell("sofia.alvarez@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
+             "Direct" + cap("until 25 Nov 2026"), never]),
+        ans([name_cell("mei.tanaka@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", never]),
+        ans([name_cell("sofia.alvarez@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", never]),
         ans([name_cell("rahul.verma@example.org", "Person, Tailnet login"), roles(role("admin", locked=True)),
-             grant_held("admin"), "all groups", never]),
+             grant_held("admin"), never]),
         ans([name_cell("tomas.wiremu@example.org", "Person, Tailnet login") + f'<div style="margin-top:4px">{TOMAS_SUSPENDED}</div>',
-             roles(role("admin", struck=True, locked=True)), grant_held("admin"), '<span class="sec2">none</span>', never], "off"),
+             roles(role("admin", struck=True, locked=True)), grant_held("admin"), never], "off"),
     ]
     people = held_row(people_count(PEOPLE_HELD),
-                      [roles(EVERYONE), "Direct", '<span class="sec2">none</span>' + cap("everyone does not hold consume"), never],
+                      [roles(EVERYONE), "Direct", never],
                       PEOPLE_HELD)
-    fleet = held_row(fleet_count(HARBOUR_FLEET, "harbour"),
-                     [roles(role("fleet-machine")), "Direct",
-                      '<span class="sec2">none</span>' + cap("fleet-machine does not hold consume"), never], HARBOUR_FLEET)
+    fleet = held_row(fleet_count(FLEET_TOTAL, f"{FLEET_GROUPS} groups"),
+                     [roles(role("fleet-machine")), "Direct", never], FLEET_TOTAL)
     answer = f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
     return ("<div>" + header("Query permissions") + q + "</div><div>"
-            + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas in group harbour</p>'
+            + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas</p>'
             + answer + "</div>")
 
 
-page("h-query-permissions.html", "Query permissions: who can consume restore replicas in group harbour", "Principals",
+page("h-query-permissions.html", "Query permissions: who can consume restore replicas", "Principals",
      f'<div><span class="crumb">{svg("back")}Principals</span></div>' + query_permissions())
 
 
@@ -742,7 +719,6 @@ page("h-grants.html", "Tailnet grants, with one suspended and two uncovered valu
 
 
 def grant_role_row(name):
-    # A grant gives a role whole: the chip's scope is the role's own, set on its rows.
     return ('<div class="rolerow">'
             + field("Role", role(name), 280, caret=True)
             + f'<span class="iconbtn" style="margin-top:2px">{svg("del")}</span></div>')
@@ -782,7 +758,7 @@ SELF_LOSS = [
 
 SELF_CONFIRM = (
     '<div class="backdrop" style="background:rgba(0,0,0,.3)"><div class="dialog"><h2>Lose these permissions?</h2>'
-    '<div class="content"><p class="d-text">Saving takes these away from you, in all groups:</p>'
+    '<div class="content"><p class="d-text">Saving takes these away from you:</p>'
     '<ul>' + "".join(f"<li>{x}</li>" for x in SELF_LOSS) + '</ul>'
     '</div><div class="actions"><span class="btn">Cancel</span>'
     '<span class="btn c" style="background:#d32f2f">Save and lose access</span></div></div></div>'
