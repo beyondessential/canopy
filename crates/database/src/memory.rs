@@ -366,7 +366,7 @@ async fn presented_of_filed(
 	use crate::schema::applications;
 	use commons_types::namespace::Namespace;
 
-	let names: Vec<&str> = filed.iter().map(|(_, name, _, _)| name.as_str()).collect();
+	let names: BTreeSet<&str> = filed.iter().map(|(_, name, _, _)| name.as_str()).collect();
 	let entries: Vec<(String, String, Option<String>, Option<String>)> = check_policies::table
 		.filter(check_policies::check_name.eq_any(&names))
 		.select((
@@ -378,7 +378,7 @@ async fn presented_of_filed(
 		.load(conn)
 		.await
 		.map_err(AppError::from)?;
-	let application_ids: Vec<Uuid> = filed.iter().filter_map(|(_, _, app, _)| *app).collect();
+	let application_ids: BTreeSet<Uuid> = filed.iter().filter_map(|(_, _, app, _)| *app).collect();
 	let application_types: HashMap<Uuid, String> = applications::table
 		.filter(applications::id.eq_any(&application_ids))
 		.select((applications::id, applications::type_))
