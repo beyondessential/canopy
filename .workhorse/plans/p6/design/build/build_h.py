@@ -668,6 +668,17 @@ GRANT_CONDITIONS = {
 }
 
 
+# What each grant's condition matches: its sources as the policy writes them, and
+# how many principals hold roles through it. The table and the edit dialog both read this.
+GRANT_REACH = {
+    "admin": (["group:canopy-admins"], 2),
+    "pm": (["priya.nair@example.org"], 1),
+    "oncall": (["group:oncall"], 3),
+    "harbour-maintenance": (["group:harbour-ops"], 1),
+    "incident-watch": (["autogroup:member"], 0),
+}
+
+
 def condition(key, op, value):
     sym = "=" if op == "equals" else "contains"
     return f'<span class="mono">{key}</span> {sym} <span class="mono">{value}</span>'
@@ -678,16 +689,18 @@ def grants_table():
             '<th style="width:230px">Roles given</th><th style="width:180px">Principals</th>'
             '<th style="width:120px">Last used</th><th class="r" style="width:70px"></th></tr></thead>')
 
-    def gr(name, srcs, chips, n, note, last, suspended=()):
+    def gr(name, chips, note, last, suspended=()):
+        srcs, n = GRANT_REACH[name]
+        n = 0 if suspended else n
         k = f'<span class="mono">{name}</span>' + (suspended_beside(*suspended) if suspended else "")
         return row([k, condition(*GRANT_CONDITIONS[name]), sources(*srcs), roles(*chips), holders(n, note), last,
                     actions("Edit")], "off" if suspended else "")
     R = [
-        gr("admin", ["group:canopy-admins"], [role("admin")], 2, "including 1 suspended", "1 hour ago"),
-        gr("pm", ["priya.nair@example.org"], [role("pm")], 1, "", "3 hours ago"),
-        gr("oncall", ["group:oncall"], [role("triage")], 3, "", "2 days ago"),
-        gr("harbour-maintenance", ["group:harbour-ops"], [role("maintenance-planner")], 1, "", "2 days ago"),
-        gr("incident-watch", ["autogroup:member"], [role("triage", struck=True)], 0, f"{PEOPLE_TOTAL} people if resumed", "20 Oct 2026",
+        gr("admin", [role("admin")], "including 1 suspended", "1 hour ago"),
+        gr("pm", [role("pm")], "", "3 hours ago"),
+        gr("oncall", [role("triage")], "", "2 days ago"),
+        gr("harbour-maintenance", [role("maintenance-planner")], "", "2 days ago"),
+        gr("incident-watch", [role("triage", struck=True)], f"{PEOPLE_TOTAL} people if resumed", "20 Oct 2026",
            ("sofia.alvarez", "21 Oct 2026")),
     ]
     return f'<table class="top">{head}<tbody>{"".join(R)}</tbody></table>'
@@ -727,6 +740,9 @@ def grant_edit(name, rows):
     cond = ('<div class="cap" style="margin:16px 0 0">Condition</div><div class="rolerow" style="margin-top:4px">'
             + field("Key", key, 190, mono=True) + field("Operator", "=" if op == "equals" else op, 150, caret=True)
             + field("Value", value, 190, mono=True) + "</div>")
+    srcs, n = GRANT_REACH[name]
+    cond += (f'<div class="cap" style="margin-top:4px">Matches <span class="mono">{", ".join(srcs)}</span>, '
+             f'{n} principal{"" if n == 1 else "s"} today</div>')
     return ('<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
             + field("Name", name, mono=True, fw=True) + cond
             + '<div class="cap" style="margin:16px 0 0">Roles</div>' + rows
