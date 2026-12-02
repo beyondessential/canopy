@@ -15,18 +15,23 @@ trap 'rm -f "$targets"' EXIT
 paths=(crates private-web/src private-web/e2e migrations)
 includes=(--include='*.rs' --include='*.ts' --include='*.tsx' --include='*.sh' --include='*.sql')
 excludes=(--exclude-dir=target --exclude-dir=node_modules --exclude-dir=dist)
+citation='spec: [A-Z][A-Z0-9]+(#[a-z0-9_-]+)?(, [A-Z][A-Z0-9]+(#[a-z0-9_-]+)?)*'
 
-violations=()
-while IFS= read -r hit; do
-	file="${hit%%:*}"
-	rest="${hit#*:}"
-	line="${rest%%:*}"
-	text="${rest#*:}"
-	while IFS= read -r cite; do
-		grep -qxF -- "$cite" "$targets" || violations+=("$file:$line: $cite")
-	done < <(grep -oE 'spec: [A-Z][A-Z0-9]+(#[a-z0-9_-]+)?(, [A-Z][A-Z0-9]+(#[a-z0-9_-]+)?)*' <<<"$text" |
-		sed -E 's/^spec: //' | tr ',' '\n' | sed -E 's/^ +//')
-done < <(grep -rnE "${includes[@]}" "${excludes[@]}" 'spec: [A-Z][A-Z0-9]+' "${paths[@]}" || true)
+# One pass: each hit is `file:line:spec: A, B#slug`, split into its citations
+# and looked up in the targets.
+mapfile -t violations < <(
+	{ grep -rnoE "${includes[@]}" "${excludes[@]}" "$citation" "${paths[@]}" || true; } |
+		awk -v targets="$targets" '
+			BEGIN { while ((getline t < targets) > 0) known[t] = 1 }
+			{
+				split($0, part, ":")
+				where = part[1] ":" part[2]
+				cites = substr($0, length(where) + 2)
+				sub(/^spec: /, "", cites)
+				n = split(cites, cite, /, /)
+				for (i = 1; i <= n; i++) if (!(cite[i] in known)) print where ": " cite[i]
+			}'
+)
 
 if ((${#violations[@]})); then
 	echo "error: spec citations that resolve to no spec or heading:" >&2
