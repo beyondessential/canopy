@@ -288,7 +288,7 @@ async fn a_record_set_canopy_did_not_publish_is_not_replaced() {
 	TestDb::run(async |mut conn, url| {
 		let pool = database::init_to(&url);
 		let dns = DnsProvider::fake();
-		dns.hold_foreign("a.fiji.tamanu.app", RecordKind::A);
+		dns.hold_foreign("a.fiji.tamanu.app", RecordKind::A, &["198.51.100.7"]);
 		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
 		ApplicationName::register(&mut conn, server, "a.fiji.tamanu.app", &[addr("192.0.2.1")])
 			.await
@@ -311,11 +311,43 @@ async fn a_record_set_canopy_did_not_publish_is_not_replaced() {
 		assert!(
 			row.last_error
 				.as_deref()
-				.is_some_and(|e| e.contains("already exists")),
-			"got {:?}",
+				.is_some_and(|e| e.contains("was not published by Canopy")
+					&& e.contains("remove it in the zone")),
+			"the error says the set is not Canopy's and what clears it, but said {:?}",
 			row.last_error
 		);
 		assert!(row.published().is_empty());
+	})
+	.await;
+}
+
+/// A set already holding exactly what Canopy wants is Canopy's own earlier
+/// write whose recording was lost, so the publish succeeds and the name is
+/// recorded as published rather than retrying for good.
+// spec: ADR#registering
+#[tokio::test(flavor = "multi_thread")]
+async fn a_set_already_holding_what_canopy_wants_is_taken_as_published() {
+	TestDb::run(async |mut conn, url| {
+		let pool = database::init_to(&url);
+		let dns = DnsProvider::fake();
+		dns.hold_foreign("a.fiji.tamanu.app", RecordKind::A, &["192.0.2.1"]);
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		ApplicationName::register(&mut conn, server, "a.fiji.tamanu.app", &[addr("192.0.2.1")])
+			.await
+			.expect("register");
+
+		assert_eq!(
+			reconcile_addresses(&pool, &dns, &zones())
+				.await
+				.expect("reconcile"),
+			1
+		);
+		let row = ApplicationName::for_name(&mut conn, "a.fiji.tamanu.app")
+			.await
+			.expect("read")
+			.expect("present");
+		assert_eq!(row.last_error, None);
+		assert_eq!(row.published(), vec![addr("192.0.2.1")]);
 	})
 	.await;
 }

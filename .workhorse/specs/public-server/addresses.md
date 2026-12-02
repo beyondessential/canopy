@@ -52,6 +52,10 @@ Canopy MUST retry publishing a DNS name's registered addresses until the managed
 While the last attempt to publish a DNS name's addresses has failed and the zone does not hold them, Canopy MUST file the check `dns-records` under the `canopy` check source against the application that holds the DNS name (see [CHK](../monitoring/checks.md)).
 The check MUST be graded failed, MUST name each such DNS name with the error, and MUST pass once every DNS name of the application is published.
 The check MUST ship with a ceiling of failed and MUST NOT escalate by default.
+Where the attempt failed because the zone holds a record set at the DNS name that Canopy did not publish, the error MUST say so and MUST say that removing that record set in the zone is what lets Canopy publish.
+
+> [!NOTE]
+> Nothing Canopy does clears a record set someone else made, so an error reading as a transient fault would have the name fail on every retry with no one knowing to act.
 Canopy MUST NOT file the check for an archived application.
 
 ## Presentation

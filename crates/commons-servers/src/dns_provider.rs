@@ -133,9 +133,10 @@ pub struct FakeDns {
 	pub changes: Vec<RecordChange>,
 	/// When set, every write fails with this message.
 	pub fail_with: Option<String>,
-	/// The record sets the zone holds, by name and kind, so a create where one
-	/// is already held fails as it does in Route 53.
-	pub held: std::collections::HashSet<(String, RecordKind)>,
+	/// The values the zone holds at each name and kind, so a create where a set
+	/// is already held is answered as Route 53 answers it: taken as Canopy's
+	/// own where the values are the same, refused where they differ.
+	pub held: HashMap<(String, RecordKind), Vec<String>>,
 }
 
 impl std::fmt::Debug for DnsProvider {
@@ -179,14 +180,14 @@ impl DnsProvider {
 	}
 
 	/// Put a record set Canopy did not write into a [`DnsProvider::Fake`]'s
-	/// zone, as one an operator made by hand. No effect on the AWS provider.
-	pub fn hold_foreign(&self, name: &str, kind: RecordKind) {
+	/// zone, holding `values` at the name and kind, as one an operator made by
+	/// hand. No effect on the AWS provider.
+	pub fn hold_foreign(&self, name: &str, kind: RecordKind, values: &[&str]) {
 		if let Self::Fake(state) = self {
-			state
-				.lock()
-				.expect("fake dns lock")
-				.held
-				.insert((name.to_owned(), kind));
+			state.lock().expect("fake dns lock").held.insert(
+				(name.to_owned(), kind),
+				sorted(&values.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>()),
+			);
 		}
 	}
 
@@ -241,20 +242,23 @@ impl DnsProvider {
 						}
 					}
 					ChangeAction::Create => {
-						if !state.held.insert(key) {
-							return Err(AppError::Upstream(format!(
-								"fake dns: a {} record set already exists at {}",
-								set.kind.as_str(),
-								set.name
-							)));
+						if let Some(held) = state.held.get(&key) {
+							// Already holding exactly these values: Canopy's own
+							// earlier write, so the zone is as asked and nothing
+							// is written.
+							if *held == sorted(&set.values) {
+								return Ok(());
+							}
+							return Err(foreign_set(zone, set));
 						}
+						state.held.insert(key, sorted(&set.values));
 						RecordChange::Create {
 							zone: zone.apex.clone(),
 							set: set.clone(),
 						}
 					}
 					_ => {
-						state.held.insert(key);
+						state.held.insert(key, sorted(&set.values));
 						RecordChange::Upsert {
 							zone: zone.apex.clone(),
 							set: set.clone(),
@@ -309,14 +313,16 @@ impl DnsProvider {
 					// asked for, so it isn't a failure.
 					Err(e) if is_absent(&e) => Ok(()),
 					// A set already there with exactly these values is Canopy's
-					// own earlier write; any other is not Canopy's to replace.
-					Err(e)
-						if action == ChangeAction::Create
-							&& already_exists(&e)
-							&& held_values(&client, zone, set).await?.as_deref()
-								== Some(sorted(&set.values).as_slice()) =>
-					{
-						Ok(())
+					// own earlier write; any other is not Canopy's to replace,
+					// and only a person can clear it.
+					Err(e) if action == ChangeAction::Create && already_exists(&e) => {
+						if held_values(&client, zone, set).await?.as_deref()
+							== Some(sorted(&set.values).as_slice())
+						{
+							Ok(())
+						} else {
+							Err(foreign_set(zone, set))
+						}
 					}
 					Err(e) => Err(AppError::Upstream(format!(
 						"route53 could not change {} {} in zone {}: {}",
@@ -383,6 +389,24 @@ fn already_exists(error: &ChangeError) -> bool {
 	invalid_batch_messages(error)
 		.iter()
 		.any(|message| message.contains("already exists"))
+}
+
+/// The refusal to publish where the zone already holds a set Canopy did not
+/// publish.
+///
+/// It names what is in the way and what clears it: nothing Canopy does resolves
+/// this, so a message reading as a transient fault would leave the name failing
+/// on every tick with no one knowing to act.
+// spec: ADR#registering
+fn foreign_set(zone: &ManagedZone, set: &RecordSet) -> AppError {
+	AppError::Conflict(format!(
+		"a {} record set already exists at {} in zone {} and was not published by Canopy, \
+		 so Canopy will not replace it: remove it in the zone to publish {}",
+		set.kind.as_str(),
+		set.name,
+		zone.apex,
+		set.values.join(", "),
+	))
 }
 
 fn sorted(values: &[String]) -> Vec<String> {
