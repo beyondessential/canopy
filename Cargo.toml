@@ -86,7 +86,6 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 1
 
-# compile build scripts and macros quickly
 [profile.dev.build-override]
 opt-level = 0
 codegen-units = 1024
