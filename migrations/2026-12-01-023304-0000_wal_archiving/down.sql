@@ -1,3 +1,4 @@
+DROP INDEX backup_runs_group_snapshot;
 ALTER TABLE backup_repo_observed_snapshots
 	DROP COLUMN system_identifier,
 	DROP COLUMN wal_timeline,

@@ -123,3 +123,8 @@ ALTER TABLE backup_repo_observed_snapshots
 	ADD COLUMN wal_timeline      BIGINT,
 	ADD COLUMN wal_start         TEXT,
 	ADD COLUMN wal_segment_size  BIGINT;
+
+-- An archive's base backups take each snapshot's moment from the earliest run
+-- in the group that reported it, looked up per snapshot on every inspection.
+CREATE INDEX backup_runs_group_snapshot
+	ON backup_runs (group_id, snapshot_id, reported_at);
