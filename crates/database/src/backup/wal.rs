@@ -1036,8 +1036,14 @@ pub fn analyse(
 		position: WalPosition(n * size.bytes()),
 	};
 	let history_for_target = history.filter(|h| h.timeline() == target);
+	// One attempt per timeline, from the oldest segment held on it. A timeline
+	// off the path to the latest one is off it for every segment on it, so
+	// trying each segment in turn would walk the whole listing once per
+	// segment for an archive whose latest timeline has no history file.
+	let mut tried = HashSet::new();
 	let archive = held
 		.iter()
+		.filter(|(_, segment, _)| tried.insert(segment.timeline))
 		.find_map(|(n, segment, _)| {
 			reachability(
 				listing,
