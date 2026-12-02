@@ -692,7 +692,7 @@ def grants_table():
     def gr(name, chips, note, last, suspended=()):
         srcs, n = GRANT_REACH[name]
         n = 0 if suspended else n
-        k = f'<span class="mono">{name}</span>' + (suspended_beside(*suspended) if suspended else "")
+        k = f'<span class="sub2">{name}</span>' + (suspended_beside(*suspended) if suspended else "")
         return row([k, condition(*GRANT_CONDITIONS[name]), sources(*srcs), roles(*chips), holders(n, note), last,
                     actions("Edit")], "off" if suspended else "")
     R = [
@@ -744,7 +744,7 @@ def grant_edit(name, rows):
     cond += (f'<div class="cap" style="margin-top:4px">Matches <span class="mono">{", ".join(srcs)}</span>, '
              f'{n} principal{"" if n == 1 else "s"} today</div>')
     return ('<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
-            + field("Name", name, mono=True, fw=True) + cond
+            + field("Name", name, fw=True) + cond
             + '<div class="cap" style="margin:16px 0 0">Roles</div>' + rows
             + '<div style="margin-top:12px"><span class="btn o s">Add role</span></div>'
             '</div><div class="actions"><span class="btn oe">Delete</span><span class="btn oe">Suspend</span><span class="grow"></span>'
