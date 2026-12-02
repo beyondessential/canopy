@@ -83,7 +83,7 @@ pub(crate) async fn log(conn: &mut AsyncPgConnection, action: &str) -> Vec<Entry
 	.unwrap()
 }
 
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 #[tokio::test(flavor = "multi_thread")]
 async fn the_list_names_each_levels_entries_and_the_sources_the_policy_grants_it_to() {
 	trust_headers();
@@ -165,7 +165,7 @@ async fn the_list_names_each_levels_entries_and_the_sources_the_policy_grants_it
 	.await;
 }
 
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_tailnet_api_the_list_says_canopy_is_not_configured_to_read_the_policy() {
 	trust_headers();
@@ -187,7 +187,7 @@ async fn without_a_tailnet_api_the_list_says_canopy_is_not_configured_to_read_th
 	.await;
 }
 
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 #[tokio::test(flavor = "multi_thread")]
 async fn an_admin_adds_and_removes_a_login_in_danger_mode_and_each_is_audited() {
 	trust_headers();
@@ -265,7 +265,7 @@ async fn an_admin_adds_and_removes_a_login_in_danger_mode_and_each_is_audited() 
 	.await;
 }
 
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 #[tokio::test(flavor = "multi_thread")]
 async fn only_an_administrator_reads_or_edits_the_lists() {
 	trust_headers();

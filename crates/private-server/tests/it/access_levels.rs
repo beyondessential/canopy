@@ -90,8 +90,8 @@ async fn add(conn: &mut AsyncPgConnection, level: ListLevel, login: &str) {
 		.expect("add to list");
 }
 
-// spec: ADM#sources-of-a-level
-// spec: ADM#reporting-a-level-to-a-caller
+// spec: ACCGRT#resolving-policy-sources
+// spec: ACC#reporting-permissions-to-a-caller
 #[tokio::test(flavor = "multi_thread")]
 async fn a_listed_login_holds_its_lists_level_and_anyone_else_holds_all() {
 	trust_headers();
@@ -121,8 +121,8 @@ async fn a_listed_login_holds_its_lists_level_and_anyone_else_holds_all() {
 	.await;
 }
 
-// spec: ADM#the-canopy-grant
-// spec: ADM#resolving-grant-sources
+// spec: ACCGRT#canopy-capability-value
+// spec: ACCGRT#resolving-policy-sources
 #[tokio::test(flavor = "multi_thread")]
 async fn the_policy_confers_levels_alongside_the_lists() {
 	trust_headers();
@@ -170,7 +170,7 @@ async fn the_policy_confers_levels_alongside_the_lists() {
 	.await;
 }
 
-// spec: ADM#resolving-grant-sources
+// spec: ACCGRT#resolving-policy-sources
 #[tokio::test(flavor = "multi_thread")]
 async fn a_grant_to_star_gives_its_level_to_every_tailnet_user() {
 	trust_headers();
@@ -189,7 +189,7 @@ async fn a_grant_to_star_gives_its_level_to_every_tailnet_user() {
 	.await;
 }
 
-// spec: ADM#freshness-and-availability
+// spec: ACCGRT#the-tailnet-policy
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unreadable_policy_withdraws_no_level() {
 	trust_headers();
@@ -216,7 +216,7 @@ async fn an_unreadable_policy_withdraws_no_level() {
 	.await;
 }
 
-// spec: ADM#freshness-and-availability
+// spec: ACCGRT#the-tailnet-policy
 #[tokio::test(flavor = "multi_thread")]
 async fn taking_a_level_takes_effect_on_the_next_request() {
 	trust_headers();

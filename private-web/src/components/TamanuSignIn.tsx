@@ -26,7 +26,7 @@ function devMode(): boolean {
 /// be issued in a browser set for testing. The projects view and an
 /// application's page are read by every level, but only a PM can be issued a
 /// token, so below that the control is left out rather than refused on click.
-/// spec: ADM, TSI#sign-in-offer
+/// spec: ACC#reporting-permissions-to-a-caller, TSI#sign-in-offer
 export function useShownOffer(): (offer: SignInOffer | null | undefined) => boolean {
 	const level = useAccessLevel();
 	const atLevel = level === "pm" || level === "admin";

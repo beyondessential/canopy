@@ -770,7 +770,7 @@ mod tests {
 		)));
 	}
 
-	// spec: ADM#freshness-and-availability
+	// spec: ACCGRT#the-tailnet-policy
 	#[tokio::test]
 	async fn a_failed_policy_read_keeps_the_last_good_one() {
 		let dir = TailnetDirectory::for_test_with_policy(

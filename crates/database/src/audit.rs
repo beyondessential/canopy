@@ -981,14 +981,14 @@ actions! {
 	}
 
 	/// A login was put on a level's list.
-	// spec: ADM#the-permissions-page
+	// spec: ACC#principals-list
 	AccessListEntryAdded = "access_list_entry_added", "Add to access list", retention = Year {
 		records { }
 		detail { level: crate::access_lists::ListLevel, login: String }
 	}
 
 	/// A login was taken off a level's list.
-	// spec: ADM#the-permissions-page
+	// spec: ACC#principals-list
 	AccessListEntryRemoved = "access_list_entry_removed", "Remove from access list", retention = Year {
 		records { }
 		detail { level: crate::access_lists::ListLevel, login: String }

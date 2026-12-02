@@ -1054,7 +1054,7 @@ async fn a_schema_build_alone_does_not_test_the_plan() {
 }
 
 /// Every operator reads the fleet's plans; only an administrator changes them.
-// spec: ADM#the-levels
+// spec: ACCROL#roles
 #[tokio::test(flavor = "multi_thread")]
 async fn every_operator_reads_the_plans() {
 	crate::access_levels::trust_headers();

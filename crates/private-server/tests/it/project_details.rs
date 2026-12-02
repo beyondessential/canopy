@@ -168,7 +168,7 @@ async fn a_pm_edits_any_group_and_each_change_is_audited_before_and_after() {
 }
 
 // spec: GRP#project-details
-// spec: ADM#the-levels
+// spec: ACCROL#roles
 #[tokio::test(flavor = "multi_thread")]
 async fn an_all_level_caller_is_refused_and_a_pm_cannot_use_the_groups_own_edit() {
 	trust_headers();
@@ -220,7 +220,7 @@ async fn an_all_level_caller_is_refused_and_a_pm_cannot_use_the_groups_own_edit(
 	.await;
 }
 
-// spec: ADM#sources-of-a-level
+// spec: ACCGRT#resolving-policy-sources
 #[tokio::test(flavor = "multi_thread")]
 async fn removing_someone_from_the_pm_list_refuses_their_next_project_details_edit() {
 	trust_headers();

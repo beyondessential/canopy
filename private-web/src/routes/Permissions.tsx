@@ -41,7 +41,7 @@ const mono = { fontFamily: "monospace" } as const;
 const cellSx = { py: 1.5, verticalAlign: "top" } as const;
 
 /** The levels, who holds each and how, and how to grant one on the tailnet.
- * Only an administrator sees it. spec: ADM */
+ * Only an administrator sees it. spec: ACC#principals-list */
 export default function Permissions() {
 	usePageTitle("Permissions");
 	const { resolved, isAdmin } = useAdminStatus();

@@ -117,7 +117,7 @@ pub fn normalise_login(login: &str) -> String {
 /// Whether `login` is shaped as a tailnet login or an email address: one `@`
 /// with text either side, and nothing a login never carries (whitespace, angle
 /// brackets). Anything else could never match a caller's identity.
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 // spec: GRP#project-details
 pub fn is_login_shaped(login: &str) -> bool {
 	match login.split_once('@') {

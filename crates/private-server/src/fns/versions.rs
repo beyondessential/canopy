@@ -462,7 +462,7 @@ pub async fn get_version_artifacts(
 	// Every group's artifacts, digests and group names, which ART discloses to
 	// an operator and to nobody else. The tagged-device layer above only turns
 	// away a caller that both carries no identity and comes from the tailnet.
-	// spec: ART#caller-scope, ADM
+	// spec: ART#caller-scope, ACC#requests
 	_user: TailscaleUser,
 	Json(args): Json<VersionStringArgs>,
 ) -> Result<Json<Vec<ArtifactData>>> {

@@ -1,4 +1,4 @@
-// The permissions page. spec: ADM "The permissions page"
+// The permissions page. spec: ACC#principals-list
 
 import type { Page } from "@playwright/test";
 import { sidebar, sidebarLink } from "./nav";

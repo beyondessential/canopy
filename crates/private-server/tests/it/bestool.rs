@@ -80,7 +80,7 @@ mod levels {
 		json!({ "name": "count-users", "sql": "select count(*) from users" })
 	}
 
-	// spec: ADM#the-levels
+	// spec: ACCROL#roles
 	#[tokio::test(flavor = "multi_thread")]
 	async fn an_operator_reads_snippets_but_only_an_admin_saves_or_deletes_one() {
 		trust_headers();
@@ -161,7 +161,7 @@ mod levels {
 		.await;
 	}
 
-	// spec: ADM#the-levels
+	// spec: ACCROL#roles
 	#[tokio::test(flavor = "multi_thread")]
 	async fn deleting_a_snippet_without_a_tailnet_identity_is_refused() {
 		trust_headers();

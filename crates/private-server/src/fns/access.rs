@@ -94,7 +94,7 @@ pub struct PolicyStatus {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 pub async fn list(
 	State(state): State<AppState>,
 	_admin: TailscaleAdmin,
@@ -166,7 +166,7 @@ pub struct ListEntryArgs {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 pub async fn add(
 	audit: Audit,
 	_admin: TailscaleAdmin,
@@ -202,7 +202,7 @@ pub async fn add(
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-// spec: ADM#the-permissions-page
+// spec: ACC#principals-list
 pub async fn remove(
 	audit: Audit,
 	_admin: TailscaleAdmin,

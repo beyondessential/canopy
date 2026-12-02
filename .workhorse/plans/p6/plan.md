@@ -58,7 +58,7 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
 
 ### Spec citations
 
-- [ ] Point the 30 `spec: ADM…` citations (`fns/access.rs`, `fns/commons.rs`, `tailscale_auth.rs`, `tailnet_directory.rs`, `database/src/audit.rs`, `access_lists.rs`, `Permissions.tsx`, `TamanuSignIn.tsx` and their tests) at ACC, ACCROL or ACCGRT, or drop them where the code goes later, so `just check-specs` passes.
+- [x] Point the 30 `spec: ADM…` citations (`fns/access.rs`, `fns/commons.rs`, `tailscale_auth.rs`, `tailnet_directory.rs`, `database/src/audit.rs`, `access_lists.rs`, `Permissions.tsx`, `TamanuSignIn.tsx` and their tests) at ACC, ACCROL or ACCGRT, or drop them where the code goes later, so `just check-specs` passes.
 
 ### Schema and upgrade
 

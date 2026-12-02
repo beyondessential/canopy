@@ -156,7 +156,7 @@ pub async fn calendar_url() -> Result<Json<Option<String>>> {
 // No `security` block: the handler intentionally accepts unauthenticated
 // callers and reports `null`. Marking it user-gated would make Swagger UI
 // demand auth before letting you call it, defeating the point of the probe.
-// spec: ADM#reporting-a-level-to-a-caller
+// spec: ACC#reporting-permissions-to-a-caller
 #[utoipa::path(
 	post,
 	path = "/current_user_level",
