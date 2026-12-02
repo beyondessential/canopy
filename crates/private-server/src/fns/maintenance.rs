@@ -2,10 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{Uuid, server::rank::ServerRank};
 use database::audit::{Action, Record, RecordKind};
 use database::diesel_async::AsyncPgConnection;
@@ -297,7 +294,6 @@ pub struct OpenWindow {
 )]
 pub async fn list_open(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(_args): Json<serde_json::Value>,
 ) -> Result<Json<Vec<OpenWindow>>> {
 	let mut conn = state.db.get().await?;
@@ -332,7 +328,6 @@ pub async fn list_open(
 )]
 pub async fn for_target(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MaintenanceTarget>,
 ) -> Result<Json<Vec<TargetWindow>>> {
 	if args.rank.is_some() {
@@ -371,7 +366,7 @@ pub async fn for_target(
 )]
 pub async fn declare(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<DeclareArgs>,
 ) -> Result<Json<MaintenanceWindow>> {
 	let mut conn = audit.begin().await?;
@@ -387,7 +382,7 @@ pub async fn declare(
 				&machines,
 				args.expected_end,
 				args.note.as_deref(),
-				Some(&admin.0.login),
+				Some(&admin.name()),
 			)
 			.await?
 		}
@@ -402,7 +397,7 @@ pub async fn declare(
 						rank,
 						args.expected_end,
 						args.note.as_deref(),
-						Some(&admin.0.login),
+						Some(&admin.name()),
 					)
 					.await?
 				}
@@ -413,7 +408,7 @@ pub async fn declare(
 						rank,
 						args.expected_end,
 						args.note.as_deref(),
-						Some(&admin.0.login),
+						Some(&admin.name()),
 					)
 					.await?
 				}
@@ -480,7 +475,7 @@ pub async fn declare(
 )]
 pub async fn amend(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<AmendWindowArgs>,
 ) -> Result<Json<MaintenanceWindow>> {
 	let mut conn = audit.begin().await?;
@@ -506,7 +501,7 @@ pub async fn amend(
 				.note
 				.map(|note| note.filter(|note| !note.trim().is_empty())),
 		},
-		Some(&admin.0.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	let (record, target) = window_records(&mut conn, &window).await?;
@@ -550,13 +545,12 @@ pub async fn amend(
 )]
 pub async fn hold(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<HoldArgs>,
 ) -> Result<Json<MaintenanceWindow>> {
 	let mut conn = audit.begin().await?;
 	let window =
-		MaintenanceWindow::hold(&mut conn, args.id, args.expected_end, Some(&admin.0.login))
-			.await?;
+		MaintenanceWindow::hold(&mut conn, args.id, args.expected_end, Some(&admin.name())).await?;
 	let (record, target) = window_records(&mut conn, &window).await?;
 	conn.record(Action::MaintenanceAmended {
 		window: record,
@@ -590,7 +584,6 @@ pub async fn hold(
 )]
 pub async fn targets(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MaintenanceTargetsArgs>,
 ) -> Result<Json<MaintenanceTargets>> {
 	let mut conn = state.db.get().await?;
@@ -758,7 +751,7 @@ pub async fn targets(
 )]
 pub async fn lift(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<LiftArgs>,
 ) -> Result<Json<MaintenanceWindow>> {
 	let mut conn = audit.begin().await?;
@@ -766,7 +759,7 @@ pub async fn lift(
 		.await?
 		.ended_at
 		.is_some();
-	let window = MaintenanceWindow::lift(&mut conn, args.id, Some(&admin.0.login)).await?;
+	let window = MaintenanceWindow::lift(&mut conn, args.id, Some(&admin.name())).await?;
 	let (record, target) = window_records(&mut conn, &window).await?;
 	conn.record(Action::MaintenanceLifted {
 		window: record,

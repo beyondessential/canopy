@@ -8,10 +8,7 @@
 use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use database::{
 	audit::{Action, Record},
 	memory::{
@@ -100,7 +97,6 @@ pub struct MemoryList {
 )]
 pub async fn list(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MemoryListArgs>,
 ) -> Result<Json<MemoryList>> {
 	let mut conn = state.db_read.get().await?;
@@ -158,7 +154,6 @@ pub struct MemoryEntryDetail {
 )]
 pub async fn get(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MemoryEntryIdArgs>,
 ) -> Result<Json<MemoryEntryDetail>> {
 	let mut conn = state.db_read.get().await?;
@@ -188,11 +183,11 @@ pub async fn get(
 )]
 pub async fn record(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<NewEntry>,
 ) -> Result<Json<MemoryEntryData>> {
 	let mut conn = audit.begin().await?;
-	let entry = memory::record(&mut conn, args, Author::operator(&admin.0.login)).await?;
+	let entry = memory::record(&mut conn, args, Author::operator(&admin.name())).await?;
 	let link = Record::memory_link(&mut conn, &entry).await?;
 	conn.record(Action::MemoryEntryRecorded {
 		entry: Record::memory_entry(&entry),
@@ -241,7 +236,7 @@ pub struct MemoryAmendArgs {
 )]
 pub async fn amend(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MemoryAmendArgs>,
 ) -> Result<Json<MemoryEntryData>> {
 	let mut conn = audit.begin().await?;
@@ -254,7 +249,7 @@ pub async fn amend(
 			body: args.body,
 			link: args.link,
 		},
-		Author::operator(&admin.0.login),
+		Author::operator(&admin.name()),
 	)
 	.await?;
 	let changed = matches!(outcome, memory::Outcome::Changed(_));
@@ -304,7 +299,7 @@ pub struct MemoryRetireArgs {
 )]
 pub async fn retire(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MemoryRetireArgs>,
 ) -> Result<Json<MemoryEntryData>> {
 	let mut conn = audit.begin().await?;
@@ -312,7 +307,7 @@ pub async fn retire(
 		&mut conn,
 		args.id,
 		&args.reason,
-		Author::operator(&admin.0.login),
+		Author::operator(&admin.name()),
 	)
 	.await?;
 	let link = Record::memory_link(&mut conn, &entry).await?;
@@ -357,7 +352,7 @@ pub struct MemoryRestoreArgs {
 )]
 pub async fn restore(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MemoryRestoreArgs>,
 ) -> Result<Json<MemoryEntryData>> {
 	let mut conn = audit.begin().await?;
@@ -366,7 +361,7 @@ pub async fn restore(
 		args.id,
 		args.revision,
 		args.to_revision,
-		Author::operator(&admin.0.login),
+		Author::operator(&admin.name()),
 	)
 	.await?;
 	let changed = matches!(outcome, memory::Outcome::Changed(_));

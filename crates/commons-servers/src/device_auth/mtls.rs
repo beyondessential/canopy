@@ -1,14 +1,7 @@
-//! mTLS path of the device-auth extractor. Reads a client certificate
-//! from one of the supported headers, derives a stable public-key blob,
-//! and resolves it to an existing [`Device`] row.
-//!
-//! A device row is created only through the gated enrollment flow
-//! (`/applications/register/*`); an unknown key here is `AuthCertificateNotFound`.
+//! Reading a client certificate from the header the ingress sets, and deriving
+//! the public key it carries, which an enrolled key credential is matched by.
 
 use commons_errors::{AppError, Result};
-use database::devices::{Device, DeviceKey};
-use diesel_async::AsyncPgConnection;
-use http::request::Parts;
 use tracing::warn;
 use x509_parser::prelude::*;
 
@@ -66,34 +59,6 @@ impl ClientCertHeader {
 			}
 		}
 	}
-}
-
-/// Resolve a request to a [`Device`] via mTLS. Returns:
-///
-/// - `Ok(Some(device))` — cert present and its key matches a known device.
-/// - `Ok(None)` — no cert header at all (caller may try another path).
-/// - `Err(AuthCertificateNotFound)` — cert present but its key is unknown.
-/// - `Err(_)` — header present but malformed.
-pub async fn resolve(
-	parts: &Parts,
-	db: &mut AsyncPgConnection,
-	trusted: ClientCertHeader,
-) -> Result<Option<Device>> {
-	let Some(key) = spki_from_headers(&parts.headers, trusted)? else {
-		return Ok(None);
-	};
-
-	let Some(device) = Device::from_key(db, &key).await? else {
-		return Err(AppError::AuthCertificateNotFound);
-	};
-	// Which key a box last authenticated with is what a sign-in token is
-	// encrypted to. Noting it is not a condition of the request, which has
-	// authenticated whatever becomes of the write.
-	// spec: TSI#encryption
-	if let Err(err) = DeviceKey::mark_authenticated(db, &key).await {
-		warn!(device_id = %device.id, "failed to note the key's authentication: {err}");
-	}
-	Ok(Some(device))
 }
 
 /// Extract the presented client certificate's `SubjectPublicKeyInfo` (DER)

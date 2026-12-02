@@ -20,7 +20,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
+use commons_servers::access::Caller;
 use commons_types::Uuid;
 use commons_types::dns::{ManagedZone, is_within, match_zone};
 use database::applications::Application;
@@ -174,7 +174,6 @@ pub struct DnsNamesView {
 )]
 pub async fn for_server(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ServerIdArgs>,
 ) -> Result<Json<DnsNamesView>> {
 	let mut conn = state.db_read.get().await?;
@@ -254,7 +253,6 @@ pub struct DomainHealthView {
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<GroupIdArgs>,
 ) -> Result<Json<Vec<DomainHealthView>>> {
 	let mut conn = state.db_read.get().await?;
@@ -348,7 +346,6 @@ pub struct DeclarationArgs {
 )]
 pub async fn declare(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeclarationArgs>,
 ) -> Result<Json<NameView>> {
 	let mut conn = state.db.get().await?;
@@ -376,7 +373,6 @@ pub async fn declare(
 )]
 pub async fn release(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeclarationArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -529,7 +525,6 @@ pub(crate) async fn machine_names(
 )]
 pub async fn for_machine(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<crate::fns::machines::MachineIdArgs>,
 ) -> Result<Json<MachineNamesView>> {
 	let mut conn = state.db_read.get().await?;
@@ -605,7 +600,6 @@ pub struct UndeclaredNoticeView {
 )]
 pub async fn undeclared_notices(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<UndeclaredNoticesArgs>,
 ) -> Result<Json<Vec<UndeclaredNoticeView>>> {
 	let mut conn = state.db_read.get().await?;
@@ -659,11 +653,11 @@ pub struct DenyArgs {
 )]
 pub async fn deny(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<DenyArgs>,
 ) -> Result<Json<DeniedView>> {
 	let mut conn = state.db.get().await?;
-	deny_kind(&mut conn, DnsNameKind::Addresses, &admin.login, args)
+	deny_kind(&mut conn, DnsNameKind::Addresses, &admin.name(), args)
 		.await
 		.map(Json)
 }
@@ -714,7 +708,6 @@ pub struct MachineDnsNameArgs {
 )]
 pub async fn lift_denial(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineDnsNameArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -760,12 +753,17 @@ pub struct PauseArgs {
 )]
 pub async fn pause(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<PauseArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	Application::pause_name_management(&mut conn, args.server_id, Some(&admin.login), &args.reason)
-		.await?;
+	Application::pause_name_management(
+		&mut conn,
+		args.server_id,
+		Some(&admin.name()),
+		&args.reason,
+	)
+	.await?;
 	Ok(Json(()))
 }
 
@@ -785,7 +783,6 @@ pub async fn pause(
 )]
 pub async fn resume(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ServerIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;

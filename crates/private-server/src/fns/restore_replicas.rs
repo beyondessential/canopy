@@ -13,10 +13,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::device::DeviceRole;
 use commons_types::{
 	Uuid,
@@ -534,7 +531,6 @@ async fn to_views(
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<RestoreReplicasGroupArgs>,
 ) -> Result<Json<Vec<RestoreReplicaView>>> {
 	let mut conn = state.db_read.get().await?;
@@ -558,10 +554,7 @@ pub async fn for_group(
 	security(("tailscale-user" = [])),
 	responses((status = 200, body = Vec<RestoreConsumerView>)),
 )]
-pub async fn consumers(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<RestoreConsumerView>>> {
+pub async fn consumers(State(state): State<AppState>) -> Result<Json<Vec<RestoreConsumerView>>> {
 	let mut conn = state.db_read.get().await?;
 	let devices = Device::list_by_role(&mut conn, DeviceRole::BackupRestore).await?;
 	let mut out = Vec::with_capacity(devices.len());
@@ -682,7 +675,6 @@ pub struct RestoreActivity {
 )]
 pub async fn checks(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<RestoreReplicasGroupArgs>,
 ) -> Result<Json<Vec<RestoreActivity>>> {
 	let mut conn = state.db_read.get().await?;
@@ -839,7 +831,7 @@ pub async fn checks(
 )]
 pub async fn create(
 	audit: Audit,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RestoreReplicasCreateArgs>,
 ) -> Result<Json<RestoreReplicaView>> {
 	let mut conn = audit.begin().await?;
@@ -868,7 +860,7 @@ pub async fn create(
 			redacts: args.redacts,
 			publishes_schemas: args.publishes_schemas,
 			migrates_on_request: args.migrates_on_request,
-			created_by: Some(admin.login),
+			created_by: Some(admin.name().to_owned()),
 		},
 	)
 	.await?;
@@ -923,7 +915,6 @@ pub async fn create(
 )]
 pub async fn update(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<RestoreReplicasUpdateArgs>,
 ) -> Result<Json<RestoreReplicaView>> {
 	let mut conn = audit.begin().await?;
@@ -992,11 +983,7 @@ pub async fn update(
 	request_body = IdArgs,
 	responses((status = 200), (status = 404, body = ProblemDetailsSchema)),
 )]
-pub async fn delete(
-	audit: Audit,
-	_admin: TailscaleAdmin,
-	Json(args): Json<IdArgs>,
-) -> Result<Json<()>> {
+pub async fn delete(audit: Audit, Json(args): Json<IdArgs>) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
 	let replica = RestoreReplica::get(&mut conn, args.id).await?;
 	let (replica_record, group, _, consumer) = replica_records(&mut conn, &replica).await?;

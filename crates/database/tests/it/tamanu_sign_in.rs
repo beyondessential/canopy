@@ -33,7 +33,7 @@ async fn key(conn: &mut AsyncPgConnection, device: Uuid, data: &[u8]) -> DeviceK
 
 /// Stamps `key` as authenticated `ago` in the past, past any throttling.
 async fn authenticated(conn: &mut AsyncPgConnection, key: Uuid, ago: SignedDuration) {
-	sql_query("UPDATE device_keys SET last_authenticated_at = $2 WHERE id = $1")
+	sql_query("UPDATE credentials SET last_matched_at = $2 WHERE id = $1")
 		.bind::<sql_types::Uuid, _>(key)
 		.bind::<sql_types::Timestamptz, _>(jiff_diesel::Timestamp::from(Timestamp::now() - ago))
 		.execute(conn)
@@ -69,48 +69,48 @@ async fn tamanu(
 	id
 }
 
+// spec: ACC#requests
 #[tokio::test(flavor = "multi_thread")]
-async fn authenticating_stamps_a_key_at_most_once_a_minute() {
+async fn matching_a_credential_notes_it_at_most_once_a_minute() {
+	use database::access::credentials::Credential;
+	use std::time::Duration;
+
 	commons_tests::db::TestDb::run(async |mut conn, _url| {
 		let device = device(&mut conn, None).await;
 		let key = key(&mut conn, device, b"spki").await;
-		assert_eq!(key.last_authenticated_at, None);
+		let matched = async |conn: &mut AsyncPgConnection| {
+			Credential::list_for(conn, device)
+				.await
+				.unwrap()
+				.into_iter()
+				.find(|credential| credential.id == key.id)
+				.unwrap()
+				.last_matched_at
+		};
+		assert_eq!(matched(&mut conn).await, None);
 
-		DeviceKey::mark_authenticated(&mut conn, b"spki")
+		let every = Duration::from_secs(60);
+		Credential::stamp_matched(&mut conn, key.id, Timestamp::now(), every)
 			.await
 			.unwrap();
-		let first = DeviceKey::last_authenticated(&mut conn, device)
-			.await
-			.unwrap()
-			.unwrap()
-			.last_authenticated_at
-			.unwrap();
+		let first = matched(&mut conn).await.unwrap();
 
-		DeviceKey::mark_authenticated(&mut conn, b"spki")
+		Credential::stamp_matched(&mut conn, key.id, Timestamp::now(), every)
 			.await
-			.unwrap();
-		let again = DeviceKey::last_authenticated(&mut conn, device)
-			.await
-			.unwrap()
-			.unwrap()
-			.last_authenticated_at
 			.unwrap();
 		assert_eq!(
-			first, again,
-			"a second authentication within the minute writes nothing"
+			first,
+			matched(&mut conn).await.unwrap(),
+			"a second match within the minute writes nothing"
 		);
 
 		authenticated(&mut conn, key.id, SignedDuration::from_mins(2)).await;
-		DeviceKey::mark_authenticated(&mut conn, b"spki")
+		Credential::stamp_matched(&mut conn, key.id, Timestamp::now(), every)
 			.await
 			.unwrap();
-		let later = DeviceKey::last_authenticated(&mut conn, device)
-			.await
-			.unwrap()
-			.unwrap()
-			.last_authenticated_at
-			.unwrap();
-		assert!(later > Timestamp::now() - SignedDuration::from_secs(30));
+		assert!(
+			matched(&mut conn).await.unwrap() > Timestamp::now() - SignedDuration::from_secs(30)
+		);
 	})
 	.await;
 }

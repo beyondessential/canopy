@@ -10,9 +10,9 @@ use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{
+	access::Caller,
 	audit::Audit,
 	identity_signing::{Signer, issued_now},
-	tailscale_auth::TailscalePm,
 };
 use commons_types::Uuid;
 use database::{
@@ -136,7 +136,7 @@ fn refusal(target: &Target, why: Unavailable) -> String {
 pub async fn issue(
 	State(state): State<AppState>,
 	audit: Audit,
-	TailscalePm(user): TailscalePm,
+	user: Caller,
 	Json(args): Json<IssueArgs>,
 ) -> Result<Json<SignIn>> {
 	let mut conn = state.db.get().await?;
@@ -163,7 +163,8 @@ pub async fn issue(
 	// Checked here too so a caller at a limit is refused before the key
 	// service's round trip; the check that holds is the one in the audited
 	// transaction below.
-	if !tamanu_sign_in::within_limits(&mut conn, &user.login, target.application_id, since).await? {
+	if !tamanu_sign_in::within_limits(&mut conn, &user.name(), target.application_id, since).await?
+	{
 		return Err(AppError::RateLimited);
 	}
 
@@ -176,7 +177,7 @@ pub async fn issue(
 	let now = issued_now();
 	let expires_at =
 		now + SignedDuration::try_from(oidc::SIGN_IN_LIFETIME).expect("the lifetime fits");
-	let sub = oidc::SignInClaims::person(&user.login);
+	let sub = oidc::SignInClaims::person(&user.name());
 	let jti = Uuid::new_v4().to_string();
 	let claims = oidc::SignInClaims {
 		iss: issuer.issuer.clone(),
@@ -209,8 +210,8 @@ pub async fn issue(
 	// Counted again under the limits' locks, which this transaction holds until
 	// the issuance is recorded, so concurrent issuances cannot all pass on one
 	// count.
-	tamanu_sign_in::lock_limits(&mut tx, &user.login, target.application_id).await?;
-	if !tamanu_sign_in::within_limits(&mut tx, &user.login, target.application_id, since).await? {
+	tamanu_sign_in::lock_limits(&mut tx, &user.name(), target.application_id).await?;
+	if !tamanu_sign_in::within_limits(&mut tx, &user.name(), target.application_id, since).await? {
 		return Err(AppError::RateLimited);
 	}
 	signer.record_signed(&mut tx).await?;

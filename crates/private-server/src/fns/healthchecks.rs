@@ -7,7 +7,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleAdmin;
+use commons_servers::access::Caller;
 use commons_types::namespace::{Namespace, NamespaceRef, is_reserved};
 use commons_types::source::{IngestMode, ReachabilityMode};
 use commons_types::status::CheckResult;
@@ -193,10 +193,7 @@ impl From<CheckPolicy> for CheckPolicyData {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn list(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
-) -> Result<Json<Vec<CheckPolicyData>>> {
+pub async fn list(State(state): State<AppState>) -> Result<Json<Vec<CheckPolicyData>>> {
 	let mut conn = state.db.get().await?;
 	let rows = CheckPolicy::list(&mut conn).await?;
 	Ok(Json(rows.into_iter().map(Into::into).collect()))
@@ -238,10 +235,7 @@ pub struct SourceData {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn sources(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
-) -> Result<Json<Vec<SourceData>>> {
+pub async fn sources(State(state): State<AppState>) -> Result<Json<Vec<SourceData>>> {
 	let mut conn = state.db.get().await?;
 	let rows = SourcePolicy::list_sources(&mut conn).await?;
 	Ok(Json(
@@ -287,7 +281,6 @@ pub struct SetSourceReachabilityArgs {
 )]
 pub async fn set_source_reachability(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SetSourceReachabilityArgs>,
 ) -> Result<Json<()>> {
 	if is_reserved(&args.source) {
@@ -331,7 +324,6 @@ pub struct SetSourceIngestArgs {
 )]
 pub async fn set_source_ingest(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SetSourceIngestArgs>,
 ) -> Result<Json<()>> {
 	if is_reserved(&args.source) {
@@ -394,7 +386,7 @@ pub struct HealthcheckUpdateArgs {
 )]
 pub async fn update(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<HealthcheckUpdateArgs>,
 ) -> Result<Json<CheckPolicyData>> {
 	if !matches!(
@@ -414,7 +406,7 @@ pub async fn update(
 		args.ceiling,
 		args.escalates,
 		args.notes.as_deref(),
-		&admin.0.login,
+		&admin.name(),
 	)
 	.await?;
 	Ok(Json(row.into()))
@@ -456,7 +448,7 @@ pub struct DecommissionArgs {
 )]
 pub async fn decommission(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<DecommissionArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -465,7 +457,7 @@ pub async fn decommission(
 		&args.source,
 		&namespace_of(&args.namespace)?,
 		&args.check_name,
-		&admin.0.login,
+		&admin.name(),
 	)
 	.await?;
 	Ok(Json(()))
@@ -509,7 +501,6 @@ pub struct UpdateDocumentationArgs {
 )]
 pub async fn update_documentation(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<UpdateDocumentationArgs>,
 ) -> Result<Json<CheckPolicyData>> {
 	let documentation = args
@@ -573,7 +564,7 @@ pub struct UpdateRulesArgs {
 )]
 pub async fn update_rules(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<UpdateRulesArgs>,
 ) -> Result<Json<CheckPolicyData>> {
 	let ladder: Option<IfLadder> = match args.rules {
@@ -597,7 +588,7 @@ pub async fn update_rules(
 		&namespace_of(&args.namespace)?,
 		&args.check_name,
 		ladder.as_ref(),
-		&admin.0.login,
+		&admin.name(),
 	)
 	.await?;
 	Ok(Json(row.into()))
@@ -677,7 +668,6 @@ pub struct HealthcheckSampleResponse {
 )]
 pub async fn sample(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SampleArgs>,
 ) -> Result<Json<HealthcheckSampleResponse>> {
 	let mut conn = state.db.get().await?;
@@ -770,10 +760,7 @@ pub async fn sample(
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn tag_keys(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
-) -> Result<Json<Vec<String>>> {
+pub async fn tag_keys(State(state): State<AppState>) -> Result<Json<Vec<String>>> {
 	let mut conn = state.db.get().await?;
 	let keys = database::tags::all_known_keys(&mut conn).await?;
 	Ok(Json(keys))

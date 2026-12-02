@@ -657,7 +657,7 @@ async fn without_an_issuer_nothing_is_signed() {
 			..public_server::state::AppState::from_db(db).unwrap()
 		};
 		let mut public = TestServer::new(commons_servers::router(
-			public_server::audited(public_server::routes(), state.db.clone())
+			public_server::audited(public_server::routes(), &state)
 				.0
 				.with_state(state),
 			axum_client_ip::ClientIpSource::RightmostForwarded,

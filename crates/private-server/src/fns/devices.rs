@@ -7,7 +7,6 @@ use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::audit::Audit;
 use commons_servers::device_auth::keygen;
 use commons_servers::tailnet_directory::DirectoryEntry;
-use commons_servers::tailscale_auth::TailscaleAdmin;
 use commons_types::{Uuid, device::DeviceRole};
 use database::applications::Application;
 use database::audit::{Action, Record, RecordKind};
@@ -261,7 +260,6 @@ pub struct DeviceIdArgs {
 )]
 pub async fn get_device_by_id(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	let mut conn = state.db.get().await?;
@@ -297,7 +295,6 @@ pub struct PaginationArgs {
 )]
 pub async fn get_servers_for_device(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<Vec<ServerInfo>>> {
 	let mut conn = state.db.get().await?;
@@ -347,7 +344,6 @@ pub struct ConnectionHistoryArgs {
 )]
 pub async fn connection_history(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ConnectionHistoryArgs>,
 ) -> Result<Json<Vec<DeviceConnectionData>>> {
 	let mut conn = state.db.get().await?;
@@ -383,7 +379,6 @@ pub async fn connection_history(
 )]
 pub async fn connection_count(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<u64>> {
 	let mut conn = state.db.get().await?;
@@ -421,7 +416,6 @@ pub struct TrustArgs {
 )]
 pub async fn list_trusted(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<PaginationArgs>,
 ) -> Result<Json<Page<DeviceInfo>>> {
 	let mut conn = state.db.get().await?;
@@ -460,7 +454,6 @@ pub async fn list_trusted(
 )]
 pub async fn disable_all_keys(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -484,7 +477,6 @@ pub async fn disable_all_keys(
 )]
 pub async fn update_role(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<TrustArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -549,7 +541,6 @@ pub struct ProvisionedCredential {
 )]
 pub async fn provision_credential(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ProvisionArgs>,
 ) -> Result<Json<ProvisionedCredential>> {
 	let mut conn = audit.begin().await?;
@@ -689,7 +680,6 @@ pub struct AddKeyArgs {
 pub async fn add_key(
 	State(state): State<AppState>,
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AddKeyArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	use base64::Engine as _;
@@ -747,7 +737,6 @@ pub struct KeyIdArgs {
 )]
 pub async fn deactivate_key(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<KeyIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -768,7 +757,6 @@ pub async fn deactivate_key(
 )]
 pub async fn reactivate_key(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<KeyIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -803,7 +791,6 @@ pub struct DeviceSearchArgs {
 )]
 pub async fn search(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceSearchArgs>,
 ) -> Result<Json<Vec<DeviceInfo>>> {
 	if args.query.trim().is_empty() {
@@ -878,7 +865,6 @@ pub struct UpdateKeyNameArgs {
 )]
 pub async fn update_key_name(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<UpdateKeyNameArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -919,7 +905,6 @@ pub struct AttachTailscaleArgs {
 )]
 pub async fn attach_tailscale(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AttachTailscaleArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	let directory = state
@@ -966,7 +951,6 @@ pub async fn attach_tailscale(
 )]
 pub async fn detach_tailscale(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	let mut conn = state.db.get().await?;
@@ -1012,7 +996,6 @@ pub struct MergeIntoArgs {
 )]
 pub async fn merge_into(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MergeIntoArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	let mut conn = state.db.get().await?;
@@ -1055,7 +1038,6 @@ pub struct ResolveTailnetIdentifierResponse {
 )]
 pub async fn resolve_tailnet_identifier(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ResolveTailnetIdentifierArgs>,
 ) -> Result<Json<ResolveTailnetIdentifierResponse>> {
 	let directory = state

@@ -1,23 +1,22 @@
-//! What the tailnet policy grants on Canopy: access levels, and default
-//! homepages.
+//! What the tailnet policy grants on Canopy: the Canopy capability value each
+//! caller carries, and default homepages.
 //!
-//! Spec: `.workhorse/specs/private-server/access-levels.md` (id `ADM`), "The
-//! Canopy grant" and "Resolving grant sources", and
-//! `.workhorse/specs/private-server/homepage.md` (id `HOME`), "The default
+//! Spec: `ACCGRT#canopy-capability-value` and `ACCGRT#resolving-policy-sources`,
+//! and `.workhorse/specs/private-server/homepage.md` (id `HOME`), "The default
 //! homepage".
 
 use std::collections::{HashMap, HashSet};
 
 use database::{
-	access_lists::{ListLevel, normalise_login},
+	access::{grants::CapabilityValues, principals::normalise_login},
 	operator_homepages,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// The Canopy application capability, whose values carry level keys and a
-/// default homepage, and the service tag a grant must target for them to
-/// count.
+/// The Canopy application capability, whose values carry the keys a tailnet
+/// grant tests and a default homepage, and the service tag a grant must target
+/// for them to count.
 pub const CANOPY_CAP: &str = "bes.au/cap/canopy";
 pub const CANOPY_SERVICE_TAG: &str = "tag:server-canopy";
 
@@ -84,23 +83,14 @@ impl Coverage {
 	}
 }
 
-/// What the policy grants one level.
-#[derive(Debug, Default, Clone)]
-struct LevelGrants {
+/// One grant of the policy that gives callers Canopy capability values.
+#[derive(Debug, Clone)]
+struct PolicyGrant {
 	coverage: Coverage,
-	/// Each conferring source once, in the order the policy first names it.
+	/// Each source as written, with who it covers.
 	sources: Vec<ConferringSource>,
-}
-
-impl LevelGrants {
-	fn add(&mut self, sources: &[(ConferringSource, Coverage)]) {
-		for (source, coverage) in sources {
-			self.coverage.extend(coverage);
-			if !self.sources.iter().any(|s| s.source == source.source) {
-				self.sources.push(source.clone());
-			}
-		}
-	}
+	/// The grant's values, each an object of keys.
+	values: Vec<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// A default homepage a grant gives its sources.
@@ -111,11 +101,20 @@ struct HomeGrant {
 	coverage: Coverage,
 }
 
+/// A Canopy capability value the policy gives, and who gives it to whom.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct PolicyValue {
+	/// The keys of the value.
+	#[schema(value_type = Object)]
+	pub value: serde_json::Map<String, serde_json::Value>,
+	/// The sources of the policy grant carrying it, as written.
+	pub sources: Vec<ConferringSource>,
+}
+
 /// Everything one read of the policy grants on Canopy.
 #[derive(Debug, Default, Clone)]
 pub(super) struct PolicyGrants {
-	admin: LevelGrants,
-	pm: LevelGrants,
+	grants: Vec<PolicyGrant>,
 	homes: Vec<HomeGrant>,
 }
 
@@ -139,17 +138,14 @@ impl PolicyGrants {
 				grant_coverage.extend(coverage);
 			}
 
-			let key_set = |key: &str| {
-				values
+			out.grants.push(PolicyGrant {
+				coverage: grant_coverage.clone(),
+				sources: sources.iter().map(|(source, _)| source.clone()).collect(),
+				values: values
 					.iter()
-					.any(|v| v.get(key).and_then(serde_json::Value::as_bool) == Some(true))
-			};
-			if key_set("admin") {
-				out.admin.add(&sources);
-			}
-			if key_set("pm") {
-				out.pm.add(&sources);
-			}
+					.filter_map(|value| value.as_object().cloned())
+					.collect(),
+			});
 
 			for value in values {
 				let Some(path) = value.get("home").and_then(serde_json::Value::as_str) else {
@@ -172,32 +168,44 @@ impl PolicyGrants {
 		out
 	}
 
-	fn level_grants(&self, level: ListLevel) -> &LevelGrants {
-		match level {
-			ListLevel::Admin => &self.admin,
-			ListLevel::Pm => &self.pm,
+	/// The Canopy capability value a lowercased login carries: each value of
+	/// each policy grant whose sources cover it.
+	// spec: ACCGRT#canopy-capability-value
+	pub(super) fn capabilities(&self, login: &str) -> CapabilityValues {
+		CapabilityValues(
+			self.grants
+				.iter()
+				.filter(|grant| grant.coverage.covers(login))
+				.flat_map(|grant| grant.values.iter().cloned())
+				.collect(),
+		)
+	}
+
+	/// Every value the policy gives, with the sources that give it.
+	pub(super) fn values(&self) -> Vec<PolicyValue> {
+		self.grants
+			.iter()
+			.flat_map(|grant| {
+				grant.values.iter().map(|value| PolicyValue {
+					value: value.clone(),
+					sources: grant.sources.clone(),
+				})
+			})
+			.collect()
+	}
+
+	/// The lowercased logins the policy's sources name, and whether one of them
+	/// covers everyone on the tailnet.
+	pub(super) fn covered_logins(&self) -> (Vec<String>, bool) {
+		let mut logins: HashSet<String> = HashSet::new();
+		let mut everyone = false;
+		for grant in &self.grants {
+			everyone |= grant.coverage.everyone;
+			logins.extend(grant.coverage.logins.iter().cloned());
 		}
-	}
-
-	/// The highest level the policy grants a lowercased login.
-	pub(super) fn level(&self, login: &str) -> Option<ListLevel> {
-		ListLevel::ALL
-			.into_iter()
-			.find(|level| self.level_grants(*level).coverage.covers(login))
-	}
-
-	/// Whom the policy grants a level: the lowercased logins its sources name,
-	/// and whether one of them covers everyone on the tailnet.
-	pub(super) fn grantees(&self, level: ListLevel) -> (Vec<String>, bool) {
-		let coverage = &self.level_grants(level).coverage;
-		let mut logins: Vec<String> = coverage.logins.iter().cloned().collect();
+		let mut logins: Vec<String> = logins.into_iter().collect();
 		logins.sort();
-		(logins, coverage.everyone)
-	}
-
-	/// The sources conferring a level.
-	pub(super) fn sources(&self, level: ListLevel) -> Vec<ConferringSource> {
-		self.level_grants(level).sources.clone()
+		(logins, everyone)
 	}
 
 	/// The default homepage the policy gives a lowercased login.
@@ -330,6 +338,15 @@ mod tests {
 		assert_eq!(choose_default_home([]), None);
 	}
 
+	use database::access::grants::CapabilityOperator;
+
+	fn has(grants: &PolicyGrants, login: &str, key: &str) -> bool {
+		grants
+			.capabilities(login)
+			.meet(key, CapabilityOperator::Equals, &serde_json::json!(true))
+	}
+
+	// spec: ACCGRT#resolving-policy-sources
 	#[test]
 	fn group_source_resolves_to_members_whatever_their_case() {
 		let grants = resolve(serde_json::json!({
@@ -340,13 +357,14 @@ mod tests {
 				"src": ["group:ops"],
 			}],
 		}));
-		assert_eq!(grants.level("felix@bes.au"), Some(ListLevel::Admin));
-		assert_eq!(grants.level("sam@bes.au"), Some(ListLevel::Admin));
-		assert_eq!(grants.level("other@bes.au"), None);
+		assert!(has(&grants, "felix@bes.au", "admin"));
+		assert!(has(&grants, "sam@bes.au", "admin"));
+		assert!(!has(&grants, "other@bes.au", "admin"));
 	}
 
+	// spec: ACCGRT#canopy-capability-value
 	#[test]
-	fn pm_on_the_canopy_tag_confers_pm_and_on_another_tag_nothing() {
+	fn a_value_on_the_canopy_tag_is_carried_and_on_another_tag_is_not() {
 		let on_tag = resolve(serde_json::json!({
 			"groups": { "group:pm": ["pat@bes.au"] },
 			"grants": [{
@@ -355,7 +373,7 @@ mod tests {
 				"src": ["group:pm"],
 			}],
 		}));
-		assert_eq!(on_tag.level("pat@bes.au"), Some(ListLevel::Pm));
+		assert!(has(&on_tag, "pat@bes.au", "pm"));
 
 		let elsewhere = resolve(serde_json::json!({
 			"groups": { "group:pm": ["pat@bes.au"] },
@@ -365,32 +383,37 @@ mod tests {
 				"src": ["group:pm"],
 			}],
 		}));
-		assert_eq!(elsewhere.level("pat@bes.au"), None);
+		assert!(!has(&elsewhere, "pat@bes.au", "pm"));
 	}
 
 	#[test]
-	fn both_keys_give_admin_and_neither_gives_nothing() {
-		let both = resolve(serde_json::json!({
-			"grants": [{
-				"app": { "bes.au/cap/canopy": [{ "admin": true, "pm": true }] },
-				"dst": ["tag:server-canopy"],
-				"src": ["dana@bes.au"],
-			}],
+	fn a_caller_carries_the_values_of_every_grant_covering_it() {
+		let grants = resolve(serde_json::json!({
+			"grants": [
+				{
+					"app": { "bes.au/cap/canopy": [{ "admin": true }, { "pm": true }] },
+					"dst": ["tag:server-canopy"],
+					"src": ["dana@bes.au"],
+				},
+				{
+					"app": { "bes.au/cap/canopy": [{ "teams": ["ops"] }] },
+					"dst": ["tag:server-canopy"],
+					"src": ["*"],
+				},
+			],
 		}));
-		assert_eq!(both.level("dana@bes.au"), Some(ListLevel::Admin));
-
-		let neither = resolve(serde_json::json!({
-			"grants": [{
-				"app": { "bes.au/cap/canopy": [{ "admin": false, "home": "/status/x" }] },
-				"dst": ["tag:server-canopy"],
-				"src": ["dana@bes.au"],
-			}],
-		}));
-		assert_eq!(neither.level("dana@bes.au"), None);
+		let dana = grants.capabilities("dana@bes.au");
+		assert_eq!(dana.0.len(), 3);
+		assert!(dana.meet(
+			"teams",
+			CapabilityOperator::Contains,
+			&serde_json::json!("ops")
+		));
+		assert_eq!(grants.capabilities("other@bes.au").0.len(), 1);
 	}
 
 	#[test]
-	fn another_capability_confers_nothing() {
+	fn another_capability_gives_nothing() {
 		let grants = resolve(serde_json::json!({
 			"grants": [{
 				"app": { "bes.au/cap/other": [{ "admin": true, "home": "/fleet/pm" }] },
@@ -398,7 +421,7 @@ mod tests {
 				"src": ["dana@bes.au"],
 			}],
 		}));
-		assert_eq!(grants.level("dana@bes.au"), None);
+		assert!(grants.capabilities("dana@bes.au").0.is_empty());
 		assert_eq!(grants.default_home("dana@bes.au"), None);
 	}
 
@@ -412,11 +435,8 @@ mod tests {
 					"src": [source],
 				}],
 			}));
-			assert_eq!(
-				grants.level("anyone@bes.au"),
-				Some(ListLevel::Pm),
-				"{source}"
-			);
+			assert!(has(&grants, "anyone@bes.au", "pm"), "{source}");
+			assert_eq!(grants.covered_logins(), (Vec::new(), true));
 		}
 	}
 
@@ -429,7 +449,24 @@ mod tests {
 				"src": ["autogroup:tagged", "tag:server-canopy", "autogroup:admin", "group:missing"],
 			}],
 		}));
-		assert_eq!(grants.level("anyone@bes.au"), None);
+		assert!(grants.capabilities("anyone@bes.au").0.is_empty());
+		assert_eq!(grants.covered_logins(), (Vec::new(), false));
+	}
+
+	#[test]
+	fn the_logins_the_policy_names_are_listed_lowercased() {
+		let grants = resolve(serde_json::json!({
+			"groups": { "group:pm": ["Pat@BES.au"] },
+			"grants": [{
+				"app": { "bes.au/cap/canopy": [{ "pm": true }] },
+				"dst": ["tag:server-canopy"],
+				"src": ["group:pm", "Dana@BES.au"],
+			}],
+		}));
+		assert_eq!(
+			grants.covered_logins(),
+			(vec!["dana@bes.au".into(), "pat@bes.au".into()], false)
+		);
 	}
 
 	#[test]
@@ -449,8 +486,10 @@ mod tests {
 				},
 			],
 		}));
+		let values = grants.values();
+		assert_eq!(values.len(), 2);
 		assert_eq!(
-			grants.sources(ListLevel::Pm),
+			values[0].sources,
 			vec![
 				ConferringSource {
 					source: "group:pm".into(),
@@ -478,7 +517,7 @@ mod tests {
 				},
 			],
 		);
-		assert!(grants.sources(ListLevel::Admin).is_empty());
+		assert_eq!(values[1].sources.len(), 1);
 	}
 
 	#[test]

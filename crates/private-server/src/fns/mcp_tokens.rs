@@ -9,7 +9,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleAdmin;
+use commons_servers::access::Caller;
 use commons_types::Uuid;
 use database::mcp_tokens::McpToken;
 use jiff::Timestamp;
@@ -85,10 +85,7 @@ impl From<McpToken> for McpTokenView {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn list(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
-) -> Result<Json<Vec<McpTokenView>>> {
+pub async fn list(State(state): State<AppState>) -> Result<Json<Vec<McpTokenView>>> {
 	let mut conn = state.db.get().await?;
 	let tokens = McpToken::list(&mut conn).await?;
 	Ok(Json(tokens.into_iter().map(Into::into).collect()))
@@ -143,7 +140,7 @@ pub struct MintedToken {
 )]
 pub async fn mint(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MintArgs>,
 ) -> Result<Json<MintedToken>> {
 	let name = args.name.trim();
@@ -165,7 +162,7 @@ pub async fn mint(
 	grants.sort();
 	grants.dedup();
 	let mut conn = state.db.get().await?;
-	let (token, secret) = McpToken::mint(&mut conn, name, &admin.login, &grants).await?;
+	let (token, secret) = McpToken::mint(&mut conn, name, &admin.name(), &grants).await?;
 	Ok(Json(MintedToken {
 		token: token.into(),
 		secret,
@@ -200,7 +197,6 @@ pub struct RevokeArgs {
 )]
 pub async fn revoke(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<RevokeArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;

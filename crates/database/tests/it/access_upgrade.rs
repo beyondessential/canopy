@@ -13,6 +13,10 @@ use uuid::Uuid;
 const UP: &str = include_str!("../../../../migrations/2026-12-02-203409-0000_access_model/up.sql");
 const DOWN: &str =
 	include_str!("../../../../migrations/2026-12-02-203409-0000_access_model/down.sql");
+const MIRROR_UP: &str =
+	include_str!("../../../../migrations/2026-12-02-215510-0000_mirror_old_access_tables/up.sql");
+const MIRROR_DOWN: &str =
+	include_str!("../../../../migrations/2026-12-02-215510-0000_mirror_old_access_tables/down.sql");
 
 #[derive(diesel::QueryableByName)]
 struct Text {
@@ -82,6 +86,12 @@ async fn each_old_identity_keeps_the_access_it_had() {
 		] = std::array::from_fn::<_, 6, _>(|_| Uuid::new_v4());
 		let machine = Uuid::new_v4();
 
+		// The mirror of the old tables sits over the model, so it goes first and
+		// returns last: the upgrade copies the old tables, which the mirror
+		// otherwise would copy again.
+		conn.batch_execute(MIRROR_DOWN)
+			.await
+			.expect("revert the mirror");
 		conn.batch_execute(DOWN).await.expect("revert");
 		conn.batch_execute(&format!(
 			"INSERT INTO access_list_entries (level, login) VALUES \
@@ -107,6 +117,9 @@ async fn each_old_identity_keeps_the_access_it_had() {
 		.await
 		.expect("seed");
 		conn.batch_execute(UP).await.expect("re-apply");
+		conn.batch_execute(MIRROR_UP)
+			.await
+			.expect("re-apply the mirror");
 
 		// access list logins
 		assert_eq!(kind_of(&mut conn, "alice@example.com").await, "person");

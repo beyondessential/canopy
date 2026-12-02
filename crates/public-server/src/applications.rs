@@ -1,6 +1,6 @@
 use axum::{Json, extract::State};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::device_auth::ServerDevice;
+use commons_servers::access::Caller;
 
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_types::server::{app_type::ApplicationType, rank::ServerRank};
@@ -51,11 +51,8 @@ pub fn alias_routes() -> OpenApiRouter<AppState> {
 		(status = 412, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn application_self(
-	device: ServerDevice,
-	state: State<Db>,
-) -> Result<Json<SelfResponse>> {
-	self_identity(device, state).await
+pub async fn application_self(caller: Caller, state: State<Db>) -> Result<Json<SelfResponse>> {
+	self_identity(caller, state).await
 }
 
 /// A publicly-listed central server that a client can connect to.
@@ -172,12 +169,9 @@ pub struct SelfResponse {
 		(status = 412, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn self_identity(
-	device: ServerDevice,
-	State(db): State<Db>,
-) -> Result<Json<SelfResponse>> {
+pub async fn self_identity(caller: Caller, State(db): State<Db>) -> Result<Json<SelfResponse>> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 	let machine = database::machines::Machine::get_by_device_id(&mut conn, device_id)
 		.await?
 		.ok_or(AppError::DeviceHasNoServer)?;

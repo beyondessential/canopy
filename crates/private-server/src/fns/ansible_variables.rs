@@ -9,10 +9,10 @@ use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{
+	access::Caller,
 	audit::Audit,
 	backup_secrets::{BackupSecrets, ExposeSecret},
 	effect::EffectFailed,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
 };
 use commons_types::{Uuid, server::rank::ServerRank};
 use database::{
@@ -230,7 +230,6 @@ pub struct AnsibleVariableView {
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<VariablesForGroupArgs>,
 ) -> Result<Json<Vec<AnsibleVariableView>>> {
 	let mut conn = state.db.get().await?;
@@ -301,10 +300,7 @@ pub struct CatalogueView {
 		(status = 200, body = Option<CatalogueView>),
 	),
 )]
-pub async fn catalogue(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Option<CatalogueView>>> {
+pub async fn catalogue(State(state): State<AppState>) -> Result<Json<Option<CatalogueView>>> {
 	let mut conn = state.db.get().await?;
 	let Some(loaded) = Loaded::get(&mut conn).await? else {
 		return Ok(Json(None));
@@ -342,14 +338,14 @@ pub async fn catalogue(
 pub async fn set(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SetArgs>,
 ) -> Result<Json<AnsibleVariable>> {
 	let scope = VariableScope::try_from(args.scope)?;
 	let set = set_value(
 		&state,
 		&audit,
-		&admin.0.login,
+		&admin.name(),
 		scope,
 		&args.name,
 		args.value,
@@ -358,7 +354,7 @@ pub async fn set(
 	)
 	.await?;
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		scope = ?scope,
 		name = %args.name,
 		secret = args.secret,
@@ -483,7 +479,7 @@ async fn set_value(
 pub async fn remove(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RemoveArgs>,
 ) -> Result<Json<Removal>> {
 	let scope = VariableScope::try_from(args.scope)?;
@@ -537,7 +533,7 @@ pub async fn remove(
 	};
 
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		scope = ?scope,
 		name = %args.name,
 		secret = removed.is_secret,
@@ -620,7 +616,6 @@ async fn history_entry(
 )]
 pub async fn history(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<VariableArgs>,
 ) -> Result<Json<Vec<HistoryEntry>>> {
 	let scope = VariableScope::try_from(args.scope)?;
@@ -659,7 +654,6 @@ pub async fn history(
 )]
 pub async fn removed(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AtScopeArgs>,
 ) -> Result<Json<Vec<ScopeChange>>> {
 	let scope = VariableScope::try_from(args.scope)?;
@@ -710,7 +704,6 @@ pub async fn removed(
 )]
 pub async fn scope_history(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AtScopeArgs>,
 ) -> Result<Json<Vec<ScopeChange>>> {
 	let scope = VariableScope::try_from(args.scope)?;
@@ -776,7 +769,7 @@ async fn scope_entries(
 pub async fn restore(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RestoreArgs>,
 ) -> Result<Json<AnsibleVariable>> {
 	let scope = VariableScope::try_from(args.scope)?;
@@ -844,7 +837,7 @@ pub async fn restore(
 	let set = set_value(
 		&state,
 		&audit,
-		&admin.0.login,
+		&admin.name(),
 		scope,
 		&args.name,
 		value,
@@ -853,7 +846,7 @@ pub async fn restore(
 	)
 	.await?;
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		scope = ?scope,
 		name = %args.name,
 		entry = %args.entry_id,

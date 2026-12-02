@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use axum::{Json, extract::State};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::audit::AuditTx;
-use commons_servers::tailscale_auth::TailscaleUser;
 use commons_types::Uuid;
 use database::{
 	Device,
@@ -490,7 +489,6 @@ pub async fn check(
 )]
 pub async fn run_options(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<EnvironmentArgs>,
 ) -> Result<Json<RunOptions>> {
 	let mut conn = state.db.get().await?;
@@ -537,7 +535,6 @@ pub async fn run_options(
 )]
 pub async fn limit_preview(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<LimitPreviewArgs>,
 ) -> Result<Json<LimitPreview>> {
 	let mut conn = state.db.get().await?;

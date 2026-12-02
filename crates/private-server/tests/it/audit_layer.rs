@@ -9,7 +9,10 @@ use std::sync::Arc;
 use axum::{Json, middleware};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, Result};
-use commons_servers::audit::{ActorSource, Audit, AuditMap, AuditState, enforce};
+use commons_servers::{
+	access::{AccessMap, AccessPath, AccessState},
+	audit::{Audit, AuditMap, AuditState, enforce},
+};
 use commons_tests::{axum_test::TestServer, db::TestDb};
 use database::{
 	Db,
@@ -195,7 +198,10 @@ async fn unchanged_but_records(audit: Audit) -> Result<Json<()>> {
 	Ok(Json(()))
 }
 
-fn app(db: Db, actor: ActorSource) -> TestServer {
+/// The server, with the access layer outside the audit layer as it is on the real
+/// surfaces, so a request has the principal the audit layer names as its actor;
+/// or, with `authenticated` false, with none, as an unauthenticated route has.
+fn app(db: Db, authenticated: bool) -> TestServer {
 	let (router, spec) = OpenApiRouter::new()
 		.routes(routes!(write, silent, needs(open): silent))
 		.routes(routes!(write, audit(MaintenanceLifted), needs(open): records))
@@ -217,13 +223,29 @@ fn app(db: Db, actor: ActorSource) -> TestServer {
 			routes!(write, audit_optional(MaintenanceDeclared), needs(open): optional_undeclared),
 		)
 		.split_for_parts();
+	let access = AccessState {
+		db: db.clone(),
+		map: Arc::new(AccessMap::from_openapi(&spec)),
+		path: AccessPath::Operator,
+		directory: None,
+		cert_header: Default::default(),
+		github: None,
+		mount: "",
+	};
 	let state = AuditState {
 		db,
 		map: Arc::new(AuditMap::from_openapi(&spec)),
-		actor,
 		mount: "",
 	};
-	TestServer::new(router.layer(middleware::from_fn_with_state(state, enforce)))
+	let router = router.layer(middleware::from_fn_with_state(state, enforce));
+	TestServer::new(if authenticated {
+		router.layer(middleware::from_fn_with_state(
+			access,
+			commons_servers::access::enforce,
+		))
+	} else {
+		router
+	})
 }
 
 async fn entries(conn: &mut database::diesel_async::AsyncPgConnection) -> Vec<audit::Entry> {
@@ -241,7 +263,7 @@ async fn entries(conn: &mut database::diesel_async::AsyncPgConnection) -> Vec<au
 #[tokio::test(flavor = "multi_thread")]
 async fn a_silent_route_records_nothing_and_its_change_stands() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/silent").await.assert_status_ok();
 		assert!(entries(&mut conn).await.is_empty());
 	})
@@ -251,7 +273,7 @@ async fn a_silent_route_records_nothing_and_its_change_stands() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_route_commits_its_change_with_its_entry_naming_the_operator() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/records").await.assert_status_ok();
 
 		assert!(is_admin(&mut conn, "kept@example.com").await);
@@ -271,7 +293,7 @@ async fn an_audited_route_commits_its_change_with_its_entry_naming_the_operator(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bulk_change_records_an_entry_for_each_action() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/bulk").await.assert_status_ok();
 		assert_eq!(entries(&mut conn).await.len(), 3);
 	})
@@ -281,7 +303,7 @@ async fn a_bulk_change_records_an_entry_for_each_action() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_handler_that_records_nothing_fails_and_changes_nothing() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/forgets")
 			.await
@@ -295,7 +317,7 @@ async fn an_audited_handler_that_records_nothing_fails_and_changes_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn recording_an_action_the_route_does_not_declare_fails_and_changes_nothing() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/undeclared")
 			.await
@@ -309,7 +331,7 @@ async fn recording_an_action_the_route_does_not_declare_fails_and_changes_nothin
 #[tokio::test(flavor = "multi_thread")]
 async fn an_undeclared_action_is_refused_before_it_is_committed_ahead() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/ahead_undeclared")
 			.await
@@ -330,7 +352,7 @@ async fn an_undeclared_action_is_refused_before_it_is_committed_ahead() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_action_that_errors_leaves_no_entry_and_no_change() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/errors")
 			.await
@@ -344,7 +366,7 @@ async fn an_audited_action_that_errors_leaves_no_entry_and_no_change() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_entry_committed_ahead_stands_when_the_handler_errors_and_is_hidden_until_it_lapses() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/ahead_then_errors")
 			.await
@@ -389,7 +411,7 @@ async fn diesel_async_run(conn: &mut database::diesel_async::AsyncPgConnection, 
 #[tokio::test(flavor = "multi_thread")]
 async fn settling_done_commits_with_the_work_and_adds_what_the_action_learned() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/ahead_then_done").await.assert_status_ok();
 
 		assert!(is_admin(&mut conn, "effect@example.com").await);
@@ -408,7 +430,7 @@ async fn settling_done_commits_with_the_work_and_adds_what_the_action_learned() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failure_settled_stands_though_the_handler_rolls_back() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/ahead_then_failed")
 			.await
@@ -425,7 +447,7 @@ async fn a_failure_settled_stands_though_the_handler_rolls_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_read_is_recorded_before_it_reads_and_settled_by_its_outcome() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/read").await.assert_status_ok();
 		server
 			.post("/read_errors")
@@ -448,7 +470,7 @@ async fn an_audited_read_is_recorded_before_it_reads_and_settled_by_its_outcome(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_handler_names_its_own_actor() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Handler);
+		let server = app(database::init_to(&url), false);
 		server.post("/device").await.assert_status_ok();
 
 		let log = entries(&mut conn).await;
@@ -464,7 +486,7 @@ async fn a_device_handler_names_its_own_actor() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_handler_that_never_names_an_actor_cannot_record() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Handler);
+		let server = app(database::init_to(&url), false);
 		server
 			.post("/records")
 			.await
@@ -488,7 +510,7 @@ async fn an_entry_that_cannot_be_written_refuses_the_action() {
 		)
 		.await;
 
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/records")
 			.await
@@ -519,7 +541,7 @@ async fn an_entry_that_cannot_be_written_refuses_the_action() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_declared_to_record_only_what_it_creates_may_record_nothing() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/optional_none").await.assert_status_ok();
 		assert!(is_admin(&mut conn, "optional@example.com").await);
 		assert!(entries(&mut conn).await.is_empty());
@@ -537,7 +559,7 @@ async fn a_handler_declared_to_record_only_what_it_creates_may_record_nothing() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_can_declare_that_it_changed_nothing_but_not_while_recording() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/unchanged").await.assert_status_ok();
 		assert!(entries(&mut conn).await.is_empty());
 

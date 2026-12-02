@@ -34,7 +34,7 @@ mod levels {
 	use database::access_lists::{AccessListEntry, ListLevel};
 	use serde_json::{Value, json};
 
-	use crate::access_levels::{run_with_policy, trust_headers};
+	use crate::access_support::{run_with_policy, trust_headers};
 
 	const ADMIN: &str = "boss@example.com";
 	const OPERATOR: &str = "stranger@example.com";

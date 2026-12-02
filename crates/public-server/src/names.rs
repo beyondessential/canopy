@@ -17,8 +17,8 @@ use axum::{Json, http::StatusCode};
 use base64::Engine;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
+use commons_servers::access::Caller;
 use commons_servers::csr::validate_csr;
-use commons_servers::device_auth::ServerDevice;
 use commons_types::Uuid;
 use commons_types::dns::{ManagedZone, is_within, match_zone, normalize_domain};
 use commons_types::server::app_type::ApplicationType;
@@ -435,12 +435,12 @@ fn held(cert: &ApplicationCertificate) -> HeldCertificate {
 )]
 pub async fn entitlements(
 	State(state): State<AppState>,
-	ServerDevice(auth): ServerDevice,
+	caller: Caller,
 ) -> Result<Json<Entitlements>> {
 	let mut conn = state.db.get().await?;
 	// An identity belongs to a box, so the answer is the box's: every workload
 	// on it, whether that is one, several, or none.
-	let machine = database::machines::Machine::get_by_device_id(&mut conn, auth.0.id)
+	let machine = database::machines::Machine::get_by_device_id(&mut conn, caller.principal.id)
 		.await?
 		.ok_or(AppError::DeviceHasNoServer)?;
 
@@ -602,11 +602,11 @@ pub struct RegisteredName {
 )]
 pub async fn register_name(
 	State(state): State<AppState>,
-	ServerDevice(auth): ServerDevice,
+	caller: Caller,
 	Json(args): Json<RegisterNameArgs>,
 ) -> Result<Json<RegisteredName>> {
 	let mut conn = state.db.get().await?;
-	let machine = asking_machine(&mut conn, auth.0.id).await?;
+	let machine = asking_machine(&mut conn, caller.principal.id).await?;
 	let name = normalize_domain(&args.name)?;
 
 	let outcome = async {
@@ -732,11 +732,11 @@ fn certificate_response(cert: &ApplicationCertificate) -> CertificateResponse {
 )]
 pub async fn request_certificate(
 	State(state): State<AppState>,
-	ServerDevice(auth): ServerDevice,
+	caller: Caller,
 	Json(args): Json<RequestCertificateArgs>,
 ) -> Result<(StatusCode, Json<CertificateResponse>)> {
 	let mut conn = state.db.get().await?;
-	let machine = asking_machine(&mut conn, auth.0.id).await?;
+	let machine = asking_machine(&mut conn, caller.principal.id).await?;
 	let name = normalize_domain(&args.name)?;
 
 	let outcome = async {

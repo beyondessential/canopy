@@ -128,9 +128,6 @@ pub enum AppError {
 	#[error("the GitHub Actions token was refused: {0}")]
 	AuthGithubTokenRefused(String),
 
-	#[error("tagged-device callers are only allowed on /public/... routes")]
-	TaggedDeviceNotAllowed,
-
 	#[error("source '{0}' is denied ingestion")]
 	IngestDenied(String),
 
@@ -394,7 +391,6 @@ impl AppError {
 			Self::AuthPrincipalSuspended => StatusCode::FORBIDDEN,
 			Self::AuthPrincipalsAmbiguous(_) => StatusCode::FORBIDDEN,
 			Self::AuthGithubTokenRefused(_) => StatusCode::UNAUTHORIZED,
-			Self::TaggedDeviceNotAllowed => StatusCode::FORBIDDEN,
 			Self::IngestDenied(_) => StatusCode::FORBIDDEN,
 			Self::DeviceTailscaleNodeAlreadyClaimed => StatusCode::CONFLICT,
 			Self::DeviceMergeConflict => StatusCode::CONFLICT,
@@ -480,7 +476,6 @@ impl AppError {
 						Self::AuthPrincipalSuspended => "auth-principal-suspended",
 						Self::AuthPrincipalsAmbiguous(_) => "auth-principals-ambiguous",
 						Self::AuthGithubTokenRefused(_) => "auth-github-token-refused",
-						Self::TaggedDeviceNotAllowed => "tagged-device-not-allowed",
 						Self::IngestDenied(_) => "ingest-denied",
 						Self::DeviceTailscaleNodeAlreadyClaimed =>
 							"device-tailscale-node-already-claimed",

@@ -2,17 +2,14 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleLevel, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{
 	Uuid,
 	issue::ResolvedReason,
 	namespace::{Namespace, NamespaceRef},
 	status::CheckResult,
 };
-use database::access_lists::AccessLevel;
+use database::access::catalogue::{Noun, Verb};
 use database::applications::Application;
 use database::audit::{Action, Record};
 use database::issues::{
@@ -410,7 +407,6 @@ pub struct IssueListArgs {
 )]
 pub async fn list(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<IssueListArgs>,
 ) -> Result<Json<Vec<IssueData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -461,7 +457,6 @@ pub struct ListForDeviceArgs {
 )]
 pub async fn list_for_device(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ListForDeviceArgs>,
 ) -> Result<Json<Vec<IssueData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -507,7 +502,6 @@ pub struct IssueListForServerArgs {
 )]
 pub async fn list_for_server(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<IssueListForServerArgs>,
 ) -> Result<Json<Vec<IssueData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -576,7 +570,6 @@ pub struct SubmitManualEventArgs {
 )]
 pub async fn submit_manual_event(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SubmitManualEventArgs>,
 ) -> Result<Json<IssueData>> {
 	if args.r#ref.trim().is_empty() {
@@ -644,11 +637,11 @@ pub struct IssueResolveArgs {
 )]
 pub async fn resolve(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<IssueResolveArgs>,
 ) -> Result<Json<IssueData>> {
 	let mut conn = state.db.get().await?;
-	let issue = Issue::resolve(&mut conn, args.issue_id, &admin.0.login, args.reason).await?;
+	let issue = Issue::resolve(&mut conn, args.issue_id, &admin.name(), args.reason).await?;
 	Ok(Json(enrich_issue(&mut conn, issue).await?))
 }
 
@@ -669,7 +662,6 @@ pub async fn resolve(
 )]
 pub async fn unresolve(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<IssueIdArgs>,
 ) -> Result<Json<IssueData>> {
 	let mut conn = state.db.get().await?;
@@ -703,7 +695,6 @@ pub struct SnoozeArgs {
 )]
 pub async fn snooze(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SnoozeArgs>,
 ) -> Result<Json<IssueData>> {
 	let mut conn = state.db.get().await?;
@@ -728,7 +719,6 @@ pub async fn snooze(
 )]
 pub async fn unsnooze(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<IssueIdArgs>,
 ) -> Result<Json<IssueData>> {
 	let mut conn = state.db.get().await?;
@@ -805,7 +795,7 @@ pub struct IssueAddNoteArgs {
 )]
 pub async fn add_note(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<IssueAddNoteArgs>,
 ) -> Result<Json<IssueNoteData>> {
 	if args.body.trim().is_empty() {
@@ -815,7 +805,7 @@ pub async fn add_note(
 	let note = IssueNote::add(
 		&mut conn,
 		args.issue_id,
-		&admin.0.login,
+		&admin.name(),
 		AuthorKind::Operator,
 		&args.body,
 	)
@@ -862,11 +852,10 @@ pub struct IssueListNotesArgs {
 )]
 pub async fn list_notes(
 	State(state): State<AppState>,
-	caller: TailscaleLevel,
+	caller: Caller,
 	Json(args): Json<IssueListNotesArgs>,
 ) -> Result<Json<Vec<IssueNoteData>>> {
-	let TailscaleLevel(_, level) = caller;
-	let include_deleted = args.include_deleted && level == AccessLevel::Admin;
+	let include_deleted = args.include_deleted && caller.holds(Noun::Notes, Verb::Write);
 	let mut conn = state.db_read.get().await?;
 	let notes = IssueNote::list_for_issue(
 		&mut conn,
@@ -903,11 +892,11 @@ pub struct IssueDeleteNoteArgs {
 )]
 pub async fn delete_note(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<IssueDeleteNoteArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
-	let Some(note) = IssueNote::delete(&mut conn, args.note_id, &admin.0.login).await? else {
+	let Some(note) = IssueNote::delete(&mut conn, args.note_id, &admin.name()).await? else {
 		audit.unchanged();
 		return Ok(Json(()));
 	};

@@ -38,29 +38,51 @@ pub mod versions;
 /// beneath it must declare.
 pub fn audited(
 	router: OpenApiRouter<AppState>,
-	db: database::Db,
+	state: &AppState,
 ) -> (axum::Router<AppState>, utoipa::openapi::OpenApi) {
-	audited_under(router, db, "")
+	audited_under(router, state, "")
 }
 
 /// As [`audited`], for routes mounted beneath `mount` on another server.
+///
+/// The access layer is outermost: it matches each request to a principal and
+/// holds it to the permission the route declares, and the audit layer within it
+/// names that principal as the actor. The device API is reached over the tailnet
+/// where the server holds a directory of it, and from the internet where it does
+/// not.
 pub fn audited_under(
 	router: OpenApiRouter<AppState>,
-	db: database::Db,
+	state: &AppState,
 	mount: &'static str,
 ) -> (axum::Router<AppState>, utoipa::openapi::OpenApi) {
-	use commons_servers::audit::{ActorSource, AuditMap, AuditState, enforce};
+	use commons_servers::{
+		access::{AccessMap, AccessPath, AccessState, enforce as enforce_access},
+		audit::{AuditMap, AuditState, enforce},
+	};
 
 	let (router, spec) = router.split_for_parts();
-	let state = AuditState {
-		db,
+	let audit = AuditState {
+		db: state.db.clone(),
 		map: std::sync::Arc::new(AuditMap::from_openapi(&spec)),
-		actor: ActorSource::Handler,
+		mount,
+	};
+	let access = AccessState {
+		db: state.db.clone(),
+		map: std::sync::Arc::new(AccessMap::from_openapi(&spec)),
+		path: if state.tailnet_directory.is_some() {
+			AccessPath::TailnetDevice
+		} else {
+			AccessPath::InternetDevice
+		},
+		directory: state.tailnet_directory.clone(),
+		cert_header: state.client_cert_header,
+		github: state.github_actions.clone(),
 		mount,
 	};
 	(
 		router
-			.layer(axum::middleware::from_fn_with_state(state, enforce))
+			.layer(axum::middleware::from_fn_with_state(audit, enforce))
+			.layer(axum::middleware::from_fn_with_state(access, enforce_access))
 			.merge(pages()),
 		spec,
 	)

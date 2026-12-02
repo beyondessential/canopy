@@ -7,7 +7,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
+use commons_servers::access::Caller;
 use commons_types::Uuid;
 use commons_types::issue::ResolvedReason;
 use commons_types::status::CheckResult;
@@ -107,10 +107,7 @@ impl From<Issue> for SelfAlertView {
 		(status = 401, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn active(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<SelfAlertView>>> {
+pub async fn active(State(state): State<AppState>) -> Result<Json<Vec<SelfAlertView>>> {
 	let mut conn = state.db.get().await?;
 	let alerts = database::self_alerts::list(&mut conn, 50)
 		.await?
@@ -138,10 +135,7 @@ pub async fn active(
 		(status = 401, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn list(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<SelfAlertView>>> {
+pub async fn list(State(state): State<AppState>) -> Result<Json<Vec<SelfAlertView>>> {
 	let mut conn = state.db.get().await?;
 	let alerts = database::self_alerts::list(&mut conn, 50)
 		.await?
@@ -178,10 +172,10 @@ pub struct SelfAlertsResolveArgs {
 )]
 pub async fn resolve(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SelfAlertsResolveArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	Issue::resolve(&mut conn, args.id, &admin.login, ResolvedReason::Fixed).await?;
+	Issue::resolve(&mut conn, args.id, &admin.name(), ResolvedReason::Fixed).await?;
 	Ok(Json(()))
 }

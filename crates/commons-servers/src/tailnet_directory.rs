@@ -19,7 +19,7 @@ use std::{
 };
 
 use commons_errors::{AppError, Result};
-use database::access_lists::{ListLevel, normalise_login};
+use database::access::{grants::CapabilityValues, principals::normalise_login};
 use jiff::Timestamp;
 use reqwest::Client;
 use serde::Deserialize;
@@ -28,7 +28,8 @@ use tokio::sync::RwLock;
 mod policy;
 
 pub use policy::{
-	CANOPY_CAP, CANOPY_SERVICE_TAG, ConferringSource, SourceCoverage, choose_default_home,
+	CANOPY_CAP, CANOPY_SERVICE_TAG, ConferringSource, PolicyValue, SourceCoverage,
+	choose_default_home,
 };
 use policy::{PolicyFile, PolicyGrants};
 
@@ -113,23 +114,13 @@ struct Cache {
 	last_refresh: Option<Instant>,
 	/// What the tailnet policy grants on Canopy, as of the last successful
 	/// read. `None` until a read succeeds; a failed read leaves the previous
-	/// value in place, so a control-plane outage never withdraws a level or a
+	/// value in place, so a control-plane outage never withdraws a role or a
 	/// default homepage.
 	policy: Option<PolicyRead>,
 	/// The tailnet's members other than suspended ones, as of the last
 	/// successful read. Empty until a read succeeds; a failed read leaves the
 	/// previous list in place.
 	users: Vec<TailnetUser>,
-}
-
-/// Whom the tailnet policy grants a level.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Grantees {
-	/// The lowercased logins the grants' sources name.
-	pub logins: Vec<String>,
-	/// Whether a source covers everyone on the tailnet (`*`,
-	/// `autogroup:member`).
-	pub everyone: bool,
 }
 
 /// A member of the tailnet, as the control plane lists them.
@@ -159,16 +150,20 @@ impl PolicyRead {
 	}
 }
 
-/// What the tailnet policy grants each level, for the permissions page.
+/// What the tailnet policy gives on Canopy, for the tailnet grants page and for
+/// making the people it names.
 #[derive(Debug, Clone)]
 pub struct PolicySummary {
 	/// When the policy was last read successfully, or `None` where no read has
 	/// succeeded yet.
 	pub read_at: Option<Timestamp>,
-	/// The sources conferring admin.
-	pub admin: Vec<ConferringSource>,
-	/// The sources conferring PM.
-	pub pm: Vec<ConferringSource>,
+	/// Every Canopy capability value the policy gives, with its sources.
+	pub values: Vec<PolicyValue>,
+	/// The lowercased logins the policy's sources name.
+	pub logins: Vec<String>,
+	/// Whether a source covers everyone on the tailnet (`*`,
+	/// `autogroup:member`).
+	pub everyone: bool,
 }
 
 #[derive(Debug, Default)]
@@ -267,9 +262,9 @@ impl TailnetDirectory {
 
 		directory.refresh().await?;
 		// Non-fatal: without the policy read (e.g. the OAuth client lacks the
-		// policy-file read scope) levels come from the access lists alone.
+		// policy-file read scope) only the default cases of the grants cover anyone.
 		if let Err(e) = directory.refresh_policy().await {
-			tracing::warn!(error = %e, "initial tailnet policy read failed; levels come from the access lists alone");
+			tracing::warn!(error = %e, "initial tailnet policy read failed; only the default grants cover anyone");
 		}
 		// Non-fatal too: without the users read (e.g. the OAuth client lacks
 		// `users:read`) no tailnet member is suggested.
@@ -297,12 +292,15 @@ impl TailnetDirectory {
 		Ok(directory)
 	}
 
-	/// The highest level the tailnet policy grants the login, ignoring its
-	/// case, as of the last successful read.
-	pub async fn level_by_policy(&self, login: &str) -> Option<ListLevel> {
+	/// The Canopy capability value the tailnet policy gives the login, ignoring
+	/// its case, as of the last successful read. `None` until a read has
+	/// succeeded, so a caller can tell a policy that gives nothing from one it
+	/// has not read.
+	// spec: ACCGRT#the-tailnet-policy
+	pub async fn capabilities_by_policy(&self, login: &str) -> Option<CapabilityValues> {
 		let login = normalise_login(login);
 		let cache = self.inner.cache.read().await;
-		cache.policy.as_ref()?.grants.level(&login)
+		Some(cache.policy.as_ref()?.grants.capabilities(&login))
 	}
 
 	/// The default homepage the tailnet policy gives the login, ignoring its
@@ -313,19 +311,24 @@ impl TailnetDirectory {
 		cache.policy.as_ref()?.grants.default_home(&login)
 	}
 
-	/// What the policy grants each level, and when it was last read.
+	/// What the policy gives on Canopy, and when it was last read.
 	pub async fn policy_summary(&self) -> PolicySummary {
 		let cache = self.inner.cache.read().await;
 		match &cache.policy {
-			Some(read) => PolicySummary {
-				read_at: Some(read.read_at),
-				admin: read.grants.sources(ListLevel::Admin),
-				pm: read.grants.sources(ListLevel::Pm),
-			},
+			Some(read) => {
+				let (logins, everyone) = read.grants.covered_logins();
+				PolicySummary {
+					read_at: Some(read.read_at),
+					values: read.grants.values(),
+					logins,
+					everyone,
+				}
+			}
 			None => PolicySummary {
 				read_at: None,
-				admin: Vec::new(),
-				pm: Vec::new(),
+				values: Vec::new(),
+				logins: Vec::new(),
+				everyone: false,
 			},
 		}
 	}
@@ -334,19 +337,6 @@ impl TailnetDirectory {
 	/// successful read.
 	pub async fn users(&self) -> Vec<TailnetUser> {
 		self.inner.cache.read().await.users.clone()
-	}
-
-	/// Whom the tailnet policy grants `level`, as of the last successful read:
-	/// nobody before one.
-	pub async fn grantees_by_policy(&self, level: ListLevel) -> Grantees {
-		let cache = self.inner.cache.read().await;
-		match &cache.policy {
-			Some(read) => {
-				let (logins, everyone) = read.grants.grantees(level);
-				Grantees { logins, everyone }
-			}
-			None => Grantees::default(),
-		}
 	}
 
 	/// Lookup a tailnet IP. Returns `None` for unknown IPs. On a miss the
@@ -790,7 +780,15 @@ mod tests {
 			.await
 			.expect_err("the test directory's API is unreachable");
 
-		assert_eq!(dir.level_by_policy("Pat@bes.au").await, Some(ListLevel::Pm));
+		let capabilities = dir
+			.capabilities_by_policy("Pat@bes.au")
+			.await
+			.expect("the policy was read");
+		assert!(capabilities.meet(
+			"pm",
+			database::access::grants::CapabilityOperator::Equals,
+			&serde_json::json!(true)
+		));
 		assert_eq!(
 			dir.default_home_by_policy("pat@bes.au").await.as_deref(),
 			Some("/fleet/pm"),

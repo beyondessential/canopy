@@ -109,10 +109,7 @@ impl FromSql<AccessLevelSql, Pg> for ListLevel {
 	}
 }
 
-/// A login as lists hold it: without surrounding space, lowercased.
-pub fn normalise_login(login: &str) -> String {
-	login.trim().to_lowercase()
-}
+use crate::access::principals::normalise_login;
 
 /// Whether `login` is shaped as a tailnet login or an email address: one `@`
 /// with text either side, and nothing a login never carries (whitespace, angle

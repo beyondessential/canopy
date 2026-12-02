@@ -13,11 +13,7 @@ use axum::extract::State;
 use base64::Engine;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	backup_jobs::BillingLabels,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit, backup_jobs::BillingLabels};
 use commons_types::{
 	Uuid,
 	device::DeviceRole,
@@ -418,7 +414,7 @@ pub struct MachineCreateArgs {
 pub async fn create(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MachineCreateArgs>,
 ) -> Result<Json<Uuid>> {
 	// Refused before the tailnet bind, so a blank name leaves nothing behind.
@@ -453,7 +449,7 @@ pub async fn create(
 			},
 			alert_when_unreachable: args.alert_when_unreachable.unwrap_or(true),
 			device_id,
-			by: Some(&admin.0.login),
+			by: Some(&admin.name()),
 		},
 	)
 	.await?;
@@ -521,7 +517,7 @@ pub struct MachineUpdateArgs {
 )]
 pub async fn update(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MachineUpdateArgs>,
 ) -> Result<Json<Machine>> {
 	let mut conn = audit.begin().await?;
@@ -560,7 +556,7 @@ pub async fn update(
 			notes: args.notes,
 			tags: args.tags,
 		},
-		Some(Author::operator(&admin.0.login)),
+		Some(Author::operator(&admin.name())),
 	)
 	.await?;
 	audit_notes_change(&mut conn, notes_record, Via::Operator, notes_before).await?;
@@ -568,7 +564,7 @@ pub async fn update(
 		return Ok(Json(updated));
 	};
 	Ok(Json(
-		Machine::set_rank(&mut conn, args.machine_id, rank, Some(&admin.0.login)).await?,
+		Machine::set_rank(&mut conn, args.machine_id, rank, Some(&admin.name())).await?,
 	))
 }
 
@@ -590,7 +586,6 @@ pub async fn update(
 )]
 pub async fn notes_history(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<Vec<NotesRevision>>> {
 	let mut conn = state.db_read.get().await?;
@@ -619,7 +614,6 @@ pub async fn notes_history(
 )]
 pub async fn archive(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -643,10 +637,7 @@ pub async fn archive(
 		(status = 500, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn list_archived(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<ArchivedMachine>>> {
+pub async fn list_archived(State(state): State<AppState>) -> Result<Json<Vec<ArchivedMachine>>> {
 	let mut conn = state.db_read.get().await?;
 	let machines = Machine::list_archived(&mut conn).await?;
 	let group_ids: Vec<Uuid> = machines.iter().filter_map(|m| m.group_id).collect();
@@ -695,7 +686,6 @@ pub struct ArchivedMachine {
 )]
 pub async fn restore(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -784,7 +774,6 @@ pub struct AttachTailscaleDeviceArgs {
 )]
 pub async fn attach_tailscale_device(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AttachTailscaleDeviceArgs>,
 ) -> Result<Json<Uuid>> {
 	let mut conn = state.db.get().await?;
@@ -845,7 +834,6 @@ pub struct EnrollmentTicket {
 )]
 pub async fn mint_enrollment(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<EnrollmentTicket>> {
 	use algae_cli::{
@@ -916,7 +904,6 @@ pub async fn mint_enrollment(
 )]
 pub async fn revoke_enrollment(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -960,7 +947,6 @@ pub struct EnrollmentStatus {
 )]
 pub async fn enrollment_status(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<EnrollmentStatus>> {
 	let mut conn = state.db.get().await?;

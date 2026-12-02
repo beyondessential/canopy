@@ -17,13 +17,13 @@ use std::{
 
 use axum::http::Method;
 use axum::{
-	extract::{FromRequestParts, MatchedPath, OptionalFromRequestParts, Request, State},
+	extract::{MatchedPath, Request, State},
 	middleware::Next,
 	response::Response,
 };
 use canopy_utoipa_axum::SAFETY_MODE_EXTENSION;
 use commons_errors::{AppError, Result};
-use commons_servers::tailscale_auth::{TailscaleUser, use_dev_identity};
+use commons_servers::access::{Caller, use_dev_identity};
 use commons_types::safety::SafetyMode;
 use database::operator_sessions::OperatorSession;
 use jiff::Timestamp;
@@ -231,7 +231,7 @@ pub async fn enforce(
 	}
 
 	let method = request.method().clone();
-	let (mut parts, body) = request.into_parts();
+	let (parts, body) = request.into_parts();
 
 	let Some(required) = required else {
 		// Every handler on this router declares a grade, so a miss is the server
@@ -261,24 +261,24 @@ pub async fn enforce(
 	// it presents both, and only its own — an identifier is not something a
 	// caller can refresh by holding it.
 	if required == SafetyMode::ReadOnly {
-		if let Some(id) = session_id {
-			let user = <TailscaleUser as OptionalFromRequestParts<AppState>>::from_request_parts(
-				&mut parts,
-				&safety.app,
-			)
-			.await?;
-			if let Some(user) = user {
-				touch(&safety, id, &user.login).await?;
-			}
+		if let Some(id) = session_id
+			&& let Some(caller) = parts.extensions.get::<std::sync::Arc<Caller>>()
+			&& let Some(login) = caller.login()
+		{
+			touch(&safety, id, login).await?;
 		}
 		return Ok(next
 			.run(axum::extract::Request::from_parts(parts, body))
 			.await);
 	}
 
-	let user =
-		<TailscaleUser as FromRequestParts<AppState>>::from_request_parts(&mut parts, &safety.app)
-			.await?;
+	// The access layer outside this one has matched the request to a principal.
+	// A session belongs to a login, so only a person has one.
+	let user = parts
+		.extensions
+		.get::<std::sync::Arc<Caller>>()
+		.and_then(|caller| caller.login().map(str::to_owned))
+		.ok_or(AppError::AuthMissingHeader("Tailscale-User-Login"))?;
 
 	// Only a request that says so is exempt, so one that names nothing at all
 	// stays read-only like any other the boundary cannot place.
@@ -299,7 +299,7 @@ pub async fn enforce(
 		};
 		// A session belonging to another login is not this caller's to use, so
 		// it reads as no session at all rather than as its owner's mode.
-		let session = session.filter(|session| session.login == user.login);
+		let session = session.filter(|session| session.login == user);
 		let mode = session
 			.as_ref()
 			.map(|session| session.effective_mode(Timestamp::now()))
@@ -313,10 +313,10 @@ pub async fn enforce(
 
 		// On the connection already in hand, and on the same cadence as a read's.
 		if let Some(session) = session
-			&& safety.touched.due(session.id, &user.login)
-			&& OperatorSession::touch(&mut conn, session.id, &user.login).await? > 0
+			&& safety.touched.due(session.id, &user)
+			&& OperatorSession::touch(&mut conn, session.id, &user).await? > 0
 		{
-			safety.touched.wrote(session.id, &user.login);
+			safety.touched.wrote(session.id, &user);
 		}
 	}
 

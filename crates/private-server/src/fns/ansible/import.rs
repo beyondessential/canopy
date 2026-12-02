@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::{Json, extract::State};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{audit::Audit, tailscale_auth::TailscaleAdmin};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{Uuid, server::rank::ServerRank};
 use database::notes_log::{self, Author, NotesRecord, Via};
 use database::{
@@ -795,7 +795,6 @@ async fn plan(conn: &mut AsyncPgConnection, args: &ImportArgs) -> Result<Plan> {
 )]
 pub async fn import_preview(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ImportArgs>,
 ) -> Result<Json<ImportPreview>> {
 	let mut conn = state.db.get().await?;
@@ -826,7 +825,7 @@ pub async fn import_preview(
 pub async fn import_apply(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ImportApplyArgs>,
 ) -> Result<Json<ImportApplied>> {
 	let mut conn = audit.begin().await?;
@@ -958,11 +957,11 @@ pub async fn import_apply(
 				write.scope,
 				&write.name,
 				(!write.secret).then_some(&write.value),
-				Some(&admin.0.login),
+				Some(&admin.name()),
 			)
 			.await?;
 		}
-		let author = Some(Author::ansible_import(&admin.0.login));
+		let author = Some(Author::ansible_import(&admin.name()));
 		if notes_added {
 			let record = NotesRecord::Group(group.id);
 			let before = notes_log::current(&mut conn, record).await?.revision;
@@ -1019,7 +1018,7 @@ pub async fn import_apply(
 	}
 
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		group = %group.name,
 		rank = %preview.rank,
 		variables = writes.len(),

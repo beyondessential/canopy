@@ -4,7 +4,6 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleUser;
 use commons_types::{
 	namespace::{Namespace, NamespaceRef},
 	server::{
@@ -772,7 +771,6 @@ pub struct SnapshotArgs {
 )]
 pub async fn snapshot(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<SnapshotArgs>,
 ) -> Result<Json<Option<StatusSnapshotData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -1258,10 +1256,7 @@ pub struct FleetDetailData {
 		(status = 500, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn fleet_detail(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<FleetDetailData>> {
+pub async fn fleet_detail(State(state): State<AppState>) -> Result<Json<FleetDetailData>> {
 	let mut conn = state.db_read.get().await?;
 
 	// get_all already excludes archived applications and canopy's own row.

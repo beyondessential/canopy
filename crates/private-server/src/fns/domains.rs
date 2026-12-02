@@ -9,7 +9,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
+use commons_servers::access::Caller;
 use commons_types::Uuid;
 use commons_types::dns::{ManagedZone, match_zone};
 use database::ServerGroupDomain;
@@ -105,10 +105,7 @@ fn to_view(row: ServerGroupDomain, zones: &[ManagedZone]) -> GroupDomainView {
 	security(("tailscale-user" = [])),
 	responses((status = 200, body = ZoneConfigurationView)),
 )]
-pub async fn zones(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<ZoneConfigurationView>> {
+pub async fn zones(State(state): State<AppState>) -> Result<Json<ZoneConfigurationView>> {
 	Ok(Json(ZoneConfigurationView {
 		zones: state
 			.dns_zones
@@ -138,7 +135,6 @@ pub async fn zones(
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<GroupIdArgs>,
 ) -> Result<Json<Vec<GroupDomainView>>> {
 	let mut conn = state.db_read.get().await?;
@@ -198,7 +194,6 @@ pub struct MaybeGroupIdArgs {
 )]
 pub async fn grant_availability(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MaybeGroupIdArgs>,
 ) -> Result<Json<GrantAvailabilityView>> {
 	let mut conn = state.db_read.get().await?;
@@ -267,7 +262,7 @@ pub struct DomainClaimArgs {
 )]
 pub async fn claim(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<DomainClaimArgs>,
 ) -> Result<Json<GroupDomainView>> {
 	let mut conn = state.db.get().await?;
@@ -275,7 +270,7 @@ pub async fn claim(
 		&mut conn,
 		args.server_group_id,
 		&args.domain,
-		Some(admin.login),
+		Some(admin.name().to_owned()),
 		&state.dns_zones,
 	)
 	.await?;
@@ -305,7 +300,6 @@ pub struct DomainIdArgs {
 )]
 pub async fn release(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DomainIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;

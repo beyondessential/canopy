@@ -11,7 +11,6 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleAdmin;
 use commons_types::{
 	Uuid,
 	server::{app_type::ApplicationType, rank::ServerRank},
@@ -215,7 +214,6 @@ pub struct ClusterUpdateArgs {
 )]
 pub async fn update(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ClusterUpdateArgs>,
 ) -> Result<Json<Cluster>> {
 	let mut conn = state.db.get().await?;

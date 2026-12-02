@@ -12,6 +12,7 @@ use tower_http::{
 };
 use tracing::Span;
 
+pub mod access;
 pub mod acme;
 pub mod artifact_store;
 pub mod audit;
@@ -26,9 +27,7 @@ pub mod health;
 pub mod identity_signing;
 pub mod recovery_vault;
 pub mod tailnet_directory;
-pub mod tailnet_guard;
 pub mod tailnet_sweeps;
-pub mod tailscale_auth;
 
 pub fn router(routes: Router<()>, client_ip_source: ClientIpSource) -> Router<()> {
 	routes

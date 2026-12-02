@@ -17,8 +17,8 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
+use commons_servers::access::Caller;
 use commons_servers::acme::RevokeFor;
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
 use commons_types::Uuid;
 use commons_types::dns::is_within;
 use database::application_certificates::{ApplicationCertificate, RevocationReason};
@@ -194,7 +194,6 @@ fn certificate_view(cert: ApplicationCertificate) -> CertificateView {
 )]
 pub async fn for_server(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ServerIdArgs>,
 ) -> Result<Json<CertificatesView>> {
 	let mut conn = state.db_read.get().await?;
@@ -234,7 +233,6 @@ pub async fn for_server(
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<GroupIdArgs>,
 ) -> Result<Json<Vec<DomainHealthView>>> {
 	use database::application_certificates::Risk;
@@ -327,10 +325,7 @@ pub struct AuthorityView {
 	security(("tailscale-user" = [])),
 	responses((status = 200, body = AuthorityView)),
 )]
-pub async fn authority(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<AuthorityView>> {
+pub async fn authority(State(state): State<AppState>) -> Result<Json<AuthorityView>> {
 	use database::self_alerts::{CA_ACCOUNT_REF, CA_THROTTLED_REF, CA_UNREACHABLE_REF, current};
 
 	let mut conn = state.db_read.get().await?;
@@ -395,7 +390,6 @@ pub struct SetProfileArgs {
 )]
 pub async fn set_profile(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SetProfileArgs>,
 ) -> Result<Json<()>> {
 	if let Some(profile) = &args.profile {
@@ -466,7 +460,7 @@ pub struct RevokeArgs {
 )]
 pub async fn revoke(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RevokeArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -499,7 +493,7 @@ pub async fn revoke(
 	acme.revoke(chain, RevokeFor::from_stored(args.reason.as_str()))
 		.await?;
 
-	ApplicationCertificate::record_revoked(&mut conn, args.id, args.reason, Some(&admin.login))
+	ApplicationCertificate::record_revoked(&mut conn, args.id, args.reason, Some(&admin.name()))
 		.await?;
 	Ok(Json(()))
 }
@@ -531,7 +525,6 @@ pub async fn revoke(
 )]
 pub async fn declare(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeclarationArgs>,
 ) -> Result<Json<CertificateNameView>> {
 	let mut conn = state.db.get().await?;
@@ -561,7 +554,6 @@ pub async fn declare(
 )]
 pub async fn release(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeclarationArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -589,7 +581,6 @@ pub async fn release(
 )]
 pub async fn for_machine(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<crate::fns::machines::MachineIdArgs>,
 ) -> Result<Json<MachineNamesView>> {
 	let mut conn = state.db_read.get().await?;
@@ -654,11 +645,11 @@ pub async fn for_machine(
 )]
 pub async fn deny(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<DenyArgs>,
 ) -> Result<Json<DeniedView>> {
 	let mut conn = state.db.get().await?;
-	crate::fns::dns_names::deny_kind(&mut conn, DnsNameKind::Certificate, &admin.login, args)
+	crate::fns::dns_names::deny_kind(&mut conn, DnsNameKind::Certificate, &admin.name(), args)
 		.await
 		.map(Json)
 }
@@ -679,7 +670,6 @@ pub async fn deny(
 )]
 pub async fn lift_denial(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineDnsNameArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;

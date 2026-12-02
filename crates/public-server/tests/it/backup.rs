@@ -574,6 +574,7 @@ pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> Tes
 		tera: public_server::state::AppState::init_tera().unwrap(),
 		server_versions_secret: Some("test-secret".to_string()),
 		tailnet_directory: None,
+		github_actions: None,
 		rate_limiter: Default::default(),
 		sts: Some(sts),
 		kube: None,
@@ -582,7 +583,7 @@ pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> Tes
 		identity: None,
 	};
 	let app = router(
-		public_server::audited(public_server::routes(), state.db.clone())
+		public_server::audited(public_server::routes(), &state)
 			.0
 			.with_state(state),
 		ClientIpSource::RightmostForwarded,

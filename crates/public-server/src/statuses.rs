@@ -8,13 +8,12 @@ use axum::{
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{
+	access::Caller,
 	backup_jobs::{PushAnswer, push_answer_for_machine},
-	device_auth::ServerDevice,
 	headers::VersionHeader,
 };
 use commons_types::{
 	backup::{ArchiveState, BackupType},
-	device::DeviceRole,
 	namespace::{Namespace, RESERVED_SOURCES, is_reserved},
 	server::{TagMap, app_type::ApplicationType},
 	status::{CheckResult, CheckSeverity},
@@ -25,7 +24,6 @@ use database::{
 	Db,
 	applications::Application,
 	check_policies::{CheckPolicy, FilingScope},
-	devices::Device,
 	diesel_async::{AsyncConnection, AsyncPgConnection},
 	issues::{
 		CheckGrading, CheckOutcome, CheckStateStamp, GradedCheck, GradingContext, Issue, NewEvent,
@@ -468,8 +466,8 @@ pub struct TargetResponse {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, audit_optional(ApplicationArrived, CheckRegistered), needs(StatusReports: Write, bound): create))
-		.routes(routes!(public, silent, needs(StatusReports: Write, bound): check_severities))
+		.routes(routes!(public, audit_optional(ApplicationArrived, CheckRegistered), needs(StatusReports: Write): create))
+		.routes(routes!(public, silent, needs(StatusReports: Write): check_severities))
 }
 
 /// The application type a unified push names, if it names one.
@@ -583,16 +581,16 @@ async fn create(
 	Path(machine_id): Path<Uuid>,
 	audit: commons_servers::audit::Audit,
 	State(dns_zones): State<Vec<commons_types::dns::ManagedZone>>,
-	device: ServerDevice,
+	caller: Caller,
 	current_version: Option<VersionHeader>,
 	body: Option<Json<serde_json::Value>>,
 ) -> Result<Json<StatusResponse>> {
-	audit.acting_as(commons_servers::audit::device_actor(&device.0.0, None));
+	audit.acting_as(caller.actor_for(None));
 	// A push is audited only for the records it creates, so what it does
 	// otherwise is the same work in the same transaction, which it holds for the
 	// request.
 	let mut db = audit.begin().await?;
-	let Device { role, id, .. } = device.0.0;
+	let id = caller.principal.id;
 
 	// The id on the wire is the machine's: an agent identifies the box it runs
 	// on, reports that box's disk, memory, load and addresses, and enrols as a
@@ -600,7 +598,8 @@ async fn create(
 	// work out from what the push says, not something the path can carry.
 	// spec: STA#push
 	let machine = Machine::get_by_id(&mut db, machine_id).await?;
-	let is_authorized = role == DeviceRole::Admin || machine.device_id == Some(id);
+	let is_authorized = machine.device_id == Some(id)
+		|| !database::access::principals::Principal::is_bound(&mut db, id).await?;
 
 	if !is_authorized {
 		return Err(AppError::AuthInsufficientPermissions {
@@ -738,10 +737,7 @@ async fn create(
 		..
 	} = &resolved
 	{
-		audit.acting_as(commons_servers::audit::device_actor(
-			&device.0.0,
-			Some(application.id),
-		));
+		audit.acting_as(caller.actor_for(Some(application.id)));
 	}
 	for application in arrived {
 		db.record(database::audit::Action::ApplicationArrived {
@@ -1126,13 +1122,15 @@ fn json_tags(tags: &TagMap) -> std::collections::HashMap<String, serde_json::Val
 async fn check_severities(
 	Path(machine_id): Path<Uuid>,
 	State(db): State<Db>,
-	device: ServerDevice,
+	caller: Caller,
 ) -> Result<Json<BTreeMap<String, CheckSeverity>>> {
 	let mut db = db.get().await?;
-	let Device { role, id, .. } = device.0.0;
+	let id = caller.principal.id;
 
 	let machine = Machine::get_by_id(&mut db, machine_id).await?;
-	if role != DeviceRole::Admin && machine.device_id != Some(id) {
+	if machine.device_id != Some(id)
+		&& database::access::principals::Principal::is_bound(&mut db, id).await?
+	{
 		return Err(AppError::AuthInsufficientPermissions {
 			required: "the device enrolled for this machine".into(),
 		});

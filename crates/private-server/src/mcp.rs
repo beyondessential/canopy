@@ -3,44 +3,37 @@
 //!
 //! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`).
 
-use crate::state::AppState;
+use std::sync::Arc;
 
-/// Gate the MCP mount on an authenticated tailnet user (any user, not only
-/// admins). Reuses the operator surface's `TailscaleUser` extractor, so the
-/// debug-build dev bypass applies in local dev and tests. The caller's login is
-/// logged so each query is attributable, and the caller is put in the request's
-/// extensions for the tool that writes to read, with a check of whether they are
-/// an administrator that only a write runs.
-pub async fn require_tailnet_user(
-	axum::extract::State(state): axum::extract::State<AppState>,
-	req: axum::extract::Request,
+use commons_errors::AppError;
+use commons_servers::access::Caller;
+use database::access::catalogue::{Noun, Verb};
+
+/// Put the caller the access layer matched in the request's extensions for the
+/// tool that writes to read. The caller's login is logged so each query is
+/// attributable, and whether the caller holds the permission a write needs is
+/// answered only when a write asks.
+pub async fn present_caller(
+	mut req: axum::extract::Request,
 	next: axum::middleware::Next,
-) -> Result<axum::response::Response, commons_errors::AppError> {
-	use axum::extract::FromRequestParts as _;
-	use commons_errors::AppError;
-	use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
-
-	let (mut parts, body) = req.into_parts();
-	let user = TailscaleUser::from_request_parts(&mut parts, &state).await?;
-	tracing::info!(login = %user.login, "mcp request");
+) -> Result<axum::response::Response, AppError> {
+	let caller = req
+		.extensions()
+		.get::<Arc<Caller>>()
+		.cloned()
+		.ok_or(AppError::AuthMissingHeader("Tailscale-User-Login"))?;
+	tracing::info!(principal = %caller.principal.name, "mcp request");
 	let admin = {
-		let (parts, state) = (parts.clone(), state.clone());
+		let caller = caller.clone();
 		canopy_mcp::AdminCheck::new(move || {
-			let (mut parts, state) = (parts.clone(), state.clone());
-			async move {
-				match TailscaleAdmin::from_request_parts(&mut parts, &state).await {
-					Ok(_) => Ok(true),
-					Err(AppError::AuthInsufficientPermissions { .. }) => Ok(false),
-					Err(e) => Err(e),
-				}
-			}
+			let admin = caller.holds(Noun::Notes, Verb::Write);
+			async move { Ok(admin) }
 		})
 	};
-	parts.extensions.insert(canopy_mcp::Caller::Operator {
-		login: user.login,
-		name: user.name,
+	req.extensions_mut().insert(canopy_mcp::Caller::Operator {
+		login: caller.name().to_owned(),
+		name: caller.display_name().to_owned(),
 		admin,
 	});
-	let req = axum::extract::Request::from_parts(parts, body);
 	Ok(next.run(req).await)
 }

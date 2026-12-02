@@ -45,6 +45,39 @@ pub enum CredentialKind {
 	},
 }
 
+/// Recognizable prefix on a bearer token's secret, so a leaked one is
+/// identifiable in secret scanning, and so a fleet query access token is told
+/// from other bearer tokens.
+pub const TOKEN_PREFIX: &str = "canopy_mcp_";
+
+/// The digest a bearer token's secret is stored as.
+// spec: ACC#bearer-token
+pub fn token_digest(plaintext: &str) -> Vec<u8> {
+	use sha2::{Digest, Sha256};
+
+	Sha256::digest(plaintext.as_bytes()).to_vec()
+}
+
+/// What a request presents, to find the credentials that identify it.
+#[derive(Clone, Copy, Debug)]
+pub enum Presented<'a> {
+	/// A public key in PublicKeyInfo form.
+	Key(&'a [u8]),
+	/// A tailnet node.
+	Node(&'a str),
+	/// The tags a tailnet node carries.
+	Tags(&'a [String]),
+	/// A tailnet login, compared ignoring case.
+	Login(&'a str),
+	/// The repository and workflow file of a GitHub Actions run.
+	GithubWorkflow {
+		repository: &'a str,
+		workflow_file: &'a str,
+	},
+	/// The digest of a bearer token's secret.
+	Token(&'a [u8]),
+}
+
 /// The identifying columns of a credential, one set per kind.
 #[derive(Clone, Debug, Default, Insertable, AsChangeset)]
 #[diesel(table_name = crate::schema::credentials)]
@@ -254,5 +287,74 @@ impl Credential {
 			.into_iter()
 			.map(Self::from_row)
 			.collect()
+	}
+
+	/// Every credential, live or revoked, that `presented` identifies.
+	///
+	/// A GitHub Actions workflow is matched by repository and workflow file; the
+	/// caller then holds each credential to the environment the run claims.
+	pub async fn matching(
+		conn: &mut AsyncPgConnection,
+		presented: Presented<'_>,
+	) -> Result<Vec<Self>> {
+		use crate::schema::credentials as c;
+
+		let query = c::table.into_boxed();
+		let query = match presented {
+			Presented::Key(key) => query
+				.filter(c::kind.eq("enrolled_key"))
+				.filter(c::key_data.eq(key.to_vec())),
+			Presented::Node(node) => query
+				.filter(c::kind.eq("tailnet_node"))
+				.filter(c::node_id.eq(node.to_owned())),
+			Presented::Tags(tags) => query
+				.filter(c::kind.eq("tailnet_tag"))
+				.filter(c::tag.eq_any(tags.to_vec())),
+			Presented::Login(login) => query
+				.filter(c::kind.eq("tailnet_login"))
+				.filter(super::lower(c::login.assume_not_null()).eq(login.trim().to_lowercase())),
+			Presented::GithubWorkflow {
+				repository,
+				workflow_file,
+			} => query
+				.filter(c::kind.eq("github_actions"))
+				.filter(c::repository.eq(repository.to_owned()))
+				.filter(c::workflow_file.eq(workflow_file.to_owned())),
+			Presented::Token(digest) => query
+				.filter(c::kind.eq("bearer_token"))
+				.filter(c::token_digest.eq(digest.to_vec())),
+		};
+		query
+			.select(CredentialRow::as_select())
+			.load(conn)
+			.await
+			.map_err(AppError::from)?
+			.into_iter()
+			.map(Self::from_row)
+			.collect()
+	}
+
+	/// Note that the credential matched a request, unless it was noted within
+	/// `every`, so the request path does not write on every request.
+	pub async fn stamp_matched(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		now: Timestamp,
+		every: std::time::Duration,
+	) -> Result<()> {
+		use crate::schema::credentials as c;
+
+		let stale = now - jiff::SignedDuration::try_from(every).unwrap_or_default();
+		diesel::update(c::table.find(id))
+			.filter(
+				c::last_matched_at
+					.is_null()
+					.or(c::last_matched_at.lt(Some(jiff_diesel::Timestamp::from(stale)))),
+			)
+			.set(c::last_matched_at.eq(Some(jiff_diesel::Timestamp::from(now))))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok(())
 	}
 }

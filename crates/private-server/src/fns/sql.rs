@@ -7,7 +7,7 @@ use bestool_postgres::stringify::postgres_to_json_value;
 use bestool_postgres::text_cast::{CellRef, TextCaster};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleUser;
+use commons_servers::access::Caller;
 use database::sql_playground_history::SqlPlaygroundHistory;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -128,7 +128,7 @@ pub struct ExecuteArgs {
 pub async fn execute_query(
 	State(state): State<AppState>,
 	audit: commons_servers::audit::Audit,
-	user: TailscaleUser,
+	user: Caller,
 	Json(args): Json<ExecuteArgs>,
 ) -> Result<Json<SqlResult>> {
 	let Some(ro_pool) = state.ro_pool.clone() else {
@@ -148,7 +148,7 @@ pub async fn execute_query(
 		.await?;
 
 	let mut conn = state.db.get().await?;
-	SqlPlaygroundHistory::create(&mut conn, query.query.clone(), user.login.clone())
+	SqlPlaygroundHistory::create(&mut conn, query.query.clone(), user.name().to_owned())
 		.await
 		.map_err(|e| AppError::custom(format!("Failed to record query history: {}", e)))?;
 
@@ -264,10 +264,10 @@ pub async fn execute_query(
 )]
 pub async fn get_last_user_query(
 	State(state): State<AppState>,
-	user: TailscaleUser,
+	user: Caller,
 ) -> Result<Json<Option<String>>> {
 	let mut conn = state.db.get().await?;
-	let last = SqlPlaygroundHistory::get_last_by_user(&mut conn, &user.login)
+	let last = SqlPlaygroundHistory::get_last_by_user(&mut conn, &user.name())
 		.await?
 		.map(|entry| entry.query);
 	Ok(Json(last))

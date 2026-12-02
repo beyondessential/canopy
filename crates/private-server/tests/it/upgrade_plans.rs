@@ -1057,9 +1057,9 @@ async fn a_schema_build_alone_does_not_test_the_plan() {
 // spec: ACCROL#roles
 #[tokio::test(flavor = "multi_thread")]
 async fn every_operator_reads_the_plans() {
-	crate::access_levels::trust_headers();
+	crate::access_support::trust_headers();
 
-	crate::access_levels::run_with_policy(None, async |_conn, private, _| {
+	crate::access_support::run_with_policy(None, async |_conn, private, _| {
 		for path in ["/api/upgrade_plans/fleet", "/api/upgrade_plans/history"] {
 			private
 				.post(path)

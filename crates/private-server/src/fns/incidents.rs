@@ -2,12 +2,9 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleLevel, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{Uuid, issue::ResolvedReason, server::rank::ServerRank};
-use database::access_lists::AccessLevel;
+use database::access::catalogue::{Noun, Verb};
 use database::audit::{Action, Record};
 use database::issues::{Incident, IncidentIssue, IncidentStats};
 use database::notes::{AuthorKind, IncidentNote};
@@ -262,7 +259,6 @@ pub struct IncidentListForServerArgs {
 )]
 pub async fn list_for_server(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<IncidentListForServerArgs>,
 ) -> Result<Json<Vec<IncidentData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -309,7 +305,6 @@ pub struct ListForGroupArgs {
 )]
 pub async fn list_for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ListForGroupArgs>,
 ) -> Result<Json<Vec<IncidentData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -348,7 +343,6 @@ pub struct ListActiveArgs {
 )]
 pub async fn list_active(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ListActiveArgs>,
 ) -> Result<Json<Vec<IncidentData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -383,7 +377,6 @@ pub struct GetIncidentArgs {
 )]
 pub async fn get_incident(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<GetIncidentArgs>,
 ) -> Result<Json<IncidentWithIssues>> {
 	let mut conn = state.db_read.get().await?;
@@ -433,12 +426,12 @@ pub struct ResolveIncidentArgs {
 )]
 pub async fn resolve(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ResolveIncidentArgs>,
 ) -> Result<Json<IncidentData>> {
 	let mut conn = state.db.get().await?;
 	let incident =
-		Incident::resolve(&mut conn, args.incident_id, &admin.0.login, args.reason).await?;
+		Incident::resolve(&mut conn, args.incident_id, &admin.name(), args.reason).await?;
 	Ok(Json(enrich_incident(&mut conn, &state.db, incident).await?))
 }
 
@@ -460,7 +453,6 @@ pub async fn resolve(
 )]
 pub async fn unresolve(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<IncidentIdArgs>,
 ) -> Result<Json<IncidentData>> {
 	let mut conn = state.db.get().await?;
@@ -537,7 +529,7 @@ pub struct IncidentAddNoteArgs {
 )]
 pub async fn add_note(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<IncidentAddNoteArgs>,
 ) -> Result<Json<IncidentNoteData>> {
 	if args.body.trim().is_empty() {
@@ -547,7 +539,7 @@ pub async fn add_note(
 	let note = IncidentNote::add(
 		&mut conn,
 		args.incident_id,
-		&admin.0.login,
+		&admin.name(),
 		AuthorKind::Operator,
 		&args.body,
 	)
@@ -594,11 +586,10 @@ pub struct IncidentListNotesArgs {
 )]
 pub async fn list_notes(
 	State(state): State<AppState>,
-	caller: TailscaleLevel,
+	caller: Caller,
 	Json(args): Json<IncidentListNotesArgs>,
 ) -> Result<Json<Vec<IncidentNoteData>>> {
-	let TailscaleLevel(_, level) = caller;
-	let include_deleted = args.include_deleted && level == AccessLevel::Admin;
+	let include_deleted = args.include_deleted && caller.holds(Noun::Notes, Verb::Write);
 	let mut conn = state.db_read.get().await?;
 	let notes = IncidentNote::list_for_incident(
 		&mut conn,
@@ -638,11 +629,11 @@ pub struct IncidentDeleteNoteArgs {
 )]
 pub async fn delete_note(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<IncidentDeleteNoteArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
-	let Some(note) = IncidentNote::delete(&mut conn, args.note_id, &admin.0.login).await? else {
+	let Some(note) = IncidentNote::delete(&mut conn, args.note_id, &admin.name()).await? else {
 		audit.unchanged();
 		return Ok(Json(()));
 	};

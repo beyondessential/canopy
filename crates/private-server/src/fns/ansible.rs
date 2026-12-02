@@ -25,10 +25,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{
 	Uuid,
 	server::{app_type::ApplicationType, rank::ServerRank},
@@ -441,14 +438,14 @@ fn lease_records(group: &ServerGroup, lease: &AnsibleLease) -> (Record, Record) 
 )]
 pub async fn take_lease(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<TakeLeaseArgs>,
 ) -> Result<Json<AnsibleLease>> {
 	let mut conn = audit.begin().await?;
 	let environment = resolve_environment(&mut conn, &args.environment).await?;
 	let group = &environment.group;
 	let rank = environment.rank;
-	let login = admin.0.login.as_str();
+	let login = admin.name();
 	let now = Timestamp::now();
 
 	let held = AnsibleLease::open_for(&mut conn, group.id, rank).await?;
@@ -561,7 +558,7 @@ pub async fn take_lease(
 	.await?;
 
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		group = %group.name,
 		%rank,
 		intent = %args.intent,
@@ -591,14 +588,14 @@ pub async fn take_lease(
 )]
 pub async fn extend_lease(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<LeaseArgs>,
 ) -> Result<Json<AnsibleLease>> {
 	let mut conn = audit.begin().await?;
 	let lease = AnsibleLease::get(&mut conn, args.lease_id).await?;
-	held_by_caller(&lease, &admin.0.login)?;
+	held_by_caller(&lease, &admin.name())?;
 	if !lease.holds_at(Timestamp::now()) {
-		return Err(AppError::Conflict(no_longer_held(&lease, &admin.0.login)));
+		return Err(AppError::Conflict(no_longer_held(&lease, &admin.name())));
 	}
 	let extended = AnsibleLease::extend(&mut conn, lease.id).await?;
 	let group = ServerGroup::get_by_id(&mut conn, extended.server_group_id).await?;
@@ -610,7 +607,7 @@ pub async fn extend_lease(
 		expires_at: extended.expires_at,
 	})
 	.await?;
-	tracing::info!(login = %admin.0.login, lease = %lease.id, "ansible lease extended");
+	tracing::info!(login = %admin.name(), lease = %lease.id, "ansible lease extended");
 	Ok(Json(extended))
 }
 
@@ -633,12 +630,12 @@ pub async fn extend_lease(
 )]
 pub async fn release_lease(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ReleaseLeaseArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
 	let lease = AnsibleLease::get(&mut conn, args.lease_id).await?;
-	let by = Some(admin.0.login.as_str());
+	let by = Some(admin.name());
 	let reason = if args.unless_started {
 		ReleaseReason::Unstarted
 	} else {
@@ -668,7 +665,7 @@ pub async fn release_lease(
 	})
 	.await?;
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		lease = %lease.id,
 		held_by = lease.held_by.as_deref().unwrap_or("unknown"),
 		"ansible lease released"
@@ -697,13 +694,13 @@ pub async fn release_lease(
 )]
 pub async fn run_state(
 	State(state): State<AppState>,
-	user: TailscaleUser,
+	user: Caller,
 	Json(args): Json<EnvironmentArgs>,
 ) -> Result<Json<RunState>> {
 	let mut conn = state.db.get().await?;
 	let environment = resolve_environment(&mut conn, &args).await?;
 	let now = Timestamp::now();
-	let login = user.login.as_str();
+	let login = user.name();
 
 	let lease = AnsibleLease::open_for(&mut conn, environment.group.id, environment.rank)
 		.await?
@@ -754,16 +751,16 @@ pub async fn run_state(
 pub async fn for_group(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<AnsibleArgs>,
 ) -> Result<Json<AnsibleView>> {
 	// The environment is read, and its secrets fetched, on a connection that
 	// holds no transaction, so nothing is held open across the secret store.
 	let mut conn = state.db.get().await?;
 	let lease = AnsibleLease::get(&mut conn, args.lease_id).await?;
-	held_by_caller(&lease, &admin.0.login)?;
+	held_by_caller(&lease, &admin.name())?;
 	if !lease.holds_at(Timestamp::now()) {
-		return Err(AppError::Conflict(no_longer_held(&lease, &admin.0.login)));
+		return Err(AppError::Conflict(no_longer_held(&lease, &admin.name())));
 	}
 	check_claims(&lease, &args)?;
 	// Recorded before the read, so a read that fails is recorded as failed: the
@@ -911,14 +908,14 @@ pub async fn for_group(
 	// within it, since the run may have lost it while the environment was read.
 	let mut conn = audit.begin().await?;
 	let lease = AnsibleLease::get(&mut conn, lease.id).await?;
-	held_by_caller(&lease, &admin.0.login)?;
+	held_by_caller(&lease, &admin.name())?;
 	if !lease.holds_at(Timestamp::now()) {
-		return Err(AppError::Conflict(no_longer_held(&lease, &admin.0.login)));
+		return Err(AppError::Conflict(no_longer_held(&lease, &admin.name())));
 	}
 	let lease = runs::start(&mut conn, lease, &group_for_entry).await?;
 
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		group = %group.name,
 		%rank,
 		intent = %lease.intent,

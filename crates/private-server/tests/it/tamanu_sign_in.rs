@@ -345,8 +345,8 @@ async fn a_tamanu_at_its_limit_is_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caller_below_the_pm_level_is_refused() {
-	crate::access_levels::trust_headers();
-	crate::access_levels::run_with_policy(None, async |mut conn, private, _| {
+	crate::access_support::trust_headers();
+	crate::access_support::run_with_policy(None, async |mut conn, private, _| {
 		let t = tamanu(&mut conn, "https://hospital.example.org", Some("k")).await;
 		private
 			.post("/api/tamanu_sign_in/issue")

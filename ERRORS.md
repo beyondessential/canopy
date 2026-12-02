@@ -115,13 +115,6 @@ malformed, signed by a key GitHub does not publish, expired, or issued for
 another audience, or no credential names the repository, workflow file and
 environment it claims.
 
-## Tagged device not allowed
-
-Issued when a tagged-device caller (no `Tailscale-User-Login` header,
-source IP in the Tailscale CGNAT or ULA ranges) hits any private-server
-route outside `/public/...`. Those routes are for human admins and
-internal callers only.
-
 ## Ingest denied
 
 Issued when a status push comes from a reporting source whose ingest mode

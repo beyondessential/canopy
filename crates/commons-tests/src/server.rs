@@ -199,6 +199,7 @@ where
 			tera: public_server::state::AppState::init_tera().unwrap(),
 			server_versions_secret: Some("test-secret".to_string()),
 			tailnet_directory: None,
+			github_actions: None,
 			rate_limiter: Default::default(),
 			sts: None,
 			kube: None,
@@ -209,7 +210,7 @@ where
 			identity: Some(identity_issuer()),
 		};
 		let public_router = router(
-			public_server::audited(public_server::routes(), public_state.db.clone())
+			public_server::audited(public_server::routes(), &public_state)
 				.0
 				.with_state(public_state.clone())
 				.merge(public_server::calendar::routes(public_state.clone()))
@@ -253,7 +254,7 @@ where
 		let device_row: Device = sql_query(
 			r#"
 				INSERT INTO principals (kind, name, role)
-				VALUES ('service', 'test-' || gen_random_uuid()::text, $1)
+				VALUES (CASE WHEN $1 IN ('machine', 'server') THEN 'machine' ELSE 'service' END, 'test-' || gen_random_uuid()::text, $1)
 				RETURNING id
 			"#,
 		)
@@ -299,7 +300,7 @@ where
 		let device_row: Device = sql_query(
 			r#"
 				INSERT INTO principals (kind, name, role)
-				VALUES ('service', 'test-' || gen_random_uuid()::text, $1)
+				VALUES (CASE WHEN $1 IN ('machine', 'server') THEN 'machine' ELSE 'service' END, 'test-' || gen_random_uuid()::text, $1)
 				RETURNING id
 			"#,
 		)
@@ -386,6 +387,7 @@ where
 			tera: public_server::state::AppState::init_tera().unwrap(),
 			server_versions_secret: Some("test-secret".to_string()),
 			tailnet_directory: None,
+			github_actions: None,
 			rate_limiter: Default::default(),
 			sts: None,
 			kube: None,
@@ -396,7 +398,7 @@ where
 			identity: Some(identity_issuer()),
 		};
 		let public_router = router(
-			public_server::audited(public_server::routes(), public_state.db.clone())
+			public_server::audited(public_server::routes(), &public_state)
 				.0
 				.with_state(public_state.clone())
 				.merge(public_server::calendar::routes(public_state.clone()))

@@ -4,10 +4,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::server::rank::ServerRank;
 use database::{
 	audit::{Action, Record},
@@ -115,10 +112,7 @@ pub struct PlannedUpgrade {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn fleet(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<PlannedUpgrade>>> {
+pub async fn fleet(State(state): State<AppState>) -> Result<Json<Vec<PlannedUpgrade>>> {
 	let mut conn = state.db.get().await?;
 	// Late is judged against the server's own day; nothing depends on it beyond
 	// presentation.
@@ -404,10 +398,7 @@ pub struct PastPlan {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn history(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<PastPlan>>> {
+pub async fn history(State(state): State<AppState>) -> Result<Json<Vec<PastPlan>>> {
 	let mut conn = state.db.get().await?;
 	let plans = UpgradePlan::closed_recent(&mut conn, HISTORY_LIMIT).await?;
 
@@ -472,7 +463,6 @@ pub struct PlansForGroupArgs {
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<PlansForGroupArgs>,
 ) -> Result<Json<Vec<UpgradePlan>>> {
 	let mut conn = state.db.get().await?;
@@ -524,7 +514,6 @@ pub struct TargetsArgs {
 )]
 pub async fn targets(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<TargetsArgs>,
 ) -> Result<Json<Vec<PlannableVersion>>> {
 	let mut conn = state.db.get().await?;
@@ -614,7 +603,7 @@ pub struct RecordArgs {
 )]
 pub async fn record(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RecordArgs>,
 ) -> Result<Json<UpgradePlan>> {
 	let mut conn = audit.begin().await?;
@@ -635,7 +624,7 @@ pub async fn record(
 			zone: args.planned_zone,
 		},
 		note,
-		&admin.0.login,
+		&admin.name(),
 	)
 	.await?;
 	let plan_record = Record::upgrade_plan(&mut conn, &plan).await?;
@@ -697,7 +686,7 @@ pub struct AmendArgs {
 )]
 pub async fn amend(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<AmendArgs>,
 ) -> Result<Json<UpgradePlan>> {
 	let mut conn = audit.begin().await?;
@@ -716,7 +705,7 @@ pub async fn amend(
 			zone: args.planned_zone,
 		},
 		note,
-		&admin.0.login,
+		&admin.name(),
 	)
 	.await?;
 	let plan_record = Record::upgrade_plan(&mut conn, &plan).await?;
@@ -760,12 +749,12 @@ pub struct WithdrawArgs {
 )]
 pub async fn withdraw(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<WithdrawArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
 	// A plan already closed has nothing to withdraw, which is no change.
-	let Some(plan) = UpgradePlan::withdraw(&mut conn, args.id, &admin.0.login).await? else {
+	let Some(plan) = UpgradePlan::withdraw(&mut conn, args.id, &admin.name()).await? else {
 		audit.unchanged();
 		return Ok(Json(()));
 	};

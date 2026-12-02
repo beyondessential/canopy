@@ -4,16 +4,13 @@ use axum::{
 };
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::{Audit, device_actor},
-	device_auth::{AuthDevice, ReleaserDevice},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{
-	device::DeviceRole,
 	server::rank::ServerRank,
 	version::{VersionStatus, VersionStr},
 };
 use database::{
+	access::catalogue::{Noun, Verb},
 	artifacts::{
 		Artifact as ArtifactRow, MAX_HELD_ARTIFACT_BYTES, NewArtifact, REPORTING_SCHEMA_TYPE,
 		REPORTS_TYPE, Scope, digest_of, location, parse_sri_opt, sri,
@@ -92,16 +89,16 @@ impl Artifact {
 // spec: ART#caller-scope
 pub(crate) async fn caller_scope(
 	conn: &mut database::diesel_async::AsyncPgConnection,
-	device: Option<AuthDevice>,
+	caller: Option<Caller>,
 ) -> Result<Scope> {
-	let Some(device) = device else {
+	let Some(caller) = caller else {
 		return Ok(Scope::Unscoped);
 	};
 
 	// A box carries its rank, so a caller's environment comes from the same
 	// row its group does and is never taken from the request.
 	// spec: GRP#environments
-	let machine = Machine::get_by_device_id(conn, device.0.id).await?;
+	let machine = Machine::get_by_device_id(conn, caller.principal.id).await?;
 	Ok(Scope::for_caller(
 		machine.as_ref().and_then(|m| m.group_id),
 		machine.as_ref().and_then(|m| m.rank),
@@ -119,10 +116,12 @@ const SCHEMA_PLATFORM: &str = "any";
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, audit(ArtifactRegistered), needs(Artifacts: Write, unbound): create))
+		.routes(
+			routes!(public, audit(ArtifactRegistered), needs(Artifacts: Write, unbound): create),
+		)
 		.merge(
 			OpenApiRouter::new()
-				.routes(routes!(public, audit(ArtifactRegistered), needs(Artifacts: Write, unbound): register_for_group))
+				.routes(routes!(public, audit(ArtifactRegistered), needs(open): register_for_group))
 				.layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES)),
 		)
 }
@@ -168,7 +167,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 )]
 #[axum::debug_handler]
 async fn create(
-	device: ReleaserDevice,
+	caller: Caller,
 	audit: Audit,
 	Path((version, artifact_type, platform)): Path<(String, String, String)>,
 	Query(named): Query<RegisterQuery>,
@@ -196,8 +195,8 @@ async fn create(
 	})?;
 
 	let mut db = audit.begin().await?;
-	let device_id = device.0.0.id;
-	audit.acting_as(device_actor(&device.0.0, None));
+	let device_id = caller.principal.id;
+	audit.acting_as(caller.actor_for(None));
 
 	let (version_id, version_range_pattern) = if let Ok(semver) = SemverVersion::parse(&version) {
 		let version_str = VersionStr(semver);
@@ -320,7 +319,7 @@ async fn create(
 )]
 #[axum::debug_handler]
 async fn register_for_group(
-	device: AuthDevice,
+	caller: Caller,
 	State(state): State<AppState>,
 	audit: Audit,
 	Path((group, rank, version, artifact_type, platform)): Path<(
@@ -337,8 +336,8 @@ async fn register_for_group(
 	use node_semver::Version as SemverVersion;
 
 	let mut db = state.db.get().await?;
-	let device_id = device.0.id;
-	audit.acting_as(device_actor(&device.0, None));
+	let device_id = caller.principal.id;
+	audit.acting_as(caller.actor_for(None));
 
 	// What a schema builder is authorised for is the schema its declaration
 	// names and the reports beside it, which no machine is offered. Any other
@@ -368,7 +367,8 @@ async fn register_for_group(
 		AppError::BadRequest(format!("{rank} is not an environment; one of {known}"))
 	})?;
 
-	let authorised = device.0.role == DeviceRole::Admin
+	let authorised = (caller.holds(Noun::Artifacts, Verb::Write)
+		&& caller.holds(Noun::ReportingSchemas, Verb::Write))
 		|| RestoreReplica::authorizes_schema_artifacts(&mut db, device_id, group, Some(rank))
 			.await?;
 	if !authorised {

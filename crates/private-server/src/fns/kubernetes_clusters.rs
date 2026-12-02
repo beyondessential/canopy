@@ -16,7 +16,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{audit::Audit, tailscale_auth::TailscaleAdmin};
+use commons_servers::audit::Audit;
 use commons_types::{Uuid, device::DeviceRole};
 use database::{
 	KubernetesCluster,
@@ -106,10 +106,7 @@ pub struct ClusterList {
 	security(("tailscale-admin" = [])),
 	responses((status = 200, body = ClusterList)),
 )]
-pub async fn list(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
-) -> Result<Json<ClusterList>> {
+pub async fn list(State(state): State<AppState>) -> Result<Json<ClusterList>> {
 	let mut conn = state.db.get().await?;
 	let now = Timestamp::now();
 	let registered = KubernetesCluster::list_registered(&mut conn)
@@ -161,7 +158,6 @@ pub struct RegistrationStarted {
 )]
 pub async fn register(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<RegisterArgs>,
 ) -> Result<Json<RegistrationStarted>> {
 	let name = args.name.trim();
@@ -229,7 +225,6 @@ pub struct ClusterIdArgs {
 )]
 pub async fn confirm(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ClusterIdArgs>,
 ) -> Result<Json<ClusterView>> {
 	let mut conn = state.db.get().await?;
@@ -265,7 +260,6 @@ pub async fn confirm(
 )]
 pub async fn reissue(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ClusterIdArgs>,
 ) -> Result<Json<ProvisionedCredential>> {
 	let mut conn = audit.begin().await?;
@@ -308,7 +302,6 @@ pub async fn reissue(
 )]
 pub async fn remove(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ClusterIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;

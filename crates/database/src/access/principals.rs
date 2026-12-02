@@ -12,6 +12,12 @@ use uuid::Uuid;
 
 use super::text_enum;
 
+/// A login as Canopy compares it: without surrounding space, lowercased.
+// spec: ACCGRT#resolving-policy-sources
+pub fn normalise_login(login: &str) -> String {
+	login.trim().to_lowercase()
+}
+
 text_enum! {
 	/// What a principal is, which decides the credentials it may hold.
 	pub enum PrincipalKind {
@@ -81,5 +87,124 @@ impl Principal {
 			.await
 			.optional()
 			.map_err(AppError::from)
+	}
+
+	/// Every principal of `kind`, by name.
+	pub async fn list_by_kind(
+		conn: &mut AsyncPgConnection,
+		kind: PrincipalKind,
+	) -> Result<Vec<Self>> {
+		use crate::schema::principals;
+
+		principals::table
+			.filter(principals::kind.eq(kind))
+			.order(principals::name.asc())
+			.select(Self::as_select())
+			.load(conn)
+			.await
+			.map_err(AppError::from)
+	}
+
+	/// The principals of `ids`.
+	pub async fn get_many(conn: &mut AsyncPgConnection, ids: &[Uuid]) -> Result<Vec<Self>> {
+		use crate::schema::principals;
+
+		principals::table
+			.filter(principals::id.eq_any(ids))
+			.select(Self::as_select())
+			.load(conn)
+			.await
+			.map_err(AppError::from)
+	}
+
+	/// The person principal for `login`, made, with its tailnet login
+	/// credential, if this is the first the login is seen.
+	///
+	/// A login is compared ignoring case, and a person is named by it as it
+	/// first arrived. Where the login's credential has been revoked and no live
+	/// one holds it, the revoked credential's principal is returned, for the
+	/// caller to refuse.
+	// spec: ACC#principals
+	pub async fn person_for_login(conn: &mut AsyncPgConnection, login: &str) -> Result<Self> {
+		use super::credentials::{Credential, Presented};
+		use crate::schema::{credentials, principals};
+		use diesel_async::AsyncConnection as _;
+
+		let login = login.trim();
+		for attempt in 0..2 {
+			let held = Credential::matching(conn, Presented::Login(login)).await?;
+			let live = held.iter().find(|credential| credential.is_live());
+			if let Some(credential) = live.or_else(|| held.iter().next()) {
+				return Self::get(conn, credential.principal_id).await;
+			}
+
+			let made = conn
+				.transaction::<Self, AppError, _>(async |conn| {
+					let principal: Self = diesel::insert_into(principals::table)
+						.values((
+							principals::kind.eq(PrincipalKind::Person),
+							principals::name.eq(login),
+						))
+						.returning(Self::as_select())
+						.get_result(conn)
+						.await
+						.map_err(AppError::from)?;
+					diesel::insert_into(credentials::table)
+						.values((
+							credentials::principal_id.eq(principal.id),
+							credentials::kind.eq("tailnet_login"),
+							credentials::login.eq(login),
+						))
+						.execute(conn)
+						.await
+						.map_err(AppError::from)?;
+					Ok(principal)
+				})
+				.await;
+			match made {
+				Ok(principal) => return Ok(principal),
+				// A concurrent first request made the person first.
+				Err(_) if attempt == 0 => continue,
+				Err(err) => return Err(err),
+			}
+		}
+		unreachable!("the second attempt returns")
+	}
+
+	/// Note that the principal made a request, unless it was noted within
+	/// `every`, so the request path does not write on every request.
+	pub async fn stamp_matched(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		now: Timestamp,
+		every: std::time::Duration,
+	) -> Result<()> {
+		use crate::schema::principals as p;
+
+		let stale = now - jiff::SignedDuration::try_from(every).unwrap_or_default();
+		diesel::update(p::table.find(id))
+			.filter(
+				p::last_matched_at
+					.is_null()
+					.or(p::last_matched_at.lt(Some(jiff_diesel::Timestamp::from(stale)))),
+			)
+			.set(p::last_matched_at.eq(Some(jiff_diesel::Timestamp::from(now))))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok(())
+	}
+
+	/// Whether a machine is bound to the principal, live or archived.
+	// spec: ACC#bound-principal
+	pub async fn is_bound(conn: &mut AsyncPgConnection, id: Uuid) -> Result<bool> {
+		use crate::schema::machines;
+
+		diesel::select(diesel::dsl::exists(
+			machines::table.filter(machines::device_id.eq(Some(id))),
+		))
+		.get_result(conn)
+		.await
+		.map_err(AppError::from)
 	}
 }
