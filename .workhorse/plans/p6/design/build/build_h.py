@@ -663,7 +663,7 @@ page("h-token-minted.html", "Principals: MCP agent grafana-sidecar added, token 
 # ---- h-grants and h-grant-edit -------------------------------------------------
 # The same people hold the same grant roles as on the other pages: rahul and tomas
 # admin, priya pm, aroha, jonas and lena triage through oncall, aroha
-# maintenance-planner through harbour-maintenance. incident-watch is suspended and ops-desk
+# maintenance-planner through harbour-maintenance. incident-watch is suspended, and ops-desk and incident-desk
 # has no grant, so their people hold only everyone and sit in the held-back count.
 
 CAPABILITY = "bes.au/cap/canopy"
@@ -721,6 +721,8 @@ def uncovered():
             '<th class="r" style="width:140px"></th></tr></thead>')
     body = row([condition("ops-desk", "equals", "true"), sources("group:ops-desk"),
                 '<span class="btn o s">Add grant</span>'])
+    body += row([condition("roles", "contains", '"notes"'), sources("group:incident-desk"),
+                 '<span class="btn o s">Add grant</span>'])
     body = body.replace('<td><span class="btn', '<td class="r"><span class="btn')
     return "<div>" + header("Uncovered values") + f"<table>{head}<tbody>{body}</tbody></table></div>"
 
@@ -734,7 +736,7 @@ def grants_page():
             + '<div style="margin-top:16px">' + grants_table() + "</div></div>" + uncovered())
 
 
-page("h-grants.html", "Tailnet grants, with one suspended and one uncovered value", "Tailnet grants", grants_page())
+page("h-grants.html", "Tailnet grants, with one suspended and two uncovered values", "Tailnet grants", grants_page())
 
 
 def grant_role_row(name, scope):
