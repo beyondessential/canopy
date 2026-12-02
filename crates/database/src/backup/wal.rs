@@ -546,6 +546,45 @@ impl WalArchive {
 			.map_err(AppError::from)
 	}
 
+	/// Every archive a machine still reports. An archive that stopped being
+	/// reported is kept as long as anything it holds is retained, which is up
+	/// to the group's whole retention, so a sweep over the fleet reads only
+	/// the current ones rather than every archive ever reported.
+	pub async fn list_current(db: &mut AsyncPgConnection) -> Result<Vec<Self>> {
+		use crate::schema::wal_archives::dsl;
+		dsl::wal_archives
+			.filter(dsl::current)
+			.order((dsl::group_id, dsl::machine_id, dsl::system_identifier))
+			.select(Self::as_select())
+			.load(db)
+			.await
+			.map_err(AppError::from)
+	}
+
+	/// The groups holding a current archive that has gone `cutoff` or longer
+	/// without inspection, in one query, so the inspection tick asks once for
+	/// the fleet rather than once per group.
+	// spec: BKJ#inspection
+	pub async fn groups_with_inspection_due(
+		db: &mut AsyncPgConnection,
+		cutoff: Timestamp,
+	) -> Result<HashSet<Uuid>> {
+		use crate::schema::wal_archives::dsl;
+		let groups: Vec<Uuid> = dsl::wal_archives
+			.filter(dsl::current)
+			.filter(
+				dsl::inspected_at
+					.is_null()
+					.or(dsl::inspected_at.lt(jiff_diesel::Timestamp::from(cutoff))),
+			)
+			.select(dsl::group_id)
+			.distinct()
+			.load(db)
+			.await
+			.map_err(AppError::from)?;
+		Ok(groups.into_iter().collect())
+	}
+
 	/// Record a push's whole list of archivable clusters for a machine in its
 	/// group: each listed cluster's archive is brought up to date, every other
 	/// archive of the machine stops being current, and the machine's schedule

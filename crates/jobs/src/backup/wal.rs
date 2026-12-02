@@ -9,7 +9,7 @@
 //! deletes what replay from the archive's oldest retained base backup does not
 //! need.
 
-use std::{io::Read, time::Duration};
+use std::{collections::HashSet, io::Read, time::Duration};
 
 use anyhow::{Context, Result};
 use commons_types::backup::ArchiveState;
@@ -263,23 +263,18 @@ async fn db(worker: &Worker) -> Result<database::PooledConnection> {
 		.map_err(|e| anyhow::anyhow!("db connection: {e}"))
 }
 
-/// Whether any of a group's current archives has gone a day without
-/// inspection.
-pub async fn inspection_due(
+/// The groups holding a current archive that has gone a day without
+/// inspection, asked for once a tick rather than once per group.
+pub async fn groups_due_for_inspection(
 	conn: &mut AsyncPgConnection,
-	group_id: Uuid,
 	now: Timestamp,
-) -> Result<bool> {
-	let every = jiff::SignedDuration::try_from(INSPECT_EVERY)?;
-	Ok(WalArchive::list_for_group(conn, group_id)
+) -> Result<HashSet<Uuid>> {
+	let cutoff = now
+		.checked_sub(jiff::SignedDuration::try_from(INSPECT_EVERY)?)
+		.context("the inspection cutoff is out of range")?;
+	WalArchive::groups_with_inspection_due(conn, cutoff)
 		.await
-		.map_err(|e| anyhow::anyhow!(e))?
-		.iter()
-		.any(|a| {
-			a.current
-				&& a.inspected_at
-					.is_none_or(|at| now.duration_since(at) >= every)
-		}))
+		.map_err(|e| anyhow::anyhow!(e))
 }
 
 /// Inspect every archive in a group's storage, and make a base backup due for

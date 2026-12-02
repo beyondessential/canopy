@@ -179,6 +179,9 @@ async fn tick(worker: &Worker) -> Result<(), String> {
 		.collect();
 	let in_flight = worker.in_flight_snapshot();
 	let now = Timestamp::now();
+	let wal_due = super::wal::groups_due_for_inspection(&mut db, now)
+		.await
+		.map_err(|e| e.to_string())?;
 
 	for c in &ready {
 		if in_flight.contains(&c.group_id) {
@@ -227,17 +230,13 @@ async fn tick(worker: &Worker) -> Result<(), String> {
 		// archives are inspected on their own daily cadence, so a repository
 		// inspection stuck failing does not take the gap and reconcile
 		// detections with it.
-		if !repo_due || repo_backing_off {
-			let wal_due = super::wal::inspection_due(&mut db, c.group_id, now)
-				.await
-				.map_err(|e| e.to_string())?;
-			if wal_due
-				&& !worker
-					.backoffs
-					.blocked(c.group_id, OpKind::WalInspection, now)
-			{
-				spawn_wal_inspect(worker, c.clone());
-			}
+		if (!repo_due || repo_backing_off)
+			&& wal_due.contains(&c.group_id)
+			&& !worker
+				.backoffs
+				.blocked(c.group_id, OpKind::WalInspection, now)
+		{
+			spawn_wal_inspect(worker, c.clone());
 		}
 		if !repo_due {
 			continue;

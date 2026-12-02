@@ -93,11 +93,7 @@ fn reported_segment_missing(
 // spec: BKJ#detection
 pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 	let now = Timestamp::now();
-	let archives: Vec<WalArchive> = WalArchive::list_all(db)
-		.await?
-		.into_iter()
-		.filter(|a| a.current)
-		.collect();
+	let archives: Vec<WalArchive> = WalArchive::list_current(db).await?;
 	let mut by_machine: HashMap<Uuid, Vec<WalArchive>> = HashMap::new();
 	let mut order = Vec::new();
 	for a in archives {
