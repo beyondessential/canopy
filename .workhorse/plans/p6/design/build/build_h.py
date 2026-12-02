@@ -100,11 +100,11 @@ def page(name, title, selected, body, overlay=""):
 # ---- shared pieces -------------------------------------------------------
 
 
-def role(name, struck=False, locked=False):
+def role(name, struck=False, locked=False, via="a tailnet grant"):
     cls = "chip role" + (" x" if struck else "")
     # A lock marks a role held through a tailnet grant: it is changed on the grant, not here.
     icon = svg("lock") if locked else ""
-    title = ' title="Held through a tailnet grant"' if locked else ""
+    title = f' title="Held through {via}"' if locked else ""
     return f'<span class="{cls}"{title}>{icon}<span class="nm">{name}</span></span>'
 
 
@@ -219,7 +219,8 @@ def person(name, chips, last, st="", cls=""):
     return row([name_cell(f"{name}@example.org", "Person"), "Tailnet login", chips, last, st], cls)
 
 
-EVERYONE = role("everyone")
+# Every person holds everyone through the default case on the tailnet grants page.
+EVERYONE = role("everyone", locked=True, via="the default tailnet grant")
 
 
 def principals_table(added=False):
@@ -234,7 +235,7 @@ def principals_table(added=False):
     R.append(person("rahul.verma", roles(EVERYONE, role("admin", locked=True)) + through(("admin", "admin")),
                     "1 hour ago" + cap("edit role notes")))
     R.append(person("sofia.alvarez", roles(EVERYONE, role("admin")), "yesterday" + cap("edit role restore-consumer")))
-    R.append(person("tomas.wiremu", roles(role("everyone", struck=True), role("admin", struck=True, locked=True))
+    R.append(person("tomas.wiremu", roles(role("everyone", struck=True, locked=True, via="the default tailnet grant"), role("admin", struck=True, locked=True))
                     + through(("admin", "admin")), "2 Nov 2026" + cap("edit role triage"), TOMAS_SUSPENDED, "off"))
     R.append(person("priya.nair", roles(EVERYONE, role("pm", locked=True)) + through(("pm", "pm")),
                     "3 hours ago" + cap("edit project details")))
@@ -438,7 +439,6 @@ page("h-suspend.html", "Principal incident-triage-bot: Suspend confirmation open
 # ---- h-roles -------------------------------------------------------------
 
 
-NEW_PEOPLE = "given to new people"
 NEW_MACHINES = "given to new machines"
 
 
@@ -454,8 +454,8 @@ def roles_table():
            "4 minutes ago" + cap("declare maintenance")),
         rr("pm", "1 direct, 1 through tailnet grant pm", "Edit project details, sign in to Tamanu",
            "3 hours ago" + cap("edit project details")),
-        rr("everyone", f"{PEOPLE_TOTAL} direct" + f'<div style="margin-top:4px">{show(PEOPLE_TOTAL)}</div>', "Read everything outside Access",
-           "3 minutes ago" + cap("read status"), cap(NEW_PEOPLE)),
+        rr("everyone", f"{PEOPLE_TOTAL} through the default tailnet grant" + f'<div style="margin-top:4px">{show(PEOPLE_TOTAL)}</div>',
+           "Read everything outside Access", "3 minutes ago" + cap("read status")),
         rr("releaser", "1 direct", "Read and publish versions and artifacts",
            "2 hours ago" + cap("publish version 3.4.1")),
         rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas; "
@@ -640,7 +640,8 @@ page("h-token-minted.html", "Principals: MCP agent grafana-sidecar added, token 
 # The same people hold the same grant roles as on the other pages: rahul and tomas
 # admin, priya pm, aroha, jonas and lena triage through oncall, aroha
 # maintenance-planner through harbour-maintenance. incident-watch is suspended, and ops-desk and incident-desk
-# has no grant, so their people hold only everyone and sit in the held-back count.
+# has no grant, so their people hold only everyone and sit in the held-back count. Every person
+# holds everyone through the default case, the table's last row.
 
 CAPABILITY = "bes.au/cap/canopy"
 DESTINATION = "tag:server-canopy"
@@ -702,7 +703,10 @@ def grants_table():
         gr("incident-watch", [role("triage", struck=True)], f"{PEOPLE_TOTAL} people if resumed", "20 Oct 2026",
            ("sofia.alvarez", "21 Oct 2026")),
     ]
-    return f'<table class="top">{head}<tbody>{"".join(R)}</tbody></table>'
+    default = row(['<span class="sub2">Default</span>' + cap("every tailnet login"), '<span class="sec2">none</span>',
+                   '<span class="sec2">any</span>', roles(role("everyone")), holders(PEOPLE_TOTAL), "3 minutes ago",
+                   actions("Edit")])
+    return f'<table class="top">{head}<tbody>{"".join(R)}{default}</tbody></table>'
 
 
 def uncovered():
@@ -756,7 +760,7 @@ page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tail
 
 # ---- h-self-confirm ------------------------------------------------------
 
-# rahul.verma holds `everyone` directly and `admin` only through the grant `admin`.
+# rahul.verma holds `everyone` through the default grant and `admin` only through the grant `admin`.
 # What they lose is `admin` minus `everyone`: every write, and all of Access.
 SELF_LOSS = [
     "Access: roles, principals, the audit log and identity tokens",
