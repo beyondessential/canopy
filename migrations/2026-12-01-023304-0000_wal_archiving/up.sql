@@ -47,7 +47,9 @@ CREATE TABLE wal_archives (
 	last_reported_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
 	state_since           TIMESTAMPTZ NOT NULL DEFAULT now(),
 	timelines_seen        BIGINT[] NOT NULL DEFAULT '{}',
-	pending_segment       TEXT,
+	-- The last segment reported archived when the cluster was last seen to
+	-- have caught up, so a report naming another one has made progress.
+	pending_from_segment  TEXT,
 	pending_since         TIMESTAMPTZ,
 	stalled_since         TIMESTAMPTZ,
 	base_due_since        TIMESTAMPTZ,

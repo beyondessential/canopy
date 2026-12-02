@@ -1139,7 +1139,7 @@ mod tests {
 			last_reported_at: at,
 			state_since: at,
 			timelines_seen: vec![Some(1)],
-			pending_segment: None,
+			pending_from_segment: None,
 			pending_since: None,
 			stalled_since: None,
 			base_due_since: None,

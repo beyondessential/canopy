@@ -16698,7 +16698,12 @@ export interface components {
             newest_landed_at?: string | null;
             newest_segment?: string | null;
             not_ready_reason?: string | null;
-            pending_segment?: string | null;
+            /**
+             * @description The segment the cluster had last archived when it was last seen to have
+             *     caught up, which `pending_since` is counted from: a report naming
+             *     another one has archived something since, so the wait starts again.
+             */
+            pending_from_segment?: string | null;
             /** Format: date-time */
             pending_since?: string | null;
             /** Format: int64 */

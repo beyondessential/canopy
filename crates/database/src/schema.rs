@@ -1455,7 +1455,7 @@ diesel::table! {
 		last_reported_at -> Timestamptz,
 		state_since -> Timestamptz,
 		timelines_seen -> Array<Nullable<Int8>>,
-		pending_segment -> Nullable<Text>,
+		pending_from_segment -> Nullable<Text>,
 		pending_since -> Nullable<Timestamptz>,
 		stalled_since -> Nullable<Timestamptz>,
 		base_due_since -> Nullable<Timestamptz>,

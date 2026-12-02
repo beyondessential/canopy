@@ -281,7 +281,10 @@ pub struct WalArchive {
 	pub state_since: Timestamp,
 	#[schema(value_type = Vec<i64>)]
 	pub timelines_seen: Vec<Option<i64>>,
-	pub pending_segment: Option<String>,
+	/// The segment the cluster had last archived when it was last seen to have
+	/// caught up, which `pending_since` is counted from: a report naming
+	/// another one has archived something since, so the wait starts again.
+	pub pending_from_segment: Option<String>,
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>, format = DateTime)]
 	pub pending_since: Option<Timestamp>,
@@ -309,7 +312,7 @@ pub struct WalArchive {
 pub struct Tracking {
 	pub state_since: Option<Timestamp>,
 	pub timelines_seen: BTreeSet<i64>,
-	pub pending_segment: Option<String>,
+	pub pending_from_segment: Option<String>,
 	pub pending_since: Option<Timestamp>,
 	pub stalled_since: Option<Timestamp>,
 	pub base_due_since: Option<Timestamp>,
@@ -320,7 +323,7 @@ impl Tracking {
 		Self {
 			state_since: Some(archive.state_since),
 			timelines_seen: archive.timelines_seen.iter().flatten().copied().collect(),
-			pending_segment: archive.pending_segment.clone(),
+			pending_from_segment: archive.pending_from_segment.clone(),
 			pending_since: archive.pending_since,
 			stalled_since: archive.stalled_since,
 			base_due_since: archive.base_due_since,
@@ -403,7 +406,7 @@ pub fn advance(
 	}
 
 	if !archiving {
-		t.pending_segment = None;
+		t.pending_from_segment = None;
 		t.pending_since = None;
 		t.stalled_since = None;
 		return t;
@@ -411,14 +414,16 @@ pub fn advance(
 
 	match holds_unarchived(rep) {
 		Some(false) => {
-			t.pending_segment = None;
+			t.pending_from_segment = None;
 			t.pending_since = None;
 			t.stalled_since = None;
 		}
 		Some(true) => {
 			let marker = rep.last_archived_segment.clone().unwrap_or_default();
-			if t.pending_segment.as_deref() != Some(marker.as_str()) || t.pending_since.is_none() {
-				t.pending_segment = Some(marker);
+			if t.pending_from_segment.as_deref() != Some(marker.as_str())
+				|| t.pending_since.is_none()
+			{
+				t.pending_from_segment = Some(marker);
 				t.pending_since = Some(now);
 			}
 			if t.stalled_since.is_none()
@@ -658,7 +663,7 @@ impl WalArchive {
 					dsl::timelines_seen.eq(seen),
 				);
 				let tracking = (
-					dsl::pending_segment.eq(t.pending_segment.clone()),
+					dsl::pending_from_segment.eq(t.pending_from_segment.clone()),
 					dsl::pending_since.eq(t.pending_since.map(jiff_diesel::Timestamp::from)),
 					dsl::stalled_since.eq(t.stalled_since.map(jiff_diesel::Timestamp::from)),
 					dsl::base_due_since.eq(t.base_due_since.map(jiff_diesel::Timestamp::from)),

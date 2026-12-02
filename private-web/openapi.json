@@ -18271,7 +18271,8 @@
               "null"
             ]
           },
-          "pending_segment": {
+          "pending_from_segment": {
+            "description": "The segment the cluster had last archived when it was last seen to have\ncaught up, which `pending_since` is counted from: a report naming\nanother one has archived something since, so the wait starts again.",
             "type": [
               "string",
               "null"
