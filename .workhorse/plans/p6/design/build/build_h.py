@@ -475,7 +475,7 @@ def roles_table():
            "4 minutes ago" + cap("declare maintenance")),
         rr("pm", "1 direct, 1 through tailnet grant pm", "Edit project details, sign in to Tamanu",
            "3 hours ago" + cap("edit project details")),
-        rr("everyone", f"{PEOPLE_TOTAL} on arrival", "Read everything outside Access",
+        rr("everyone", f"{PEOPLE_TOTAL} direct" + f'<div style="margin-top:4px">{show(PEOPLE_TOTAL)}</div>', "Read everything outside Access",
            "3 minutes ago" + cap("read status"), cap(NEW_PEOPLE)),
         rr("releaser", "1 direct", "Read and publish versions and artifacts" + cap("bestool"),
            "2 hours ago" + cap("publish version 3.4.1")),
@@ -501,7 +501,7 @@ def roles_table():
            suspended_beside("sofia.alvarez", "12 Oct 2026", "Deploys moved to Ansible runs"), "off"),
     ]
     fleet = row(['<a class="mono" href="#">fleet-machine</a>' + cap(NEW_MACHINES),
-                 f"{FLEET_TOTAL} on arrival" + cap(f"in {FLEET_GROUPS} groups")
+                 f"{FLEET_TOTAL} direct" + cap(f"in {FLEET_GROUPS} groups")
                  + f'<div style="margin-top:4px">{show(FLEET_TOTAL)}</div>',
                  "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
                  "1 minute ago" + cap("report status")], "held")
@@ -628,10 +628,10 @@ def query_permissions():
              roles(role("admin", struck=True, locked=True)), grant_held("admin"), '<span class="sec2">none</span>', never], "off"),
     ]
     people = held_row(people_count(PEOPLE_HELD),
-                      [roles(EVERYONE), "On arrival", '<span class="sec2">none</span>' + cap("everyone does not hold Consume")],
+                      [roles(EVERYONE), "Direct", '<span class="sec2">none</span>' + cap("everyone does not hold Consume")],
                       PEOPLE_HELD)
     fleet = held_row(fleet_count(HARBOUR_FLEET, "harbour"),
-                     [roles(role("fleet-machine")), "On arrival",
+                     [roles(role("fleet-machine")), "Direct",
                       '<span class="sec2">none</span>' + cap("fleet-machine does not hold Consume")], HARBOUR_FLEET)
     answer = f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
     return ("<div>" + header("Query permissions") + q + "</div><div>"
