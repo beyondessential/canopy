@@ -551,3 +551,46 @@ async fn a_check_link_is_matched_by_its_presented_name() {
 	})
 	.await
 }
+
+/// A check name is an arbitrary reported string, so one whose own name reads as
+/// `<type>.<check>` is linked and found by that name whole.
+// spec: MEM#entry-contents, CHK#names
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_whose_name_splits_is_linked_by_its_whole_name() {
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		conn.batch_execute(
+			"INSERT INTO check_policies (source, check_name, ceiling, escalates, subject) \
+				VALUES ('alertd', 'db.lock.wait', 'failed', false, 'machine')",
+		)
+		.await
+		.expect("seed a machine check");
+
+		let recorded = memory::record(
+			&mut conn,
+			entry(
+				"locks",
+				Some(Link::Check {
+					source: "alertd".into(),
+					name: "db.lock.wait".into(),
+				}),
+			),
+			Author::operator("alice"),
+		)
+		.await
+		.expect("the check's whole name is accepted");
+		assert_eq!(recorded.check_name.as_deref(), Some("db.lock.wait"));
+
+		let found = memory::find(
+			&mut conn,
+			&Find {
+				check: Some(("alertd".into(), "db.lock.wait".into())),
+				limit: 50,
+				..Default::default()
+			},
+		)
+		.await
+		.unwrap();
+		assert_eq!(found.total, 1);
+	})
+	.await
+}

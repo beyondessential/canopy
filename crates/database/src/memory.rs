@@ -410,28 +410,28 @@ async fn presented_of_filed(
 		.collect())
 }
 
-/// A link with a check's presented name in its canonical form, `<type>:<check>`
-/// where a type prefixes it, so `<type>.<check>` is read the same.
+/// The forms a link's check name may stand for: the name whole, and where it
+/// splits as `<type>:<check>` or `<type>.<check>`, the canonical `<type>:<check>`.
+///
+/// A check name is an arbitrary reported string, so a name that splits may
+/// still be a check's whole name (`db.lock.wait`); both are kept and the
+/// catalogue decides.
 // spec: CHK#names
-fn canonical(link: Link) -> Link {
-	match link {
-		Link::Check { source, name } => Link::Check {
-			name: canonical_name(&name),
-			source,
-		},
-		link => link,
+fn name_forms(name: &str) -> Vec<String> {
+	let mut forms = vec![name.to_owned()];
+	if let Some((ty, check)) = commons_types::namespace::Namespace::split_presented(name) {
+		let canonical = format!("{ty}:{check}");
+		if canonical != name {
+			forms.push(canonical);
+		}
 	}
+	forms
 }
 
-fn canonical_name(name: &str) -> String {
-	match commons_types::namespace::Namespace::split_presented(name) {
-		Some((ty, check)) => format!("{ty}:{check}"),
-		None => name.to_owned(),
-	}
-}
-
-async fn check_link(conn: &mut AsyncPgConnection, link: &Link) -> Result<()> {
-	match link {
+/// Check that a link names something that exists, and return it as stored: a
+/// check by the presented name of the catalogue entry it names.
+async fn resolve_link(conn: &mut AsyncPgConnection, link: Link) -> Result<Link> {
+	match &link {
 		Link::Group { id } => {
 			ServerGroup::get_by_id(conn, *id)
 				.await
@@ -449,7 +449,8 @@ async fn check_link(conn: &mut AsyncPgConnection, link: &Link) -> Result<()> {
 		// against each catalogue entry's presented name, never its bare one.
 		// spec: MEM#entry-contents
 		Link::Check { source, name } => {
-			let mut candidates = vec![name.clone()];
+			let forms = name_forms(name);
+			let mut candidates = forms.clone();
 			if let Some((_, check)) = commons_types::namespace::Namespace::split_presented(name) {
 				candidates.push(check.to_owned());
 			}
@@ -464,16 +465,25 @@ async fn check_link(conn: &mut AsyncPgConnection, link: &Link) -> Result<()> {
 				.load(conn)
 				.await
 				.map_err(AppError::from)?;
-			if !known.iter().any(|(check, subject, application_type)| {
-				presented(check, subject.as_deref(), application_type.as_deref()) == *name
-			}) {
+			let known: Vec<String> = known
+				.iter()
+				.map(|(check, subject, application_type)| {
+					presented(check, subject.as_deref(), application_type.as_deref())
+				})
+				.collect();
+			// The name whole first, so a check whose own name splits keeps it.
+			let Some(resolved) = forms.into_iter().find(|form| known.contains(form)) else {
 				return Err(AppError::BadRequest(format!(
 					"no check {name:?} from source {source:?}"
 				)));
-			}
+			};
+			return Ok(Link::Check {
+				source: source.clone(),
+				name: resolved,
+			});
 		}
 	}
-	Ok(())
+	Ok(link)
 }
 
 async fn lock(conn: &mut AsyncPgConnection, id: Uuid) -> Result<MemoryEntry> {
@@ -535,10 +545,9 @@ pub async fn record(
 	let body = check_body(&new.body)?;
 	let (author_name, via) = (author.name.to_owned(), author.via);
 	let mut new = new;
-	new.link = new.link.map(canonical);
 	conn.transaction::<_, AppError, _>(async move |conn| {
-		if let Some(link) = &new.link {
-			check_link(conn, link).await?;
+		if let Some(link) = new.link.take() {
+			new.link = Some(resolve_link(conn, link).await?);
 		}
 		let (group, incident, source, name) = columns(new.link.as_ref());
 		let entry: MemoryEntry = diesel::insert_into(memory_entries::table)
@@ -590,16 +599,14 @@ pub async fn amend(
 		let new_title = title.unwrap_or_else(|| held.title.clone());
 		let new_body = body.unwrap_or_else(|| held.body.clone());
 		let new_link = match amendment.link {
-			Some(link) => link.map(canonical),
+			Some(Some(link)) if Some(&link) != held.link().as_ref() => {
+				Some(resolve_link(conn, link).await?)
+			}
+			Some(link) => link,
 			None => held.link(),
 		};
 		if new_title == held.title && new_body == held.body && new_link == held.link() {
 			return Ok(Outcome::Unchanged(held));
-		}
-		if let Some(link) = &new_link
-			&& Some(link) != held.link().as_ref()
-		{
-			check_link(conn, link).await?;
 		}
 		let (group, incident, source, name) = columns(new_link.as_ref());
 		let entry: MemoryEntry = diesel::update(memory_entries::table.find(id))
@@ -718,12 +725,13 @@ pub async fn restore(
 		{
 			return Ok(Outcome::Unchanged(held));
 		}
-		if let Some(link) = &version.link
-			&& Some(link) != held.link().as_ref()
-		{
-			check_link(conn, link).await?;
-		}
-		let (group, incident, source, name) = columns(version.link.as_ref());
+		let link = match version.link.clone() {
+			Some(link) if Some(&link) != held.link().as_ref() => {
+				Some(resolve_link(conn, link).await?)
+			}
+			link => link,
+		};
+		let (group, incident, source, name) = columns(link.as_ref());
 		let entry: MemoryEntry = diesel::update(memory_entries::table.find(id))
 			.set((
 				memory_entries::title.eq(&version.title),
@@ -964,7 +972,7 @@ fn find_predicate(find: &Find, relevance: Option<&Relevance>) -> Predicate {
 			predicate.and(
 				memory_entries::check_source
 					.eq(source.clone())
-					.and(memory_entries::check_name.eq(canonical_name(name)))
+					.and(memory_entries::check_name.eq_any(name_forms(name)))
 					.nullable(),
 			),
 		);
