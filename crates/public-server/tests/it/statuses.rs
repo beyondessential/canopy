@@ -266,6 +266,7 @@ async fn submit_status() {
 				body,
 				serde_json::json!({
 					"backup_now": [],
+					"wal_archive": [],
 					"check_severities": {},
 					"names": {
 						"may_manage_dns": false,
