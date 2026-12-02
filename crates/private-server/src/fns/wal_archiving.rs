@@ -432,6 +432,18 @@ pub async fn schedules(
 	let group_id = args
 		.server_group_id
 		.or_else(|| machine.as_ref().and_then(|m| m.group_id));
+	let group_ids: Vec<Uuid> = group_id.into_iter().collect();
+	let machine_ids: Vec<Uuid> = machine.iter().map(|m| m.id).collect();
+
+	// Every archiving layer in scope, read once for all the types rather than
+	// once per type and layer. With neither a group nor a machine addressed
+	// this is the fleet layer alone.
+	let mut layers: HashMap<(LayerKey, BackupType), Schedule> = HashMap::new();
+	for row in ArchivingSchedule::list(&mut conn, Some(&group_ids), Some(&machine_ids)).await? {
+		layers
+			.entry((row.key(), row.r#type.clone()))
+			.or_insert_with(|| row.schedule());
+	}
 
 	let mut types: Vec<BackupType> = match (&machine, group_id) {
 		(Some(m), _) => MachineBackupCapability::list_for_machine(&mut conn, m.id)
@@ -441,11 +453,7 @@ pub async fn schedules(
 			.collect(),
 		(None, Some(g)) => MachineBackupCapability::declared_types_for_group(&mut conn, g).await?,
 		(None, None) => {
-			let mut t: Vec<BackupType> = ArchivingSchedule::list(&mut conn, Some(&[]), Some(&[]))
-				.await?
-				.into_iter()
-				.map(|s| s.r#type)
-				.collect();
+			let mut t: Vec<BackupType> = layers.keys().map(|(_, ty)| ty.clone()).collect();
 			t.extend(WalArchive::base_types(&mut conn).await?);
 			t
 		}
@@ -453,30 +461,17 @@ pub async fn schedules(
 	types.sort_by(|a, b| a.as_str().cmp(b.as_str()));
 	types.dedup();
 
-	let book = ScheduleBook::load(
-		&mut conn,
-		Some(&group_id.into_iter().collect::<Vec<_>>()),
-		Some(&machine.iter().map(|m| m.id).collect::<Vec<_>>()),
-	)
-	.await?;
+	let book = ScheduleBook::load(&mut conn, Some(&group_ids), Some(&machine_ids)).await?;
 	let mut out = Vec::with_capacity(types.len());
 	for ty in types {
-		let fleet_row = ArchivingSchedule::get(&mut conn, LayerKey::Fleet, &ty).await?;
-		let group = match group_id {
-			Some(g) => ArchivingSchedule::get(&mut conn, LayerKey::Group(g), &ty)
-				.await?
-				.map(|s| s.schedule()),
-			None => None,
-		};
-		let machine_override = match &machine {
-			Some(m) => ArchivingSchedule::get(&mut conn, LayerKey::Machine(m.id), &ty)
-				.await?
-				.map(|s| s.schedule()),
-			None => None,
-		};
-		let fleet = fleet_row
+		let layer = |key| layers.get(&(key, ty.clone())).cloned();
+		let fleet_layer = layer(LayerKey::Fleet);
+		let group = group_id.and_then(|g| layer(LayerKey::Group(g)));
+		let machine_override = machine
 			.as_ref()
-			.map_or(ARCHIVING_FLEET_DEFAULT, |s| s.schedule());
+			.and_then(|m| layer(LayerKey::Machine(m.id)));
+		let fleet_set = fleet_layer.is_some();
+		let fleet = fleet_layer.unwrap_or(ARCHIVING_FLEET_DEFAULT);
 		// For a machine, what the archiving chain resolves to is the book's
 		// answer, so this view never drifts from what scheduling applies. With
 		// no machine in scope there is no machine layer to resolve through,
@@ -497,7 +492,7 @@ pub async fn schedules(
 		out.push(ArchivingScheduleView {
 			r#type: ty,
 			fleet,
-			fleet_set: fleet_row.is_some(),
+			fleet_set,
 			group,
 			machine: machine_override,
 			effective,
