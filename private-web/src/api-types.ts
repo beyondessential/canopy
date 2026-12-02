@@ -16747,6 +16747,14 @@ export interface components {
         WalArchive: {
             /**
              * Format: date-time
+             * @description When an inspection last found a base backup for the archive. Never
+             *     cleared, so an archive whose base backups have all expired is told
+             *     from one whose base backups were never read: only the first may be
+             *     deleted whole.
+             */
+            base_backup_seen_at?: string | null;
+            /**
+             * Format: date-time
              * @description The latest moment the base backup type became due at once: the cluster
              *     started archiving, stalled, or reported a new timeline, or inspection
              *     found a gap no base backup follows. A base backup taken after it

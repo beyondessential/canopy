@@ -18211,6 +18211,14 @@
       "WalArchive": {
         "description": "An archive's record.",
         "properties": {
+          "base_backup_seen_at": {
+            "description": "When an inspection last found a base backup for the archive. Never\ncleared, so an archive whose base backups have all expired is told\nfrom one whose base backups were never read: only the first may be\ndeleted whole.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "base_due_since": {
             "description": "The latest moment the base backup type became due at once: the cluster\nstarted archiving, stalled, or reported a new timeline, or inspection\nfound a gap no base backup follows. A base backup taken after it\nanswers it.",
             "format": "date-time",
