@@ -75,10 +75,11 @@ def svg(name, cls=""):
 
 
 def sidebar(selected):
-    """The shell's sidebar with Principals, its Tailnet grants sub-entry, and Roles
+    """The shell's sidebar with Principals, its Tailnet and Machine grants sub-entries, and Roles
     under Access, with `selected` marked."""
     s = SIDEBAR.replace('<a class="pg sel" href="#" aria-current="page">Principals</a>',
                         '<a class="pg" href="#">Principals</a><a class="pg sub" href="#">Tailnet grants</a>'
+                        '<a class="pg sub" href="#">Machine grants</a>'
                         '<a class="pg" href="#">Roles</a>')
     return re.sub(rf'<a class="(pg(?: sub)?)" href="#">{selected}</a>',
                   rf'<a class="\1 sel" href="#" aria-current="page">{selected}</a>', s, count=1)
@@ -221,6 +222,9 @@ def person(name, chips, last, st="", cls=""):
 
 # Every person holds everyone through the default case on the tailnet grants page.
 EVERYONE = role("everyone", locked=True, via="the default tailnet grant")
+# Every enrolled machine holds fleet-machine through the default case on the machine grants page.
+FLEET = role("fleet-machine", locked=True, via="the default machine grant")
+SSO_GRAFANA_GRANT = role("sso-grafana", locked=True, via="machine grant monitoring-sso")
 
 
 def principals_table(added=False):
@@ -267,23 +271,23 @@ def principals_table(added=False):
                   roles(role("deploy-automation", struck=True)), "11 Oct 2026" + cap("edit Ansible variable"),
                   status("role suspended") + cap("deploy-automation, 12 Oct 2026")]))
     R.append(row([name_cell("tamanu-prod-db-3", "Fleet machine, tamanu-prod"), "Enrolled key",
-                  roles(role("fleet-machine")), "2 minutes ago" + cap("report status"),
+                  roles(FLEET), "2 minutes ago" + cap("report status"),
                   status("new key", "warning") + cap("2 hours ago")]))
     outliers = [
         row([name_cell("backup-runner-syd", "Fleet machine, tamanu-prod"), "Enrolled key",
-             roles(role("fleet-machine"), role("sso-backup-runner")) + through(("sso-backup-runner", "until 9 Jan 2027")),
+             roles(FLEET, role("sso-backup-runner")) + through(("sso-backup-runner", "until 9 Jan 2027")),
              "9 minutes ago" + cap("request identity token"), ""]),
         row([name_cell("tamanu-prod-web-1", "Fleet machine, tamanu-prod"), "Enrolled key",
-             roles(role("fleet-machine"), role("dns-and-tls")),
+             roles(FLEET, role("dns-and-tls")),
              "1 minute ago" + cap("report status"), ""]),
         row([name_cell("harbour-web-1", "Fleet machine, harbour"), "Enrolled key",
-             roles(role("fleet-machine"), role("dns-and-tls")),
+             roles(FLEET, role("dns-and-tls")),
              "1 minute ago" + cap("report status"), ""]),
         row([name_cell("grafana-syd-1", "Fleet machine, monitoring"), "Enrolled key",
-             roles(role("fleet-machine"), role("sso-grafana")),
+             roles(FLEET, SSO_GRAFANA_GRANT) + cap("sso-grafana through machine grant monitoring-sso"),
              "1 minute ago" + cap("report status"), ""]),
         row([name_cell("grafana-syd-2", "Fleet machine, monitoring"), "Enrolled key",
-             roles(role("fleet-machine"), role("sso-grafana")),
+             roles(FLEET, SSO_GRAFANA_GRANT) + cap("sso-grafana through machine grant monitoring-sso"),
              "2 minutes ago" + cap("report status"), ""]),
     ]
     # Warnings first (not authorised, expiring, role ending), then settled states (suspended, revoked).
@@ -296,7 +300,7 @@ def principals_table(added=False):
                                   roles(role("triage")), '<span class="sec2">never</span>', ""]))
     people = held_row(people_count(PEOPLE_HELD),
                       ["Tailnet login", roles(EVERYONE), "3 minutes ago" + cap("read status"), ""], PEOPLE_HELD)
-    fleet = fleet_rows(5, outliers, ["Enrolled key", roles(role("fleet-machine")), "1 minute ago" + cap("report status"), ""], surfaced=1)
+    fleet = fleet_rows(5, outliers, ["Enrolled key", roles(FLEET), "1 minute ago" + cap("report status"), ""], surfaced=1)
     return f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
 
 
@@ -465,7 +469,7 @@ def roles_table():
         rr("notes", "1 direct", "Read and write notes", "8 minutes ago" + cap("write note")),
         rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates",
            "3 hours ago" + cap("manage TLS certificate")),
-        rr("sso-grafana", "2 direct", "Request identity tokens for grafana-sso",
+        rr("sso-grafana", "2 through machine grant monitoring-sso", "Request identity tokens for grafana-sso",
            "14 minutes ago" + cap("request identity token")),
         rr("maintenance-planner", "1 through tailnet grant harbour-maintenance", "Write maintenance windows",
            "2 days ago" + cap("declare maintenance, harbour")),
@@ -479,7 +483,7 @@ def roles_table():
            suspended_beside("sofia.alvarez", "12 Oct 2026", "Deploys moved to Ansible runs"), "off"),
     ]
     fleet = row(['<a class="mono" href="#">fleet-machine</a>',
-                 f"{FLEET_TOTAL} direct" + cap(f"given at enrolment, in {FLEET_GROUPS} groups")
+                 f"{FLEET_TOTAL} through the default machine grant" + cap(f"in {FLEET_GROUPS} groups")
                  + f'<div style="margin-top:4px">{show(FLEET_TOTAL)}</div>',
                  "Report status and vulnerabilities, read Ansible variables",
                  "1 minute ago" + cap("report status")], "held")
@@ -755,6 +759,46 @@ def grant_edit(name, rows):
 
 page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tailnet grants", grants_page(),
      grant_edit("harbour-maintenance", grant_role_row("maintenance-planner")))
+
+
+# ---- h-machine-grants ----------------------------------------------------
+# Machine grants give roles to enrolled machines by one condition on a machine
+# field, evaluated live: a machine holds the roles while its fields match. The
+# default case gives fleet-machine to every enrolled machine. monitoring-sso gives
+# sso-grafana to the two grafana machines in group monitoring; production-dns is
+# suspended. The web machines hold dns-and-tls directly, as on the principals list.
+
+MACHINES_PRODUCTION = 31
+
+
+def machine_grants_table():
+    head = ('<thead><tr><th style="width:280px">Name</th><th style="width:260px">Condition</th>'
+            '<th>Roles given</th><th style="width:200px">Machines</th>'
+            '<th style="width:140px">Last used</th><th class="r" style="width:70px"></th></tr></thead>')
+
+    def mg(name, cond, chips, machines, last, suspended=(), cls=""):
+        k = f'<span class="sub2">{name}</span>' + (suspended_beside(*suspended) if suspended else "")
+        return row([k, cond, roles(*chips), machines, last, actions("Edit")], "off" if suspended else cls)
+    R = [
+        mg("monitoring-sso", condition("group", "equals", "monitoring"), [role("sso-grafana")],
+           f'<a href="#">2 machines</a>', "1 minute ago"),
+        mg("production-dns", condition("rank", "equals", "production"), [role("dns-and-tls", struck=True)],
+           '<span class="sec2">none</span>' + cap(f"{MACHINES_PRODUCTION} machines if resumed"), "2 Oct 2026",
+           ("mei.tanaka", "3 Oct 2026", "Moved to direct holdings on the web machines")),
+    ]
+    default = row(['<span class="sub2">Default</span>' + cap("every enrolled machine"), '<span class="sec2">none</span>',
+                   roles(role("fleet-machine")), f'<a href="#">{FLEET_TOTAL} machines</a>' + cap(f"in {FLEET_GROUPS} groups"),
+                   "1 minute ago", actions("Edit")])
+    return f'<table class="top">{head}<tbody>{"".join(R)}{default}</tbody></table>'
+
+
+def machine_grants_page():
+    return ("<div>" + header("Machine grants", '<span class="btn c">Add grant</span>')
+            + '<div style="margin-top:16px">' + machine_grants_table() + "</div></div>")
+
+
+page("h-machine-grants.html", "Machine grants, with one suspended and the default case", "Machine grants",
+     machine_grants_page())
 
 
 # ---- h-self-confirm ------------------------------------------------------
