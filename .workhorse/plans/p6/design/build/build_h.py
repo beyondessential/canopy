@@ -263,7 +263,7 @@ def principals_table(added=False):
                     + through("oncall", "harbour-maintenance"), "2 days ago" + cap("declare maintenance, harbour")))
     R.append(person("jonas.keller", roles(EVERYONE, role("triage", locked=True), role("restore-drill"))
                     + through("oncall"), "3 days ago" + cap("read incidents"),
-                    status("role ends in 13 days", "warning") + cap("restore-drill, 15 Dec 2026")))
+                    status("role ends 25 Nov 2026", "warning") + cap("restore-drill")))
     R.append(person("lena.okafor", roles(EVERYONE, role("triage", locked=True)) + through("oncall"),
                     "6 Oct 2026" + cap("read versions")))
     R.append(row([name_cell("incident-triage-bot", "MCP agent"), "Bearer token",
@@ -493,7 +493,7 @@ def roles_table():
         rr("maintenance-planner", "1 through tailnet grant harbour-maintenance", "Write maintenance windows" + cap("harbour"),
            "2 days ago" + cap("declare maintenance, harbour")),
         rr("backup-verifier", "1 direct", "Read and report backups", "20 minutes ago" + cap("report backup verification")),
-        rr("restore-drill", "1 direct" + cap("until 15 Dec 2026"), "Read, consume and report restore replicas" + cap("harbour"),
+        rr("restore-drill", "1 direct" + cap("until 25 Nov 2026"), "Read, consume and report restore replicas" + cap("harbour"),
            '<span class="sec2">never</span>'),
         rr("sso-backup-runner", "1 direct" + cap("until 9 Jan 2027"), "Request identity tokens" + cap("backup-sts"),
            "9 minutes ago" + cap("request identity token")),
@@ -620,7 +620,7 @@ def query_permissions():
         ans([name_cell("restore-operators", "Service, Tailnet tag"), roles(role("restore-consumer")),
              "Direct", "all groups", "1 hour ago"]),
         ans([name_cell("jonas.keller@example.org", "Person, Tailnet login"), roles(role("restore-drill")),
-             "Direct" + cap("until 15 Dec 2026"), "harbour", never]),
+             "Direct" + cap("until 25 Nov 2026"), "harbour", never]),
         ans([name_cell("mei.tanaka@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
         ans([name_cell("sofia.alvarez@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
         ans([name_cell("rahul.verma@example.org", "Person, Tailnet login"), roles(role("admin", locked=True)),
