@@ -582,7 +582,7 @@ def matrix():
 def role_page():
     head = (f'<div><span class="crumb">{svg("back")}Roles</span>'
             '<div class="hdr" style="margin-top:8px"><div class="title"><h1 class="h4">restore-consumer</h1></div>'
-            f'<span class="grow"></span>{QP}<span class="btn oe">Suspend role</span><span class="btn oe">Delete</span></div></div>')
+            f'<span class="grow"></span>{QP}<span class="btn oe">Suspend</span><span class="btn oe">Delete</span></div></div>')
     f = facts([("Members", "1 direct"), ("Last matched", "1 hour ago, consume replica, harbour"),
                ("Changed", "10 Nov 2026 by sofia.alvarez")])
     f += '<div class="row" style="margin-top:16px">' + field("Given to new", "No one", 220, caret=True) + "</div>"
