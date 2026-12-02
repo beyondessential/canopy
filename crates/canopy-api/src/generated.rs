@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.0.1";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "b21682c37640eb0b56ef064f75a55d5163ffad0e2236cd00614df1beb6ba5dd0";
+pub const OPENAPI_BLAKE3: &str = "8db075b9d02634d97120b11659db0fcac452688d08eee73421faaa9e1d4b7842";
 
 /// Error types.
 pub mod error {
@@ -633,7 +633,7 @@ restore run.*/
 ///      ]
 ///    },
 ///    "purpose": {
-///      "description": "What the credentials will be used for. `backup` (the default) grants\nwrite access for uploading backups; `restore` grants strictly read-only\naccess; `archive` grants putting and getting WAL under this machine's own\narchive destination, for a `type` that is the base backup type of a\ncluster named to archive in the status response. Every purpose is scoped\nto the group's backup storage only, and none but `archive`, or a\n`restore` naming an archive, reaches any WAL archive.",
+///      "description": "What the credentials will be used for. `backup` (the default) grants\nwrite access for uploading backups; `restore` grants strictly read-only\naccess. Both are scoped to the group's backup storage, and neither\nreaches a WAL archive unless the request is a `restore` naming one.\nCredentials for archiving WAL come from `POST /wal-archive-credentials`\ninstead.",
 ///      "$ref": "#/components/schemas/BackupPurpose"
 ///    },
 ///    "run_id": {
@@ -660,11 +660,10 @@ pub struct BackupCredentialsArgs {
     pub archive: ::std::option::Option<ArchiveRef>,
     /**What the credentials will be used for. `backup` (the default) grants
 write access for uploading backups; `restore` grants strictly read-only
-access; `archive` grants putting and getting WAL under this machine's own
-archive destination, for a `type` that is the base backup type of a
-cluster named to archive in the status response. Every purpose is scoped
-to the group's backup storage only, and none but `archive`, or a
-`restore` naming an archive, reaches any WAL archive.*/
+access. Both are scoped to the group's backup storage, and neither
+reaches a WAL archive unless the request is a `restore` naming one.
+Credentials for archiving WAL come from `POST /wal-archive-credentials`
+instead.*/
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub purpose: ::std::option::Option<BackupPurpose>,
     /**This must be the run-uuid the client minted for this run.
@@ -4473,13 +4472,18 @@ archive in the status response.*/
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
-///One postgres cluster the reporter can archive WAL for.
+/**One postgres cluster the reporter can archive WAL for.
+
+A field this Canopy does not know is ignored, as everywhere else in the
+push: the device deploys on its own cadence, so a newer agent reporting
+something more must not cost the machine the whole push, health checks and
+all.*/
 ///
 /// <details><summary>JSON schema</summary>
 ///
 /// ```json
 ///{
-///  "description": "One postgres cluster the reporter can archive WAL for.",
+///  "description": "One postgres cluster the reporter can archive WAL for.\n\nA field this Canopy does not know is ignored, as everywhere else in the\npush: the device deploys on its own cadence, so a newer agent reporting\nsomething more must not cost the machine the whole push, health checks and\nall.",
 ///  "type": "object",
 ///  "required": [
 ///    "base_backup_type",
@@ -4560,13 +4564,11 @@ archive in the status response.*/
 ///        "null"
 ///      ]
 ///    }
-///  },
-///  "additionalProperties": false
+///  }
 ///}
 /// ```
 /// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct WalArchiveReport {

@@ -147,6 +147,22 @@ async fn push_records_clusters_and_names_them() {
 			assert_eq!(named(&resp.json()), vec![SYSID]);
 			assert_eq!(current(&mut conn, machine).await.len(), 1);
 
+			// A newer agent reporting a field this Canopy does not know still
+			// gets its cluster recorded, rather than losing the whole push.
+			let mut newer = cluster("archiving");
+			newer["something_canopy_has_yet_to_learn"] = "17/B000000".into();
+			let resp = push(
+				&public,
+				&cert,
+				machine,
+				serde_json::json!({ "health": [], "wal_archives": [newer] }),
+			)
+			.await;
+			resp.assert_status_ok();
+			let held = current(&mut conn, machine).await;
+			assert_eq!(held.len(), 1);
+			assert_eq!(held[0].state(), ArchiveState::Archiving);
+
 			let resp = push(
 				&public,
 				&cert,
@@ -203,15 +219,12 @@ async fn malformed_clusters_are_refused() {
 			hex["system_identifier"] = "0x1f".into();
 			let mut bad_segment = cluster("archiving");
 			bad_segment["last_archived_segment"] = "not-a-segment".into();
-			let mut unknown = cluster("ready");
-			unknown["surprise"] = true.into();
 			let mut bad_size = cluster("ready");
 			bad_size["segment_size"] = 1000.into();
 			for clusters in [
 				vec![hex],
 				vec![cluster("ready"), cluster("archiving")],
 				vec![bad_segment],
-				vec![unknown],
 				vec![bad_size],
 			] {
 				let resp = push(

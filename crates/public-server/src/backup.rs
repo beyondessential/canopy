@@ -324,11 +324,10 @@ pub struct BackupCredentialsArgs {
 	pub r#type: BackupType,
 	/// What the credentials will be used for. `backup` (the default) grants
 	/// write access for uploading backups; `restore` grants strictly read-only
-	/// access; `archive` grants putting and getting WAL under this machine's own
-	/// archive destination, for a `type` that is the base backup type of a
-	/// cluster named to archive in the status response. Every purpose is scoped
-	/// to the group's backup storage only, and none but `archive`, or a
-	/// `restore` naming an archive, reaches any WAL archive.
+	/// access. Both are scoped to the group's backup storage, and neither
+	/// reaches a WAL archive unless the request is a `restore` naming one.
+	/// Credentials for archiving WAL come from `POST /wal-archive-credentials`
+	/// instead.
 	#[serde(default)]
 	pub purpose: BackupPurpose,
 	/// This must be the run-uuid the client minted for this run.

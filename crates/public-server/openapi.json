@@ -247,7 +247,7 @@
           },
           "purpose": {
             "$ref": "#/components/schemas/BackupPurpose",
-            "description": "What the credentials will be used for. `backup` (the default) grants\nwrite access for uploading backups; `restore` grants strictly read-only\naccess; `archive` grants putting and getting WAL under this machine's own\narchive destination, for a `type` that is the base backup type of a\ncluster named to archive in the status response. Every purpose is scoped\nto the group's backup storage only, and none but `archive`, or a\n`restore` naming an archive, reaches any WAL archive."
+            "description": "What the credentials will be used for. `backup` (the default) grants\nwrite access for uploading backups; `restore` grants strictly read-only\naccess. Both are scoped to the group's backup storage, and neither\nreaches a WAL archive unless the request is a `restore` naming one.\nCredentials for archiving WAL come from `POST /wal-archive-credentials`\ninstead."
           },
           "run_id": {
             "description": "This must be the run-uuid the client minted for this run.\nThe field is optional only so older clients don't break; it WILL be made\nmandatory in future.",
@@ -2103,8 +2103,7 @@
         "type": "object"
       },
       "WalArchiveReport": {
-        "additionalProperties": false,
-        "description": "One postgres cluster the reporter can archive WAL for.",
+        "description": "One postgres cluster the reporter can archive WAL for.\n\nA field this Canopy does not know is ignored, as everywhere else in the\npush: the device deploys on its own cadence, so a newer agent reporting\nsomething more must not cost the machine the whole push, health checks and\nall.",
         "properties": {
           "base_backup_type": {
             "description": "The backup type whose runs are this cluster's base backups.",

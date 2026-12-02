@@ -137,9 +137,13 @@ pub struct StatusPayload {
 }
 
 /// One postgres cluster the reporter can archive WAL for.
+///
+/// A field this Canopy does not know is ignored, as everywhere else in the
+/// push: the device deploys on its own cadence, so a newer agent reporting
+/// something more must not cost the machine the whole push, health checks and
+/// all.
 // spec: BAK#archivable-clusters
 #[derive(Debug, Clone, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct WalArchiveReport {
 	/// The cluster's postgres system identifier, in decimal as postgres prints
 	/// it. It names the cluster and its archive.

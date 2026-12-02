@@ -8,7 +8,7 @@ Ticked cases are covered by automated tests; the unticked ones need a real bucke
 - [x] alertd pushes a cluster in `wal_archives`: Canopy records it, and a push leaving the field out keeps it (verifies spec: BAK, STA)
 - [x] A push with an empty list marks the machine's archives no longer reported (verifies spec: BAK)
 - [x] Another source pushing `wal_archives` records nothing and is named nothing (verifies spec: STA)
-- [x] A malformed list (a non-decimal system identifier, one named twice, an unreadable segment name, an unknown field) is refused with a 400 (verifies spec: BAK)
+- [x] A malformed list (a non-decimal system identifier, one named twice, an unreadable segment name, a segment size postgres does not use) is refused with a 400, while a cluster carrying a field Canopy does not know is recorded (verifies spec: BAK)
 - [x] With the switch off, the base type disabled, the cluster not ready, or the group's configuration not ready, the response names nothing; switched on with the type enabled, a ready, waiting or archiving cluster is named (verifies spec: BAK)
 - [x] A machine's own "off" wins over its group's "on" (verifies spec: BKO)
 
