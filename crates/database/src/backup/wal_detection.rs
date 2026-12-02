@@ -26,8 +26,18 @@ use crate::{
 
 /// How long a covered cluster may report itself not ready, or waiting on a
 /// restart, before it is raised as pending.
-// spec: BKJ#detection
+// spec: BKJ#wal-archive-signals
 const PENDING_AFTER: SignedDuration = SignedDuration::from_hours(24);
+
+/// How long a cluster's last report stands behind a stall.
+///
+/// A stall is read from the positions a cluster reports, so a machine that has
+/// stopped reporting has nothing to show one with: its archive stays current,
+/// since only a later push retires it, and the stall would otherwise be raised
+/// for as long as the machine is away. Past this the stall gives way to
+/// staleness, the signal for a machine that is not reporting at all.
+// spec: BKJ#wal-archive-signals
+const STALL_REPORT_STANDS_FOR: SignedDuration = crate::backup::wal::STALL_AFTER;
 
 /// The checks this sweep files, each with whether an instance of it is
 /// degraded and the detail it carries.
@@ -153,15 +163,17 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 			let a = &view.archive;
 			let state = a.state();
 			if state == ArchiveState::Archiving {
+				let reporting = now.duration_since(a.last_reported_at) <= STALL_REPORT_STANDS_FOR;
 				f.stalled.push(instance(
 					a,
-					a.stalled_since.is_some(),
+					a.stalled_since.is_some() && reporting,
 					serde_json::json!({
 						"base_type": a.base_type.to_string(),
 						"stalled_since": a.stalled_since.map(|t| t.to_string()),
 						"last_archived_segment": a.last_archived_segment,
 						"last_archived_at": a.last_archived_at.map(|t| t.to_string()),
 						"writing_segment": a.writing_segment,
+						"last_reported_at": a.last_reported_at.to_string(),
 					}),
 				));
 				let own_spans = spans.remove(&a.id).unwrap_or_default();

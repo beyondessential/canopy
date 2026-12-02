@@ -383,6 +383,49 @@ async fn a_stalled_archive_is_raised_until_it_catches_up() {
 	.await;
 }
 
+/// A stall is read from what the cluster reports, so a machine that has gone
+/// quiet stops being raised for one: its archive stays current, since only a
+/// later push retires it, and the warning would otherwise stand for as long as
+/// the machine is away.
+// spec: BKJ#wal-archive-signals
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stall_gives_way_once_the_machine_stops_reporting() {
+	TestDb::run(|mut conn, _url| async move {
+		let group = insert_group(&mut conn).await;
+		let machine = insert_machine(&mut conn, group).await;
+		let now = now();
+		let behind = cluster(
+			ArchiveState::Archiving,
+			"000000010000000000000006",
+			Some("000000010000000000000002"),
+		);
+		// Behind for over twelve hours, and reporting it: a stall.
+		observe(
+			&mut conn,
+			machine,
+			group,
+			behind.clone(),
+			hours_ago(now, 13),
+		)
+		.await;
+		observe(&mut conn, machine, group, behind.clone(), now).await;
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_raised(issue(&mut conn, machine, refs::WAL_STALLED).await);
+
+		// The machine goes quiet. Its archive stays current, but the report
+		// behind the stall is older than the window that declared it.
+		sql_query("UPDATE wal_archives SET last_reported_at = $1 WHERE machine_id = $2")
+			.bind::<sql_types::Timestamptz, _>(jiff_diesel::Timestamp::from(hours_ago(now, 13)))
+			.bind::<sql_types::Uuid, _>(machine)
+			.execute(&mut conn)
+			.await
+			.unwrap();
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_cleared(issue(&mut conn, machine, refs::WAL_STALLED).await);
+	})
+	.await;
+}
+
 /// An inspection finding a gap no base backup follows raises the gap, and one
 /// missing the segment the cluster reported archived raises the reconcile;
 /// both clear once the archive holds every segment.

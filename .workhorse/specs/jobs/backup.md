@@ -199,7 +199,10 @@ Canopy MUST raise maintenance-failed for a group whose most recently finished ma
 Canopy MUST raise wal-stalled for a cluster reporting `archiving` that has held a completed segment it has not archived for more than twelve hours, by the positions it reports (see [BAK](../public-server/backup.md#archivable-clusters)).
 The segment a cluster is writing MUST NOT count as unarchived.
 A stall ends when the cluster reports every segment it has completed as archived.
-Canopy MUST NOT raise wal-stalled for a machine that has stopped reporting; that machine is left to staleness.
+Canopy MUST NOT raise wal-stalled for a cluster whose last report is older than twelve hours; a machine that has stopped reporting is left to staleness.
+
+> [!NOTE]
+> An archive stops being current only on a later push, so a machine that reports a stall and then goes offline would otherwise hold the warning open for as long as it stayed away, with nothing able to clear it.
 
 Canopy MUST raise wal-gap for an archive whose newest gap none of its base backups follows.
 wal-gap MUST clear once a base backup follows the gap, and Canopy MUST NOT raise it for an older gap.
