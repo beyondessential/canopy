@@ -209,7 +209,8 @@ def people_count(n):
 
 def fleet_rows(cols, outliers, extra_cells):
     """The fleet held back on the principals list: a section row, the outliers
-    that surfaced with their reason, then the remainder as one held row."""
+    that surfaced (by state, or by a role beyond fleet-machine), then the
+    remainder as one held row."""
     out = [f'<tr class="sect"><td colspan="{cols}">Fleet machines'
            f'<span class="cap">{FLEET_TOTAL} in {FLEET_GROUPS} groups</span></td></tr>']
     out += outliers
@@ -290,16 +291,16 @@ def principals_table(added=False):
              "9 minutes ago" + cap("request identity token"), status("exception", "warning") + cap("ends 30 Nov 2026")]),
         row([name_cell("tamanu-prod-web-1", "Fleet machine, tamanu-prod"), "Enrolled key",
              roles(role("fleet-machine"), role("dns-and-tls")),
-             "1 minute ago" + cap("report status"), cap("also holds dns-and-tls")]),
+             "1 minute ago" + cap("report status"), ""]),
         row([name_cell("harbour-web-1", "Fleet machine, harbour"), "Enrolled key",
              roles(role("fleet-machine"), role("dns-and-tls")),
-             "1 minute ago" + cap("report status"), cap("also holds dns-and-tls")]),
+             "1 minute ago" + cap("report status"), ""]),
         row([name_cell("grafana-syd-1", "Fleet machine, monitoring"), "Enrolled key",
              roles(role("fleet-machine"), role("sso-grafana")),
-             "1 minute ago" + cap("report status"), cap("also holds sso-grafana")]),
+             "1 minute ago" + cap("report status"), ""]),
         row([name_cell("grafana-syd-2", "Fleet machine, monitoring"), "Enrolled key",
              roles(role("fleet-machine"), role("sso-grafana")),
-             "2 minutes ago" + cap("report status"), cap("also holds sso-grafana")]),
+             "2 minutes ago" + cap("report status"), ""]),
     ]
     # Warnings first (not authorised, expiring, exception), then settled states (suspended, revoked).
     attention = ["tamanu-iti-kiosk-14", "status-digest-bot", "jonas.keller", "tomas.wiremu", "vuln-review-2025", "ci-deploy-runner"]
