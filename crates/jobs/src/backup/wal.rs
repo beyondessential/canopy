@@ -141,6 +141,18 @@ pub fn expired(objects: &[ArchivedObject], bases: &[BaseBackup]) -> Vec<String> 
 		.collect()
 }
 
+/// The keys of an archive's objects Canopy recognises as its own: segments,
+/// partial segments, backup history files and timeline history files. An
+/// archive deleted whole leaves anything else where it is, as retention does.
+// spec: BKJ#wal-archive-maintenance
+pub fn recognised(objects: &[ArchivedObject]) -> Vec<String> {
+	objects
+		.iter()
+		.filter(|o| matches!(o.classified, Classified::Wal { .. }))
+		.map(|o| o.key.clone())
+		.collect()
+}
+
 /// List an archive's `wals/` whole, classifying each key by the layout.
 async fn list(
 	s3: &aws_sdk_s3::Client,
@@ -540,7 +552,9 @@ async fn prune_archive(
 		return Ok(());
 	};
 	let archiving = archive.current && archive.state() == ArchiveState::Archiving;
-	let objects = list(s3, &config.bucket, &root).await?;
+	// The disposal is known before the archive is listed, and an archive
+	// waiting on its first base backup is kept on every pass: listing it, a
+	// year of WAL at a few hundred pages, would be for nothing.
 	match disposal(&Standing {
 		bases,
 		archiving,
@@ -548,6 +562,7 @@ async fn prune_archive(
 		had_base_backup: archive.base_backup_seen_at.is_some(),
 	}) {
 		Disposal::Prune => {
+			let objects = list(s3, &config.bucket, &root).await?;
 			let expired = expired(&objects, bases);
 			if !expired.is_empty() {
 				delete(s3, &config.bucket, &expired).await?;
@@ -560,7 +575,8 @@ async fn prune_archive(
 			}
 		}
 		Disposal::DeleteWhole => {
-			let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
+			let objects = list(s3, &config.bucket, &root).await?;
+			let keys = recognised(&objects);
 			delete(s3, &config.bucket, &keys).await?;
 			WalArchive::delete(&mut *db(worker).await?, archive.id)
 				.await
@@ -700,6 +716,11 @@ mod tests {
 			super::expired(&objects, &[]).is_empty(),
 			"nothing without a base backup"
 		);
+		assert!(
+			!file_names(&recognised(&objects)).contains(&"xnotes.txt"),
+			"an archive deleted whole leaves an object it does not recognise"
+		);
+		assert_eq!(recognised(&objects).len(), objects.len() - 1);
 	}
 
 	/// An archive is deleted whole only once its base backups are known to
