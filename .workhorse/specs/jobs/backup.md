@@ -103,7 +103,7 @@ Canopy MUST record a snapshot's size once, and MUST NOT change it afterwards.
 
 Canopy MUST inspect each current WAL archive from the storage directly, independently of what the machine agent reports, at least once a day.
 Canopy MUST inspect an archive after each inspection of its group's repository, and MUST inspect it on its own cadence while that inspection is failing or backing off.
-One archive that cannot be read MUST NOT stop the inspection of the group's others.
+One archive that cannot be read MUST NOT stop the inspection of the group's others, and a pass in which any archive failed MUST be treated as failed, so its retries are backed off rather than repeated each time the group is found due.
 
 An inspection MUST list the archive whole and classify each object by barman's WAL layout.
 Only a full segment under a compression Canopy can read counts as held; a partial segment, a backup history file and an object Canopy does not recognise MUST NOT fill a gap.

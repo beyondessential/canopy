@@ -386,17 +386,19 @@ impl Outcomes {
 		}
 	}
 
+	/// The pass fails where any archive did, so its backoff throttles the
+	/// retries. An archive that fails records no inspection, so its group
+	/// stays due and would otherwise be swept again every tick, re-listing
+	/// every healthy archive in it along the way.
 	fn into_result(self) -> Result<()> {
-		if self.attempted == 0 || self.failed.len() < self.attempted {
+		let failed = self.failed.len();
+		let Some(first) = self.failed.into_iter().next() else {
 			return Ok(());
-		}
-		let attempted = self.attempted;
-		let first = self
-			.failed
-			.into_iter()
-			.next()
-			.expect("one failure at least");
-		Err(first).context(format!("every one of {attempted} WAL archives failed"))
+		};
+		Err(first).context(format!(
+			"{failed} of {attempted} WAL archives failed",
+			attempted = self.attempted
+		))
 	}
 }
 
