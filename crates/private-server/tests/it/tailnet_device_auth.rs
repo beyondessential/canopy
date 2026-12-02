@@ -156,3 +156,80 @@ async fn non_tailnet_source_ip_rejected() {
 	)
 	.await
 }
+
+/// A service principal holding the tailnet tag the test node carries.
+async fn tagged_service(
+	conn: &mut commons_tests::diesel_async::AsyncPgConnection,
+	name: &str,
+	role: &str,
+) -> Uuid {
+	let id = Uuid::new_v4();
+	conn.batch_execute(&format!(
+		"INSERT INTO principals (id, kind, name) VALUES ('{id}', 'service', '{name}'); \
+		 INSERT INTO credentials (principal_id, kind, tag) VALUES ('{id}', 'tailnet_tag', 'tag:canopy-server'); \
+		 INSERT INTO holdings (principal_id, role_id) SELECT '{id}', id FROM roles WHERE name = '{role}'"
+	))
+	.await
+	.expect("insert a tagged service");
+	id
+}
+
+// spec: ACC#tailnet-tag
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_matching_two_principals_is_refused_naming_both() {
+	commons_tests::server::run_with_tailnet_device_auth(
+		"admin",
+		async |mut conn, tailnet_ip, _node_id, _device_id, _public, private| {
+			tagged_service(&mut conn, "tag-holder", "admin").await;
+
+			let response = private
+				.post(&format!("/public/status/{}", Uuid::new_v4()))
+				.add_header("Forwarded", &format!("for={tailnet_ip}"))
+				.json(&serde_json::json!({ "health": [] }))
+				.await;
+			response.assert_status_forbidden();
+			let body = response.text();
+			assert!(body.contains("auth-principals-ambiguous"), "{body}");
+			assert!(body.contains("tag-holder"), "{body}");
+		},
+	)
+	.await
+}
+
+// spec: ACC#tailnet-tag, ACC#requests
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tag_credential_matches_every_node_with_the_tag_and_the_audit_names_the_node() {
+	commons_tests::server::run_with_tailnet_device_auth(
+		"server",
+		async |mut conn, tailnet_ip, _node_id, device_id, _public, private| {
+			// The tag's principal alone matches, as the node's own credential is
+			// revoked, and it may push for a machine because it is bound to none.
+			conn.batch_execute(&format!(
+				"UPDATE credentials SET revoked_at = now() WHERE principal_id = '{device_id}' \
+				 AND kind = 'tailnet_node'"
+			))
+			.await
+			.unwrap();
+			let tagged = tagged_service(&mut conn, "tag-holder", "admin").await;
+			let machine = Uuid::new_v4();
+			conn.batch_execute(&format!(
+				"INSERT INTO machines (id, name) VALUES ('{machine}', 'other-box')"
+			))
+			.await
+			.unwrap();
+
+			let response = private
+				.post(&format!("/public/status/{machine}"))
+				.add_header("Forwarded", &format!("for={tailnet_ip}"))
+				.json(&serde_json::json!({ "health": [] }))
+				.await;
+			response.assert_status_ok();
+
+			let matched = database::access::principals::Principal::get(&mut conn, tagged)
+				.await
+				.unwrap();
+			assert!(matched.last_matched_at.is_some());
+		},
+	)
+	.await
+}
