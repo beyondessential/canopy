@@ -320,18 +320,15 @@ def principals_table(added=False):
     return f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
 
 
-def add_principal(chosen=()):
-    """The add form. Roles is a multi-select of role chips; empty, it shows its placeholder."""
-    if chosen:
-        picked = "".join(role(r).replace("</span></span>", f'</span>{svg("x", "rm")}</span>') for r in chosen)
-        roles_field = field("Roles", f'<span class="chips">{picked}</span>', 300, caret=True)
-    else:
-        roles_field = field("Roles", "Choose roles", 300, ph=True, caret=True)
-    return ('<div class="paper"><div class="row top">'
-            + field("Kind", "MCP agent", 200, caret=True)
-            + field("Name", "e.g. grafana-sidecar", ph=True, fw=True)
-            + roles_field
-            + '<span class="btn c">Add principal</span></div></div>')
+def add_principal(kind=""):
+    """The add form, below the list as on the shipped pages. Kind offers what is
+    created in Canopy (CI workflow, Service, MCP agent); people and machines arrive
+    on their own. Roles is a multi-select of role chips."""
+    k = field("Kind", kind, 200, caret=True) if kind else field("Kind", "Choose a kind", 200, ph=True, caret=True)
+    return ('<div class="row top" style="margin-top:16px">'
+            + k + field("Name", "e.g. backup-audit-bot", ph=True, fw=True, mono=True)
+            + field("Roles", "Choose roles", 300, ph=True, caret=True)
+            + '<span class="btn c">Add principal</span></div>')
 
 
 def filters():
@@ -342,7 +339,7 @@ def filters():
 
 
 page("h-principals.html", "Principals, default view with the fleet and everyone-only people held back", "Principals",
-     add_principal(("triage", "notes")) + "<div>" + header("Principals", QP) + filters() + principals_table() + "</div>")
+     "<div>" + header("Principals", QP) + filters() + principals_table() + add_principal() + "</div>")
 
 
 # ---- h-principal (release-publisher) and h-suspend ---------------------------
@@ -660,8 +657,7 @@ MINTED = (
 )
 
 page("h-token-minted.html", "Principals: MCP agent grafana-sidecar added, token shown once", "Principals",
-     add_principal()
-     + "<div>" + header("Principals", QP) + filters() + principals_table(added=True) + "</div>", MINTED)
+     "<div>" + header("Principals", QP) + filters() + principals_table(added=True) + add_principal("MCP agent") + "</div>", MINTED)
 
 
 # ---- h-grants and h-grant-edit -------------------------------------------------
