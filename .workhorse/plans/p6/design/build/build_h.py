@@ -564,7 +564,6 @@ def role_page():
             f'<span class="grow"></span>{QP}<span class="btn oe">Suspend</span><span class="btn oe">Delete</span></div></div>')
     f = facts([("Members", "1 direct"), ("Last matched", "1 hour ago, consume replica, harbour"),
                ("Changed", "10 Nov 2026 by sofia.alvarez")])
-    f += '<div class="row" style="margin-top:16px">' + field("Given to new", "No one", 220, caret=True) + "</div>"
     members = ('<table><thead><tr><th style="width:260px">Principal</th><th>Held</th>'
                '<th style="width:150px">Since</th><th style="width:150px">Last matched</th>'
                '<th class="r" style="width:60px"></th></tr></thead><tbody>'
