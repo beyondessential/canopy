@@ -1193,6 +1193,8 @@ struct KeyWork {
 	/// A `migrate` declaration covers it, so restore health is not what it is
 	/// for — whether its candidate version applies is.
 	migrates: bool,
+	/// Its intent carries `check`, so Canopy raises checks for it at all.
+	checks: bool,
 	/// Whether the key's latest report is allowed to drive its checks: either a
 	/// declaration covers the key, or its `(group, type)` is still covered, so
 	/// another report could yet arrive to change the answer.
@@ -1370,6 +1372,7 @@ pub async fn sweep_restore_checks(db: &mut AsyncPgConnection) -> Result<usize> {
 			w.declared = true;
 			w.reports_count = true;
 			w.migrates |= migrates;
+			w.checks |= checks;
 			w.overdue |= overdue;
 			w.once |= overdue && once;
 			if untried.is_some() {
@@ -1392,7 +1395,21 @@ pub async fn sweep_restore_checks(db: &mut AsyncPgConnection) -> Result<usize> {
 		if live_machine(db, &mut machines, key.0).await?.is_none() {
 			continue;
 		}
-		work.entry(key.clone()).or_default().reports_count = true;
+		let capabilities = match capability_cache.entry(report.consumer_device_id) {
+			Entry::Occupied(e) => e.into_mut(),
+			Entry::Vacant(e) => e.insert(
+				RestoreConsumerCapability::list_for_consumer(db, report.consumer_device_id)
+					.await?
+					.into_iter()
+					.map(|desc| (desc.intent.clone(), desc))
+					.collect(),
+			),
+		};
+		let w = work.entry(key.clone()).or_default();
+		w.reports_count = true;
+		w.checks = capabilities
+			.get(&report.intent)
+			.is_some_and(|desc| desc.has_semantic(semantics::CHECK));
 	}
 
 	// Keys with a recorded verdict, which stand whatever covers them now.
@@ -1445,13 +1462,17 @@ pub async fn sweep_restore_checks(db: &mut AsyncPgConnection) -> Result<usize> {
 		});
 
 		// A declaration for something other than migrating is a replica whose
-		// restore health is expected; so is any key with a report to read.
-		if (w.declared && !w.migrates) || latest.is_some() {
+		// restore health is expected; so is any key with a report to read. An
+		// intent that does not carry `check` raises nothing either way.
+		// spec: RST#semantics
+		if w.checks && ((w.declared && !w.migrates) || latest.is_some()) {
 			instances
 				.verification
 				.push(verification_instance(&key, &label, w, latest));
 		}
-		if let Some(instance) = redaction_instance(&key, &label, latest) {
+		if w.checks
+			&& let Some(instance) = redaction_instance(&key, &label, latest)
+		{
 			instances.redaction.push(instance);
 		}
 
