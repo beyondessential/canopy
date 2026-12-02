@@ -1157,7 +1157,7 @@ pub async fn create(
 	};
 
 	// Stored under a deterministic, group-keyed Secret name.
-	let repo_password_ref = format!("backup-repo-{}", args.server_group_id);
+	let repo_password_ref = repo_password_ref(args.server_group_id);
 
 	// Insert the config first (PK-guards a duplicate create → 409), then store
 	// the passphrase Secret Canopy owns.
@@ -1245,7 +1245,7 @@ pub async fn create_shared(
 	let bucket = commons_servers::backup_jobs::shared_bucket_name(&group.name, &random[..8]);
 
 	let passphrase = commons_servers::backup_secrets::generate_passphrase();
-	let repo_password_ref = format!("backup-repo-{}", args.server_group_id);
+	let repo_password_ref = repo_password_ref(args.server_group_id);
 
 	// The shared role ARNs + default region are the backups pod's concern (it has
 	// `CANOPY_SHARED_BACKUP_*`): it stamps them into this row and provisions the
@@ -1404,7 +1404,7 @@ pub async fn upsert(
 					"secret store not configured; cannot create repo passphrase".into(),
 				)
 			})?;
-			let repo_password_ref = format!("backup-repo-{}", args.server_group_id);
+			let repo_password_ref = repo_password_ref(args.server_group_id);
 			ServerGroupBackupConfig::insert(
 				&mut conn,
 				NewServerGroupBackupConfig {
@@ -2888,12 +2888,24 @@ pub async fn set_capability(
 	Ok(Json(()))
 }
 
+/// The Secret name a group's repository passphrase is stored under.
+///
+/// Derived from the group, so a decommission whose passphrase delete failed
+/// finds it again on a retry, when the configuration row that carried the name
+/// is already gone.
+fn repo_password_ref(group_id: Uuid) -> String {
+	format!("backup-repo-{group_id}")
+}
+
 /// Delete a group's backup configuration (decommission).
 ///
 /// The bucket and its existing backups are left untouched — object lock
 /// prevents deletion — but this stops credential issuance for the group and
 /// deletes the stored repository passphrase, which must not outlive its
 /// configuration.
+///
+/// Retrying after a failure part-way finishes the decommission: a group with no
+/// configuration left still has its passphrase deleted.
 #[utoipa::path(
 	post,
 	path = "/delete",
@@ -2909,21 +2921,29 @@ pub async fn delete(
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	let config = require_config(&mut conn, args.server_group_id).await?;
+	let config = ServerGroupBackupConfig::get(&mut conn, args.server_group_id).await?;
 	// The Canopy-owned passphrase must not outlive its configuration, so a
 	// decommission that cannot reach the secret store is refused rather than
 	// leaving it behind.
 	//
 	// The configuration goes first. A passphrase delete that fails after it
-	// leaves an orphaned secret, which costs nothing; the other order would
-	// leave a live configuration whose passphrase is gone, and every credential
-	// and target issuance for the group fails until the escrow is opened.
+	// leaves the secret behind, which a retry removes: the name is derived from
+	// the group, so it is still found once the row is gone. The other order
+	// would leave a live configuration whose passphrase is gone, and every
+	// credential and target issuance for the group fails until the escrow is
+	// opened.
 	// spec: BKO#per-group-configuration
 	let kube = state.kube.as_ref().ok_or_else(|| {
 		AppError::Upstream("secret store not configured; cannot delete the repo passphrase".into())
 	})?;
-	ServerGroupBackupConfig::delete(&mut conn, args.server_group_id).await?;
-	kube.delete_password(&config.repo_password_ref).await?;
+	let password_ref = config
+		.as_ref()
+		.map(|config| config.repo_password_ref.clone())
+		.unwrap_or_else(|| repo_password_ref(args.server_group_id));
+	if config.is_some() {
+		ServerGroupBackupConfig::delete(&mut conn, args.server_group_id).await?;
+	}
+	kube.delete_password(&password_ref).await?;
 	Ok(Json(()))
 }
 

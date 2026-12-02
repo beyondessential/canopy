@@ -1004,6 +1004,52 @@ async fn upsert_rolls_back_the_config_when_the_secret_cannot_be_created() {
 	.await;
 }
 
+/// A decommission that deleted the configuration and then could not reach the
+/// secret store leaves the passphrase behind, and the name it is stored under
+/// with it. Retried, it removes the passphrase, so the group can be onboarded
+/// again rather than keeping a live credential for its bucket for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_decommission_retried_without_its_config_still_removes_the_passphrase() {
+	commons_tests::server::run(async |mut conn, _public, private| {
+		let group_id = seed_group(&mut conn).await;
+		let onboard = serde_json::json!({
+			"server_group_id": group_id,
+			"bucket": "bes-iac",
+			"target_role_arn": "arn:aws:iam::123:role/dev",
+			"maintenance_role_arn": "arn:aws:iam::123:role/maint",
+			"mode": "from_birth",
+		});
+		private
+			.post("/api/backups/create")
+			.json(&onboard)
+			.await
+			.assert_status_ok();
+
+		// The configuration delete landed and the passphrase delete did not:
+		// where a decommission interrupted part-way leaves the group.
+		conn.batch_execute(&format!(
+			"DELETE FROM server_group_backup_config WHERE group_id = '{group_id}'"
+		))
+		.await
+		.expect("drop config row");
+
+		private
+			.post("/api/backups/delete")
+			.json(&serde_json::json!({ "server_group_id": group_id }))
+			.await
+			.assert_status_ok();
+
+		// Onboarding again proves the passphrase went: its create-if-absent
+		// write fails while a secret is still held under the group's name.
+		private
+			.post("/api/backups/create")
+			.json(&onboard)
+			.await
+			.assert_status_ok();
+	})
+	.await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn upsert_creates_then_reapplies_idempotently() {
 	commons_tests::server::run(async |mut conn, _public, private| {
