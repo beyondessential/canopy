@@ -20,15 +20,18 @@ test("capture the identity surfaces", async ({ page, request, sql }) => {
 	mkdirSync(SHOTS, { recursive: true });
 	await page.setViewportSize({ width: 1440, height: 1000 });
 
-	// Admins: a plausible on-call roster.
-	for (const email of [
-		"ana.whitford@example.invalid",
-		"dev.ops@example.invalid",
-		"j.marsh@example.invalid",
-		"k.tahana@example.invalid",
-		"support.lead@example.invalid",
+	// Permissions: a plausible on-call roster on the admin list, and the
+	// project managers on the PM list.
+	for (const [level, login] of [
+		["admin", "ana.whitford@example.invalid"],
+		["admin", "dev.ops@example.invalid"],
+		["admin", "j.marsh@example.invalid"],
+		["admin", "k.tahana@example.invalid"],
+		["pm", "r.feleti@example.invalid"],
+		["pm", "support.lead@example.invalid"],
 	]) {
-		await request.post("/api/admins/add", { data: { email } });
+		const res = await request.post("/api/access/add", { data: { level, login } });
+		expect(res.ok()).toBe(true);
 	}
 
 	// MCP access: tokens in the states the page can show.
@@ -46,10 +49,10 @@ test("capture the identity surfaces", async ({ page, request, sql }) => {
 	const devices = [
 		{ role: "machine", node: "tamanu-prod-db-1" },
 		{ role: "machine", node: "tamanu-prod-web-1" },
-		{ role: "pgro", node: "pgro-restore-operator" },
-		{ role: "backup", node: "backup-runner-syd" },
+		{ role: "backup-restore", node: "pgro-restore-operator" },
+		{ role: "relay", node: "relay-syd" },
 		{ role: "machine", node: null as string | null },
-		{ role: "bestool", node: "bestool-ci" },
+		{ role: "releaser", node: "bestool-ci" },
 	];
 	let first: string | null = null;
 	for (const d of devices) {
@@ -66,7 +69,7 @@ test("capture the identity surfaces", async ({ page, request, sql }) => {
 	}
 
 	const pages: Array<[string, string]> = [
-		["/settings/admins", "admins"],
+		["/settings/permissions", "permissions"],
 		["/settings/mcp-tokens", "mcp-access"],
 		["/settings/certificate-authority", "certificate-authority"],
 		["/settings/identity-provider", "identity-provider"],
