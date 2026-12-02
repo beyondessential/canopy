@@ -43,12 +43,32 @@ fn now() -> Timestamp {
 	Timestamp::from_second(Timestamp::now().as_second()).unwrap()
 }
 
+/// A group whose backup configuration is ready, as detection needs.
 async fn insert_group(conn: &mut AsyncPgConnection) -> Uuid {
-	sql_query("INSERT INTO server_groups (name) VALUES ('wal') RETURNING id")
+	let group = sql_query("INSERT INTO server_groups (name) VALUES ('wal') RETURNING id")
 		.get_result::<RowId>(conn)
 		.await
 		.unwrap()
-		.id
+		.id;
+	set_config(conn, group, "ready").await;
+	group
+}
+
+/// Give a group a backup configuration in `status`, replacing any it has.
+async fn set_config(conn: &mut AsyncPgConnection, group: Uuid, status: &str) {
+	sql_query(
+		"INSERT INTO server_group_backup_config \
+		 (group_id, bucket, prefix, target_role_arn, maintenance_role_arn, repo_password_ref, \
+		  status, mode, placement) \
+		 VALUES ($1, 'b', '', 'arn:aws:iam::1:role/t', 'arn:aws:iam::1:role/m', 'pw', $2, \
+		  'from_birth', 'external') \
+		 ON CONFLICT (group_id) DO UPDATE SET status = EXCLUDED.status",
+	)
+	.bind::<sql_types::Uuid, _>(group)
+	.bind::<sql_types::Text, _>(status)
+	.execute(conn)
+	.await
+	.expect("set the group's backup configuration");
 }
 
 async fn insert_machine(conn: &mut AsyncPgConnection, group_id: Uuid) -> Uuid {
@@ -495,6 +515,49 @@ async fn inspection_raises_gaps_and_missing_segments() {
 		wal_detection::sweep(&mut conn).await.unwrap();
 		assert_cleared(issue(&mut conn, machine, refs::WAL_GAP).await);
 		assert_cleared(issue(&mut conn, machine, refs::WAL_RECONCILE).await);
+	})
+	.await;
+}
+
+/// Detection runs only for a group whose backup configuration is ready, so a
+/// switch left on for the fleet raises nothing against a group with nowhere to
+/// archive, and a machine's findings clear once its group stops being ready.
+// spec: BKJ#group-interlock
+#[tokio::test(flavor = "multi_thread")]
+async fn detection_runs_only_for_a_ready_group() {
+	TestDb::run(|mut conn, _url| async move {
+		let group = insert_group(&mut conn).await;
+		let machine = insert_machine(&mut conn, group).await;
+		let now = now();
+		sql_query("INSERT INTO wal_archiving_switch (enabled) VALUES (TRUE)")
+			.execute(&mut conn)
+			.await
+			.unwrap();
+		let not_ready = cluster(ArchiveState::NotReady, "000000010000000000000002", None);
+		observe(
+			&mut conn,
+			machine,
+			group,
+			not_ready.clone(),
+			hours_ago(now, 25),
+		)
+		.await;
+		observe(&mut conn, machine, group, not_ready, now).await;
+
+		set_config(&mut conn, group, "provisioning").await;
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert!(
+			issue(&mut conn, machine, refs::WAL_PENDING).await.is_none(),
+			"nothing raised while the group is not ready"
+		);
+
+		set_config(&mut conn, group, "ready").await;
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_raised(issue(&mut conn, machine, refs::WAL_PENDING).await);
+
+		set_config(&mut conn, group, "provisioning").await;
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_cleared(issue(&mut conn, machine, refs::WAL_PENDING).await);
 	})
 	.await;
 }

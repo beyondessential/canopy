@@ -115,9 +115,21 @@ struct Swept {
 /// An uncovered gap stored in a shape this build cannot read counts as none,
 /// until the next inspection rewrites it.
 async fn current_archives(db: &mut AsyncPgConnection) -> Result<Vec<Swept>> {
-	use crate::schema::wal_archives::dsl;
+	use crate::schema::{server_group_backup_config as cfg, wal_archives::dsl};
+	// Detection runs only for a group whose backup configuration is ready, as
+	// every backup signal does: a switch left on for the fleet would otherwise
+	// raise pending against every machine in a group with nowhere to archive.
+	// A machine in a group that stops being ready has its findings cleared
+	// with those of any machine whose archives are no longer swept.
 	let rows: Vec<(WalArchive, Option<serde_json::Value>)> = dsl::wal_archives
 		.filter(dsl::current)
+		.filter(
+			dsl::group_id.eq_any(
+				cfg::table
+					.filter(cfg::status.eq("ready"))
+					.select(cfg::group_id),
+			),
+		)
 		.order((dsl::group_id, dsl::machine_id, dsl::system_identifier))
 		.select((
 			WalArchive::as_select(),
@@ -134,7 +146,8 @@ async fn current_archives(db: &mut AsyncPgConnection) -> Result<Vec<Swept>> {
 		.collect())
 }
 
-/// Run the WAL archive detections over every machine with an archive.
+/// Run the WAL archive detections over every machine with an archive in a
+/// group whose backup configuration is ready.
 ///
 /// The archives, their spans, the machines, the switch and the open checks are
 /// each read once for the fleet and looked up per machine, since the sweep
