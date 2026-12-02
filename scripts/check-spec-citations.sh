@@ -12,8 +12,8 @@ targets="$(mktemp)"
 trap 'rm -f "$targets"' EXIT
 "$here/spec-slugs.sh" | cut -f1 | sort -u >"$targets"
 
-paths=(crates private-web/src private-web/e2e)
-includes=(--include='*.rs' --include='*.ts' --include='*.tsx' --include='*.sh')
+paths=(crates private-web/src private-web/e2e migrations)
+includes=(--include='*.rs' --include='*.ts' --include='*.tsx' --include='*.sh' --include='*.sql')
 excludes=(--exclude-dir=target --exclude-dir=node_modules --exclude-dir=dist)
 
 violations=()
