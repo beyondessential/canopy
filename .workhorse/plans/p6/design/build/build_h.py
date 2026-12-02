@@ -670,14 +670,32 @@ def sources(*srcs):
     return "".join(f'<div class="mono">{x}</div>' for x in srcs)
 
 
-def grants_table():
-    head = ('<thead><tr><th style="width:220px">Key</th><th>Sources</th><th style="width:250px">Roles given</th>'
-            '<th style="width:170px">Principals</th><th style="width:130px">Last used</th>'
-            '<th style="width:190px">Status</th><th class="r" style="width:80px"></th></tr></thead>')
+# A grant's condition on the capability value: a key equals a value, or a list key
+# contains one. Each grant has exactly one.
+GRANT_CONDITIONS = {
+    "admin": ("admin", "equals", "true"),
+    "pm": ("pm", "equals", "true"),
+    "oncall": ("roles", "contains", '"triage"'),
+    "harbour-maintenance": ("team", "equals", '"harbour"'),
+    "incident-watch": ("incident-watch", "equals", "true"),
+}
 
-    def gr(key, srcs, chips, n, note, last, st="", cls=""):
-        k = f'<span class="mono">{key}</span>'
-        return row([k, sources(*srcs), roles(*chips), holders(n, note), last, st, actions("Edit")], cls)
+
+def condition(key, op, value):
+    sym = "=" if op == "equals" else "contains"
+    return f'<span class="mono">{key}</span> {sym} <span class="mono">{value}</span>'
+
+
+def grants_table():
+    head = ('<thead><tr><th style="width:190px">Name</th><th style="width:200px">Condition</th><th>Sources</th>'
+            '<th style="width:230px">Roles given</th><th style="width:160px">Principals</th>'
+            '<th style="width:120px">Last used</th><th style="width:180px">Status</th>'
+            '<th class="r" style="width:70px"></th></tr></thead>')
+
+    def gr(name, srcs, chips, n, note, last, st="", cls=""):
+        k = f'<span class="mono">{name}</span>'
+        return row([k, condition(*GRANT_CONDITIONS[name]), sources(*srcs), roles(*chips), holders(n, note), last,
+                    st, actions("Edit")], cls)
     R = [
         gr("admin", ["group:canopy-admins"], [role("admin")], 2, "including 1 suspended", "1 hour ago"),
         gr("pm", ["priya.nair@example.org"], [role("pm")], 1, "", "3 hours ago"),
@@ -689,13 +707,13 @@ def grants_table():
     return f'<table class="top">{head}<tbody>{"".join(R)}</tbody></table>'
 
 
-def unrecognised():
-    head = ('<thead><tr><th style="width:220px">Key</th><th>Sources</th>'
+def uncovered():
+    head = ('<thead><tr><th style="width:260px">Value</th><th>Sources</th>'
             '<th class="r" style="width:140px"></th></tr></thead>')
-    body = row(['<span class="mono">ops-desk</span>', sources("group:ops-desk"),
+    body = row([condition("ops-desk", "equals", "true"), sources("group:ops-desk"),
                 '<span class="btn o s">Add grant</span>'])
     body = body.replace('<td><span class="btn', '<td class="r"><span class="btn')
-    return "<div>" + header("Unrecognised keys") + f"<table>{head}<tbody>{body}</tbody></table></div>"
+    return "<div>" + header("Uncovered values") + f"<table>{head}<tbody>{body}</tbody></table></div>"
 
 
 def grants_page():
@@ -704,10 +722,10 @@ def grants_page():
             + facts([("Capability", f'<span class="mono">{CAPABILITY}</span>'),
                      ("Destination", f'<span class="mono">{DESTINATION}</span>'),
                      ("Policy read", "40 seconds ago")])
-            + '<div style="margin-top:16px">' + grants_table() + "</div></div>" + unrecognised())
+            + '<div style="margin-top:16px">' + grants_table() + "</div></div>" + uncovered())
 
 
-page("h-grants.html", "Tailnet grants, with one turned off and one unrecognised key", "Tailnet grants", grants_page())
+page("h-grants.html", "Tailnet grants, with one turned off and one uncovered value", "Tailnet grants", grants_page())
 
 
 def grant_role_row(name, scope):
@@ -716,9 +734,14 @@ def grant_role_row(name, scope):
             + f'<span class="iconbtn" style="margin-top:2px">{svg("del")}</span></div>')
 
 
-def grant_edit(key, rows):
+def grant_edit(name, rows):
+    key, op, value = GRANT_CONDITIONS[name]
+    cond = ('<div class="cap" style="margin:16px 0 0">Condition</div><div class="rolerow" style="margin-top:4px">'
+            + field("Key", key, 190, mono=True) + field("Operator", op, 150, caret=True)
+            + field("Value", value, 190, mono=True) + "</div>")
     return ('<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
-            + field("Key", key, mono=True, fw=True) + rows
+            + field("Name", name, mono=True, fw=True) + cond
+            + ('<div class="cap" style="margin:16px 0 0">Roles</div>' if rows else "") + rows
             + '<div style="margin-top:12px"><span class="btn o s">Add role</span></div>'
             '</div><div class="actions"><span class="btn oe">Turn off</span><span class="grow"></span>'
             '<span class="btn">Cancel</span><span class="btn c">Save</span></div></div></div>')
