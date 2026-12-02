@@ -56,11 +56,6 @@ diesel-async = "0.9.0"
 futures = "0.3.32"
 http = "1.4.0"
 jiff = { version = "0.2.24", features = ["serde"] }
-# k8s-openapi requires exactly one Kubernetes-version feature, and the version
-# is pinned to match what kube depends on (a mismatch causes a duplicate
-# k8s-openapi with no version feature → build failure). `v1_32` is a
-# conservative recent control-plane version — CONFIRM against the actual EKS
-# control-plane version with ops before release (see spec open-question).
 k8s-openapi = { version = "0.28.0", features = ["v1_32"] }
 # Disable kube's default `ring` crypto backend and use `aws-lc-rs` instead, so
 # we don't pull in a second rustls provider alongside the one the AWS SDK and
