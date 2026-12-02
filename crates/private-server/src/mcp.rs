@@ -7,12 +7,11 @@ use std::sync::Arc;
 
 use commons_errors::AppError;
 use commons_servers::access::Caller;
-use database::access::catalogue::{Noun, Verb};
 
 /// Put the caller the access layer matched in the request's extensions for the
-/// tool that writes to read. The caller's login is logged so each query is
-/// attributable, and whether the caller holds the permission a write needs is
-/// answered only when a write asks.
+/// tool that writes to read. The caller's name is logged so each query is
+/// attributable. What a write needs is decided by the tool, from the caller's
+/// effective permissions.
 pub async fn present_caller(
 	mut req: axum::extract::Request,
 	next: axum::middleware::Next,
@@ -23,17 +22,11 @@ pub async fn present_caller(
 		.cloned()
 		.ok_or(AppError::AuthMissingHeader("Tailscale-User-Login"))?;
 	tracing::info!(principal = %caller.principal.name, "mcp request");
-	let admin = {
-		let caller = caller.clone();
-		canopy_mcp::AdminCheck::new(move || {
-			let admin = caller.holds(Noun::Notes, Verb::Write);
-			async move { Ok(admin) }
-		})
-	};
-	req.extensions_mut().insert(canopy_mcp::Caller::Operator {
-		login: caller.name().to_owned(),
-		name: caller.display_name().to_owned(),
-		admin,
-	});
+	req.extensions_mut().insert(canopy_mcp::Caller::new(
+		caller.name().to_owned(),
+		caller.actor(),
+		caller.is_person(),
+		caller.permissions.clone(),
+	));
 	Ok(next.run(req).await)
 }

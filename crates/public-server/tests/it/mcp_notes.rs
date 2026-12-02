@@ -301,9 +301,9 @@ async fn an_agent_adds_edits_and_deletes_its_own_notes_but_not_an_operators() {
 			let entries = logged(&mut conn, action).await;
 			assert!(!entries.is_empty(), "{action}");
 			assert!(
-				entries
-					.iter()
-					.all(|e| matches!(&e.actor, Actor::Token { id, .. } if *id == token.id)),
+				entries.iter().all(
+					|e| matches!(&e.actor, Actor::Principal { name, .. } if *name == token.name)
+				),
 				"{action} is the token's"
 			);
 			let rendered = serde_json::to_string(&entries[0].detail).unwrap();

@@ -5,13 +5,14 @@
 //!
 //! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`), "Vulnerabilities".
 //!
-//! The three writes are held by the triage grant (see [`Caller::may_triage`]).
+//! The three writes are held by Write on vulnerability triage decisions.
 //! A batch judges each item on its own transaction, so a refused item neither
 //! blocks nor rolls back the ones recorded before or after it, and each
 //! recorded item is audited as its own decision.
 
 use commons_errors::AppError;
 use database::{
+	access::catalogue::{Noun, Verb},
 	audit::{self, Actor},
 	diesel_async::{AsyncConnection, AsyncPgConnection},
 	osv::Severity,
@@ -280,9 +281,9 @@ async fn require_triage(
 	parts: Extension<http::request::Parts>,
 ) -> Result<caller::Caller, McpError> {
 	let caller = caller::of(parts)?;
-	if !caller.may_triage().await.map_err(mcp_err)? {
+	if !caller.holds(Noun::VulnerabilityTriageDecisions, Verb::Write) {
 		return Err(McpError::invalid_request(
-			"changing a triage decision needs an administrator, or a token with the triage grant",
+			"changing a triage decision needs Write on vulnerability triage decisions",
 			None,
 		));
 	}

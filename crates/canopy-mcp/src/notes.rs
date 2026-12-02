@@ -3,13 +3,14 @@
 //!
 //! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`), "Notes".
 //!
-//! All the writes are held by the notes grant (see [`Caller::may_note`]), and
+//! All the writes are held by Write on the noun they change, and
 //! each records the audit action it takes in the transaction that carries the
 //! change.
 
 use commons_errors::AppError;
 use commons_types::Uuid;
 use database::{
+	access::catalogue::{Noun, Verb},
 	audit::{self, Action, Record},
 	diesel_async::{AsyncConnection, AsyncPgConnection},
 	issues::Incident,
@@ -187,14 +188,16 @@ struct NotesHistory {
 	revisions: Vec<notes_log::NotesRevision>,
 }
 
-/// The notes grant, or a refusal naming it.
+/// Write on `noun`, or a refusal naming it.
+// spec: MCP#reads-and-writes
 pub(crate) async fn require_notes(
 	parts: Extension<http::request::Parts>,
+	noun: Noun,
 ) -> Result<Caller, McpError> {
 	let caller = caller::of(parts)?;
-	if !caller.may_note().await.map_err(mcp_err)? {
+	if !caller.holds(noun, Verb::Write) {
 		return Err(McpError::invalid_request(
-			"changing notes or memory needs an administrator, or a token with the notes grant",
+			format!("changing {noun} needs Write on {}", noun.label()),
 			None,
 		));
 	}
@@ -328,7 +331,7 @@ fn unchangeable(note: &AnyNote, caller: &Caller) -> Option<&'static str> {
 	if note.deleted() {
 		return Some("the note was deleted");
 	}
-	let own = matches!(caller, Caller::Operator { login, .. } if *login == note.author());
+	let own = caller.is_person() && caller.name() == note.author();
 	(note.author_kind() == AuthorKind::Operator && !own).then_some(
 		"the note was written by an operator, and only a note an agent wrote, or one you wrote \
 		 yourself on the operator surface, can be changed here",
@@ -410,7 +413,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<AddIssueNoteArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::Notes).await?;
 		let issue_id = parse_uuid(&args.issue_id, "issue_id")?;
 		let text = body(&args.body)?;
 		let actor = caller.actor();
@@ -462,7 +465,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<AddIncidentNoteArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::Notes).await?;
 		let incident_id = parse_uuid(&args.incident_id, "incident_id")?;
 		let text = body(&args.body)?;
 		let actor = caller.actor();
@@ -517,7 +520,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<EditNoteArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::Notes).await?;
 		let note_id = parse_uuid(&args.note_id, "note_id")?;
 		let text = body(&args.body)?;
 		let actor = caller.actor();
@@ -599,7 +602,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<DeleteNoteArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::Notes).await?;
 		let note_id = parse_uuid(&args.note_id, "note_id")?;
 		let actor = caller.actor();
 		let mut conn = self.db_write.get().await.map_err(mcp_err)?;
@@ -672,7 +675,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ReplaceNotesArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::Notes).await?;
 		let id = parse_uuid(&args.id, "id")?;
 		let actor = caller.actor();
 		let mut conn = self.db_write.get().await.map_err(mcp_err)?;

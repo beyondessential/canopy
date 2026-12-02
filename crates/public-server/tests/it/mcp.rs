@@ -97,12 +97,19 @@ async fn minted_token_calls_tools_and_records_use() {
 		assert_ne!(result.get("isError").and_then(|v| v.as_bool()), Some(true));
 		assert!(result["structuredContent"]["total_servers"].is_u64());
 
-		let listed = McpToken::list(&mut conn).await.expect("list");
+		// The token's credential notes that it matched the request.
+		let agent = database::access::principals::Principal::find_by_name(&mut conn, &token.name)
+			.await
+			.expect("find")
+			.expect("the token's agent");
+		let matched = database::access::credentials::Credential::list_for(&mut conn, agent.id)
+			.await
+			.expect("credentials");
 		assert!(
-			listed
+			matched
 				.iter()
-				.any(|t| t.id == token.id && t.last_used_at.is_some()),
-			"successful call must stamp last_used_at"
+				.any(|c| c.id == token.id && c.last_matched_at.is_some()),
+			"successful call must note the credential matched"
 		);
 	})
 	.await
@@ -403,7 +410,7 @@ mod vulnerabilities {
 
 			let decision = &results[0]["decision"];
 			assert_eq!(decision["via"], "mcp");
-			assert_eq!(decision["actor"]["kind"], "token");
+			assert_eq!(decision["actor"]["kind"], "principal");
 			assert_eq!(decision["actor"]["name"], "triager");
 
 			assert_eq!(
@@ -416,7 +423,7 @@ mod vulnerabilities {
 			let log = logged(&mut conn, "vulnerability_decided").await;
 			assert_eq!(log.len(), 2, "only the recorded items are audited");
 			assert!(log.iter().all(|entry| {
-				matches!(&entry.actor, Actor::Token { id, name } if *id == token.id && name == "triager")
+				matches!(&entry.actor, Actor::Principal { name, .. } if name == "triager")
 					&& entry.detail["via"] == "mcp"
 			}));
 		})
@@ -516,7 +523,7 @@ mod vulnerabilities {
 			assert_eq!(edit["via"], "mcp");
 			let log = logged(&mut conn, "vulnerability_decision_edited").await;
 			assert_eq!(log.len(), 1);
-			assert!(matches!(&log[0].actor, Actor::Token { id, .. } if *id == token.id));
+			assert!(matches!(&log[0].actor, Actor::Principal { name, .. } if *name == token.name));
 
 			let unchanged = call(
 				&public,

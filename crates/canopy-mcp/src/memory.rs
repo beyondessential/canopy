@@ -6,6 +6,7 @@
 
 use commons_errors::AppError;
 use database::{
+	access::catalogue::{Noun, Verb},
 	audit::{self, Action, Record},
 	diesel_async::AsyncConnection,
 	memory::{
@@ -322,7 +323,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<RecordMemoryEntryArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::IncidentMemory).await?;
 		let link = args.link.as_ref().map(LinkArg::parse).transpose()?;
 		let actor = caller.actor();
 		let mut conn = self.db_write.get().await.map_err(mcp_err)?;
@@ -372,7 +373,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<AmendMemoryEntryArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::IncidentMemory).await?;
 		let id = parse_uuid(&args.id, "id")?;
 		let link = match (&args.link, args.clear_link.unwrap_or(false)) {
 			(Some(_), true) => {
@@ -428,7 +429,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<RetireMemoryEntryArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::IncidentMemory).await?;
 		let id = parse_uuid(&args.id, "id")?;
 		let actor = caller.actor();
 		let mut conn = self.db_write.get().await.map_err(mcp_err)?;
@@ -469,7 +470,7 @@ impl CanopyMcp {
 		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<RestoreMemoryEntryArgs>,
 	) -> Result<CallToolResult, McpError> {
-		let caller = require_notes(parts).await?;
+		let caller = require_notes(parts, Noun::IncidentMemory).await?;
 		let id = parse_uuid(&args.id, "id")?;
 		let actor = caller.actor();
 		let mut conn = self.db_write.get().await.map_err(mcp_err)?;

@@ -42,7 +42,7 @@ mod util;
 mod versions;
 mod vulnerabilities;
 
-pub use caller::{AdminCheck, Caller};
+pub use caller::Caller;
 
 use database::diesel_async::AsyncPgConnection;
 use rmcp::{

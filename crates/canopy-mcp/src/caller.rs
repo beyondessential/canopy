@@ -2,120 +2,85 @@
 //! a [`Caller`] in the request's extensions, and a tool that writes reads it
 //! there to decide whether the caller may, and to record the write as theirs.
 //!
-//! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`), "Access tokens"
-//! and "Reads and writes".
+//! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`), "Access" and
+//! "Reads and writes".
 
-use std::{fmt, pin::Pin, sync::Arc};
+use std::sync::Arc;
 
-use commons_errors::AppError;
 use database::{
+	access::{
+		catalogue::{Noun, Verb},
+		effective::EffectivePermissions,
+	},
 	audit::Actor,
-	mcp_tokens::{GRANT_NOTES, GRANT_TRIAGE},
 	notes::AuthorKind,
 	notes_log::Author,
 };
 use rmcp::{handler::server::tool::Extension, model::ErrorData as McpError};
-use uuid::Uuid;
 
-type AdminFuture = Pin<Box<dyn Future<Output = Result<bool, AppError>> + Send>>;
-
-/// Works out whether an operator is an administrator, when a write asks. A
-/// read never does, so it costs reads nothing and cannot fail them.
-#[derive(Clone)]
-pub struct AdminCheck(Arc<dyn Fn() -> AdminFuture + Send + Sync>);
-
-impl AdminCheck {
-	pub fn new<F, Fut>(check: F) -> Self
-	where
-		F: Fn() -> Fut + Send + Sync + 'static,
-		Fut: Future<Output = Result<bool, AppError>> + Send + 'static,
-	{
-		Self(Arc::new(move || Box::pin(check())))
-	}
-
-	async fn resolve(&self) -> Result<bool, AppError> {
-		(self.0)().await
-	}
-}
-
-impl fmt::Debug for AdminCheck {
-	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-		f.write_str("AdminCheck")
-	}
-}
-
-/// A caller the gates have authenticated.
+/// A caller the gates have matched to a principal: a person on the operator
+/// path, a fleet query agent on the internet-facing one.
 #[derive(Clone, Debug)]
-pub enum Caller {
-	/// A tailnet user, on the operator surface.
-	Operator {
-		login: String,
-		name: String,
-		/// Whether they are an administrator, which writes require.
-		admin: AdminCheck,
-	},
-	/// A fleet query access token, on the internet-facing surface.
-	Token {
-		id: Uuid,
-		name: String,
-		grants: Vec<String>,
-	},
+pub struct Caller {
+	name: String,
+	actor: Actor,
+	person: bool,
+	permissions: Arc<EffectivePermissions>,
 }
 
 impl Caller {
+	/// A caller named `name`, recorded as `actor`, holding `permissions`.
+	pub fn new(
+		name: String,
+		actor: Actor,
+		person: bool,
+		permissions: Arc<EffectivePermissions>,
+	) -> Self {
+		Self {
+			name,
+			actor,
+			person,
+			permissions,
+		}
+	}
+
 	/// The actor a write is recorded under.
 	pub fn actor(&self) -> Actor {
-		match self {
-			Self::Operator { login, name, .. } => Actor::operator(login, Some(name.clone())),
-			Self::Token { id, name, .. } => Actor::Token {
-				id: *id,
-				name: name.clone(),
-			},
-		}
+		self.actor.clone()
 	}
 
-	/// The name a note or an edit is attributed to: an operator's login, a
-	/// token's name.
+	/// The name a note or an edit is attributed to: a person's login, an agent's
+	/// name.
 	pub fn name(&self) -> &str {
-		match self {
-			Self::Operator { login, .. } => login,
-			Self::Token { name, .. } => name,
-		}
+		&self.name
 	}
 
-	/// Whether a note the caller writes is an operator's or an agent's.
+	/// Whether the caller is a person.
+	pub fn is_person(&self) -> bool {
+		self.person
+	}
+
+	/// Whether a note the caller writes is a person's or an agent's.
 	pub fn note_author_kind(&self) -> AuthorKind {
-		match self {
-			Self::Operator { .. } => AuthorKind::Operator,
-			Self::Token { .. } => AuthorKind::Agent,
+		if self.person {
+			AuthorKind::Operator
+		} else {
+			AuthorKind::Agent
 		}
 	}
 
 	/// The caller as the author of a change to notes or memory.
 	pub fn notes_author(&self) -> Author<'_> {
-		match self {
-			Self::Operator { login, .. } => Author::operator(login),
-			Self::Token { name, .. } => Author::token(name),
+		if self.person {
+			Author::operator(&self.name)
+		} else {
+			Author::token(&self.name)
 		}
 	}
 
-	/// Whether the caller may write notes and incident memory: an administrator
-	/// on the operator surface, a token with the notes grant on the other.
-	pub async fn may_note(&self) -> Result<bool, AppError> {
-		match self {
-			Self::Operator { admin, .. } => admin.resolve().await,
-			Self::Token { grants, .. } => Ok(grants.iter().any(|grant| grant == GRANT_NOTES)),
-		}
-	}
-
-	/// Whether the caller may record vulnerability triage decisions: an
-	/// administrator on the operator surface, a token with the triage grant on
-	/// the other.
-	pub async fn may_triage(&self) -> Result<bool, AppError> {
-		match self {
-			Self::Operator { admin, .. } => admin.resolve().await,
-			Self::Token { grants, .. } => Ok(grants.iter().any(|grant| grant == GRANT_TRIAGE)),
-		}
+	/// Whether the caller holds a permission.
+	pub fn holds(&self, noun: Noun, verb: Verb) -> bool {
+		self.permissions.holds(noun, verb)
 	}
 }
 
