@@ -105,6 +105,29 @@ pub enum AppError {
 	#[error("tailnet node lacks the required tag")]
 	AuthTailnetNodeNotPermitted,
 
+	/// The credential the request presented was revoked, and matches no live
+	/// one. Maps to 401.
+	// spec: ACC#requests
+	#[error("the credential presented has been revoked")]
+	AuthCredentialRevoked,
+
+	/// The request is from a principal that is suspended. Maps to 403.
+	// spec: ACC#suspension
+	#[error("the principal is suspended")]
+	AuthPrincipalSuspended,
+
+	/// The credentials the request presented match more than one principal,
+	/// which are named. Maps to 403.
+	// spec: ACC#requests
+	#[error("the request matches more than one principal: {0}")]
+	AuthPrincipalsAmbiguous(String),
+
+	/// A GitHub Actions identity token the request presented was refused, for
+	/// the reason given. Maps to 401.
+	// spec: ACC#github-actions-claim
+	#[error("the GitHub Actions token was refused: {0}")]
+	AuthGithubTokenRefused(String),
+
 	#[error("tagged-device callers are only allowed on /public/... routes")]
 	TaggedDeviceNotAllowed,
 
@@ -367,6 +390,10 @@ impl AppError {
 			Self::DeviceHasNoServer => StatusCode::PRECONDITION_FAILED,
 			Self::AuthTailnetDirectoryUnavailable => StatusCode::SERVICE_UNAVAILABLE,
 			Self::AuthTailnetNodeNotPermitted => StatusCode::FORBIDDEN,
+			Self::AuthCredentialRevoked => StatusCode::UNAUTHORIZED,
+			Self::AuthPrincipalSuspended => StatusCode::FORBIDDEN,
+			Self::AuthPrincipalsAmbiguous(_) => StatusCode::FORBIDDEN,
+			Self::AuthGithubTokenRefused(_) => StatusCode::UNAUTHORIZED,
 			Self::TaggedDeviceNotAllowed => StatusCode::FORBIDDEN,
 			Self::IngestDenied(_) => StatusCode::FORBIDDEN,
 			Self::DeviceTailscaleNodeAlreadyClaimed => StatusCode::CONFLICT,
@@ -449,6 +476,10 @@ impl AppError {
 						Self::AuthTailnetDirectoryUnavailable =>
 							"auth-tailnet-directory-unavailable",
 						Self::AuthTailnetNodeNotPermitted => "auth-tailnet-node-not-permitted",
+						Self::AuthCredentialRevoked => "auth-credential-revoked",
+						Self::AuthPrincipalSuspended => "auth-principal-suspended",
+						Self::AuthPrincipalsAmbiguous(_) => "auth-principals-ambiguous",
+						Self::AuthGithubTokenRefused(_) => "auth-github-token-refused",
 						Self::TaggedDeviceNotAllowed => "tagged-device-not-allowed",
 						Self::IngestDenied(_) => "ingest-denied",
 						Self::DeviceTailscaleNodeAlreadyClaimed =>

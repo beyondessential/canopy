@@ -127,6 +127,47 @@
             "type": "object"
           },
           {
+            "description": "A principal other than a person, by its name and kind, with the tailnet\nnode that made the request where a tailnet tag credential matched it, and\nthe application it acted for where it acted for one.",
+            "properties": {
+              "application": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "principal"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "node": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "principal_kind": {
+                "$ref": "#/components/schemas/PrincipalKind"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "principal_kind",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "description": "Canopy itself, by the job that acted.",
             "properties": {
               "job": {
@@ -10917,6 +10958,17 @@
           "firings"
         ],
         "type": "object"
+      },
+      "PrincipalKind": {
+        "description": "What a principal is, which decides the credentials it may hold.",
+        "enum": [
+          "person",
+          "machine",
+          "service",
+          "ci_workflow",
+          "fleet_query_agent"
+        ],
+        "type": "string"
       },
       "ProbeArgs": {
         "description": "Request to inspect a bucket/prefix before configuring backups on it.",

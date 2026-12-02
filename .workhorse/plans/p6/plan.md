@@ -84,14 +84,14 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
   - [ ] Fleet query internet path (`public-server/src/mcp.rs`): bearer token digest to a bearer token credential, held to fleet query agents and to expiry.
   - [ ] Relay connection (`jobs/src/relay/mod.rs`): enrolled key to its principal, needing Write on cluster relay connection.
 - [ ] GitHub Actions claim verification: `oidc::github` (done, with a local signing key for each refusal) checks signature, issuer, audience, expiry and names the repository, workflow path and environment; `commons_servers` fetches and caches GitHub's JWKS, takes the configured audience (new setting), and matches the claims to the credential.
-- [ ] Error variants for each refusal in `commons-errors`, with headings in ERRORS.md.
+- [x] Error variants for each refusal in `commons-errors`, with headings in ERRORS.md.
 
 ### Permission declarations
 
 - [x] `vendor/canopy-utoipa-axum`: the mandatory `needs(…)` clause in `routes!` (including `open`, `bound`, `unbound`), recorded as `x-canopy-permission`; macro tests for the accepted and refused forms.
 - [ ] `commons_servers::access::AccessMap::from_openapi` and the enforcing layer, mounted on the private server, the private server's `/public` mount and the public server; the `Caller` extractor.
 - [x] Test that every route in both OpenAPI documents carries a permission extension naming a catalogue noun and a verb it accepts.
-- [ ] `audit::Actor::Principal { id, name, kind, node, application }` for new entries; the stored `Operator`, `Device` and `Token` actors stay readable for history. Device handlers' `audit.acting_as(device_actor(…))` takes the principal.
+- [x] `audit::Actor::Principal { id, name, principal_kind, node, application }` for new entries (a person principal stays `Operator`, named by its login); the stored `Operator`, `Device` and `Token` actors stay readable for history. Device handlers' `audit.acting_as(device_actor(…))` takes the principal.
 - [ ] Safety mode sessions keyed by principal (`safety.rs`, `operator_sessions`).
 
 ### Cutover, by catalogue section

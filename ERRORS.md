@@ -67,7 +67,8 @@ Issued when the provided certificate is well-formed but does not match any known
 
 ## Auth: insufficient permissions
 
-Issued when the authenticated device is valid but lacks the necessary role.
+Issued when the authenticated principal is valid but its effective permissions
+do not hold the permission the request needs.
 
 ## Auth: failed
 
@@ -91,6 +92,28 @@ config, and confirm the device-list refresh loop is making progress.
 Issued when a tailnet caller's resolved node identity is missing the tag
 required by `TAILSCALE_REQUIRED_TAG`. The node is on the tailnet, but not
 one that's allowed to authenticate as a device.
+
+## Auth: credential revoked
+
+Issued when the credential a request presents matches only credentials that
+have been revoked.
+
+## Auth: principal suspended
+
+Issued when the request is from a principal that is suspended, whatever it
+presents and whatever roles it holds.
+
+## Auth: principals ambiguous
+
+Issued when the credentials a request presents match more than one principal.
+The response names each principal matched.
+
+## Auth: GitHub token refused
+
+Issued when a GitHub Actions identity token is presented and refused: it is
+malformed, signed by a key GitHub does not publish, expired, or issued for
+another audience, or no credential names the repository, workflow file and
+environment it claims.
 
 ## Tagged device not allowed
 

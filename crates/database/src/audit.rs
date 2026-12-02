@@ -338,6 +338,18 @@ pub enum Actor {
 	},
 	/// A fleet query access token.
 	Token { id: Uuid, name: String },
+	/// A principal other than a person, by its name and kind, with the tailnet
+	/// node that made the request where a tailnet tag credential matched it, and
+	/// the application it acted for where it acted for one.
+	// spec: ACC#requests
+	Principal {
+		id: Uuid,
+		name: String,
+		principal_kind: crate::access::principals::PrincipalKind,
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		node: Option<String>,
+		application: Option<Uuid>,
+	},
 	/// Canopy itself, by the job that acted.
 	Canopy { job: String },
 }
@@ -360,6 +372,7 @@ impl Actor {
 			Self::Operator { .. } => "operator",
 			Self::Device { .. } => "device",
 			Self::Token { .. } => "token",
+			Self::Principal { .. } => "principal",
 			Self::Canopy { .. } => "canopy",
 		}
 	}
@@ -368,7 +381,7 @@ impl Actor {
 		match self {
 			Self::Operator { login, .. } => login.clone(),
 			Self::Device { id, .. } => id.to_string(),
-			Self::Token { id, .. } => id.to_string(),
+			Self::Token { id, .. } | Self::Principal { id, .. } => id.to_string(),
 			Self::Canopy { job } => job.clone(),
 		}
 	}
@@ -376,7 +389,7 @@ impl Actor {
 	fn name(&self) -> Option<String> {
 		match self {
 			Self::Operator { name, .. } | Self::Device { name, .. } => name.clone(),
-			Self::Token { name, .. } => Some(name.clone()),
+			Self::Token { name, .. } | Self::Principal { name, .. } => Some(name.clone()),
 			Self::Canopy { .. } => None,
 		}
 	}
@@ -384,13 +397,21 @@ impl Actor {
 	fn role(&self) -> Option<String> {
 		match self {
 			Self::Device { role, .. } => Some(role.to_string()),
+			Self::Principal { principal_kind, .. } => Some(principal_kind.to_string()),
 			_ => None,
 		}
 	}
 
 	fn application(&self) -> Option<Uuid> {
 		match self {
-			Self::Device { application, .. } => *application,
+			Self::Device { application, .. } | Self::Principal { application, .. } => *application,
+			_ => None,
+		}
+	}
+
+	fn node(&self) -> Option<String> {
+		match self {
+			Self::Principal { node, .. } => node.clone(),
 			_ => None,
 		}
 	}
@@ -401,6 +422,7 @@ impl Actor {
 		name: Option<String>,
 		role: Option<String>,
 		application: Option<Uuid>,
+		node: Option<String>,
 	) -> Self {
 		match kind {
 			"operator" => Self::Operator {
@@ -422,6 +444,15 @@ impl Actor {
 			"token" => Self::Token {
 				id: id.parse().unwrap_or_default(),
 				name: name.unwrap_or_default(),
+			},
+			"principal" => Self::Principal {
+				id: id.parse().unwrap_or_default(),
+				name: name.unwrap_or_default(),
+				principal_kind: role
+					.and_then(|kind| crate::access::principals::PrincipalKind::from_name(&kind))
+					.unwrap_or(crate::access::principals::PrincipalKind::Service),
+				node,
+				application,
 			},
 			_ => Self::Canopy { job: id },
 		}
@@ -1072,6 +1103,7 @@ struct EntryRow {
 	outcome: Option<String>,
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	settled_at: Option<Timestamp>,
+	actor_node: Option<String>,
 }
 
 /// One entry as the log presents it.
@@ -1125,6 +1157,7 @@ impl EntryRow {
 				self.actor_name,
 				self.actor_role,
 				self.actor_application_id,
+				self.actor_node,
 			),
 			action_label: label(&self.action),
 			action: self.action,
@@ -1146,6 +1179,7 @@ struct NewEntry {
 	actor_name: Option<String>,
 	actor_role: Option<String>,
 	actor_application_id: Option<Uuid>,
+	actor_node: Option<String>,
 	action: &'static str,
 	records: Value,
 	detail: Value,
@@ -1162,6 +1196,7 @@ impl NewEntry {
 			actor_name: actor.name(),
 			actor_role: actor.role(),
 			actor_application_id: actor.application(),
+			actor_node: actor.node(),
 			action: action.name(),
 			records: json!(action.records()),
 			detail: action.detail(),
@@ -1564,6 +1599,8 @@ pub async fn actors(conn: &mut AsyncPgConnection, since: Timestamp) -> Result<Ve
 		actor_role: Option<String>,
 		#[diesel(sql_type = sql_types::Nullable<sql_types::Uuid>)]
 		actor_application_id: Option<Uuid>,
+		#[diesel(sql_type = sql_types::Nullable<sql_types::Text>)]
+		actor_node: Option<String>,
 	}
 
 	let rows: Vec<Row> = diesel::sql_query(
@@ -1579,9 +1616,9 @@ pub async fn actors(conn: &mut AsyncPgConnection, since: Timestamp) -> Result<Ve
 		   ) AS next \
 		 ) \
 		 SELECT seen.actor_kind, seen.actor_id, latest.actor_name, latest.actor_role, \
-		        latest.actor_application_id \
+		        latest.actor_application_id, latest.actor_node \
 		 FROM seen, LATERAL ( \
-		   SELECT actor_name, actor_role, actor_application_id FROM audit_entries \
+		   SELECT actor_name, actor_role, actor_application_id, actor_node FROM audit_entries \
 		   WHERE actor_kind = seen.actor_kind AND actor_id = seen.actor_id \
 		     AND recorded_at >= $1 \
 		   ORDER BY recorded_at DESC LIMIT 1 \
@@ -1601,6 +1638,7 @@ pub async fn actors(conn: &mut AsyncPgConnection, since: Timestamp) -> Result<Ve
 				row.actor_name,
 				row.actor_role,
 				row.actor_application_id,
+				row.actor_node,
 			)
 		})
 		.collect();

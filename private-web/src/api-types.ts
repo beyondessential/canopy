@@ -6389,6 +6389,16 @@ export interface components {
             kind: "token";
             name: string;
         } | {
+            /** Format: uuid */
+            application?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "principal";
+            name: string;
+            node?: string | null;
+            principal_kind: components["schemas"]["PrincipalKind"];
+        } | {
             job: string;
             /** @enum {string} */
             kind: "canopy";
@@ -12595,6 +12605,11 @@ export interface components {
              */
             zone: components["schemas"]["ZoneUsed"];
         };
+        /**
+         * @description What a principal is, which decides the credentials it may hold.
+         * @enum {string}
+         */
+        PrincipalKind: "person" | "machine" | "service" | "ci_workflow" | "fleet_query_agent";
         /** @description Request to inspect a bucket/prefix before configuring backups on it. */
         ProbeArgs: {
             /** @description Name of the S3 bucket to inspect. */

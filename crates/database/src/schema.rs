@@ -212,6 +212,7 @@ diesel::table! {
 		detail -> Jsonb,
 		outcome -> Nullable<Text>,
 		settled_at -> Nullable<Timestamptz>,
+		actor_node -> Nullable<Text>,
 	}
 }
 
