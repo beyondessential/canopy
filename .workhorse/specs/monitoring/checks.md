@@ -348,8 +348,9 @@ Canopy MUST keep one `reachability` check for each target, under the `canopy` ch
 
 A check source in mode `quiet` and one in mode `on` MUST count alike towards failed.
 The warning's detail MUST name each stale check source.
-Where a target has no expected check source, Canopy MUST grade its reachability check passed where anything has reported about the target within its down threshold, and failed otherwise, including where nothing ever has.
-Canopy MUST NOT grade the reachability check of a machine that nothing has ever reported about, which is awaiting check-in (see [FLT](../servers/overview.md#machine-creation)), and MUST close any failure of it already open.
+Where a target has no expected check source, Canopy MUST grade its reachability check passed where anything has reported about the target within its down threshold, and failed otherwise.
+An application or a Kubernetes cluster nothing has ever reported about MUST be graded failed.
+A machine nothing has ever reported about is awaiting check-in instead (see [FLT](../servers/overview.md#machine-creation)), and Canopy MUST NOT grade its reachability check, and MUST close any failure of it already open.
 Canopy MUST carry the staleness of a target's check sources in its one reachability check, and MUST NOT keep a check of staleness for each check source.
 
 Canopy MUST NOT derive one target's reachability from another's.
