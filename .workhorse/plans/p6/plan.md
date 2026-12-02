@@ -23,10 +23,19 @@ Tailnet grants and machine grants share one `grants` table with an `origin` colu
 - In Rust the condition is one `GrantCondition` enum mapped to and from the columns (`from_columns` / `to_columns`), never matched over the columns by hand.
 - Separate tables would only pay off if the two kinds diverged, for example tailnet grants carrying policy-sync state machine grants never need. Revisit then.
 
+### Principal and credential storage
+
+- `devices` is renamed `principals` and gains `kind` and `name`, so every device id survives as its principal's id and the thirteen tables with a `device_id` foreign key (`machines`, `backup_runs`, `statuses`, `artifacts`, `restore_replicas`, `kubernetes_clusters.relay_identity_id`, …) keep pointing at the same rows without a data migration. Their column names stay `device_id`: each still names a principal acting on the device API.
+- The binding to a machine stays `machines.device_id`; a bound principal is one a live machine points at. No second binding column.
+- Credentials are one `credentials` table with a `kind` column and one nullable column set per kind, held to its kind by a `CHECK`, in the shape the grants table uses: the enrolled key's `key_data` (moved from `device_keys`, keeping each key's id, name and last authenticated time), the tailnet node's id, name and tailnet (moved off `devices`), the tailnet tag, the tailnet login, the GitHub Actions repository, workflow file and environment, and the bearer token's digest and expiry (moved from `mcp_tokens`). Revocation (who, when) and last matched are common columns. A partial unique index per kind over live rows refuses a credential identical to a live one another principal holds.
+- In Rust a credential is one `CredentialKind` enum mapped to and from the columns, never matched over the columns by hand.
+- `tailscale_users` stays as the cache of Tailscale's user list (names and pictures for logins that may never have called Canopy); a person principal is joined to it by login. `operator_sessions.login` becomes `principal_id`.
+- "Managed by Ansible" is the machine's own `managed_by_ansible` Ansible variable, so a machine grant on it reads `ansible_variables` at the machine scope.
+
 ### Deciding a request
 
 - One extractor per path resolves the request to a principal (ACC#requests) and loads its effective permissions once per request: the union of live roles over live holdings, direct ones not past their end date, and grant ones whose grant is live and covers the principal now. Machine grants are evaluated against the machine's current fields, tailnet grants against the last policy read.
-- A handler declares the permission it needs, the way `routes!` declares a grade and an audit clause, so a route without one fails to compile. `TailscaleAdmin` / `TailscalePm` / `TailscaleUser` become a `Requires<Noun, Verb>`-style extractor; the device API's role structs become the same extractor on the device path.
+- A handler declares the permission it needs as a third clause of its `routes!` entry, beside the grade and the audit clause: `routes!(write, audit(MaintenanceDeclared), needs(MaintenanceWindows: Write): declare)`, with `needs(open)` for an unauthenticated route (enrolment, the open reads) and `bound` / `unbound` qualifiers for device API routes that act for the calling machine or must not. The macro grammar makes the clause mandatory, so a route without one fails to compile. The declaration is recorded as an `x-canopy-permission` OpenAPI extension, read back at startup into an `AccessMap` the way `AuditMap` and the safety grades are, and enforced by one layer that resolves the principal, checks the permission and leaves a `Caller` in the request's extensions. `TailscaleAdmin` / `TailscalePm` / `TailscaleUser` and the device API's role structs are replaced by a `Caller` extractor that carries the principal and its effective permissions, for handlers that need the identity or a second check (artifacts' group-scoped registration, MCP tools). The extension also tells the SPA which permission each operation needs.
 - The debug-build shortcut keeps acting as a fixed principal holding `admin`, so existing tests stay admin for free; `CANOPY_TRUST_TAILSCALE_HEADERS=1` keeps exercising the real path.
 - Audit actors become a principal reference. `audit_entries` keeps its stored actor kinds for history; new entries name the principal and, for a tag match, the node.
 
@@ -45,22 +54,85 @@ The migration gives every existing identity the access it had:
 
 ## Build
 
-- [ ] Point the ADM code citations at their new homes (ACC, ACCROL, ACCGRT), so `just check-specs` passes again.
-- [ ] Schema: principals (kind, name, bound machine), credentials (kind, the kind's fields, revoked), roles and role permissions, holdings (direct, with end date and reason), grants (as noted above), suspensions on principals, roles and grants, last-matched times.
-- [ ] Migration per the upgrade mapping, with tests seeding each old shape and checking the access after.
-- [ ] Permission catalogue as a Rust enum of nouns with the verbs each accepts.
-- [ ] Request resolution: credential to principal on each path (mTLS key, tailnet node, tailnet tag, tailnet login, GitHub Actions claim, bearer token), refusal on no match, two matches (naming both) and suspension; effective permissions.
-- [ ] GitHub Actions claim verification: GitHub's JWKS, issuer, configured audience, expiry, `repository`, `workflow_ref` path and `environment`.
-- [ ] Per-route permission declarations replacing the Tailscale and device-role extractors, with a test that every route declares one.
-- [ ] Tailnet grants: conditions over the capability value, the default case, uncovered values, provisioning person principals from the policy.
-- [ ] Machine grants: conditions on group, rank, cloud-hosted and managed by Ansible, evaluated live, and the default case.
-- [ ] Lockout guard and the generic self-reduction check, with the confirmation's loss list.
-- [ ] Audit: principal actors, and the actions for every change to principals, credentials, holdings, roles and grants.
-- [ ] Safety grades for the new handlers: widening is issues, narrowing invalidates.
-- [ ] Private API endpoints for principals, roles, grants and Query permissions; `just gen-openapi`.
-- [ ] Public API: device endpoints admit by permission; `just gen-openapi && just gen-api`; confirm `cargo-semver-checks` passes.
-- [ ] SPA: Principals, principal page, Roles, role page with the matrix, Tailnet grants, Machine grants, Query permissions, bearer token shown once, self-reduction confirmation; controls from the caller's effective permissions. Playwright coverage for each.
-- [ ] Remove the Permissions page and MCP access page, `access_list_entries`, `DeviceRole` and the token grant catalogue.
+Each phase leaves `just check` and the targeted tests passing. The old access lists, device roles and token grants keep working until the cutover phase, and are dropped in the last.
+
+### Spec citations
+
+- [ ] Point the 30 `spec: ADM…` citations (`fns/access.rs`, `fns/commons.rs`, `tailscale_auth.rs`, `tailnet_directory.rs`, `database/src/audit.rs`, `access_lists.rs`, `Permissions.tsx`, `TamanuSignIn.tsx` and their tests) at ACC, ACCROL or ACCGRT, or drop them where the code goes later, so `just check-specs` passes.
+
+### Schema and upgrade
+
+- [ ] `just migration access_model`: rename `devices` to `principals`, add `kind`, `name` (unique ignoring case), suspension columns and `last_matched_at`.
+- [ ] Same migration: `credentials` per the storage note; move `device_keys`, the tailnet node columns and `mcp_tokens` into it, keeping ids.
+- [ ] Same migration: `roles`, `role_permissions` (role, noun, verb), `holdings` (principal, role, end date, reason, given by), `grants`, `grant_roles`, with suspension columns on roles and grants and `last_used_at` on grants and holdings.
+- [ ] Same migration: seed the roles of ACCROL#seeded-roles and the grants of ACCGRT#seeded-grants.
+- [ ] Same migration, per the upgrade mapping: a person principal and direct `admin` / `pm` holding per access list login (reason "access list"); device roles to direct holdings; each fleet query token to a fleet query agent principal holding `everyone` plus `triage` / `notes`.
+- [ ] Diesel models in `crates/database/src/access/` (`principals.rs`, `credentials.rs`, `roles.rs`, `holdings.rs`, `grants.rs`) with `CredentialKind` and `GrantCondition` mapped through `from_columns` / `to_columns`; rename `devices.rs` call sites to the principal model.
+- [ ] `database/tests/it/access_upgrade.rs`: seed each old shape (admin and PM list logins, a device of each role, a token with each grant) on the migration before, run the migration, assert each identity's effective permissions.
+
+### Catalogue and effective permissions
+
+- [ ] `database::access::catalogue`: `Noun` enum with the verbs each accepts and its section, `Verb`, `Permission`, matching ACCROL#the-catalogue row for row. Test that the seeded roles name only catalogue nouns and that `admin` holds every verb on every noun.
+- [ ] `Principal::effective_permissions(conn, now, capability_values)`: direct holdings not past their end date (decided at read time, so no sweep ends them), machine grant holdings evaluated in SQL against the bound machine's group, rank, `cloud` and `managed_by_ansible`, and tailnet grant holdings evaluated in Rust against the caller's capability values; live roles only; Write implies Read. Tests for each holding route, end dates, suspended role, suspended grant, archived machine.
+
+### Request resolution
+
+- [ ] `commons_servers::access::resolve`: one function per path from request parts to a principal, refusing no match, a revoked-only match, two principals (naming both) and a suspended principal, and stamping `last_matched_at` on principal and credential.
+  - [ ] Operator path: `Tailscale-User-Login` to the person principal, made just in time with its tailnet login credential. Keep the debug shortcut as a fixed `admin@localhost` principal holding `admin`, and `CANOPY_TRUST_TAILSCALE_HEADERS`.
+  - [ ] Tailnet device path (`device_auth/tailnet.rs`): node id to a tailnet node credential and the node's `DirectoryEntry.tags` to tailnet tag credentials, refusing two principals; record the node on a tag match. Remove `TAILSCALE_REQUIRED_TAG`.
+  - [ ] Internet device path (`device_auth/mtls.rs`): client certificate to an enrolled key credential; with no certificate, a bearer token verified as a GitHub Actions claim.
+  - [ ] Fleet query internet path (`public-server/src/mcp.rs`): bearer token digest to a bearer token credential, held to fleet query agents and to expiry.
+  - [ ] Relay connection (`jobs/src/relay/mod.rs`): enrolled key to its principal, needing Write on cluster relay connection.
+- [ ] GitHub Actions claim verification in `crates/oidc`: fetch and cache GitHub's JWKS, check signature, issuer, the configured audience (new setting), expiry, exact `repository`, the path of `workflow_ref`, and `environment` where the credential names one. Unit tests with a local signing key for each refusal.
+- [ ] Error variants for each refusal in `commons-errors`, with headings in ERRORS.md.
+
+### Permission declarations
+
+- [ ] `vendor/canopy-utoipa-axum`: the mandatory `needs(…)` clause in `routes!` (including `open`, `bound`, `unbound`), recorded as `x-canopy-permission`; macro tests for the accepted and refused forms.
+- [ ] `commons_servers::access::AccessMap::from_openapi` and the enforcing layer, mounted on the private server, the private server's `/public` mount and the public server; the `Caller` extractor.
+- [ ] Test that every route in both OpenAPI documents carries a permission extension naming a catalogue noun and a verb it accepts.
+- [ ] `audit::Actor::Principal { id, name, kind, node, application }` for new entries; the stored `Operator`, `Device` and `Token` actors stay readable for history. Device handlers' `audit.acting_as(device_actor(…))` takes the principal.
+- [ ] Safety mode sessions keyed by principal (`safety.rs`, `operator_sessions`).
+
+### Cutover, by catalogue section
+
+Each item swaps the module's `TailscaleUser` / `TailscalePm` / `TailscaleAdmin` or device role extractor for a `needs(…)` clause and `Caller`, and adjusts its tests.
+
+- [ ] Fleet: `server_groups.rs`, `machines.rs`, `applications.rs`, `devices.rs`, `statuses.rs`, `healthchecks.rs`, `issues.rs`, `silenced_refs.rs`, `maintenance.rs`, `upgrade_plans.rs`, `ansible*.rs`, `tamanu_sign_in.rs`, `kubernetes_clusters.rs`; public `statuses.rs`, `machines.rs`, `applications.rs`, `tags.rs`.
+- [ ] Names and certificates: `domains.rs`, `dns_names.rs`, `certificates.rs`; public `names.rs`, keeping the per-application DNS and TLS grants as the second check.
+- [ ] Backups and restores: `backups.rs`, `wal_archiving.rs`, `restore_replicas.rs`, `reporting_schemas.rs`, `migration_tests.rs`, `clusters.rs`; public `backup.rs` (bound, Write on backup runs, including the WAL archive credential and target endpoints) and `restore.rs` (unbound, restore replica work or restore-health reports).
+- [ ] Releases: `versions.rs`; public `versions.rs`, `artifacts.rs` (Write on artifacts, plus Write on reporting schemas for a group-scoped registration).
+- [ ] Monitoring: `incidents.rs`, `memory.rs`, `vulnerabilities.rs`, `self_alerts.rs`; public `packages.rs`.
+- [ ] Access and settings: `audit.rs`, `identity.rs` (relying parties), public `identity.rs` (Write on identity tokens, identity grants as the second check), `sql.rs`, `homepage.rs`, `safety.rs`, `bestool.rs`.
+- [ ] Fleet query interface: `canopy-mcp/src/caller.rs` `Caller` becomes the principal with its effective permissions; each tool checks Read on the nouns it reads and the write permission MCP names; drop `AdminCheck` and the grant constants. Remove `tailnet_guard::reject_tagged_devices` in favour of refusing tailnet node and tag credentials on the operator path.
+- [ ] `commons.current_user_level` becomes `commons.current_principal`, answering the principal and its effective permissions, and an error (never narrower permissions) when the tailnet policy cannot be read.
+
+### Tailnet and machine grants
+
+- [ ] `tailnet_directory/policy.rs`: replace `level_by_policy` / `grantees_by_policy` with the caller's Canopy capability values, resolving sources per ACCGRT#resolving-policy-sources; keep `home` / `priority` for the homepage.
+- [ ] On each successful policy read, make a person principal for each covered login without one, and compute the uncovered values (excluding `home` and `priority`). Without a directory, only the default case covers anyone.
+- [ ] Machine grant conditions on group (deleted with the group), rank, cloud-hosted and managed by Ansible, re-evaluated per request.
+
+### Guards and administration
+
+- [ ] Lockout guard: refuse any change leaving no live principal with Write on principals and Write on roles.
+- [ ] Self-reduction: one before/after comparison of the caller's effective permissions around any access change, returning a confirmation (loss list by section, and for a role or grant change the other principals losing a permission) unless the request carries the confirmation.
+- [ ] Audit actions in the `actions!` catalogue for creating, deleting, suspending and resuming principals; adding, editing and revoking credentials; giving and ending direct holdings; and creating, editing, suspending, resuming and deleting roles and grants.
+- [ ] Private API `fns/principals.rs`, `fns/roles.rs`, `fns/grants.rs` (tailnet and machine) and `fns/query_permissions.rs`, graded so widening is issues and narrowing invalidates; bearer token minted once in the response; provisioned enrolled keys (DPK) moved onto principals; `just gen-openapi`.
+- [ ] Public API: `just gen-openapi && just gen-api`, and confirm `cargo-semver-checks` passes against the published client.
+
+### SPA
+
+- [ ] `useIsAdmin.tsx` becomes a `usePermissions` provider over `commons.current_principal` (refreshed, kept on a failed refresh, undetermined banner while the first answer fails); a `useCan(noun, verb)` hook; swap the 36 files reading `useAccessLevel` / `useIsAdmin`.
+- [ ] Settings › Access: Principals list and principal page, Roles list and role page with the matrix, Tailnet grants, Machine grants, Query permissions, the minted-token dialog, the suspend dialog and the self-reduction confirmation, per the `h-*` mockups.
+- [ ] Audit log presents principal actors (`AuditLog.tsx`).
+- [ ] Playwright: `access-principals.spec.ts`, `access-roles.spec.ts`, `access-grants.spec.ts`, `query-permissions.spec.ts`, extending `e2e/seed.ts` for principals, credentials, roles and grants; rework `admin-gating.spec.ts` and `operators.spec.ts` to gate by permission.
+
+### Removal
+
+- [ ] `just migration drop_access_levels`: drop `access_list_entries`, the `access_level` type, `principals.role`, `device_keys` and `mcp_tokens`.
+- [ ] Remove `DeviceRole` (`commons-types/src/device.rs`), the device role structs, `tailscale_auth.rs`'s extractors, `database/src/access_lists.rs`, `mcp_tokens.rs`, `fns/access.rs`, `fns/mcp_tokens.rs`, `Permissions.tsx`, `McpTokens.tsx`, their routes and their tests (`access_levels.rs`, `permissions.spec.ts`, `mcp-tokens.spec.ts`), and the seed binary's role handling.
+- [ ] Update AGENTS.md's admin identity and extractor guidance to the permission model.
 
 ## Explicitly rejected
 
