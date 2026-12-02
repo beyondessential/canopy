@@ -482,7 +482,7 @@ def roles_table():
         rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas"
            + cap("identity tokens for backup-sts"), "1 hour ago" + cap("consume replica, harbour")),
         rr("relay", "1 direct", "Connect cluster relay" + cap("syd-1"), "1 minute ago" + cap("connect cluster relay")),
-        rr("triage", "3 direct, 3 through tailnet grant oncall" + cap("including 1 with its token revoked"),
+        rr("triage", "3 direct" + cap("including 1 with its token revoked") + "<div>3 through tailnet grant oncall</div>",
            "Read and triage incidents, read vulnerabilities", "9 minutes ago" + cap("triage incident")),
         rr("notes", "1 direct", "Read and write notes", "8 minutes ago" + cap("write note")),
         rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates" + cap("own group"),
