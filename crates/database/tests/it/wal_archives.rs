@@ -637,7 +637,8 @@ async fn findings_clear_when_the_archive_is_no_longer_reported() {
 }
 
 /// An archive's base backups are its machine's retained snapshots of its base
-/// type whose tags name its cluster.
+/// type whose tags name its cluster, even where another machine in the group
+/// runs a cluster with the same system identifier.
 // spec: BKJ#inspection
 #[tokio::test(flavor = "multi_thread")]
 async fn base_backups_are_the_snapshots_tagged_for_the_cluster() {
@@ -645,15 +646,18 @@ async fn base_backups_are_the_snapshots_tagged_for_the_cluster() {
 		let group = insert_group(&mut conn).await;
 		let machine = insert_machine(&mut conn, group).await;
 		let other = insert_machine(&mut conn, group).await;
-		observe(
-			&mut conn,
-			machine,
-			group,
-			cluster(ArchiveState::Archiving, "000000010000000000000003", None),
-			now(),
-		)
-		.await;
-		let archive = archive(&mut conn, machine).await;
+		for m in [machine, other] {
+			observe(
+				&mut conn,
+				m,
+				group,
+				cluster(ArchiveState::Archiving, "000000010000000000000003", None),
+				now(),
+			)
+			.await;
+		}
+		let ours = archive(&mut conn, machine).await;
+		let theirs = archive(&mut conn, other).await;
 
 		for (source, owner, ty) in [
 			("canopy@m:tamanu-postgres", machine, "tamanu-postgres"),
@@ -672,11 +676,11 @@ async fn base_backups_are_the_snapshots_tagged_for_the_cluster() {
 			.await
 			.unwrap();
 		}
-		let start = |sysid: &str| {
+		let start = |sysid: &str, position| {
 			Some(ReplayStart {
 				system_identifier: sysid.into(),
 				timeline: 1,
-				position: WalPosition(0x3000028),
+				position: WalPosition(position),
 				size: SegmentSize::DEFAULT,
 			})
 		};
@@ -690,24 +694,44 @@ async fn base_backups_are_the_snapshots_tagged_for_the_cluster() {
 			&mut conn,
 			group,
 			&[
-				snapshot("ours", "canopy@m:tamanu-postgres", start(SYSID)),
+				snapshot("ours", "canopy@m:tamanu-postgres", start(SYSID, 0x3000028)),
 				snapshot("untagged", "canopy@m:tamanu-postgres", None),
 				snapshot(
 					"another-cluster",
 					"canopy@m:tamanu-postgres",
-					start("7409999999999999999"),
+					start("7409999999999999999", 0x3000028),
 				),
-				snapshot("another-type", "canopy@m:tamanu-files", start(SYSID)),
-				snapshot("another-machine", "canopy@o:tamanu-postgres", start(SYSID)),
+				snapshot(
+					"another-type",
+					"canopy@m:tamanu-files",
+					start(SYSID, 0x3000028),
+				),
+				snapshot(
+					"another-machine",
+					"canopy@o:tamanu-postgres",
+					start(SYSID, 0x5000028),
+				),
 			],
 		)
 		.await
 		.unwrap();
 
-		let bases = base_backups(&mut conn, &archive).await.unwrap();
-		assert_eq!(bases.len(), 1);
-		assert_eq!(bases[0].start.position, WalPosition(0x3000028));
-		assert_eq!(bases[0].size, SegmentSize::DEFAULT);
+		let bases = base_backups(&mut conn, group).await.unwrap();
+		assert_eq!(bases.len(), 2, "one entry per archive with a base backup");
+		let positions = |id| {
+			bases[&id]
+				.iter()
+				.map(|b| (b.start.position, b.size))
+				.collect::<Vec<_>>()
+		};
+		assert_eq!(
+			positions(ours.id),
+			[(WalPosition(0x3000028), SegmentSize::DEFAULT)]
+		);
+		assert_eq!(
+			positions(theirs.id),
+			[(WalPosition(0x5000028), SegmentSize::DEFAULT)]
+		);
 	})
 	.await;
 }

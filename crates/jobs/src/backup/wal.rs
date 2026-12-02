@@ -300,12 +300,19 @@ pub async fn groups_due_for_inspection(
 // spec: BKJ#inspection
 // spec: BKO#due-backups
 pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) -> Result<()> {
-	let archives = WalArchive::list_for_group(&mut *db(worker).await?, config.group_id)
+	let mut conn = db(worker).await?;
+	let archives = WalArchive::list_for_group(&mut conn, config.group_id)
 		.await
 		.map_err(|e| anyhow::anyhow!(e))?;
 	if archives.is_empty() {
 		return Ok(());
 	}
+	let mut bases = base_backups(&mut conn, config.group_id)
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?;
+	// Each archive's listing waits on the bucket, and other groups' passes run
+	// alongside this one, so the pass holds no connection while it lists.
+	drop(conn);
 	let s3 = worker
 		.creds
 		.s3_client(&config.maintenance_role_arn, config.region.as_deref())
@@ -315,7 +322,14 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 		outcomes.record(
 			archive.id,
 			"inspect",
-			inspect_archive(worker, config, &s3, &archive).await,
+			inspect_archive(
+				worker,
+				config,
+				&s3,
+				&archive,
+				&bases.remove(&archive.id).unwrap_or_default(),
+			)
+			.await,
 		);
 	}
 	info!(
@@ -335,6 +349,7 @@ async fn inspect_archive(
 	config: &ServerGroupBackupConfig,
 	s3: &aws_sdk_s3::Client,
 	archive: &WalArchive,
+	bases: &[BaseBackup],
 ) -> Result<()> {
 	let Some(root) = archive.root() else {
 		warn!(archive = %archive.id, "WAL archive has no readable key root");
@@ -343,12 +358,9 @@ async fn inspect_archive(
 	let objects = list(s3, &config.bucket, &root).await?;
 	let history = latest_history(s3, &config.bucket, &objects).await?;
 	let mut conn = db(worker).await?;
-	let bases = base_backups(&mut conn, archive)
-		.await
-		.map_err(|e| anyhow::anyhow!(e))?;
 	let size = archive.size();
 	let mut inventory = fold_listing(archive.id, &objects, size);
-	inventory.analysis = analyse(&objects, history.as_ref(), &bases, size);
+	inventory.analysis = analyse(&objects, history.as_ref(), bases, size);
 	WalArchiveSpan::record(&mut conn, archive.id, &inventory, Timestamp::now())
 		.await
 		.map_err(|e| anyhow::anyhow!(e))?;
@@ -467,10 +479,13 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 	let archives = WalArchive::list_for_group(&mut conn, config.group_id)
 		.await
 		.map_err(|e| anyhow::anyhow!(e))?;
-	drop(conn);
 	if archives.is_empty() {
 		return Ok(());
 	}
+	let mut bases = base_backups(&mut conn, config.group_id)
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?;
+	drop(conn);
 	let s3 = worker
 		.creds
 		.s3_client(&config.maintenance_role_arn, config.region.as_deref())
@@ -480,7 +495,15 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 		outcomes.record(
 			archive.id,
 			"prune",
-			prune_archive(worker, config, &s3, &archive, inventory_current).await,
+			prune_archive(
+				worker,
+				config,
+				&s3,
+				&archive,
+				&bases.remove(&archive.id).unwrap_or_default(),
+				inventory_current,
+			)
+			.await,
 		);
 	}
 	outcomes.into_result()
@@ -493,20 +516,17 @@ async fn prune_archive(
 	config: &ServerGroupBackupConfig,
 	s3: &aws_sdk_s3::Client,
 	archive: &WalArchive,
+	bases: &[BaseBackup],
 	inventory_current: bool,
 ) -> Result<()> {
 	let Some(root) = archive.root() else {
 		return Ok(());
 	};
 	let objects = list(s3, &config.bucket, &root).await?;
-	let mut conn = db(worker).await?;
-	let bases = base_backups(&mut conn, archive)
-		.await
-		.map_err(|e| anyhow::anyhow!(e))?;
 	let archiving = archive.current && archive.state() == ArchiveState::Archiving;
-	match disposal(&bases, archiving, inventory_current) {
+	match disposal(bases, archiving, inventory_current) {
 		Disposal::Prune => {
-			let expired = expired(&objects, &bases);
+			let expired = expired(&objects, bases);
 			if !expired.is_empty() {
 				delete(s3, &config.bucket, &expired).await?;
 				info!(
@@ -520,7 +540,7 @@ async fn prune_archive(
 		Disposal::DeleteWhole => {
 			let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
 			delete(s3, &config.bucket, &keys).await?;
-			WalArchive::delete(&mut conn, archive.id)
+			WalArchive::delete(&mut *db(worker).await?, archive.id)
 				.await
 				.map_err(|e| anyhow::anyhow!(e))?;
 			info!(

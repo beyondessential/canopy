@@ -1278,6 +1278,8 @@ pub fn analyse(
 
 #[derive(QueryableByName)]
 struct BaseRow {
+	#[diesel(sql_type = diesel::sql_types::Uuid)]
+	archive_id: Uuid,
 	#[diesel(sql_type = diesel::sql_types::Timestamptz)]
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	moment: Timestamp,
@@ -1289,53 +1291,62 @@ struct BaseRow {
 	wal_segment_size: i64,
 }
 
-/// An archive's base backups, by the group's latest repository inventory: the
-/// retained snapshots of its base backup type from its machine whose tags name
-/// its cluster and where replay from them starts. A snapshot's moment is the
-/// one the run that made it reported, or the snapshot's own time where none
-/// did.
+impl BaseRow {
+	fn base(&self) -> Option<BaseBackup> {
+		Some(BaseBackup {
+			moment: self.moment,
+			start: Start {
+				timeline: Timeline::new(u32::try_from(self.wal_timeline).ok()?)?,
+				position: self.wal_start.parse().ok()?,
+			},
+			size: SegmentSize::new(u64::try_from(self.wal_segment_size).ok()?).ok()?,
+		})
+	}
+}
+
+/// The base backups of each of a group's archives, by archive, in one query
+/// for the group: by the group's latest repository inventory, the retained
+/// snapshots of the archive's base backup type from its own machine whose tags
+/// name its own cluster, and where replay from them starts, oldest first. A
+/// snapshot's moment is the one the run that made it reported, or the
+/// snapshot's own time where none did. An archive with none is absent.
 // spec: BKJ#inspection
 pub async fn base_backups(
 	db: &mut AsyncPgConnection,
-	archive: &WalArchive,
-) -> Result<Vec<BaseBackup>> {
-	use diesel::sql_types::{Text, Uuid as SqlUuid};
+	group_id: Uuid,
+) -> Result<HashMap<Uuid, Vec<BaseBackup>>> {
+	use diesel::sql_types::Uuid as SqlUuid;
 	let rows: Vec<BaseRow> = diesel::sql_query(
-		"SELECT COALESCE(r.snapshot_taken_at, o.snapshot_at) AS moment,
+		"SELECT a.id AS archive_id,
+		        COALESCE(r.snapshot_taken_at, o.snapshot_at) AS moment,
 		        o.wal_timeline, o.wal_start, o.wal_segment_size
-		 FROM backup_repo_observed_snapshots o
-		 JOIN backup_repo_snapshots s ON s.group_id = o.group_id AND s.source = o.source
+		 FROM wal_archives a
+		 JOIN backup_repo_observed_snapshots o
+		   ON o.group_id = a.group_id AND o.system_identifier = a.system_identifier
+		 JOIN backup_repo_snapshots s
+		   ON s.group_id = o.group_id AND s.source = o.source
+		  AND s.machine_id = a.machine_id AND s.type = a.base_type
 		 LEFT JOIN LATERAL (
 		   SELECT snapshot_taken_at FROM backup_runs r
 		   WHERE r.group_id = o.group_id AND r.snapshot_id = o.snapshot_id
 		   ORDER BY reported_at LIMIT 1
 		 ) r ON true
-		 WHERE o.group_id = $1 AND s.machine_id = $2 AND s.type = $3
-		   AND o.system_identifier = $4
+		 WHERE a.group_id = $1
 		   AND o.wal_timeline IS NOT NULL AND o.wal_start IS NOT NULL
 		   AND o.wal_segment_size IS NOT NULL
 		   AND COALESCE(r.snapshot_taken_at, o.snapshot_at) IS NOT NULL
-		 ORDER BY moment",
+		 ORDER BY a.id, moment",
 	)
-	.bind::<SqlUuid, _>(archive.group_id)
-	.bind::<SqlUuid, _>(archive.machine_id)
-	.bind::<Text, _>(archive.base_type.as_str())
-	.bind::<Text, _>(&archive.system_identifier)
+	.bind::<SqlUuid, _>(group_id)
 	.load(db)
 	.await?;
-	Ok(rows
-		.into_iter()
-		.filter_map(|r| {
-			Some(BaseBackup {
-				moment: r.moment,
-				start: Start {
-					timeline: Timeline::new(u32::try_from(r.wal_timeline).ok()?)?,
-					position: r.wal_start.parse().ok()?,
-				},
-				size: SegmentSize::new(u64::try_from(r.wal_segment_size).ok()?).ok()?,
-			})
-		})
-		.collect())
+	let mut out: HashMap<Uuid, Vec<BaseBackup>> = HashMap::new();
+	for r in rows {
+		if let Some(base) = r.base() {
+			out.entry(r.archive_id).or_default().push(base);
+		}
+	}
+	Ok(out)
 }
 
 /// An archive with what its latest inspection made of it, as the operator's
