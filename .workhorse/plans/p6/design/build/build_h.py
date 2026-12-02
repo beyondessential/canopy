@@ -259,7 +259,7 @@ def principals_table(added=False):
                   roles(role("triage")), "2 hours ago" + cap("read incidents"), status("expires in 9 days", "warning")]))
     R.append(row([name_cell("vuln-review-2025", "MCP agent"), "Bearer token",
                   roles(role("triage", struck=True)), "1 Aug 2026" + cap("read vulnerabilities"),
-                  status("revoked") + cap("by sofia.alvarez, 2 Aug 2026")], "off"))
+                  status("token revoked") + cap("by sofia.alvarez, 2 Aug 2026")], "off"))
     R.append(row([name_cell("release-publisher", "CI workflow"), "GitHub Actions claim",
                   roles(role("releaser")), "2 hours ago" + cap("publish version 3.4.1"), ""]))
     R.append(row([name_cell("restore-operators", "Service"), "Tailnet tag" + cap("3 nodes"),
@@ -467,7 +467,7 @@ def roles_table():
         rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas"
            + cap("identity tokens for backup-sts"), "1 hour ago" + cap("consume replica, harbour")),
         rr("relay", "1 direct", "Connect cluster relay" + cap("syd-1"), "1 minute ago" + cap("connect cluster relay")),
-        rr("triage", f"3 direct, 3 by {POLICY}" + cap("including 1 revoked"),
+        rr("triage", f"3 direct, 3 by {POLICY}" + cap("including 1 with its token revoked"),
            "Read and triage incidents, read vulnerabilities", "8 minutes ago" + cap("triage incident")),
         rr("notes", "1 direct", "Read and write notes", "8 minutes ago" + cap("write note")),
         rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates" + cap("own group"),
