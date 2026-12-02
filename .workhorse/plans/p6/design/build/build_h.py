@@ -770,6 +770,7 @@ page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tail
 # What he loses is `admin` minus `everyone`: every write, and all of Access.
 SELF_LOSS = [
     "Read and manage roles and principals, read the audit log, request identity tokens",
+    "Write and manage groups, write projects, sign in to Tamanu",
     "Write and manage machines and applications",
     "Report status, write maintenance windows and Ansible variables, connect cluster relay",
     "Manage DNS names and TLS certificates",
@@ -779,7 +780,7 @@ SELF_LOSS = [
 ]
 
 SELF_CONFIRM = (
-    '<div class="backdrop" style="background:rgba(0,0,0,.3)"><div class="dialog"><h2>Remove your own access?</h2>'
+    '<div class="backdrop" style="background:rgba(0,0,0,.3)"><div class="dialog"><h2>Lose these permissions?</h2>'
     '<div class="content"><p class="d-text">Saving takes these away from you, in all groups:</p>'
     '<ul>' + "".join(f"<li>{x}</li>" for x in SELF_LOSS) + '</ul>'
     '</div><div class="actions"><span class="btn">Cancel</span>'
