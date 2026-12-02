@@ -283,7 +283,7 @@ def principals_table(added=False):
                   roles(role("backup-verifier")), "20 minutes ago" + cap("report backup verification"), ""]))
     R.append(row([name_cell("relay-syd-1", "Service"), "Enrolled key",
                   roles(role("relay")), "1 minute ago" + cap("connect cluster relay"), ""]))
-    R.append(row([name_cell("ci-deploy-runner", "Automation"), "Enrolled key",
+    R.append(row([name_cell("ci-deploy-runner", "Service"), "Enrolled key",
                   roles(role("deploy-automation", struck=True)), "11 Oct 2026" + cap("edit Ansible variable"),
                   status("role suspended") + cap("deploy-automation, 12 Oct 2026")]))
     outliers = [
