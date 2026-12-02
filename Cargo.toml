@@ -83,7 +83,6 @@ strip = "symbols"
 [profile.dev]
 debug = "line-tables-only"
 
-# compile dependencies with some optimisations to reduce disk pressure
 [profile.dev.package."*"]
 opt-level = 1
 
