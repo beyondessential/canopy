@@ -19708,7 +19708,7 @@
     },
     "/api/backups/delete": {
       "post": {
-        "description": "The bucket and its existing backups are left untouched — object lock\nprevents deletion — but this stops credential issuance for the group and\ndeletes the stored repository passphrase, which must not outlive its\nconfiguration.",
+        "description": "The bucket and its existing backups are left untouched — object lock\nprevents deletion — but this stops credential issuance for the group and\ndeletes the stored repository passphrase, which must not outlive its\nconfiguration.\n\nRetrying after a failure part-way finishes the decommission: a group with no\nconfiguration left still has its passphrase deleted.",
         "operationId": "backups_delete",
         "requestBody": {
           "content": {

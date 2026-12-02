@@ -734,6 +734,9 @@ export interface paths {
          *     prevents deletion — but this stops credential issuance for the group and
          *     deletes the stored repository passphrase, which must not outlive its
          *     configuration.
+         *
+         *     Retrying after a failure part-way finishes the decommission: a group with no
+         *     configuration left still has its passphrase deleted.
          */
         post: operations["backups_delete"];
         delete?: never;
