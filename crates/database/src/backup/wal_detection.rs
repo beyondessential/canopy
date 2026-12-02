@@ -18,7 +18,7 @@ use crate::{
 	backup::{
 		refs,
 		staleness::label_list,
-		wal::{ArchiveView, SwitchSettings, WalArchive, WalArchiveSpan, barman::SegmentName},
+		wal::{Gap, SwitchSettings, WalArchive, WalArchiveSpan, barman::SegmentName},
 	},
 	issues::{CheckInstance, CheckOutcome, InstancedCheckFiling, Scope, file_check_instances},
 	machines::Machine,
@@ -73,8 +73,7 @@ fn instance(archive: &WalArchive, degraded: bool, detail: serde_json::Value) -> 
 /// two, so an inspection in that window is listing an archive the report has
 /// not caught up with and contradicts nothing.
 // spec: BKJ#wal-archive-signals
-fn reported_segment_missing(view: &ArchiveView, spans: &[WalArchiveSpan]) -> bool {
-	let a = &view.archive;
+fn reported_segment_missing(a: &WalArchive, spans: &[WalArchiveSpan]) -> bool {
 	let (Some(inspected), Some(segment)) = (a.inspected_at, a.segment(&a.last_archived_segment))
 	else {
 		return false;
@@ -99,6 +98,42 @@ fn reported_segment_missing(view: &ArchiveView, spans: &[WalArchiveSpan]) -> boo
 	})
 }
 
+/// A current archive as the sweep reads it: its record and the uncovered gap
+/// its latest inspection found. The rest of the analysis grows with the
+/// archive's gaps and recoverable ranges and no detection reads it, so the
+/// sweep, which runs every minute, leaves it in the database.
+struct Swept {
+	archive: WalArchive,
+	uncovered_gap: Option<Gap>,
+}
+
+/// Every archive a machine still reports, in one query. An archive that
+/// stopped being reported is kept as long as anything it holds is retained,
+/// which is up to the group's whole retention, so the sweep reads only the
+/// current ones rather than every archive ever reported.
+///
+/// An uncovered gap stored in a shape this build cannot read counts as none,
+/// until the next inspection rewrites it.
+async fn current_archives(db: &mut AsyncPgConnection) -> Result<Vec<Swept>> {
+	use crate::schema::wal_archives::dsl;
+	let rows: Vec<(WalArchive, Option<serde_json::Value>)> = dsl::wal_archives
+		.filter(dsl::current)
+		.order((dsl::group_id, dsl::machine_id, dsl::system_identifier))
+		.select((
+			WalArchive::as_select(),
+			dsl::analysis.retrieve_as_object("uncovered_gap"),
+		))
+		.load(db)
+		.await?;
+	Ok(rows
+		.into_iter()
+		.map(|(archive, gap)| Swept {
+			archive,
+			uncovered_gap: gap.and_then(|v| serde_json::from_value(v).ok()),
+		})
+		.collect())
+}
+
 /// Run the WAL archive detections over every machine with an archive.
 ///
 /// The archives, their spans, the machines, the switch and the open checks are
@@ -107,10 +142,17 @@ fn reported_segment_missing(view: &ArchiveView, spans: &[WalArchiveSpan]) -> boo
 // spec: BKJ#detection
 pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 	let now = Timestamp::now();
-	let views = ArchiveView::list_current(db).await?;
-	let ids: Vec<Uuid> = views.iter().map(|v| v.archive.id).collect();
+	let views = current_archives(db).await?;
+	// Only the reconcile check reads spans, and only for an inspected archive
+	// its cluster reports archiving to.
+	let ids: Vec<Uuid> = views
+		.iter()
+		.map(|v| &v.archive)
+		.filter(|a| a.state() == ArchiveState::Archiving && a.inspected_at.is_some())
+		.map(|a| a.id)
+		.collect();
 	let mut spans = WalArchiveSpan::for_archives(db, &ids).await?;
-	let mut by_machine: HashMap<Uuid, Vec<ArchiveView>> = HashMap::new();
+	let mut by_machine: HashMap<Uuid, Vec<Swept>> = HashMap::new();
 	let mut order = Vec::new();
 	for v in views {
 		by_machine
@@ -180,7 +222,7 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 				if a.inspected_at.is_some() {
 					f.reconcile.push(instance(
 						a,
-						reported_segment_missing(view, &own_spans),
+						reported_segment_missing(a, &own_spans),
 						serde_json::json!({
 							"base_type": a.base_type.to_string(),
 							"last_archived_segment": a.last_archived_segment,
@@ -190,7 +232,7 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 				}
 			}
 			if a.inspected_at.is_some() {
-				let gap = view.analysis.uncovered_gap.as_ref();
+				let gap = view.uncovered_gap.as_ref();
 				f.gap.push(instance(
 					a,
 					gap.is_some(),
