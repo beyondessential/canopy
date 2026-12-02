@@ -375,7 +375,7 @@ def held_roles(rows):
             '<div class="row top" style="margin-top:16px">'
             + field("Role", "Choose a role", 280, ph=True, caret=True)
             + field("Until", "No end", 160, ph=True, caret=True)
-            + field("Reason (optional)", "e.g. restore drill on harbour", ph=True, fw=True)
+            + field("Reason (optional)", "", fw=True)
             + '<span class="btn o">Add role</span></div>')
 
 
