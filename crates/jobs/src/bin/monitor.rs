@@ -291,6 +291,11 @@ pub fn spawn() -> JoinHandle<()> {
 			}
 
 			if let Some(directory) = &directory {
+				match commons_servers::access::provision_people(&mut db, directory).await {
+					Ok(0) => {}
+					Ok(n) => debug!("made {n} people the tailnet policy names"),
+					Err(err) => error!("making the people the tailnet policy names failed: {err}"),
+				}
 				match tailnet_sweeps::sweep_key_expiry(&mut db, directory).await {
 					Ok(0) => {}
 					Ok(n) => debug!("filed {n} tailscale key-expiry events"),

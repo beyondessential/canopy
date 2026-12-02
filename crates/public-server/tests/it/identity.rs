@@ -585,8 +585,9 @@ async fn a_key_canopy_does_not_hold_claims_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_without_a_machine_is_refused() {
+	// An administrator's device holds the permission and is bound to no machine.
 	commons_tests::server::run_with_device_auth(
-		"server",
+		"admin",
 		async |mut conn, cert, _device_id, public, _private| {
 			party(&mut conn, None).await;
 			let response = ask(&public, &cert, json!({ "audience": AUDIENCE })).await;
@@ -598,8 +599,9 @@ async fn a_device_without_a_machine_is_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caller_asking_too_fast_is_held_back_first() {
+	// An administrator's device holds the permission and is bound to no machine.
 	commons_tests::server::run_with_device_auth(
-		"server",
+		"admin",
 		async |_conn, cert, _device_id, public, _private| {
 			// No machine, no relying party: every request is refused, and the
 			// limit still holds them back before that refusal.

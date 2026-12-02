@@ -89,6 +89,17 @@ impl Principal {
 			.map_err(AppError::from)
 	}
 
+	/// Whether a person principal holds a live tailnet login credential for
+	/// `login`, ignoring case.
+	pub async fn has_person(conn: &mut AsyncPgConnection, login: &str) -> Result<bool> {
+		use super::credentials::{Credential, Presented};
+
+		Ok(Credential::matching(conn, Presented::Login(login))
+			.await?
+			.iter()
+			.any(Credential::is_live))
+	}
+
 	/// Every principal of `kind`, by name.
 	pub async fn list_by_kind(
 		conn: &mut AsyncPgConnection,

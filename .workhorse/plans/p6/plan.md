@@ -77,10 +77,10 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
 
 ### Request resolution
 
-- [ ] `commons_servers::access::resolve`: one function per path from request parts to a principal, refusing no match, a revoked-only match, two principals (naming both) and a suspended principal, and stamping `last_matched_at` on principal and credential.
-  - [ ] Operator path: `Tailscale-User-Login` to the person principal, made just in time with its tailnet login credential. Keep the debug shortcut as a fixed `admin@localhost` principal holding `admin`, and `CANOPY_TRUST_TAILSCALE_HEADERS`.
-  - [ ] Tailnet device path (`device_auth/tailnet.rs`): node id to a tailnet node credential and the node's `DirectoryEntry.tags` to tailnet tag credentials, refusing two principals; record the node on a tag match. Remove `TAILSCALE_REQUIRED_TAG`.
-  - [ ] Internet device path (`device_auth/mtls.rs`): client certificate to an enrolled key credential; with no certificate, a bearer token verified as a GitHub Actions claim.
+- [x] `commons_servers::access::resolve` (`access/resolve.rs`; the layer is `access/layer.rs`): one function per path from request parts to a principal, refusing no match, a revoked-only match, two principals (naming both) and a suspended principal, and stamping `last_matched_at` on principal and credential.
+  - [x] Operator path: `Tailscale-User-Login` to the person principal, made just in time with its tailnet login credential. Keep the debug shortcut as a fixed `admin@localhost` principal holding `admin`, and `CANOPY_TRUST_TAILSCALE_HEADERS`.
+  - [x] Tailnet device path (`access/resolve.rs`): node id to a tailnet node credential and the node's `DirectoryEntry.tags` to tailnet tag credentials, refusing two principals; record the node on a tag match. Remove `TAILSCALE_REQUIRED_TAG`.
+  - [x] Internet device path (`access/resolve.rs`): client certificate to an enrolled key credential; with no certificate, a bearer token verified as a GitHub Actions claim.
   - [ ] Fleet query internet path (`public-server/src/mcp.rs`): bearer token digest to a bearer token credential, held to fleet query agents and to expiry.
   - [ ] Relay connection (`jobs/src/relay/mod.rs`): enrolled key to its principal, needing Write on cluster relay connection.
 - [ ] GitHub Actions claim verification: `oidc::github` (done, with a local signing key for each refusal) checks signature, issuer, audience, expiry and names the repository, workflow path and environment; `commons_servers` fetches and caches GitHub's JWKS, takes the configured audience (new setting), and matches the claims to the credential.
@@ -89,7 +89,7 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
 ### Permission declarations
 
 - [x] `vendor/canopy-utoipa-axum`: the mandatory `needs(…)` clause in `routes!` (including `open`, `bound`, `unbound`), recorded as `x-canopy-permission`; macro tests for the accepted and refused forms.
-- [ ] `commons_servers::access::AccessMap::from_openapi` and the enforcing layer, mounted on the private server, the private server's `/public` mount and the public server; the `Caller` extractor.
+- [x] `commons_servers::access::AccessMap::from_openapi` and the enforcing layer, mounted on the private server, the private server's `/public` mount and the public server; the `Caller` extractor.
 - [x] Test that every route in both OpenAPI documents carries a permission extension naming a catalogue noun and a verb it accepts.
 - [x] `audit::Actor::Principal { id, name, principal_kind, node, application }` for new entries (a person principal stays `Operator`, named by its login); the stored `Operator`, `Device` and `Token` actors stay readable for history. Device handlers' `audit.acting_as(device_actor(…))` takes the principal.
 - [ ] Safety mode sessions keyed by principal (`safety.rs`, `operator_sessions`).

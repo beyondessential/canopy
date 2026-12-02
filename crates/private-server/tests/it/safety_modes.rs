@@ -56,7 +56,7 @@ async fn a_read_only_session_is_refused_a_higher_graded_request() {
 
 		// A read-only-graded request is answered from it.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
@@ -273,7 +273,7 @@ async fn an_unknown_session_reads_as_read_only_rather_than_being_refused() {
 		// A read-only-graded request is answered: an unknown identifier is not
 		// itself a refusal, and a client can read before it has a session.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &unknown)
@@ -283,7 +283,7 @@ async fn an_unknown_session_reads_as_read_only_rather_than_being_refused() {
 
 		// With no session header at all, likewise.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.json(&json!({}))
@@ -396,7 +396,7 @@ async fn a_raise_lasts_ten_minutes_and_activity_does_not_extend_it() {
 		// time at the raised grade: the raise runs from when it was made.
 		for _ in 0..3 {
 			private
-				.post("/api/access/list")
+				.post("/api/audit/list")
 				.add_header("Tailscale-User-Login", OPERATOR)
 				.add_header("Tailscale-User-Name", "Operator")
 				.add_header(SESSION_HEADER, &id)
@@ -514,10 +514,10 @@ async fn a_route_the_boundary_cannot_grade_is_refused_but_the_redirects_are_not(
 async fn an_operator_who_is_not_an_administrator_still_has_a_mode() {
 	trust_headers();
 
-	commons_tests::server::run(async |_conn, _public, private| {
-		// On no list: below admin, a caller is graded like any other, so they
-		// need a session and a raise the same way, and only then meet the
-		// handler's own level check.
+	commons_tests::server::run(async |mut conn, _public, private| {
+		// Holding only what the permission needs, not administrator, a caller is
+		// graded like any other, so they need a session and a raise the same way.
+		crate::access_support::give_permission(&mut conn, OTHER, "canopy_settings", "write").await;
 		let session = private
 			.post("/api/safety/session")
 			.add_header("Tailscale-User-Login", OTHER)
@@ -605,7 +605,7 @@ async fn a_session_is_kept_alive_only_by_the_login_it_belongs_to() {
 		// Another login reading while holding that identifier does not refresh
 		// it: an identifier is not something a caller can keep alive by holding.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OTHER)
 			.add_header("Tailscale-User-Name", "Other")
 			.add_header(SESSION_HEADER, &id)
@@ -633,7 +633,7 @@ async fn a_session_is_kept_alive_only_by_the_login_it_belongs_to() {
 
 		// Its own login does.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
@@ -719,7 +719,7 @@ async fn a_path_served_by_another_method_is_the_routers_to_refuse() {
 		// with the method it allows, not the boundary's to report as a route it
 		// does not recognise.
 		let wrong_method = private
-			.get("/api/access/list")
+			.get("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.await;

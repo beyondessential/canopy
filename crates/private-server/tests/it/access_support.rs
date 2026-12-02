@@ -116,6 +116,19 @@ pub async fn give(conn: &mut AsyncPgConnection, login: &str, role: &str) {
 	.expect("give a role");
 }
 
+/// Give a login a role that holds `verb` on `noun`, made for it.
+pub async fn give_permission(conn: &mut AsyncPgConnection, login: &str, noun: &str, verb: &str) {
+	conn.batch_execute(&format!(
+		"INSERT INTO roles (name) VALUES ('test {noun} {verb}') ON CONFLICT DO NOTHING; \
+		 INSERT INTO role_permissions (role_id, noun, verb) \
+		   SELECT id, '{noun}', '{verb}' FROM roles WHERE name = 'test {noun} {verb}' \
+		   ON CONFLICT DO NOTHING"
+	))
+	.await
+	.expect("make a role");
+	give(conn, login, &format!("test {noun} {verb}")).await;
+}
+
 pub async fn post(private: &TestServer, path: &str, login: Option<&str>, body: Value) -> Value {
 	post_in(private, path, login, None, body).await
 }

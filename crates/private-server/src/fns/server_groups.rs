@@ -609,6 +609,9 @@ pub async fn pm_candidates(State(state): State<AppState>) -> Result<Json<Vec<PmC
 	let mut conn = state.db.get().await?;
 	// The people to suggest are those who hold Write on projects.
 	// spec: GRP#project-details
+	if let Some(directory) = &state.tailnet_directory {
+		commons_servers::access::provision_people(&mut conn, directory).await?;
+	}
 	let now = jiff::Timestamp::now();
 	let mut pms: std::collections::BTreeSet<String> = Default::default();
 	for person in Principal::list_by_kind(&mut conn, PrincipalKind::Person).await? {
@@ -623,7 +626,9 @@ pub async fn pm_candidates(State(state): State<AppState>) -> Result<Json<Vec<PmC
 			None => CapabilityValues::default(),
 		};
 		let effective = EffectivePermissions::of(&mut conn, &person, now, &capabilities).await?;
-		if effective.holds(Noun::Projects, Verb::Write) {
+		if effective.holds(Noun::Projects, Verb::Write)
+			&& !effective.holds(Noun::Principals, Verb::Write)
+		{
 			pms.insert(normalise_login(&person.name));
 		}
 	}

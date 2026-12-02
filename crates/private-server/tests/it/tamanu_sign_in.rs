@@ -225,7 +225,7 @@ async fn sign_in_is_refused_where_no_token_can_be_made() {
 		let unkeyed = tamanu(&mut conn, "https://unkeyed.example.org", None).await;
 		let quiet = tamanu(&mut conn, "https://quiet.example.org", Some("k")).await;
 		conn.batch_execute(&format!(
-			"UPDATE device_keys SET last_authenticated_at = NULL WHERE device_id = '{}'",
+			"UPDATE credentials SET last_matched_at = NULL WHERE principal_id = '{}'",
 			quiet.device
 		))
 		.await
