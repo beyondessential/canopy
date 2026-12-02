@@ -401,6 +401,12 @@ pub fn restore_session_policy(bucket: &str, prefix: &str) -> String {
 /// machine's WAL archive destination. They matter when the kopia prefix is
 /// empty, which makes the kopia grant cover the whole bucket, and an explicit
 /// deny wins over any allow.
+///
+/// `s3:prefix` reads the prefix the request asks for, not the keys it would
+/// return, so the listing deny stops a list *of* an archive rather than one
+/// that happens to reach into it: under an empty kopia prefix, a listing of
+/// the bucket root still returns archive key names. Reading or writing an
+/// archive's objects is denied either way.
 // spec: BAK#credentials
 fn archives_denied(bucket: &str) -> [serde_json::Value; 2] {
 	[
@@ -445,12 +451,12 @@ pub fn archive_session_policy(bucket: &str, destination: &str) -> String {
 			},
 			{
 				"Effect": "Allow",
-				"Action": ["s3:GetBucketLocation", "s3:ListBucketMultipartUploads"],
+				"Action": ["s3:GetBucketLocation"],
 				"Resource": format!("arn:aws:s3:::{bucket}"),
 			},
 			{
 				"Effect": "Allow",
-				"Action": ["s3:ListBucket"],
+				"Action": ["s3:ListBucket", "s3:ListBucketMultipartUploads"],
 				"Resource": format!("arn:aws:s3:::{bucket}"),
 				"Condition": { "StringLike": { "s3:prefix": [format!("{destination}*")] } },
 			},
@@ -1559,6 +1565,16 @@ mod tests {
 				"missing {needed}"
 			);
 		}
+		// Every listing, of objects or of uploads in progress, is held to the
+		// machine's own destination: only the bucket's location is bucket-wide.
+		assert_eq!(
+			grants[1]["Action"],
+			serde_json::json!(["s3:GetBucketLocation"])
+		);
+		assert_eq!(
+			grants[2]["Action"],
+			serde_json::json!(["s3:ListBucket", "s3:ListBucketMultipartUploads"])
+		);
 		assert_eq!(
 			grants[2]["Condition"]["StringLike"]["s3:prefix"],
 			serde_json::json!([format!("barman/{machine}/*")]),
