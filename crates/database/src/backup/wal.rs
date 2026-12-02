@@ -750,6 +750,15 @@ pub async fn named_clusters(
 	machine_id: Uuid,
 	group_id: Uuid,
 ) -> Result<Vec<WalArchive>> {
+	// Nothing is named while the group's configuration is not ready: there is
+	// nowhere to archive to, so an operator view reading this is told the same
+	// as the device is.
+	if !matches!(
+		crate::backups::ServerGroupBackupConfig::get(db, group_id).await?,
+		Some(cfg) if cfg.status == commons_types::backup::BackupConfigStatus::Ready
+	) {
+		return Ok(Vec::new());
+	}
 	if !WalArchivingSwitch::resolve(db, machine_id, Some(group_id))
 		.await?
 		.enabled

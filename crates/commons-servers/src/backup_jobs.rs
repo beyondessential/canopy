@@ -271,10 +271,6 @@ pub async fn wal_archive_for_machine(
 	machine_id: Uuid,
 	group_id: Uuid,
 ) -> Result<Vec<String>> {
-	match ServerGroupBackupConfig::get(db, group_id).await? {
-		Some(cfg) if cfg.status == BackupConfigStatus::Ready => {}
-		_ => return Ok(Vec::new()),
-	}
 	Ok(named_clusters(db, machine_id, group_id)
 		.await?
 		.into_iter()

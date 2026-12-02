@@ -176,8 +176,10 @@ async fn machine_archiving(
 						"not ready".to_string()
 					} else if !enabled_types.contains(&a.base_type) {
 						format!("{} backups are off for this machine", a.base_type)
-					} else {
+					} else if machine.group_id.is_none() {
 						"the machine is in no group".to_string()
+					} else {
+						"the group's backup storage is not ready".to_string()
 					}
 				});
 			ArchiveRow {
