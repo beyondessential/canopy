@@ -604,15 +604,13 @@ def query_permissions():
         ans([name_cell("sofia.alvarez@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", never]),
         ans([name_cell("rahul.verma@example.org", "Person, Tailnet login"), roles(role("admin", locked=True)),
              grant_held("admin"), never]),
-        ans([name_cell("tomas.wiremu@example.org", "Person, Tailnet login") + f'<div style="margin-top:4px">{TOMAS_SUSPENDED}</div>',
-             roles(role("admin", struck=True, locked=True)), grant_held("admin"), never], "off"),
     ]
-    people = held_row(people_count(PEOPLE_HELD),
-                      [roles(EVERYONE), "Direct", never],
-                      PEOPLE_HELD)
-    fleet = held_row(fleet_count(FLEET_TOTAL, f"{FLEET_GROUPS} groups"),
-                     [roles(role("fleet-machine")), "Direct", never], FLEET_TOTAL)
-    answer = f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
+    suspended = (f'<tr class="sect"><td colspan="4">Suspended</td></tr>'
+                 + ans([name_cell("tomas.wiremu@example.org", "Person, Tailnet login") + f'<div style="margin-top:4px">{TOMAS_SUSPENDED}</div>',
+                        roles(role("admin", struck=True, locked=True)), grant_held("admin"), never], "off"))
+    foot = (f'<p class="cap" style="margin-top:8px">None of the {PEOPLE_HELD} people holding only '
+            f'<span class="mono">everyone</span> or the {FLEET_TOTAL} fleet machines.</p>')
+    answer = f"<table>{head}<tbody>{''.join(R)}{suspended}</tbody></table>{foot}"
     return ("<div>" + header("Query permissions") + q + "</div><div>"
             + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas</p>'
             + answer + "</div>")
