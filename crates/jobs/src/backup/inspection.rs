@@ -213,12 +213,21 @@ async fn tick(worker: &Worker) -> Result<(), String> {
 		// Fallback cadence: fire on the first tick at/after the group's jittered
 		// deadline and keep firing until an inspection lands (catch-up), rather
 		// than only in a single 60s slot that a drifting/slow tick can skip.
-		if !due_after_backup
-			&& !due_after_maint
-			&& !slot_deadline_due(c.group_id, window, last_inspected, now)
-		{
-			// The repository is not due, but its WAL archives may be: they are
-			// inspected daily so the gap and reconcile detections keep up.
+		let repo_due = due_after_backup
+			|| due_after_maint
+			|| slot_deadline_due(c.group_id, window, last_inspected, now);
+		// Due, but still cooling off from a failed inspection. A hard inspect
+		// failure deliberately records nothing — not even `last_inspected` —
+		// so every one of these signals stays true and the group is
+		// re-spawned every tick, holding a concurrency permit each time.
+		let repo_backing_off = worker.backoffs.blocked(c.group_id, OpKind::Inspection, now);
+
+		// Where the repository inspection is not running this tick, whether
+		// because it is not due or because it is backing off, the group's WAL
+		// archives are inspected on their own daily cadence, so a repository
+		// inspection stuck failing does not take the gap and reconcile
+		// detections with it.
+		if !repo_due || repo_backing_off {
 			let wal_due = super::wal::inspection_due(&mut db, c.group_id, now)
 				.await
 				.map_err(|e| e.to_string())?;
@@ -229,13 +238,11 @@ async fn tick(worker: &Worker) -> Result<(), String> {
 			{
 				spawn_wal_inspect(worker, c.clone());
 			}
+		}
+		if !repo_due {
 			continue;
 		}
-		// Due, but still cooling off from a failed inspection. A hard inspect
-		// failure deliberately records nothing — not even `last_inspected` —
-		// so every one of these signals stays true and the group is
-		// re-spawned every tick, holding a concurrency permit each time.
-		if worker.backoffs.blocked(c.group_id, OpKind::Inspection, now) {
+		if repo_backing_off {
 			debug!(group = %c.group_id, "inspection due but backing off after a failure");
 			continue;
 		}

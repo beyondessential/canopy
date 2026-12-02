@@ -46,6 +46,7 @@ Ticked cases are covered by automated tests; the unticked ones need a real bucke
 - [x] Findings clear when a machine's archive is no longer reported (verifies spec: BKJ)
 - [x] The recovery snapshot carries the switch and the archiving schedules (verifies spec: BKJ)
 - [ ] Against a real bucket with a device archiving through bestool: inspection after a repository inspection records the archive's runs, size, newest segment and analysis, reads the latest timeline's history file, and the daily inspection runs between them (verifies spec: BKJ)
+- [ ] A group whose repository inspection keeps failing still has its archives inspected daily, and one archive failing to list leaves the group's others inspected and pruned (verifies spec: BKJ)
 - [ ] A base backup taken by bestool carries the four replay-start tags, and shows as recoverable from its moment on the archive (verifies spec: BAK, BKJ)
 - [ ] Against a real bucket: maintenance deletes what replay from the oldest retained base backup does not need, and leaves an archiving cluster's archive with no base backup yet (verifies spec: BKJ)
 
