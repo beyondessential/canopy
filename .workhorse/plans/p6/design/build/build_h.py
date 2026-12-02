@@ -56,6 +56,8 @@ tr.held td{background:rgba(0,0,0,.02)}
 .q{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
 .q .w{line-height:40px;font-size:1rem}
 .pg.sub{padding-left:32px}
+.dialog .actions .grow{flex:1}
+.dialog .rolerow{display:flex;align-items:flex-start;gap:8px;margin-top:16px}
 """
 
 ICON = {
@@ -76,26 +78,23 @@ def svg(name, cls=""):
     return f'<svg{c} viewBox="0 0 24 24" aria-hidden="true"><path d="{ICON[name]}"/></svg>'
 
 
-def sidebar(selected, sub=None):
-    """The shell's sidebar with Principals and Roles under Access. `sub` adds a
-    sub-entry under Principals (Sign-in matches or Tailnet grants) and selects it."""
-    s = SIDEBAR
-    extra = f'<a class="pg sub" href="#">{sub}</a>' if sub else ""
-    s = s.replace('<a class="pg sel" href="#" aria-current="page">Principals</a>',
-                  f'<a class="pg" href="#">Principals</a>{extra}<a class="pg" href="#">Roles</a>')
-    target = sub or selected
-    cls = "pg sub" if sub else "pg"
-    return s.replace(f'<a class="{cls}" href="#">{target}</a>',
-                     f'<a class="{cls} sel" href="#" aria-current="page">{target}</a>', 1)
+def sidebar(selected):
+    """The shell's sidebar with Principals, its Tailnet grants sub-entry, and Roles
+    under Access, with `selected` marked."""
+    s = SIDEBAR.replace('<a class="pg sel" href="#" aria-current="page">Principals</a>',
+                        '<a class="pg" href="#">Principals</a><a class="pg sub" href="#">Tailnet grants</a>'
+                        '<a class="pg" href="#">Roles</a>')
+    return re.sub(rf'<a class="(pg(?: sub)?)" href="#">{selected}</a>',
+                  rf'<a class="\1 sel" href="#" aria-current="page">{selected}</a>', s, count=1)
 
 
-def page(name, title, selected, body, overlay="", sub=None):
+def page(name, title, selected, body, overlay=""):
     html = (
         "<!-- spec: platform/auth-control-plane.md -->\n<!doctype html>\n"
         '<html lang="en-AU"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>{title}</title><style>{BASE_CSS}{EXTRA_CSS}</style></head>"
-        f'<body><div class="app">{sidebar(selected, sub)}<main><div class="container stack">\n'
+        f'<body><div class="app">{sidebar(selected)}<main><div class="container stack">\n'
         f"{body}\n</div></main></div>{overlay}</body></html>\n"
     )
     assert "—" not in html, f"em-dash in {name}"
@@ -147,12 +146,15 @@ def suspended_by(actor, date, reason):
 
 TOMAS_SUSPENDED = suspended_by("mei.tanaka", "3 Nov 2026", "Laptop reported stolen")
 
-POLICY = "Tailnet policy"
+def through(*grants):
+    """Says which tailnet grants give a principal its locked roles."""
+    s = "s" if len(grants) > 1 else ""
+    return cap(f"through tailnet grant{s} " + " and ".join(grants))
 
 
-def by_policy(*names):
-    """Says which of a principal's roles the tailnet policy gives."""
-    return cap(", ".join(names) + f" by {POLICY}")
+def grant_held(grant):
+    """The Held cell for a role given by a tailnet grant."""
+    return f"Tailnet grant {grant}"
 
 
 def name_cell(name, sub="", href=True):
@@ -238,20 +240,20 @@ def principals_table(added=False):
                   '<span class="sec2">none</span>', '<span class="sec2">never</span>',
                   status("not authorised", "warning") + cap("3 requests refused, the latest 3 minutes ago")]))
     R.append(person("mei.tanaka", roles(EVERYONE, role("admin")), "4 minutes ago" + cap("declare maintenance")))
-    R.append(person("rahul.verma", roles(EVERYONE, role("admin", locked=True)) + by_policy("admin"),
+    R.append(person("rahul.verma", roles(EVERYONE, role("admin", locked=True)) + through("admin"),
                     "1 hour ago" + cap("edit role notes")))
     R.append(person("sofia.alvarez", roles(EVERYONE, role("admin")), "yesterday" + cap("edit role restore-consumer")))
     R.append(person("tomas.wiremu", roles(role("everyone", struck=True), role("admin", struck=True, locked=True))
-                    + by_policy("admin"), "2 Nov 2026" + cap("edit role triage"), TOMAS_SUSPENDED, "off"))
-    R.append(person("priya.nair", roles(EVERYONE, role("pm", locked=True)) + by_policy("pm"),
+                    + through("admin"), "2 Nov 2026" + cap("edit role triage"), TOMAS_SUSPENDED, "off"))
+    R.append(person("priya.nair", roles(EVERYONE, role("pm", locked=True)) + through("pm"),
                     "3 hours ago" + cap("edit project details")))
     R.append(person("hana.sato", roles(EVERYONE, role("pm")), "yesterday" + cap("sign in to Tamanu")))
     R.append(person("aroha.ngata", roles(EVERYONE, role("triage", locked=True), role("maintenance-planner", locked=True))
-                    + by_policy("triage", "maintenance-planner"), "2 days ago" + cap("declare maintenance, harbour")))
+                    + through("oncall", "harbour-maintenance"), "2 days ago" + cap("declare maintenance, harbour")))
     R.append(person("jonas.keller", roles(EVERYONE, role("triage", locked=True), role("restore-drill"))
-                    + by_policy("triage"), "3 days ago" + cap("read incidents"),
+                    + through("oncall"), "3 days ago" + cap("read incidents"),
                     status("exception", "warning") + cap("ends 25 Nov 2026")))
-    R.append(person("lena.okafor", roles(EVERYONE, role("triage", locked=True)) + by_policy("triage"),
+    R.append(person("lena.okafor", roles(EVERYONE, role("triage", locked=True)) + through("oncall"),
                     "6 Oct 2026" + cap("read versions")))
     R.append(row([name_cell("incident-triage-bot", "MCP agent"), "Bearer token",
                   roles(role("triage"), role("notes")), "8 minutes ago" + cap("write note"), ""]))
@@ -456,9 +458,9 @@ def roles_table():
         n = f'<div class="row" style="gap:6px"><a class="mono" href="#">{name}</a>{BI if builtin else ""}</div>'
         return row([n, members, perms, last, st], cls)
     R = [
-        rr("admin", f"2 direct, 2 by {POLICY}" + cap("including 1 suspended"), "Everything",
+        rr("admin", "2 direct, 2 through tailnet grant admin" + cap("including 1 suspended"), "Everything",
            "4 minutes ago" + cap("declare maintenance"), builtin=True),
-        rr("pm", f"1 direct, 1 by {POLICY}", "Edit project details, sign in to Tamanu",
+        rr("pm", "1 direct, 1 through tailnet grant pm", "Edit project details, sign in to Tamanu",
            "3 hours ago" + cap("edit project details"), builtin=True),
         rr("everyone", f"{PEOPLE_TOTAL} by default" + cap("every person"), "Read everything outside Access",
            "1 minute ago" + cap("read status"), builtin=True),
@@ -467,14 +469,14 @@ def roles_table():
         rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas"
            + cap("identity tokens for backup-sts"), "1 hour ago" + cap("consume replica, harbour")),
         rr("relay", "1 direct", "Connect cluster relay" + cap("syd-1"), "1 minute ago" + cap("connect cluster relay")),
-        rr("triage", f"3 direct, 3 by {POLICY}" + cap("including 1 with its token revoked"),
+        rr("triage", "3 direct, 3 through tailnet grant oncall" + cap("including 1 with its token revoked"),
            "Read and triage incidents, read vulnerabilities", "8 minutes ago" + cap("triage incident")),
         rr("notes", "1 direct", "Read and write notes", "8 minutes ago" + cap("write note")),
         rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates" + cap("own group"),
            "3 hours ago" + cap("manage TLS certificate")),
         rr("sso-grafana", "2 direct", "Request identity tokens" + cap("grafana-sso"),
            "14 minutes ago" + cap("request identity token")),
-        rr("maintenance-planner", f"1 by {POLICY}", "Write maintenance windows" + cap("harbour"),
+        rr("maintenance-planner", "1 through tailnet grant harbour-maintenance", "Write maintenance windows" + cap("harbour"),
            "2 days ago" + cap("declare maintenance, harbour")),
         rr("backup-verifier", "1 direct", "Read and report backups", "20 minutes ago" + cap("report backup verification")),
         rr("auditor", '<span class="sec2">none</span>', "Read audit log, roles and principals", '<span class="sec2">never</span>'),
@@ -606,9 +608,9 @@ def query_permissions():
         ans([name_cell("mei.tanaka@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
         ans([name_cell("sofia.alvarez@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
         ans([name_cell("rahul.verma@example.org", "Person, Tailnet login"), roles(role("admin", locked=True)),
-             POLICY, "all groups", never]),
+             grant_held("admin"), "all groups", never]),
         ans([name_cell("tomas.wiremu@example.org", "Person, Tailnet login") + f'<div style="margin-top:4px">{TOMAS_SUSPENDED}</div>',
-             roles(role("admin", struck=True, locked=True)), POLICY, '<span class="sec2">none</span>', never], "off"),
+             roles(role("admin", struck=True, locked=True)), grant_held("admin"), '<span class="sec2">none</span>', never], "off"),
     ]
     people = held_row(people_count(PEOPLE_HELD),
                       [roles(EVERYONE), "Default", '<span class="sec2">none</span>' + cap("everyone does not hold Consume")],
@@ -644,93 +646,81 @@ page("h-token-minted.html", "Principals: MCP agent grafana-sidecar added, token 
      + "<div>" + header("Principals", QP) + filters() + principals_table(added=True) + "</div>", MINTED)
 
 
-# ---- the tailnet-grant options: h-matches-a and h-matches-b -------------------------
-# Both describe the same policy: the same people hold the same policy roles as on the
-# other pages (rahul and tomas admin, priya pm, aroha, jonas and lena triage, aroha
-# maintenance-planner), and the ops-desk people end up holding only everyone.
+# ---- h-grants and h-grant-edit -------------------------------------------------
+# The same people hold the same grant roles as on the other pages: rahul and tomas
+# admin, priya pm, aroha, jonas and lena triage through oncall, aroha
+# maintenance-planner through harbour-maintenance. incident-watch is off and ops-desk
+# has no grant, so their people hold only everyone and sit in the held-back count.
 
 CAPABILITY = "bes.au/cap/canopy"
 DESTINATION = "tag:server-canopy"
 
 
-def shape(key):
-    return ('<dl class="claims"><dt>capability</dt><dd>' + CAPABILITY + '</dd>'
-            f'<dt>key</dt><dd>{key}</dd><dt>destination</dt><dd>{DESTINATION}</dd></dl>')
-
-
-def covered(n, note=""):
+def holders(n, note=""):
     if not n:
-        return '<span class="sec2">none</span>' + cap(note)
+        return '<span class="sec2">none</span>'
     return f'<a href="#">{n} principal{"" if n == 1 else "s"}</a>' + cap(note)
 
 
-def matches_table():
-    head = ('<thead><tr><th style="width:190px">Match</th><th>Shape</th><th style="width:130px">Outcome</th>'
-            '<th style="width:190px">Roles given</th><th style="width:120px">Principals</th>'
-            '<th style="width:130px">Last matched</th><th class="r" style="width:150px">Status</th></tr></thead>')
-
-    def mr(name, key, outcome, chips, n, note, last, st="", cls="", builtin=False):
-        nm = f'<div class="row" style="gap:6px"><a class="mono" href="#">{name}</a>{BI if builtin else ""}</div>'
-        return row([nm, shape(key), outcome, roles(*chips), covered(n, note), last, st], cls)
-    per = "Per login"
-    R = [
-        mr("admin", "admin", per, [role("admin")], 2, "including 1 suspended", "1 hour ago", builtin=True),
-        mr("pm", "pm", per, [role("pm")], 1, "", "3 hours ago", builtin=True),
-        mr("oncall", "oncall", per, [role("triage")], 3, "", "2 days ago"),
-        mr("harbour-maintenance", "harbour-maint", per, [role("maintenance-planner")], 1, "", "2 days ago"),
-        mr("ops-desk", "ops-desk", per, [role("triage", struck=True)], 0, "", "20 Oct 2026",
-           status("off") + cap("by sofia.alvarez, 21 Oct 2026"), "off"),
-    ]
-    return f"<table>{head}<tbody>{''.join(R)}</tbody></table>"
-
-
-def add_match():
-    return ('<div class="paper"><div class="row top">'
-            + field("Name", "e.g. night-shift", ph=True, fw=True, mono=True)
-            + field("Capability", CAPABILITY, 220, mono=True)
-            + field("Key", "e.g. night-shift", 180, ph=True, mono=True)
-            + field("Destination", DESTINATION, 200, mono=True)
-            + '</div><div class="row top" style="margin-top:16px">'
-            + field("Outcome", "One principal", 200, caret=True)
-            + field("Principal", "Choose a principal", 260, ph=True, caret=True)
-            + field("Roles", "Choose roles", 300, ph=True, caret=True)
-            + '<span class="grow"></span><span class="btn c">Add match</span></div></div>')
-
-
-page("h-matches-a.html", "Option a: Sign-in matches, with the add form open", "Principals",
-     "<div>" + header("Sign-in matches") + matches_table() + "</div>" + add_match(), sub="Sign-in matches")
+def sources(*srcs):
+    return "".join(f'<div class="mono">{x}</div>' for x in srcs)
 
 
 def grants_table():
-    head = ('<thead><tr><th style="width:290px">Sources</th><th>Value as written</th>'
-            '<th style="width:230px">Roles given</th><th class="r" style="width:150px">Principals</th></tr></thead>')
+    head = ('<thead><tr><th style="width:220px">Key</th><th>Sources</th><th style="width:250px">Roles given</th>'
+            '<th style="width:170px">Principals</th><th style="width:130px">Last used</th>'
+            '<th style="width:190px">Status</th><th class="r" style="width:80px"></th></tr></thead>')
 
-    def logins(*names):
-        return "".join(cap(f"{n}@example.org") for n in names)
-
-    def gr(src, names, value, note, given, n, pnote=""):
-        return (f'<tr><td><span class="mono">{src}</span>{logins(*names)}</td>'
-                f'<td><span class="mono">{value}</span>{cap(note)}</td><td>{given}</td>'
-                f'<td class="r">{covered(n, pnote)}</td></tr>')
-    locked = lambda name: roles(role(name, locked=True))
+    def gr(key, srcs, chips, n, note, last, st="", cls="", builtin=False):
+        k = f'<div class="row" style="gap:6px"><span class="mono">{key}</span>{BI if builtin else ""}</div>'
+        return row([k, sources(*srcs), roles(*chips), holders(n, note), last, st, actions("Edit")], cls)
     R = [
-        gr("group:canopy-admins", ["rahul.verma", "tomas.wiremu"], '{"admin": true}', "legacy key",
-           locked("admin"), 2, "including 1 suspended"),
-        gr("group:project-managers", ["priya.nair"], '{"roles": ["pm"]}', "", locked("pm"), 1),
-        gr("group:oncall", ["aroha.ngata", "jonas.keller", "lena.okafor"], '{"roles": ["triage"]}', "",
-           locked("triage"), 3),
-        gr("group:harbour-ops", ["aroha.ngata"], '{"roles": ["maintenance-planner"]}', "",
-           locked("maintenance-planner"), 1),
-        gr("group:ops-desk", ["kiri.walker", "sam.oduya"], '{"roles": ["ops-desk"]}', "",
-           status("no such role", "warning") + cap("ops-desk"), 0),
+        gr("admin", ["group:canopy-admins"], [role("admin")], 2, "including 1 suspended", "1 hour ago", builtin=True),
+        gr("pm", ["priya.nair@example.org"], [role("pm")], 1, "", "3 hours ago", builtin=True),
+        gr("oncall", ["group:oncall"], [role("triage")], 3, "", "3 days ago"),
+        gr("harbour-maintenance", ["group:harbour-ops"], [role("maintenance-planner")], 1, "", "2 days ago"),
+        gr("incident-watch", ["autogroup:member"], [role("triage", struck=True)], 0, "", "20 Oct 2026",
+           status("off") + cap("by sofia.alvarez, 21 Oct 2026"), "off"),
     ]
-    return f"<table>{head}<tbody>{''.join(R)}</tbody></table>"
+    return f'<table class="top">{head}<tbody>{"".join(R)}</tbody></table>'
 
 
-page("h-matches-b.html", "Option b: Tailnet grants read from the policy", "Principals",
-     "<div>" + header("Tailnet grants", '<span class="btn o">Edit in Tailscale</span>')
-     + facts([("Policy read", "40 seconds ago"), ("Capability", f'<span class="mono">{CAPABILITY}</span>'),
-              ("Destination", f'<span class="mono">{DESTINATION}</span>')])
-     + '<div style="margin-top:16px">' + grants_table() + "</div></div>", sub="Tailnet grants")
+def unrecognised():
+    head = ('<thead><tr><th style="width:220px">Key</th><th>Sources</th>'
+            '<th class="r" style="width:140px"></th></tr></thead>')
+    body = row(['<span class="mono">ops-desk</span>', sources("group:ops-desk"),
+                '<span class="btn o s">Add grant</span>'])
+    body = body.replace('<td><span class="btn', '<td class="r"><span class="btn')
+    return "<div>" + header("Unrecognised keys") + f"<table>{head}<tbody>{body}</tbody></table></div>"
+
+
+def grants_page():
+    return ("<div>" + header("Tailnet grants", '<span class="btn o">Edit in Tailscale</span>',
+                             '<span class="btn c">Add grant</span>')
+            + facts([("Capability", f'<span class="mono">{CAPABILITY}</span>'),
+                     ("Destination", f'<span class="mono">{DESTINATION}</span>'),
+                     ("Policy read", "40 seconds ago")])
+            + '<div style="margin-top:16px">' + grants_table() + "</div></div>" + unrecognised())
+
+
+page("h-grants.html", "Tailnet grants, with one turned off and one unrecognised key", "Tailnet grants", grants_page())
+
+
+def grant_role_row(name, scope):
+    return ('<div class="rolerow">'
+            + field("Role", role(name), 280, caret=True) + field("Scope", scope, 220, caret=True)
+            + f'<span class="iconbtn" style="margin-top:2px">{svg("del")}</span></div>')
+
+
+GRANT_EDIT = (
+    '<div class="backdrop"><div class="dialog"><h2>Edit tailnet grant</h2><div class="content">'
+    + field("Key", "harbour-maintenance", mono=True, fw=True)
+    + grant_role_row("maintenance-planner", "Group harbour")
+    + '<div style="margin-top:12px"><span class="btn o s">Add role</span></div>'
+    '</div><div class="actions"><span class="btn oe">Turn off</span><span class="grow"></span>'
+    '<span class="btn">Cancel</span><span class="btn c">Save</span></div></div></div>'
+)
+
+page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tailnet grants", grants_page(), GRANT_EDIT)
 
 print("built", sorted(p.name for p in MOCKUPS.glob("h-*.html")))
