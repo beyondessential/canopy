@@ -1214,13 +1214,16 @@ pub fn analyse(
 		return Analysis::default();
 	};
 
+	// `held` is sorted by segment number, so each gap's neighbours are found
+	// by bisection rather than a walk of the listing per gap.
 	let landed_before = |n: u64| {
-		held.iter()
-			.rev()
-			.find(|(m, _, _)| *m < n)
-			.map(|(_, _, t)| *t)
+		let i = held.partition_point(|(m, _, _)| *m < n);
+		i.checked_sub(1).map(|i| held[i].2)
 	};
-	let landed_after = |n: u64| held.iter().find(|(m, _, _)| *m > n).map(|(_, _, t)| *t);
+	let landed_after = |n: u64| {
+		let i = held.partition_point(|(m, _, _)| *m <= n);
+		held.get(i).map(|(_, _, t)| *t)
+	};
 	let gaps: Vec<Gap> = archive
 		.gaps
 		.iter()
