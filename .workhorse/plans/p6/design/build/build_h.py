@@ -33,7 +33,6 @@ tr.held td{background:rgba(0,0,0,.02)}
 .chip.role .sc{font-family:"Roboto","Helvetica","Arial",sans-serif;color:rgba(0,0,0,.6);margin-left:6px}
 .chip.role.x{background:rgba(0,0,0,.04);color:rgba(0,0,0,.38)}
 .chip.role.x .nm,.chip.role.x .sc{text-decoration:line-through;color:inherit}
-.chip.bi{height:20px;font-size:.6875rem;padding:0 6px;background:transparent;border:1px solid rgba(0,0,0,.23);color:rgba(0,0,0,.6)}
 .matrix th,.matrix td{padding:0 8px;height:32px}
 .matrix th{height:40px}
 .matrix td.noun{white-space:nowrap}
@@ -122,9 +121,11 @@ ROLE_SCOPES = {
 def role(name, struck=False, locked=False):
     scope = ROLE_SCOPES.get(name, "")
     cls = "chip role" + (" x" if struck else "")
+    # A lock marks a role held through a tailnet grant: it is changed on the grant, not here.
     icon = svg("lock") if locked else ""
+    title = ' title="Held through a tailnet grant"' if locked else ""
     sc = f'<span class="sc">{scope}</span>' if scope else ""
-    return f'<span class="{cls}">{icon}<span class="nm">{name}</span>{sc}</span>'
+    return f'<span class="{cls}"{title}>{icon}<span class="nm">{name}</span>{sc}</span>'
 
 
 def roles(*chips):
@@ -184,11 +185,12 @@ def show(n):
     return f'<span class="btn o s">Show {n}</span>'
 
 
-def held_row(first, cells, n):
+def held_row(first, cells, n, state=""):
     """A count of principals held back as one row, ending in Show. Reads the
     same on every page that holds them back."""
     mid = "".join(f"<td>{c}</td>" for c in cells)
-    return f'<tr class="held"><td>{first}</td>{mid}<td class="r">{show(n)}</td></tr>'
+    end = f'{state}<div style="margin-top:4px">{show(n)}</div>' if state else show(n)
+    return f'<tr class="held"><td>{first}</td>{mid}<td class="r">{end}</td></tr>'
 
 
 def fleet_count(n, where):
@@ -447,23 +449,24 @@ page("h-suspend.html", "Principal incident-triage-bot: Suspend confirmation open
 # ---- h-roles -------------------------------------------------------------
 
 
-BI = '<span class="chip bi">built-in</span>'
+NEW_PEOPLE = "given to new people"
+NEW_MACHINES = "given to new machines"
 
 
 def roles_table():
     head = ('<thead><tr><th style="width:220px">Role</th><th style="width:230px">Members</th><th>Permissions</th>'
             '<th style="width:170px">Last matched</th><th class="r" style="width:210px">Status</th></tr></thead>')
 
-    def rr(name, members, perms, last, st="", cls="", builtin=False):
-        n = f'<div class="row" style="gap:6px"><a class="mono" href="#">{name}</a>{BI if builtin else ""}</div>'
+    def rr(name, members, perms, last, st="", cls=""):
+        n = f'<a class="mono" href="#">{name}</a>'
         return row([n, members, perms, last, st], cls)
     R = [
         rr("admin", "2 direct, 2 through tailnet grant admin" + cap("including 1 suspended"), "Everything",
-           "4 minutes ago" + cap("declare maintenance"), builtin=True),
+           "4 minutes ago" + cap("declare maintenance")),
         rr("pm", "1 direct, 1 through tailnet grant pm", "Edit project details, sign in to Tamanu",
-           "3 hours ago" + cap("edit project details"), builtin=True),
-        rr("everyone", f"{PEOPLE_TOTAL} by default" + cap("every person"), "Read everything outside Access",
-           "1 minute ago" + cap("read status"), builtin=True),
+           "3 hours ago" + cap("edit project details")),
+        rr("everyone", f"{PEOPLE_TOTAL} on arrival", "Read everything outside Access",
+           "1 minute ago" + cap("read status"), status(NEW_PEOPLE)),
         rr("releaser", "1 direct", "Read and publish versions and artifacts" + cap("bestool"),
            "2 hours ago" + cap("publish version 3.4.1")),
         rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas"
@@ -486,10 +489,10 @@ def roles_table():
     exc = ('<tr class="sect"><td colspan="5"><span class="row" style="gap:4px">'
            f'<span class="iconbtn" style="padding:0">{svg("more")}</span>Exceptions'
            '<span class="cap">2 one-member roles, the next ends 25 Nov 2026</span></span></td></tr>')
-    fleet = held_row(f'<div class="row" style="gap:6px"><a class="mono" href="#">fleet-machine</a>{BI}</div>',
-                     [f"{FLEET_TOTAL} by default" + cap(f"in {FLEET_GROUPS} groups"),
+    fleet = held_row('<a class="mono" href="#">fleet-machine</a>',
+                     [f"{FLEET_TOTAL} on arrival" + cap(f"in {FLEET_GROUPS} groups"),
                       "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
-                      "1 minute ago" + cap("report status")], FLEET_TOTAL)
+                      "1 minute ago" + cap("report status")], FLEET_TOTAL, status(NEW_MACHINES))
     return f"<table>{head}<tbody>{''.join(R)}{exc}{fleet}</tbody></table>"
 
 
@@ -569,6 +572,7 @@ def role_page():
             f'<span class="grow"></span>{QP}<span class="btn oe">Suspend role</span></div></div>')
     f = facts([("Members", "1 direct"), ("Last matched", "1 hour ago, consume replica, harbour"),
                ("Changed", "10 Nov 2026 by sofia.alvarez")])
+    f += '<div class="row" style="margin-top:16px">' + field("Given to new", "No one", 220, caret=True) + "</div>"
     members = ('<table><thead><tr><th style="width:260px">Principal</th><th>Held</th>'
                '<th style="width:150px">Since</th><th style="width:150px">Last matched</th>'
                '<th class="r" style="width:60px"></th></tr></thead><tbody>'
@@ -613,10 +617,10 @@ def query_permissions():
              roles(role("admin", struck=True, locked=True)), grant_held("admin"), '<span class="sec2">none</span>', never], "off"),
     ]
     people = held_row(people_count(PEOPLE_HELD),
-                      [roles(EVERYONE), "Default", '<span class="sec2">none</span>' + cap("everyone does not hold Consume")],
+                      [roles(EVERYONE), "On arrival", '<span class="sec2">none</span>' + cap("everyone does not hold Consume")],
                       PEOPLE_HELD)
     fleet = held_row(fleet_count(HARBOUR_FLEET, "harbour"),
-                     [roles(role("fleet-machine")), "Default",
+                     [roles(role("fleet-machine")), "On arrival",
                       '<span class="sec2">none</span>' + cap("fleet-machine does not hold Consume")], HARBOUR_FLEET)
     answer = f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
     return ("<div>" + header("Query permissions") + q + "</div><div>"
@@ -671,12 +675,12 @@ def grants_table():
             '<th style="width:170px">Principals</th><th style="width:130px">Last used</th>'
             '<th style="width:190px">Status</th><th class="r" style="width:80px"></th></tr></thead>')
 
-    def gr(key, srcs, chips, n, note, last, st="", cls="", builtin=False):
-        k = f'<div class="row" style="gap:6px"><span class="mono">{key}</span>{BI if builtin else ""}</div>'
+    def gr(key, srcs, chips, n, note, last, st="", cls=""):
+        k = f'<span class="mono">{key}</span>'
         return row([k, sources(*srcs), roles(*chips), holders(n, note), last, st, actions("Edit")], cls)
     R = [
-        gr("admin", ["group:canopy-admins"], [role("admin")], 2, "including 1 suspended", "1 hour ago", builtin=True),
-        gr("pm", ["priya.nair@example.org"], [role("pm")], 1, "", "3 hours ago", builtin=True),
+        gr("admin", ["group:canopy-admins"], [role("admin")], 2, "including 1 suspended", "1 hour ago"),
+        gr("pm", ["priya.nair@example.org"], [role("pm")], 1, "", "3 hours ago"),
         gr("oncall", ["group:oncall"], [role("triage")], 3, "", "3 days ago"),
         gr("harbour-maintenance", ["group:harbour-ops"], [role("maintenance-planner")], 1, "", "2 days ago"),
         gr("incident-watch", ["autogroup:member"], [role("triage", struck=True)], 0, "", "20 Oct 2026",
