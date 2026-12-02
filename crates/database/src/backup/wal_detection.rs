@@ -53,23 +53,25 @@ fn instance(archive: &WalArchive, degraded: bool, detail: serde_json::Value) -> 
 	}
 }
 
-/// Whether the inspection taken since the cluster archived the segment it last
-/// reported finds that segment missing. No verdict comes from an inspection
+/// Whether the inspection taken since the cluster reported the segment it last
+/// archived finds that segment missing. No verdict comes from an inspection
 /// older than the report it would contradict.
-// spec: BKJ#detection
+///
+/// The report is what the verdict is measured against, not the moment the
+/// cluster archived the segment: an upload that was retried lands between the
+/// two, so an inspection in that window is listing an archive the report has
+/// not caught up with and contradicts nothing.
+// spec: BKJ#wal-archive-signals
 fn reported_segment_missing(
 	view: &ArchiveView,
 	spans: &[crate::backup::wal::WalArchiveSpan],
 ) -> bool {
 	let a = &view.archive;
-	let (Some(inspected), Some(archived_at), Some(segment)) = (
-		a.inspected_at,
-		a.last_archived_at,
-		a.segment(&a.last_archived_segment),
-	) else {
+	let (Some(inspected), Some(segment)) = (a.inspected_at, a.segment(&a.last_archived_segment))
+	else {
 		return false;
 	};
-	if inspected <= archived_at {
+	if inspected <= a.last_reported_at {
 		return false;
 	}
 	let size = a.size();

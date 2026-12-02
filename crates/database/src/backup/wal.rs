@@ -1275,7 +1275,12 @@ pub fn analyse(
 					to: last.uploaded,
 				});
 			}
+			// Replay that stopped on another timeline covers nothing of the
+			// latest one, however far its segment numbers run: a timeline an
+			// orphaned restore left behind numbers past the latest timeline's
+			// end without ever reaching it.
 			covered |= reach.gaps.is_empty()
+				&& last.segment.timeline == target
 				&& end.is_some_and(|end| {
 					base.size
 						.segment_number(last.segment)
@@ -1742,6 +1747,23 @@ mod tests {
 		assert_eq!(a.uncovered_gap, None);
 		assert_eq!(a.ranges.len(), 2);
 		assert_eq!(a.ranges[1].to, hour(20));
+	}
+
+	/// A base backup on a timeline that replay cannot leave covers nothing of
+	/// the latest timeline, however far its own timeline's segments run.
+	// spec: BKJ#wal-archive-inspection
+	#[test]
+	fn a_base_backup_on_another_timeline_covers_nothing() {
+		// Timeline 1 runs well past timeline 2's end, and without timeline 2's
+		// history file replay cannot cross to it.
+		let listing = [run(1, 1, 20), run(2, 5, 6), run(2, 8, 9)].concat();
+		let a = analysed(&listing, None, &[base(1, 2, hour(2))]);
+		assert_eq!(a.gaps.len(), 1, "the gap on the latest timeline");
+		assert_eq!(
+			a.uncovered_gap.as_ref().map(|g| g.first_missing.clone()),
+			Some(name(2, 7)),
+			"a base backup stranded on timeline 1 does not cover timeline 2"
+		);
 	}
 
 	// spec: BKJ#inspection

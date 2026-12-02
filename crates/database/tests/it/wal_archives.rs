@@ -456,6 +456,59 @@ async fn inspection_raises_gaps_and_missing_segments() {
 	.await;
 }
 
+/// An inspection older than the report it would contradict reaches no
+/// reconcile verdict: an upload retried after the cluster archived the segment
+/// lands between the two, so the archive the inspection listed is not the one
+/// the report describes.
+// spec: BKJ#wal-archive-signals
+#[tokio::test(flavor = "multi_thread")]
+async fn an_inspection_before_the_report_raises_no_reconcile() {
+	TestDb::run(|mut conn, _url| async move {
+		let group = insert_group(&mut conn).await;
+		let machine = insert_machine(&mut conn, group).await;
+		let now = now();
+		let mut report = cluster(
+			ArchiveState::Archiving,
+			"00000001000000000000000A",
+			Some("000000010000000000000009"),
+		);
+		// Archived three hours ago, reported now: the inspection in between
+		// lists an archive the report has not caught up with.
+		report.last_archived_at = Some(hours_ago(now, 3));
+		observe(&mut conn, machine, group, report, hours_ago(now, 1)).await;
+		let id = archive(&mut conn, machine).await.id;
+
+		let without_the_segment = Inventory {
+			spans: vec![span(
+				id,
+				"000000010000000000000001",
+				"000000010000000000000008",
+				hours_ago(now, 2),
+			)],
+			..Default::default()
+		};
+		WalArchiveSpan::record(&mut conn, id, &without_the_segment, hours_ago(now, 2))
+			.await
+			.unwrap();
+		// Inspected an hour before the push that reported the segment.
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert!(
+			issue(&mut conn, machine, refs::WAL_RECONCILE)
+				.await
+				.is_none(),
+			"no verdict from an inspection older than the report"
+		);
+
+		// The same inventory, inspected after the report, does contradict it.
+		WalArchiveSpan::record(&mut conn, id, &without_the_segment, now)
+			.await
+			.unwrap();
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_raised(issue(&mut conn, machine, refs::WAL_RECONCILE).await);
+	})
+	.await;
+}
+
 /// A cluster switched on that has reported itself not ready for over a day is
 /// raised as pending, and cleared once it is ready.
 // spec: BKJ#detection
