@@ -2,10 +2,6 @@
 
 Canopy's three fixed access levels, five compiled-in device roles and two fleet query token grants are replaced by one model. A **principal** holds **credentials** of any kind and **roles**, directly or through **tailnet grants** and **machine grants**, and a role is a global set of Read and Write on a catalogue of nouns. The specs are under `.workhorse/specs/private-server/access/` (ACC, ACCROL, ACCGRT), with the dependent specs edited to name permissions. The mockups are in `.workhorse/design/mockups/p6/h-*.html`.
 
-## Open
-
-- **Identity grants and DNS/TLS application grants.** Both are held per subject today: an identity grant names a machine or one application, and `may_manage_dns` / `may_manage_tls` are per application. Folding them into roles (the mockups' `sso-grafana` and `dns-and-tls`) lets a machine's principal act for every application on it, which the identity provider spec rules out ("no workload on a machine stands in for another"). Until this is settled, IDP's grants section, DOM's grants, and the endpoints of IDT, DNS (`/names/register`, `/names/entitlements`), ADR and CRT still name the `machine` and `admin` roles, and the catalogue's "Identity tokens for a relying party" nouns are provisional.
-
 ## Today's authentication, for reference
 
 - **Device key.** An mTLS client certificate the ingress forwards in a header (`mtls` or `xfcc`, chosen by `CANOPY_DEVICE_AUTH_CERT_HEADER`), matched to `device_keys.key_data` where active; a tailnet node id, on the private server's `/public` mount only, matched to `devices.tailscale_node_id`, with one optional tag gate from `TAILSCALE_REQUIRED_TAG`; and QUIC mTLS for the cluster relay. The extractor is in `crates/commons-servers/src/device_auth/mod.rs`, and every authenticated request writes `device_connections`.
@@ -34,6 +30,10 @@ Tailnet grants and machine grants share one `grants` table with an `origin` colu
 - The debug-build shortcut keeps acting as a fixed principal holding `admin`, so existing tests stay admin for free; `CANOPY_TRUST_TAILSCALE_HEADERS=1` keeps exercising the real path.
 - Audit actors become a principal reference. `audit_entries` keeps its stored actor kinds for history; new entries name the principal and, for a tag match, the node.
 
+### Per-subject grants stay
+
+Identity grants (machine or application to relying party) and the per-application DNS and TLS grants stay as they are. Roles gate the endpoints (Write on identity tokens, DNS names, TLS certificates, all in `fleet-machine`); the grant decides which subject a request may act for. Folding them into roles would let a machine's principal act for every application on it, which IDP rules out.
+
 ### Upgrade mapping
 
 The migration gives every existing identity the access it had:
@@ -46,10 +46,9 @@ The migration gives every existing identity the access it had:
 ## Build
 
 - [ ] Point the ADM code citations at their new homes (ACC, ACCROL, ACCGRT), so `just check-specs` passes again.
-- [ ] Settle the open question, then finish IDP, IDT, DOM, DNS, ADR and CRT and the catalogue's identity-token nouns.
 - [ ] Schema: principals (kind, name, bound machine), credentials (kind, the kind's fields, revoked), roles and role permissions, holdings (direct, with end date and reason), grants (as noted above), suspensions on principals, roles and grants, last-matched times.
 - [ ] Migration per the upgrade mapping, with tests seeding each old shape and checking the access after.
-- [ ] Permission catalogue as a Rust enum of nouns with the verbs each accepts, plus one noun per relying party.
+- [ ] Permission catalogue as a Rust enum of nouns with the verbs each accepts.
 - [ ] Request resolution: credential to principal on each path (mTLS key, tailnet node, tailnet tag, tailnet login, GitHub Actions claim, bearer token), refusal on no match, two matches (naming both) and suspension; effective permissions.
 - [ ] GitHub Actions claim verification: GitHub's JWKS, issuer, configured audience, expiry, `repository`, `workflow_ref` path and `environment`.
 - [ ] Per-route permission declarations replacing the Tailscale and device-role extractors, with a test that every route declares one.

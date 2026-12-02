@@ -55,8 +55,8 @@ The catalogue MUST hold these nouns, in these sections:
 | Fleet | Kubernetes clusters | Read, Write | reading Kubernetes clusters | registering Kubernetes clusters, re-issuing their relays' credentials, and setting how long one may go unheard | [K8S](../../monitoring/kubernetes.md) |
 | Fleet | Cluster relay connection | Write | | connecting as a Kubernetes cluster relay | [K8S](../../monitoring/kubernetes.md#kubernetes-cluster-relay-connection) |
 | Names and certificates | Domains | Read, Write | reading domain claims and zones | claiming and releasing domains | [DOM](../../servers/domains.md) |
-| Names and certificates | DNS names | Read, Write | reading DNS names, denials and pauses | declaring, releasing and denying DNS names, pausing applications, and registering and reading the DNS names of the calling machine's applications | [DNS](../../public-server/dns-names.md), [ADR](../../public-server/addresses.md) |
-| Names and certificates | TLS certificates | Read, Write | reading certificates | choosing certificate profiles, revoking certificates, and requesting certificates for the calling machine's applications | [CRT](../../public-server/certificates.md) |
+| Names and certificates | DNS names | Read, Write | reading DNS names, denials and pauses | declaring, releasing and denying DNS names, pausing applications, giving and revoking applications' grants to manage their DNS names, and registering and reading DNS names as those grants allow | [DNS](../../public-server/dns-names.md), [ADR](../../public-server/addresses.md), [DOM](../../servers/domains.md#permission-for-an-application-to-manage-its-own-dns-names) |
+| Names and certificates | TLS certificates | Read, Write | reading certificates | choosing certificate profiles, revoking certificates, and requesting certificates as an application's grants allow | [CRT](../../public-server/certificates.md) |
 | Backups and restores | Backups | Read, Write | reading backup configurations and backups | changing backup configurations, layers and capabilities, queueing and cancelling one-off backups and maintenance runs, and opening and closing restore windows | [BKO](../backup.md), [BKJ](../../jobs/backup.md) |
 | Backups and restores | Backup runs | Write | | obtaining backup credentials for, and reporting the backups of, the calling machine | [BAK](../../public-server/backup.md) |
 | Backups and restores | Restore replicas | Read, Write | reading declarations, replicas and their outcomes | creating, editing, enabling, disabling and deleting declarations, and asking for tests | [RST](../../public-server/restore-replicas.md) |
@@ -75,13 +75,12 @@ The catalogue MUST hold these nouns, in these sections:
 | Access | Principals | Read, Write | reading principals, their credentials and holdings | creating, deleting and suspending principals, adding, editing and revoking credentials, and giving and ending direct holdings | [ACC](overview.md) |
 | Access | Roles | Read, Write | reading roles | creating, editing, suspending and deleting roles | this spec |
 | Access | Grants | Read, Write | reading tailnet grants and machine grants | creating, editing, suspending and deleting grants | [ACCGRT](grants.md) |
-| Access | Relying parties | Read, Write | reading relying parties | registering, editing and removing relying parties | [IDP](../identity-provider.md) |
-| Access | Identity tokens for a relying party | Write | | requesting an identity token for that relying party | [IDT](../../public-server/identity-tokens.md) |
+| Access | Relying parties | Read, Write | reading relying parties and identity grants | registering, editing and removing relying parties, and granting and revoking identity grants | [IDP](../identity-provider.md) |
+| Access | Identity tokens | Write | | requesting an identity token, as the subject's identity grants allow | [IDT](../../public-server/identity-tokens.md) |
 | Access | Audit log | Read | reading the audit log | | [AUD](../../platform/audit-log.md) |
 | Access | Canopy settings | Read, Write | reading Canopy's own settings | changing any setting of Canopy's no other noun covers | |
 
-Canopy MUST hold one noun Identity tokens for a relying party for each registered relying party, named by the relying party, from its registration until its removal.
-Removing a relying party MUST remove its noun from every role.
+A permission admits a principal to an action, and the per-subject grants of [DOM](../../servers/domains.md#permission-for-an-application-to-manage-its-own-dns-names) and [IDP](../identity-provider.md#grants) decide which application or machine it acts for.
 
 ## Roles
 
@@ -119,7 +118,7 @@ A Canopy instance MUST start with these roles:
 | `admin` | every verb on every noun |
 | `pm` | Write on projects and on Tamanu sign-in tokens |
 | `everyone` | Read on every noun accepting Read, other than secret Ansible values, reporting schemas, principals, roles, grants, relying parties and the audit log |
-| `fleet-machine` | Read on machines, and Write on status reports, backup runs and vulnerability reports |
+| `fleet-machine` | Read on machines, and Write on status reports, backup runs, vulnerability reports, DNS names, TLS certificates and identity tokens |
 | `releaser` | Write on versions and on artifacts |
 | `restore-consumer` | Read on backups and restore replicas, and Write on restore replica work and restore-health reports |
 | `relay` | Write on cluster relay connection |

@@ -59,7 +59,7 @@ The certificates of a released DNS name are renewed as [CRT](certificates.md#ren
 
 ## Identity and authorisation
 
-Canopy MUST authenticate a request about a DNS name as a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST authenticate a request about a DNS name as a [device](../private-server/device-trust.md#device) holding Write on DNS names (see [ACCROL](../private-server/access/roles.md#the-catalogue)), as [DTR](../private-server/device-trust.md#authentication) defines.
 Canopy MUST resolve the application a request concerns from the DNS name it asks about and from the application type it names, and MUST NOT resolve it from the calling device.
 
 Canopy MUST check a request in this order, and MUST refuse it at the first check it fails:
@@ -151,7 +151,7 @@ Canopy MUST NOT end a denial on anything the machine does or stops doing.
 
 ## Entitlements
 
-Canopy MUST serve `GET /names/entitlements` to a device at the `machine` role or the `admin` role, authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST serve `GET /names/entitlements` to a device holding Write on DNS names (see [ACCROL](../private-server/access/roles.md#the-catalogue)), authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
 Canopy MUST answer for every live application on the machine the calling device belongs to.
 
 The response is a JSON object:

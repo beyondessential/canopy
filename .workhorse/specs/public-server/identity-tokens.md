@@ -23,7 +23,7 @@ A token Canopy signs and issues to a machine, naming the machine or one of its a
 
 ## Requesting
 
-Canopy MUST serve `POST /identity-tokens` to a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST serve `POST /identity-tokens` to a [device](../private-server/device-trust.md#device) holding Write on identity tokens (see [ACCROL](../private-server/access/roles.md#the-catalogue)), authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
 
 The request is a JSON object:
 

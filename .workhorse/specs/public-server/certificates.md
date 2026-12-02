@@ -34,7 +34,7 @@ Canopy MUST accept a certificate request for a DNS name whatever addresses the a
 
 ## Requesting
 
-Canopy MUST serve `POST /certificates/request` to a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, authenticated, checked and refused as [DNS](dns-names.md#identity-and-authorisation) defines for the certificates kind.
+Canopy MUST serve `POST /certificates/request` to a [device](../private-server/device-trust.md#device) holding Write on TLS certificates (see [ACCROL](../private-server/access/roles.md#the-catalogue)), authenticated, checked and refused as [DNS](dns-names.md#identity-and-authorisation) defines for the certificates kind.
 
 The request is a JSON object:
 
