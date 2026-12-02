@@ -643,16 +643,6 @@ impl WalArchive {
 			.map_err(AppError::from)
 	}
 
-	pub async fn list_all(db: &mut AsyncPgConnection) -> Result<Vec<Self>> {
-		use crate::schema::wal_archives::dsl;
-		dsl::wal_archives
-			.order((dsl::group_id, dsl::machine_id, dsl::system_identifier))
-			.select(Self::as_select())
-			.load(db)
-			.await
-			.map_err(AppError::from)
-	}
-
 	/// Every archive a machine still reports. An archive that stopped being
 	/// reported is kept as long as anything it holds is retained, which is up
 	/// to the group's whole retention, so a sweep over the fleet reads only
@@ -663,6 +653,18 @@ impl WalArchive {
 			.filter(dsl::current)
 			.order((dsl::group_id, dsl::machine_id, dsl::system_identifier))
 			.select(Self::as_select())
+			.load(db)
+			.await
+			.map_err(AppError::from)
+	}
+
+	/// The base backup type of every archive ever reported, current or not, so
+	/// a type whose archives have all stopped being reported still counts.
+	pub async fn base_types(db: &mut AsyncPgConnection) -> Result<Vec<BackupType>> {
+		use crate::schema::wal_archives::dsl;
+		dsl::wal_archives
+			.select(dsl::base_type)
+			.distinct()
 			.load(db)
 			.await
 			.map_err(AppError::from)

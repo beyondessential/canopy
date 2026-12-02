@@ -447,12 +447,7 @@ pub async fn schedules(
 				.into_iter()
 				.map(|s| s.r#type)
 				.collect();
-			t.extend(
-				WalArchive::list_all(&mut conn)
-					.await?
-					.into_iter()
-					.map(|a| a.base_type),
-			);
+			t.extend(WalArchive::base_types(&mut conn).await?);
 			t
 		}
 	};
