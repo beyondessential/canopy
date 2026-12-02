@@ -742,27 +742,29 @@ page("h-grant-edit.html", "Tailnet grants: harbour-maintenance edit open", "Tail
 # ---- h-self-confirm ------------------------------------------------------
 
 # rahul.verma holds `everyone` directly and `admin` only through the grant `admin`.
-# What he loses is `admin` minus `everyone`: every write, and all of Access.
+# What they lose is `admin` minus `everyone`: every write, and all of Access.
 SELF_LOSS = [
-    "Read and manage roles and principals, read the audit log, request identity tokens",
-    "Write and manage groups, write projects, sign in to Tamanu",
-    "Write and manage machines and applications",
-    "Report status, write maintenance windows and Ansible variables, connect cluster relay",
-    "Manage DNS names and TLS certificates",
-    "Write and report backups, consume and report restore replicas",
-    "Publish versions and artifacts",
-    "Write and triage incidents, write and report vulnerabilities, write notes",
+    "Access: roles, principals, the audit log and identity tokens",
+    "Groups, projects and Tamanu sign-in",
+    "Machines and applications",
+    "Status, maintenance windows, Ansible variables and the cluster relay",
+    "DNS names and TLS certificates",
+    "Backups and restore replicas",
+    "Versions and artifacts",
+    "Incidents, vulnerabilities and notes",
 ]
 
 SELF_CONFIRM = (
-    '<div class="backdrop" style="background:rgba(0,0,0,.3)"><div class="dialog"><h2>Lose these permissions?</h2>'
-    '<div class="content"><p class="d-text">Saving takes these away from you:</p>'
+    '<div class="backdrop"><div class="dialog"><h2>Lose admin?</h2>'
+    '<div class="content"><p class="d-text">Removing <b class="mono">admin</b> from grant <b class="mono">admin</b> '
+    'leaves you with what <span class="mono">everyone</span> gives. You lose write and manage on:</p>'
     '<ul>' + "".join(f"<li>{x}</li>" for x in SELF_LOSS) + '</ul>'
-    '</div><div class="actions"><span class="btn">Cancel</span>'
-    '<span class="btn c" style="background:#d32f2f">Save and lose access</span></div></div></div>'
+    '<p class="cap" style="margin-top:12px">tomas.wiremu also holds admin through this grant and loses it too.</p>'
+    '</div><div class="actions"><span class="btn">Back</span>'
+    '<span class="btn ce">Save and lose access</span></div></div></div>'
 )
 
 page("h-self-confirm.html", "Tailnet grants: rahul.verma removes admin from grant admin, confirmation open",
-     "Tailnet grants", grants_page(), grant_edit("admin", "") + SELF_CONFIRM)
+     "Tailnet grants", grants_page(), SELF_CONFIRM)
 
 print("built", sorted(p.name for p in MOCKUPS.glob("h-*.html")))
