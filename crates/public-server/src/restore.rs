@@ -56,10 +56,10 @@ use crate::{
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: capabilities))
-		.routes(routes!(public, silent: worklist))
-		.routes(routes!(public, audit(RestoreCredentialsIssued): credentials))
-		.routes(routes!(public, silent: verification))
+		.routes(routes!(public, silent, needs(RestoreReplicaWork: Write, unbound): capabilities))
+		.routes(routes!(public, silent, needs(RestoreReplicaWork: Write, unbound): worklist))
+		.routes(routes!(public, audit(RestoreCredentialsIssued), needs(RestoreReplicaWork: Write, unbound): credentials))
+		.routes(routes!(public, silent, needs(RestoreHealthReports: Write, unbound): verification))
 }
 
 // ---------------------------------------------------------------------------

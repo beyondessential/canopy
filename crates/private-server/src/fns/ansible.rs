@@ -65,16 +65,16 @@ pub(super) const ANSIBLE_HOST: &str = "ansible_host";
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(
-			routes!(read_only, audit(AnsibleRead, AnsibleRunStarted, MaintenanceDeclared): for_group),
+			routes!(read_only, audit(AnsibleRead, AnsibleRunStarted, MaintenanceDeclared), needs(AnsibleRuns: Write): for_group),
 		)
-		.routes(routes!(write, audit(AnsibleLeaseTaken, AnsibleLeaseTakenOver): take_lease))
-		.routes(routes!(write, audit(AnsibleLeaseExtended): extend_lease))
-		.routes(routes!(write, audit(AnsibleLeaseReleased): release_lease))
-		.routes(routes!(read_only, silent: run_state))
-		.routes(routes!(read_only, silent: runs::run_options))
-		.routes(routes!(read_only, silent: runs::limit_preview))
-		.routes(routes!(read_only, silent: import::import_preview))
-		.routes(routes!(write, audit(AnsibleInventoryImported, NotesChanged): import::import_apply))
+		.routes(routes!(write, audit(AnsibleLeaseTaken, AnsibleLeaseTakenOver), needs(AnsibleRuns: Write): take_lease))
+		.routes(routes!(write, audit(AnsibleLeaseExtended), needs(AnsibleRuns: Write): extend_lease))
+		.routes(routes!(write, audit(AnsibleLeaseReleased), needs(AnsibleRuns: Write): release_lease))
+		.routes(routes!(read_only, silent, needs(AnsibleRuns: Read): run_state))
+		.routes(routes!(read_only, silent, needs(AnsibleRuns: Read): runs::run_options))
+		.routes(routes!(read_only, silent, needs(AnsibleRuns: Read): runs::limit_preview))
+		.routes(routes!(read_only, silent, needs(AnsibleVariables: Read): import::import_preview))
+		.routes(routes!(write, audit(AnsibleInventoryImported, NotesChanged), needs(AnsibleVariables: Write): import::import_apply))
 }
 
 /// Which environment to act on: exactly one of the group's identifier or its

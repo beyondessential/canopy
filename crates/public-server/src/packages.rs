@@ -24,7 +24,7 @@ use utoipa::ToSchema;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, audit_optional(MachinePackagesReported): report))
+	OpenApiRouter::new().routes(routes!(public, audit_optional(MachinePackagesReported), needs(VulnerabilityReports: Write, bound): report))
 }
 
 /// One installed package, by its source package.

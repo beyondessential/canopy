@@ -535,15 +535,15 @@ fn server_to_info_with_group(
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list_some))
-		.routes(routes!(read_only, silent: list_archived))
-		.routes(routes!(read_only, silent: get_name))
-		.routes(routes!(read_only, silent: get_info))
-		.routes(routes!(read_only, silent: get_detail))
-		.routes(routes!(write, audit_optional(NotesChanged): update))
-		.routes(routes!(read_only, silent: notes_history))
-		.routes(routes!(write, silent: delete))
-		.routes(routes!(write, silent: restore))
+		.routes(routes!(read_only, silent, needs(Applications: Read): list_some))
+		.routes(routes!(read_only, silent, needs(Applications: Read): list_archived))
+		.routes(routes!(read_only, silent, needs(Applications: Read): get_name))
+		.routes(routes!(read_only, silent, needs(Applications: Read): get_info))
+		.routes(routes!(read_only, silent, needs(Applications: Read): get_detail))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Applications: Write): update))
+		.routes(routes!(read_only, silent, needs(Applications: Read): notes_history))
+		.routes(routes!(write, silent, needs(Applications: Write): delete))
+		.routes(routes!(write, silent, needs(Applications: Write): restore))
 }
 
 /// Filter and pagination parameters for listing applications.

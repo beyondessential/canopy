@@ -88,7 +88,7 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
 
 ### Permission declarations
 
-- [ ] `vendor/canopy-utoipa-axum`: the mandatory `needs(…)` clause in `routes!` (including `open`, `bound`, `unbound`), recorded as `x-canopy-permission`; macro tests for the accepted and refused forms.
+- [x] `vendor/canopy-utoipa-axum`: the mandatory `needs(…)` clause in `routes!` (including `open`, `bound`, `unbound`), recorded as `x-canopy-permission`; macro tests for the accepted and refused forms.
 - [ ] `commons_servers::access::AccessMap::from_openapi` and the enforcing layer, mounted on the private server, the private server's `/public` mount and the public server; the `Caller` extractor.
 - [ ] Test that every route in both OpenAPI documents carries a permission extension naming a catalogue noun and a verb it accepts.
 - [ ] `audit::Actor::Principal { id, name, kind, node, application }` for new entries; the stored `Operator`, `Device` and `Token` actors stay readable for history. Device handlers' `audit.acting_as(device_actor(…))` takes the principal.

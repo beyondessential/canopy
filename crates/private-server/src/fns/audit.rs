@@ -19,8 +19,8 @@ const PAGE: i64 = 50;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: filters))
+		.routes(routes!(read_only, silent, needs(AuditLog: Read): list))
+		.routes(routes!(read_only, silent, needs(AuditLog: Read): filters))
 }
 
 /// Which entries to list. Everything is optional; the log page reads the last

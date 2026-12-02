@@ -351,17 +351,17 @@ pub(crate) async fn enrich_issue(
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: list_for_device))
-		.routes(routes!(read_only, silent: list_for_server))
-		.routes(routes!(write, silent: submit_manual_event))
-		.routes(routes!(write, silent: resolve))
-		.routes(routes!(write, silent: unresolve))
-		.routes(routes!(write, silent: snooze))
-		.routes(routes!(write, silent: unsnooze))
-		.routes(routes!(write, audit(IssueNoteAdded): add_note))
-		.routes(routes!(read_only, silent: list_notes))
-		.routes(routes!(write, audit(NoteDeleted): delete_note))
+		.routes(routes!(read_only, silent, needs(Status: Read): list))
+		.routes(routes!(read_only, silent, needs(Status: Read): list_for_device))
+		.routes(routes!(read_only, silent, needs(Status: Read): list_for_server))
+		.routes(routes!(write, silent, needs(Checks: Write): submit_manual_event))
+		.routes(routes!(write, silent, needs(Checks: Write): resolve))
+		.routes(routes!(write, silent, needs(Checks: Write): unresolve))
+		.routes(routes!(write, silent, needs(Checks: Write): snooze))
+		.routes(routes!(write, silent, needs(Checks: Write): unsnooze))
+		.routes(routes!(write, audit(IssueNoteAdded), needs(Notes: Write): add_note))
+		.routes(routes!(read_only, silent, needs(Notes: Read): list_notes))
+		.routes(routes!(write, audit(NoteDeleted), needs(Notes: Write): delete_note))
 }
 
 fn filter_from(active_only: Option<bool>) -> IssueFilter {

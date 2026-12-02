@@ -20,9 +20,11 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(danger(issues), silent: mint))
-		.routes(routes!(danger(irreversible, invalidates), silent: revoke))
+		.routes(routes!(read_only, silent, needs(Principals: Read): list))
+		.routes(routes!(danger(issues), silent, needs(Principals: Write): mint))
+		.routes(
+			routes!(danger(irreversible, invalidates), silent, needs(Principals: Write): revoke),
+		)
 }
 
 /// Metadata about an MCP access token. Never includes the secret value

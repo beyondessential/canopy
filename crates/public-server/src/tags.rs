@@ -11,7 +11,7 @@ use database::{
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: get_self))
+	OpenApiRouter::new().routes(routes!(public, silent, needs(Machines: Read, bound): get_self))
 }
 
 /// Get the tags for the calling device's own machine.

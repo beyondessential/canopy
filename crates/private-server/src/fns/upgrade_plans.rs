@@ -27,13 +27,13 @@ const HISTORY_LIMIT: i64 = 100;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: fleet))
-		.routes(routes!(read_only, silent: history))
-		.routes(routes!(read_only, silent: targets))
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(write, audit(UpgradePlanRecorded): record))
-		.routes(routes!(write, audit(UpgradePlanAmended): amend))
-		.routes(routes!(write, audit(UpgradePlanWithdrawn): withdraw))
+		.routes(routes!(read_only, silent, needs(UpgradePlans: Read): fleet))
+		.routes(routes!(read_only, silent, needs(UpgradePlans: Read): history))
+		.routes(routes!(read_only, silent, needs(UpgradePlans: Read): targets))
+		.routes(routes!(read_only, silent, needs(UpgradePlans: Read): for_group))
+		.routes(routes!(write, audit(UpgradePlanRecorded), needs(UpgradePlans: Write): record))
+		.routes(routes!(write, audit(UpgradePlanAmended), needs(UpgradePlans: Write): amend))
+		.routes(routes!(write, audit(UpgradePlanWithdrawn), needs(UpgradePlans: Write): withdraw))
 }
 
 /// The hours a plan says its work runs, resolved to instants.

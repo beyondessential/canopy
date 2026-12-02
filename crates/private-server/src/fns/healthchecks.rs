@@ -26,16 +26,16 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: sources))
-		.routes(routes!(write, silent: set_source_reachability))
-		.routes(routes!(danger(unprotects), silent: set_source_ingest))
-		.routes(routes!(write, silent: update))
-		.routes(routes!(danger(unprotects), silent: decommission))
-		.routes(routes!(write, silent: update_rules))
-		.routes(routes!(write, silent: update_documentation))
-		.routes(routes!(read_only, silent: sample))
-		.routes(routes!(read_only, silent: tag_keys))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list))
+		.routes(routes!(read_only, silent, needs(Checks: Read): sources))
+		.routes(routes!(write, silent, needs(Checks: Write): set_source_reachability))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): set_source_ingest))
+		.routes(routes!(write, silent, needs(Checks: Write): update))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): decommission))
+		.routes(routes!(write, silent, needs(Checks: Write): update_rules))
+		.routes(routes!(write, silent, needs(Checks: Write): update_documentation))
+		.routes(routes!(read_only, silent, needs(Checks: Read): sample))
+		.routes(routes!(read_only, silent, needs(Checks: Read): tag_keys))
 }
 
 /// One (source, check)'s policy: the ceiling capping its effective

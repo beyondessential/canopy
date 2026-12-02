@@ -197,23 +197,25 @@ async fn unchanged_but_records(audit: Audit) -> Result<Json<()>> {
 
 fn app(db: Db, actor: ActorSource) -> TestServer {
 	let (router, spec) = OpenApiRouter::new()
-		.routes(routes!(write, silent: silent))
-		.routes(routes!(write, audit(MaintenanceLifted): records))
-		.routes(routes!(write, audit(MaintenanceLifted): bulk))
-		.routes(routes!(write, audit(MaintenanceLifted): forgets))
-		.routes(routes!(write, audit(MaintenanceLifted): undeclared))
-		.routes(routes!(write, audit(MaintenanceLifted): errors))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_then_errors))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_undeclared))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_then_done))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_then_failed))
-		.routes(routes!(write, audit(MaintenanceLifted): read))
-		.routes(routes!(write, audit(MaintenanceLifted): read_errors))
-		.routes(routes!(write, audit(MaintenanceLifted): device))
-		.routes(routes!(write, audit(MaintenanceLifted): unchanged))
-		.routes(routes!(write, audit(MaintenanceLifted): unchanged_but_records))
-		.routes(routes!(write, audit_optional(MaintenanceDeclared): optional_none))
-		.routes(routes!(write, audit_optional(MaintenanceDeclared): optional_undeclared))
+		.routes(routes!(write, silent, needs(open): silent))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): records))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): bulk))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): forgets))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): undeclared))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): errors))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_then_errors))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_undeclared))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_then_done))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_then_failed))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): read))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): read_errors))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): device))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): unchanged))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): unchanged_but_records))
+		.routes(routes!(write, audit_optional(MaintenanceDeclared), needs(open): optional_none))
+		.routes(
+			routes!(write, audit_optional(MaintenanceDeclared), needs(open): optional_undeclared),
+		)
 		.split_for_parts();
 	let state = AuditState {
 		db,

@@ -39,7 +39,9 @@ const RATE_LIMIT: u32 = 60;
 const RATE_WINDOW: Duration = Duration::from_secs(60);
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, audit(IdentityTokenIssued): issue))
+	OpenApiRouter::new().routes(
+		routes!(public, audit(IdentityTokenIssued), needs(IdentityTokens: Write, bound): issue),
+	)
 }
 
 /// What a machine asks for.

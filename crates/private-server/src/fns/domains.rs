@@ -22,11 +22,11 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: zones))
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(read_only, silent: grant_availability))
-		.routes(routes!(write, silent: claim))
-		.routes(routes!(danger(unprotects), silent: release))
+		.routes(routes!(read_only, silent, needs(Domains: Read): zones))
+		.routes(routes!(read_only, silent, needs(Domains: Read): for_group))
+		.routes(routes!(read_only, silent, needs(Domains: Read): grant_availability))
+		.routes(routes!(write, silent, needs(Domains: Write): claim))
+		.routes(routes!(danger(unprotects), silent, needs(Domains: Write): release))
 }
 
 /// A DNS zone Canopy can write records in.

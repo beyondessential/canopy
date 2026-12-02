@@ -13,8 +13,8 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(write, silent: request))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): for_group))
+		.routes(routes!(write, silent, needs(RestoreReplicas: Write): request))
 }
 
 /// Request body for asking for an environment's data to be migration-tested.

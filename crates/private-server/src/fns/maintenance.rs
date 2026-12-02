@@ -51,13 +51,13 @@ pub async fn window_records(
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list_open))
-		.routes(routes!(read_only, silent: for_target))
-		.routes(routes!(read_only, silent: targets))
-		.routes(routes!(write, audit(MaintenanceDeclared, MaintenanceAmended): declare))
-		.routes(routes!(write, audit(MaintenanceAmended): amend))
-		.routes(routes!(write, audit(MaintenanceAmended): hold))
-		.routes(routes!(write, audit(MaintenanceLifted): lift))
+		.routes(routes!(read_only, silent, needs(MaintenanceWindows: Read): list_open))
+		.routes(routes!(read_only, silent, needs(MaintenanceWindows: Read): for_target))
+		.routes(routes!(read_only, silent, needs(MaintenanceWindows: Read): targets))
+		.routes(routes!(write, audit(MaintenanceDeclared, MaintenanceAmended), needs(MaintenanceWindows: Write): declare))
+		.routes(routes!(write, audit(MaintenanceAmended), needs(MaintenanceWindows: Write): amend))
+		.routes(routes!(write, audit(MaintenanceAmended), needs(MaintenanceWindows: Write): hold))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(MaintenanceWindows: Write): lift))
 }
 
 /// A target a window can cover, named the way a declaration names it: exactly

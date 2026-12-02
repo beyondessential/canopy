@@ -19,8 +19,8 @@ use crate::state::AppState;
 // spec: APP, DID
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: list))
-		.routes(routes!(public, silent: self_identity))
+		.routes(routes!(public, silent, needs(open): list))
+		.routes(routes!(public, silent, needs(Machines: Read, bound): self_identity))
 }
 
 /// The self identity route under `/applications`, which is what it is about.
@@ -31,7 +31,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// unreachable one.
 // spec: DID
 pub fn alias_routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: application_self))
+	OpenApiRouter::new()
+		.routes(routes!(public, silent, needs(Machines: Read, bound): application_self))
 }
 
 /// Get the calling identity and the box it is enrolled as.

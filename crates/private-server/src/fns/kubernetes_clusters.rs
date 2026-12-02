@@ -38,11 +38,11 @@ const REGISTRATION_FRESHNESS: SignedDuration = SignedDuration::from_secs(90);
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(danger(issues), audit(DeviceCredentialProvisioned): register))
-		.routes(routes!(write, silent: confirm))
-		.routes(routes!(danger(issues, invalidates), audit(DeviceCredentialProvisioned): reissue))
-		.routes(routes!(danger(irreversible, invalidates), silent: remove))
+		.routes(routes!(read_only, silent, needs(KubernetesClusters: Read): list))
+		.routes(routes!(danger(issues), audit(DeviceCredentialProvisioned), needs(KubernetesClusters: Write): register))
+		.routes(routes!(write, silent, needs(KubernetesClusters: Write): confirm))
+		.routes(routes!(danger(issues, invalidates), audit(DeviceCredentialProvisioned), needs(KubernetesClusters: Write): reissue))
+		.routes(routes!(danger(irreversible, invalidates), silent, needs(KubernetesClusters: Write): remove))
 }
 
 /// A cluster in the registry, as an operator sees it.

@@ -119,10 +119,10 @@ const SCHEMA_PLATFORM: &str = "any";
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, audit(ArtifactRegistered): create))
+		.routes(routes!(public, audit(ArtifactRegistered), needs(Artifacts: Write, unbound): create))
 		.merge(
 			OpenApiRouter::new()
-				.routes(routes!(public, audit(ArtifactRegistered): register_for_group))
+				.routes(routes!(public, audit(ArtifactRegistered), needs(Artifacts: Write, unbound): register_for_group))
 				.layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES)),
 		)
 }

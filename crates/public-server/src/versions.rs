@@ -123,11 +123,11 @@ async fn version_named(conn: &mut AsyncPgConnection, named: &str) -> Result<Vers
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: list))
-		.routes(routes!(public, silent: update_for))
-		.routes(routes!(public, audit(VersionPublished): create))
-		.routes(routes!(public, audit(VersionRemoved): remove))
-		.routes(routes!(public, silent: list_artifacts))
+		.routes(routes!(public, silent, needs(open): list))
+		.routes(routes!(public, silent, needs(open): update_for))
+		.routes(routes!(public, audit(VersionPublished), needs(Versions: Write, unbound): create))
+		.routes(routes!(public, audit(VersionRemoved), needs(Versions: Write, unbound): remove))
+		.routes(routes!(public, silent, needs(open): list_artifacts))
 }
 
 /// The routes beside the versions API that are not part of its document.

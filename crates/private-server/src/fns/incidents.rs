@@ -220,15 +220,15 @@ pub struct IncidentWithIssues {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list_for_server))
-		.routes(routes!(read_only, silent: list_for_group))
-		.routes(routes!(read_only, silent: list_active))
-		.routes(routes!(read_only, silent: get_incident))
-		.routes(routes!(write, silent: resolve))
-		.routes(routes!(write, silent: unresolve))
-		.routes(routes!(write, audit(IncidentNoteAdded): add_note))
-		.routes(routes!(read_only, silent: list_notes))
-		.routes(routes!(write, audit(NoteDeleted): delete_note))
+		.routes(routes!(read_only, silent, needs(Incidents: Read): list_for_server))
+		.routes(routes!(read_only, silent, needs(Incidents: Read): list_for_group))
+		.routes(routes!(read_only, silent, needs(Incidents: Read): list_active))
+		.routes(routes!(read_only, silent, needs(Incidents: Read): get_incident))
+		.routes(routes!(write, silent, needs(Incidents: Write): resolve))
+		.routes(routes!(write, silent, needs(Incidents: Write): unresolve))
+		.routes(routes!(write, audit(IncidentNoteAdded), needs(Notes: Write): add_note))
+		.routes(routes!(read_only, silent, needs(Notes: Read): list_notes))
+		.routes(routes!(write, audit(NoteDeleted), needs(Notes: Write): delete_note))
 }
 
 /// Filters for listing incidents that involve a server.

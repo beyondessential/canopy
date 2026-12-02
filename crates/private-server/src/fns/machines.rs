@@ -45,19 +45,19 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(read_only, silent: get_detail))
-		.routes(routes!(write, audit_optional(NotesChanged): create))
-		.routes(routes!(write, audit_optional(NotesChanged): update))
-		.routes(routes!(read_only, silent: notes_history))
-		.routes(routes!(danger(invalidates), silent: archive))
-		.routes(routes!(read_only, silent: list_archived))
-		.routes(routes!(write, silent: restore))
-		.routes(routes!(danger(issues), silent: attach_tailscale_device))
-		.routes(routes!(danger(issues), silent: mint_enrollment))
-		.routes(routes!(danger(invalidates), silent: revoke_enrollment))
-		.routes(routes!(read_only, silent: enrollment_status))
+		.routes(routes!(read_only, silent, needs(Machines: Read): list))
+		.routes(routes!(read_only, silent, needs(Machines: Read): get))
+		.routes(routes!(read_only, silent, needs(Machines: Read): get_detail))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Machines: Write): create))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Machines: Write): update))
+		.routes(routes!(read_only, silent, needs(Machines: Read): notes_history))
+		.routes(routes!(danger(invalidates), silent, needs(Machines: Write): archive))
+		.routes(routes!(read_only, silent, needs(Machines: Read): list_archived))
+		.routes(routes!(write, silent, needs(Machines: Write): restore))
+		.routes(routes!(danger(issues), silent, needs(Machines: Write): attach_tailscale_device))
+		.routes(routes!(danger(issues), silent, needs(Machines: Write): mint_enrollment))
+		.routes(routes!(danger(invalidates), silent, needs(Machines: Write): revoke_enrollment))
+		.routes(routes!(read_only, silent, needs(Machines: Read): enrollment_status))
 }
 
 /// Identifies one machine.

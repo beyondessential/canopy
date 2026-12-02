@@ -37,13 +37,14 @@ use crate::state::AppState;
 /// Mounted at `/names`.
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: entitlements))
-		.routes(routes!(public, silent: register_name))
+		.routes(routes!(public, silent, needs(DnsNames: Write, bound): entitlements))
+		.routes(routes!(public, silent, needs(DnsNames: Write, bound): register_name))
 }
 
 /// Mounted at `/certificates`.
 pub fn certificate_routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: request_certificate))
+	OpenApiRouter::new()
+		.routes(routes!(public, silent, needs(TlsCertificates: Write, bound): request_certificate))
 }
 
 /// Which grant a request needs.

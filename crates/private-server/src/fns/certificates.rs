@@ -39,16 +39,16 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_server))
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(read_only, silent: authority))
-		.routes(routes!(write, silent: set_profile))
-		.routes(routes!(danger(fleet, invalidates), silent: revoke))
-		.routes(routes!(write, silent: declare))
-		.routes(routes!(write, silent: release))
-		.routes(routes!(read_only, silent: for_machine))
-		.routes(routes!(write, silent: deny))
-		.routes(routes!(write, silent: lift_denial))
+		.routes(routes!(read_only, silent, needs(TlsCertificates: Read): for_server))
+		.routes(routes!(read_only, silent, needs(TlsCertificates: Read): for_group))
+		.routes(routes!(read_only, silent, needs(TlsCertificates: Read): authority))
+		.routes(routes!(write, silent, needs(TlsCertificates: Write): set_profile))
+		.routes(routes!(danger(fleet, invalidates), silent, needs(TlsCertificates: Write): revoke))
+		.routes(routes!(write, silent, needs(TlsCertificates: Write): declare))
+		.routes(routes!(write, silent, needs(TlsCertificates: Write): release))
+		.routes(routes!(read_only, silent, needs(TlsCertificates: Read): for_machine))
+		.routes(routes!(write, silent, needs(TlsCertificates: Write): deny))
+		.routes(routes!(write, silent, needs(TlsCertificates: Write): lift_denial))
 }
 
 /// A certificate Canopy holds for a server, or an order in flight.

@@ -24,9 +24,11 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(danger(issues), audit(AccessListEntryAdded): add))
-		.routes(routes!(danger(invalidates), audit(AccessListEntryRemoved): remove))
+		.routes(routes!(read_only, silent, needs(Principals: Read): list))
+		.routes(routes!(danger(issues), audit(AccessListEntryAdded), needs(Principals: Write): add))
+		.routes(
+			routes!(danger(invalidates), audit(AccessListEntryRemoved), needs(Principals: Write): remove),
+		)
 }
 
 /// Who holds the levels above all, and how.

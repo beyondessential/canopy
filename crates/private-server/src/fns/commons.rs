@@ -12,11 +12,11 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: public_url))
-		.routes(routes!(read_only, silent: server_versions_url))
-		.routes(routes!(read_only, silent: calendar_url))
-		.routes(routes!(read_only, silent: current_user_level))
-		.routes(routes!(read_only, silent: products))
+		.routes(routes!(read_only, silent, needs(open): public_url))
+		.routes(routes!(read_only, silent, needs(open): server_versions_url))
+		.routes(routes!(read_only, silent, needs(open): calendar_url))
+		.routes(routes!(read_only, silent, needs(open): current_user_level))
+		.routes(routes!(read_only, silent, needs(open): products))
 }
 
 /// One product canopy monitors, with what canopy does for its applications and the

@@ -36,16 +36,16 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_server))
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(read_only, silent: for_machine))
-		.routes(routes!(write, silent: declare))
-		.routes(routes!(write, silent: release))
-		.routes(routes!(write, silent: deny))
-		.routes(routes!(write, silent: lift_denial))
-		.routes(routes!(read_only, silent: undeclared_notices))
-		.routes(routes!(danger(unprotects), silent: pause))
-		.routes(routes!(write, silent: resume))
+		.routes(routes!(read_only, silent, needs(DnsNames: Read): for_server))
+		.routes(routes!(read_only, silent, needs(DnsNames: Read): for_group))
+		.routes(routes!(read_only, silent, needs(DnsNames: Read): for_machine))
+		.routes(routes!(write, silent, needs(DnsNames: Write): declare))
+		.routes(routes!(write, silent, needs(DnsNames: Write): release))
+		.routes(routes!(write, silent, needs(DnsNames: Write): deny))
+		.routes(routes!(write, silent, needs(DnsNames: Write): lift_denial))
+		.routes(routes!(read_only, silent, needs(DnsNames: Read): undeclared_notices))
+		.routes(routes!(danger(unprotects), silent, needs(DnsNames: Write): pause))
+		.routes(routes!(write, silent, needs(DnsNames: Write): resume))
 }
 
 /// A DNS name an application holds for addresses, and how far Canopy has got

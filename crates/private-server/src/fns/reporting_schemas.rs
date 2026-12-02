@@ -13,8 +13,8 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(write, silent: build))
+		.routes(routes!(read_only, silent, needs(ReportingSchemas: Read): for_group))
+		.routes(routes!(write, silent, needs(ReportingSchemas: Write): build))
 }
 
 /// Request body for reading a group's pairs.

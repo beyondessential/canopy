@@ -34,14 +34,16 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(read_only, silent: catalogue))
-		.routes(routes!(write, audit(AnsibleVariableSet): set))
-		.routes(routes!(write, audit(AnsibleVariableRemoved): remove))
-		.routes(routes!(read_only, silent: history))
-		.routes(routes!(read_only, silent: removed))
-		.routes(routes!(read_only, silent: scope_history))
-		.routes(routes!(write, audit(AnsibleVariableSet): restore))
+		.routes(routes!(read_only, silent, needs(AnsibleVariables: Read): for_group))
+		.routes(routes!(read_only, silent, needs(AnsibleVariables: Read): catalogue))
+		.routes(routes!(write, audit(AnsibleVariableSet), needs(AnsibleVariables: Write): set))
+		.routes(
+			routes!(write, audit(AnsibleVariableRemoved), needs(AnsibleVariables: Write): remove),
+		)
+		.routes(routes!(read_only, silent, needs(AnsibleVariables: Read): history))
+		.routes(routes!(read_only, silent, needs(AnsibleVariables: Read): removed))
+		.routes(routes!(read_only, silent, needs(AnsibleVariables: Read): scope_history))
+		.routes(routes!(write, audit(AnsibleVariableSet), needs(AnsibleVariables: Write): restore))
 }
 
 /// Which scope a request addresses: a group, one of its environments, or one

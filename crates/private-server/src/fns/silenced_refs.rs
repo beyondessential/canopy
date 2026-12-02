@@ -15,19 +15,19 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list_for_server))
-		.routes(routes!(read_only, silent: list_for_servers))
-		.routes(routes!(read_only, silent: list_for_machine))
-		.routes(routes!(read_only, silent: list_for_group))
-		.routes(routes!(danger(unprotects), silent: silence_server))
-		.routes(routes!(write, silent: unsilence_server))
-		.routes(routes!(danger(unprotects), silent: silence_machine))
-		.routes(routes!(write, silent: unsilence_machine))
-		.routes(routes!(read_only, silent: list_for_cluster))
-		.routes(routes!(danger(unprotects), silent: silence_cluster))
-		.routes(routes!(write, silent: unsilence_cluster))
-		.routes(routes!(danger(unprotects), silent: silence_group))
-		.routes(routes!(write, silent: unsilence_group))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_server))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_servers))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_machine))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_group))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_server))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_server))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_machine))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_machine))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_cluster))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_cluster))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_cluster))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_group))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_group))
 }
 
 /// Request body identifying a server to look up silences for.

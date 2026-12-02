@@ -26,8 +26,8 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: get_detail))
-		.routes(routes!(write, silent: update))
+		.routes(routes!(read_only, silent, needs(KubernetesClusters: Read): get_detail))
+		.routes(routes!(write, silent, needs(KubernetesClusters: Write): update))
 }
 
 /// Request body identifying a cluster.

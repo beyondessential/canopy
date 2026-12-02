@@ -30,19 +30,19 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(write, audit_optional(NotesChanged): create))
-		.routes(routes!(write, audit_optional(NotesChanged): update))
-		.routes(routes!(write, audit(GroupProjectDetailsChanged): update_project_details))
-		.routes(routes!(read_only, silent: pm_candidates))
-		.routes(routes!(read_only, silent: projects))
-		.routes(routes!(read_only, silent: notes_history))
-		.routes(routes!(write, silent: delete))
-		.routes(routes!(write, silent: restore))
-		.routes(routes!(read_only, silent: list_archived))
-		.routes(routes!(read_only, silent: server_counts))
-		.routes(routes!(read_only, silent: search))
+		.routes(routes!(read_only, silent, needs(Groups: Read): list))
+		.routes(routes!(read_only, silent, needs(Groups: Read): get))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Groups: Write): create))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Groups: Write): update))
+		.routes(routes!(write, audit(GroupProjectDetailsChanged), needs(Projects: Write): update_project_details))
+		.routes(routes!(read_only, silent, needs(Projects: Read): pm_candidates))
+		.routes(routes!(read_only, silent, needs(Projects: Read): projects))
+		.routes(routes!(read_only, silent, needs(Groups: Read): notes_history))
+		.routes(routes!(write, silent, needs(Groups: Write): delete))
+		.routes(routes!(write, silent, needs(Groups: Write): restore))
+		.routes(routes!(read_only, silent, needs(Groups: Read): list_archived))
+		.routes(routes!(read_only, silent, needs(Groups: Read): server_counts))
+		.routes(routes!(read_only, silent, needs(Groups: Read): search))
 }
 
 /// List all live server groups.

@@ -73,13 +73,13 @@ pub(crate) fn instance_default_region() -> String {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: capabilities))
-		.routes(routes!(public, audit(BackupCredentialsIssued): credentials))
-		.routes(routes!(public, audit(BackupCredentialsIssued): wal_archive_credentials))
-		.routes(routes!(public, silent: target))
-		.routes(routes!(public, silent: progress))
-		.routes(routes!(public, silent: report))
-		.routes(routes!(public, silent: wal_archive_target))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): capabilities))
+		.routes(routes!(public, audit(BackupCredentialsIssued), needs(BackupRuns: Write, bound): credentials))
+		.routes(routes!(public, audit(BackupCredentialsIssued), needs(BackupRuns: Write, bound): wal_archive_credentials))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): target))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): progress))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): report))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): wal_archive_target))
 }
 
 /// Where a machine's WAL archives live in its group's bucket: beneath this, the

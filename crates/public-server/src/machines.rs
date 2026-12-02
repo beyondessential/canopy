@@ -19,7 +19,8 @@ use utoipa::ToSchema;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: self_identity))
+	OpenApiRouter::new()
+		.routes(routes!(public, silent, needs(Machines: Read, bound): self_identity))
 }
 
 /// The calling identity, the box it is enrolled as, and what runs on that box.

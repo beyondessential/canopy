@@ -41,11 +41,13 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: view))
-		.routes(routes!(danger(unprotects), audit(WalArchivingSet): set_switch))
-		.routes(routes!(read_only, silent: schedules))
-		.routes(routes!(write, silent: set_schedule))
-		.routes(routes!(write, silent: clear_schedule))
+		.routes(routes!(read_only, silent, needs(Backups: Read): view))
+		.routes(
+			routes!(danger(unprotects), audit(WalArchivingSet), needs(Backups: Write): set_switch),
+		)
+		.routes(routes!(read_only, silent, needs(Backups: Read): schedules))
+		.routes(routes!(write, silent, needs(Backups: Write): set_schedule))
+		.routes(routes!(write, silent, needs(Backups: Write): clear_schedule))
 }
 
 /// Which layer an operator is addressing: the fleet default, a group, or a

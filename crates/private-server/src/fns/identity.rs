@@ -30,16 +30,16 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: status))
-		.routes(routes!(read_only, silent: relying_parties))
-		.routes(routes!(write, audit(RelyingPartyRegistered): add_relying_party))
-		.routes(routes!(write, audit(RelyingPartyEdited): edit_relying_party))
+		.routes(routes!(read_only, silent, needs(RelyingParties: Read): status))
+		.routes(routes!(read_only, silent, needs(RelyingParties: Read): relying_parties))
+		.routes(routes!(write, audit(RelyingPartyRegistered), needs(RelyingParties: Write): add_relying_party))
+		.routes(routes!(write, audit(RelyingPartyEdited), needs(RelyingParties: Write): edit_relying_party))
 		.routes(routes!(
 			danger(irreversible),
-			audit(RelyingPartyRemoved, IdentityGrantRevoked): remove_relying_party
+			audit(RelyingPartyRemoved, IdentityGrantRevoked), needs(RelyingParties: Write): remove_relying_party
 		))
-		.routes(routes!(read_only, silent: machine_grants))
-		.routes(routes!(write, audit(IdentityGranted, IdentityGrantRevoked): set_grants))
+		.routes(routes!(read_only, silent, needs(RelyingParties: Read): machine_grants))
+		.routes(routes!(write, audit(IdentityGranted, IdentityGrantRevoked), needs(RelyingParties: Write): set_grants))
 }
 
 // ── Issuer and keys ─────────────────────────────────────────────────────────

@@ -71,10 +71,10 @@ pub struct SqlHistoryEntry {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: is_sql_available))
-		.routes(routes!(read_only, audit(SqlQueryRun): execute_query))
-		.routes(routes!(read_only, silent: get_last_user_query))
-		.routes(routes!(read_only, silent: get_query_history))
+		.routes(routes!(read_only, silent, needs(CanopySettings: Write): is_sql_available))
+		.routes(routes!(read_only, audit(SqlQueryRun), needs(CanopySettings: Write): execute_query))
+		.routes(routes!(read_only, silent, needs(CanopySettings: Write): get_last_user_query))
+		.routes(routes!(read_only, silent, needs(CanopySettings: Write): get_query_history))
 }
 
 /// Check whether the read-only SQL playground is enabled.

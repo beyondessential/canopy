@@ -27,15 +27,15 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: count))
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(read_only, silent: machine_packages))
-		.routes(routes!(read_only, silent: sources))
-		.routes(routes!(write, audit(VulnerabilitySourceRescanned): rescan))
-		.routes(routes!(write, audit(VulnerabilityDecided): decide))
-		.routes(routes!(write, audit(VulnerabilityDecisionWithdrawn): withdraw))
-		.routes(routes!(write, audit(VulnerabilityDecisionEdited): edit))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): list))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): count))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): get))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): machine_packages))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): sources))
+		.routes(routes!(write, audit(VulnerabilitySourceRescanned), needs(Vulnerabilities: Write): rescan))
+		.routes(routes!(write, audit(VulnerabilityDecided), needs(VulnerabilityTriageDecisions: Write): decide))
+		.routes(routes!(write, audit(VulnerabilityDecisionWithdrawn), needs(VulnerabilityTriageDecisions: Write): withdraw))
+		.routes(routes!(write, audit(VulnerabilityDecisionEdited), needs(VulnerabilityTriageDecisions: Write): edit))
 }
 
 /// Where the items come from.

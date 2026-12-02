@@ -31,12 +31,12 @@ const MAX_LIMIT: i64 = 500;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(write, audit(MemoryEntryRecorded): record))
-		.routes(routes!(write, audit(MemoryEntryAmended): amend))
-		.routes(routes!(write, audit(MemoryEntryRetired): retire))
-		.routes(routes!(write, audit(MemoryEntryRestored): restore))
+		.routes(routes!(read_only, silent, needs(IncidentMemory: Read): list))
+		.routes(routes!(read_only, silent, needs(IncidentMemory: Read): get))
+		.routes(routes!(write, audit(MemoryEntryRecorded), needs(IncidentMemory: Write): record))
+		.routes(routes!(write, audit(MemoryEntryAmended), needs(IncidentMemory: Write): amend))
+		.routes(routes!(write, audit(MemoryEntryRetired), needs(IncidentMemory: Write): retire))
+		.routes(routes!(write, audit(MemoryEntryRestored), needs(IncidentMemory: Write): restore))
 }
 
 /// What to list. Everything is optional; the filters narrow together.

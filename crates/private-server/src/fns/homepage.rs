@@ -21,9 +21,9 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(read_only, silent: set))
-		.routes(routes!(read_only, silent: clear))
+		.routes(routes!(read_only, silent, needs(open): get))
+		.routes(routes!(read_only, silent, needs(open): set))
+		.routes(routes!(read_only, silent, needs(open): clear))
 }
 
 /// The caller's homepage: the page they chose, and their default.

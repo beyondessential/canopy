@@ -227,23 +227,23 @@ pub struct ArtifactData {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: get_grouped_versions))
-		.routes(routes!(read_only, silent: get_version_detail))
-		.routes(routes!(read_only, silent: get_version_artifacts))
-		.routes(routes!(write, silent: update_version_status))
-		.routes(routes!(write, silent: update_version_changelog))
-		.routes(routes!(write, silent: update_artifact))
-		.routes(routes!(write, silent: create_artifact))
+		.routes(routes!(read_only, silent, needs(Versions: Read): get_grouped_versions))
+		.routes(routes!(read_only, silent, needs(Versions: Read): get_version_detail))
+		.routes(routes!(read_only, silent, needs(Versions: Read): get_version_artifacts))
+		.routes(routes!(write, silent, needs(Versions: Write): update_version_status))
+		.routes(routes!(write, silent, needs(Versions: Write): update_version_changelog))
+		.routes(routes!(write, silent, needs(Artifacts: Write): update_artifact))
+		.routes(routes!(write, silent, needs(Artifacts: Write): create_artifact))
 		.merge(
 			OpenApiRouter::new()
-				.routes(routes!(write, silent: upload_artifact))
+				.routes(routes!(write, silent, needs(Artifacts: Write): upload_artifact))
 				.layer(DefaultBodyLimit::max(MAX_UPLOAD_ARTIFACT_BODY_BYTES)),
 		)
-		.routes(routes!(read_only, silent: download_artifact))
-		.routes(routes!(danger(irreversible), silent: delete_artifact))
-		.routes(routes!(read_only, silent: list_known_issues))
-		.routes(routes!(write, silent: add_known_issue))
-		.routes(routes!(write, silent: resolve_known_issue))
+		.routes(routes!(read_only, silent, needs(Artifacts: Read): download_artifact))
+		.routes(routes!(danger(irreversible), silent, needs(Artifacts: Write): delete_artifact))
+		.routes(routes!(read_only, silent, needs(Versions: Read): list_known_issues))
+		.routes(routes!(write, silent, needs(Versions: Write): add_known_issue))
+		.routes(routes!(write, silent, needs(Versions: Write): resolve_known_issue))
 }
 
 /// List all versions, grouped by release line.

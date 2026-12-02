@@ -44,12 +44,12 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(read_only, silent: consumers))
-		.routes(routes!(read_only, silent: checks))
-		.routes(routes!(write, audit(RestoreReplicaDeclared): create))
-		.routes(routes!(write, audit(RestoreReplicaUpdated): update))
-		.routes(routes!(danger(invalidates), audit(RestoreReplicaDeleted): delete))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): for_group))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): consumers))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): checks))
+		.routes(routes!(write, audit(RestoreReplicaDeclared), needs(RestoreReplicas: Write): create))
+		.routes(routes!(write, audit(RestoreReplicaUpdated), needs(RestoreReplicas: Write): update))
+		.routes(routes!(danger(invalidates), audit(RestoreReplicaDeleted), needs(RestoreReplicas: Write): delete))
 }
 
 // ── Wire types ──────────────────────────────────────────────────────────────

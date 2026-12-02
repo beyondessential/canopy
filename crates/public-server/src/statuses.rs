@@ -468,8 +468,8 @@ pub struct TargetResponse {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, audit_optional(ApplicationArrived, CheckRegistered): create))
-		.routes(routes!(public, silent: check_severities))
+		.routes(routes!(public, audit_optional(ApplicationArrived, CheckRegistered), needs(StatusReports: Write, bound): create))
+		.routes(routes!(public, silent, needs(StatusReports: Write, bound): check_severities))
 }
 
 /// The application type a unified push names, if it names one.

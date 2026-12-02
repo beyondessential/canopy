@@ -27,7 +27,9 @@ use utoipa::ToSchema;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(read_only, audit(TamanuSignInIssued): issue))
+	OpenApiRouter::new().routes(
+		routes!(read_only, audit(TamanuSignInIssued), needs(TamanuSignInTokens: Write): issue),
+	)
 }
 
 /// Sign-in on one of a Tamanu's addresses, where everything a token needs is
