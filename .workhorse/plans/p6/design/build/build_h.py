@@ -277,9 +277,10 @@ def principals_table(added=False):
     R.append(row([name_cell("release-publisher", "CI workflow"), "GitHub Actions claim",
                   roles(role("releaser")), "2 hours ago" + cap("publish version 3.4.1"), ""]))
     R.append(row([name_cell("restore-operators", "Service"), "Tailnet tag" + cap("3 nodes"),
-                  roles(role("restore-consumer")), "1 hour ago" + cap("consume replica, harbour"), ""]))
-    R.append(row([name_cell("backup-verify-syd", "Service"), "Tailnet tag",
-                  roles(role("backup-verifier")), "20 minutes ago" + cap("report backup verification"), ""]))
+                  roles(role("restore-consumer")), "1 hour ago" + cap("consume replica, harbour") + cap("node pgro-restore-2"), ""]))
+    R.append(row([name_cell("backup-verify-syd", "Service"), "Tailnet tag" + cap("1 node"),
+                  roles(role("backup-verifier")), "20 minutes ago" + cap("report backup verification")
+                  + cap("node backup-verify-syd-1"), ""]))
     R.append(row([name_cell("relay-syd-1", "Service"), "Enrolled key",
                   roles(role("relay")), "1 minute ago" + cap("connect cluster relay"), ""]))
     R.append(row([name_cell("ci-deploy-runner", "Service"), "Enrolled key",
