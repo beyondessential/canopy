@@ -52,8 +52,9 @@ tr.held td{background:rgba(0,0,0,.02)}
 .check svg.on{fill:#ed6c02}
 .field.dis .box{border-color:rgba(0,0,0,.12)}
 .field.dis label{color:rgba(0,0,0,.38)}
-.q{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
-.q .w{line-height:40px;font-size:1rem}
+.q{font-size:1.25rem;line-height:2.2;color:rgba(0,0,0,.87)}
+.q .sel{display:inline-flex;align-items:center;height:36px;padding:0 2px 0 10px;margin:0 2px;border:1px solid rgba(0,0,0,.23);border-radius:4px;background:#fff;vertical-align:middle;line-height:1}
+.q .sel svg{width:24px;height:24px;fill:rgba(0,0,0,.54)}
 .pg.sub{padding-left:32px}
 .dialog .actions .grow{flex:1}
 .dialog .rolerow{display:flex;align-items:flex-start;gap:8px;margin-top:16px}
@@ -600,10 +601,9 @@ page("h-role.html", "Role restore-consumer: permissions and members", "Roles", r
 
 
 def query_permissions():
-    q = ('<div class="paper"><div class="q"><span class="w">Who can</span>'
-         + field("Verb", "Consume", 160, caret=True) + field("Noun", "Restore replicas", 240, caret=True)
-         + field("Scope", "Group harbour", 220, caret=True) + '<span class="w">?</span>'
-         + '<span class="btn c" style="margin-top:2px">Query</span></div></div>')
+    def sel(value):
+        return f'<span class="sel">{value}{svg("caret")}</span>'
+    q = f'<p class="q">Who can {sel("consume")} {sel("restore replicas")} in {sel("group harbour")}?</p>'
     head = ('<thead><tr><th style="width:280px">Principal</th><th style="width:240px">Role</th><th>Held</th>'
             '<th style="width:170px">Scope matched</th><th class="r" style="width:170px">Last matched for this</th></tr></thead>')
 
