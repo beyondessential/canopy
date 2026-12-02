@@ -297,34 +297,94 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 		.creds
 		.s3_client(&config.maintenance_role_arn, config.region.as_deref())
 		.await;
+	let mut outcomes = Outcomes::default();
 	for archive in archives {
-		let Some(root) = archive.root() else {
-			warn!(archive = %archive.id, "WAL archive has no readable key root");
-			continue;
-		};
-		let objects = list(&s3, &config.bucket, &root).await?;
-		let history = latest_history(&s3, &config.bucket, &objects).await?;
-		let mut conn = db(worker).await?;
-		let bases = base_backups(&mut conn, &archive)
+		outcomes.record(
+			archive.id,
+			"inspect",
+			inspect_archive(worker, config, &s3, &archive).await,
+		);
+	}
+	info!(
+		group = %config.group_id,
+		failed = outcomes.failed.len(),
+		"WAL archive inspection complete",
+	);
+	outcomes.into_result()
+}
+
+/// Inspect one archive: record what its storage holds, and make a base backup
+/// due where its newest gap no base backup follows.
+// spec: BKJ#inspection
+// spec: BKO#when-a-backup-is-due
+async fn inspect_archive(
+	worker: &Worker,
+	config: &ServerGroupBackupConfig,
+	s3: &aws_sdk_s3::Client,
+	archive: &WalArchive,
+) -> Result<()> {
+	let Some(root) = archive.root() else {
+		warn!(archive = %archive.id, "WAL archive has no readable key root");
+		return Ok(());
+	};
+	let objects = list(s3, &config.bucket, &root).await?;
+	let history = latest_history(s3, &config.bucket, &objects).await?;
+	let mut conn = db(worker).await?;
+	let bases = base_backups(&mut conn, archive)
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?;
+	let size = archive.size();
+	let mut inventory = fold_listing(archive.id, &objects, size);
+	inventory.analysis = analyse(&objects, history.as_ref(), &bases, size);
+	WalArchiveSpan::record(&mut conn, archive.id, &inventory, Timestamp::now())
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?;
+	if archive.current
+		&& archive.state() == ArchiveState::Archiving
+		&& let Some(gap) = &inventory.analysis.uncovered_gap
+	{
+		WalArchive::mark_base_due(&mut conn, archive.id, gap.to)
 			.await
 			.map_err(|e| anyhow::anyhow!(e))?;
-		let size = archive.size();
-		let mut inventory = fold_listing(archive.id, &objects, size);
-		inventory.analysis = analyse(&objects, history.as_ref(), &bases, size);
-		WalArchiveSpan::record(&mut conn, archive.id, &inventory, Timestamp::now())
-			.await
-			.map_err(|e| anyhow::anyhow!(e))?;
-		if archive.current
-			&& archive.state() == ArchiveState::Archiving
-			&& let Some(gap) = &inventory.analysis.uncovered_gap
-		{
-			WalArchive::mark_base_due(&mut conn, archive.id, gap.to)
-				.await
-				.map_err(|e| anyhow::anyhow!(e))?;
+	}
+	Ok(())
+}
+
+/// How a pass over a group's archives went, one archive at a time.
+///
+/// An archive is its own machine's, and its storage its own prefix, so one
+/// that cannot be read leaves the group's others to be read: a transient
+/// failure on one machine would otherwise stall every other archive's
+/// detections behind it. The pass still fails where every archive did, so a
+/// group whose storage or role is broken backs off rather than reporting a
+/// clean run.
+#[derive(Default)]
+struct Outcomes {
+	attempted: usize,
+	failed: Vec<anyhow::Error>,
+}
+
+impl Outcomes {
+	fn record(&mut self, archive: Uuid, op: &str, result: Result<()>) {
+		self.attempted += 1;
+		if let Err(e) = result {
+			warn!(%archive, op, "WAL archive pass failed: {e:#}");
+			self.failed.push(e);
 		}
 	}
-	info!(group = %config.group_id, "WAL archive inspection complete");
-	Ok(())
+
+	fn into_result(self) -> Result<()> {
+		if self.attempted == 0 || self.failed.len() < self.attempted {
+			return Ok(());
+		}
+		let attempted = self.attempted;
+		let first = self
+			.failed
+			.into_iter()
+			.next()
+			.expect("one failure at least");
+		Err(first).context(format!("every one of {attempted} WAL archives failed"))
+	}
 }
 
 /// What retention does with one archive.
@@ -400,50 +460,68 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 		.creds
 		.s3_client(&config.maintenance_role_arn, config.region.as_deref())
 		.await;
+	let mut outcomes = Outcomes::default();
 	for archive in archives {
-		let Some(root) = archive.root() else {
-			continue;
-		};
-		let objects = list(&s3, &config.bucket, &root).await?;
-		let mut conn = db(worker).await?;
-		let bases = base_backups(&mut conn, &archive)
-			.await
-			.map_err(|e| anyhow::anyhow!(e))?;
-		let archiving = archive.current && archive.state() == ArchiveState::Archiving;
-		match disposal(&bases, archiving, inventory_current) {
-			Disposal::Prune => {
-				let expired = expired(&objects, &bases);
-				if !expired.is_empty() {
-					delete(&s3, &config.bucket, &expired).await?;
-					info!(
-						group = %config.group_id,
-						archive = %archive.id,
-						deleted = expired.len(),
-						"WAL archive retention applied",
-					);
-				}
-			}
-			Disposal::DeleteWhole => {
-				let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
-				delete(&s3, &config.bucket, &keys).await?;
-				WalArchive::delete(&mut conn, archive.id)
-					.await
-					.map_err(|e| anyhow::anyhow!(e))?;
+		outcomes.record(
+			archive.id,
+			"prune",
+			prune_archive(worker, config, &s3, &archive, inventory_current).await,
+		);
+	}
+	outcomes.into_result()
+}
+
+/// Keep one archive to what its base backups need.
+// spec: BKJ#maintenance
+async fn prune_archive(
+	worker: &Worker,
+	config: &ServerGroupBackupConfig,
+	s3: &aws_sdk_s3::Client,
+	archive: &WalArchive,
+	inventory_current: bool,
+) -> Result<()> {
+	let Some(root) = archive.root() else {
+		return Ok(());
+	};
+	let objects = list(s3, &config.bucket, &root).await?;
+	let mut conn = db(worker).await?;
+	let bases = base_backups(&mut conn, archive)
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?;
+	let archiving = archive.current && archive.state() == ArchiveState::Archiving;
+	match disposal(&bases, archiving, inventory_current) {
+		Disposal::Prune => {
+			let expired = expired(&objects, &bases);
+			if !expired.is_empty() {
+				delete(s3, &config.bucket, &expired).await?;
 				info!(
 					group = %config.group_id,
 					archive = %archive.id,
-					"WAL archive with no base backups left deleted",
+					deleted = expired.len(),
+					"WAL archive retention applied",
 				);
 			}
-			Disposal::Keep => {
-				warn!(
-					group = %config.group_id,
-					archive = %archive.id,
-					archiving,
-					inventory_current,
-					"WAL archive has no base backup to keep it to; keeping everything",
-				);
-			}
+		}
+		Disposal::DeleteWhole => {
+			let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
+			delete(s3, &config.bucket, &keys).await?;
+			WalArchive::delete(&mut conn, archive.id)
+				.await
+				.map_err(|e| anyhow::anyhow!(e))?;
+			info!(
+				group = %config.group_id,
+				archive = %archive.id,
+				"WAL archive with no base backups left deleted",
+			);
+		}
+		Disposal::Keep => {
+			warn!(
+				group = %config.group_id,
+				archive = %archive.id,
+				archiving,
+				inventory_current,
+				"WAL archive has no base backup to keep it to; keeping everything",
+			);
 		}
 	}
 	Ok(())
