@@ -15,7 +15,7 @@ use commons_servers::{
 use commons_types::{
 	Uuid,
 	backup::{
-		ArchiveState, BackupType,
+		ArchiveState, BackupType, ScheduleChain,
 		schedule::{EffectiveSchedule, Schedule, ScheduleLayer},
 	},
 };
@@ -416,10 +416,19 @@ pub async fn schedules(
 		let fleet = fleet_row
 			.as_ref()
 			.map_or(ARCHIVING_FLEET_DEFAULT, |s| s.schedule());
-		let (effective, effective_layer) = match (&machine_override, &group) {
-			(Some(s), _) => (s.clone(), Some(ScheduleLayer::Machine)),
-			(None, Some(s)) => (s.clone(), Some(ScheduleLayer::Group)),
-			(None, None) => (fleet.clone(), Some(ScheduleLayer::Fleet)),
+		// For a machine, what the archiving chain resolves to is the book's
+		// answer, so this view never drifts from what scheduling applies. With
+		// no machine in scope there is no machine layer to resolve through,
+		// and the layers below it are read directly.
+		let (effective, effective_layer) = match &machine {
+			Some(m) => {
+				let resolved = book.resolve_chain(m.id, m.group_id, &ty, ScheduleChain::Archiving);
+				(resolved.schedule, resolved.layer)
+			}
+			None => match &group {
+				Some(s) => (s.clone(), Some(ScheduleLayer::Group)),
+				None => (fleet.clone(), Some(ScheduleLayer::Fleet)),
+			},
 		};
 		let follows = machine
 			.as_ref()
