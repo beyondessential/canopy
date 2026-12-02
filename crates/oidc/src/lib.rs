@@ -12,6 +12,7 @@
 mod config;
 mod der;
 mod discovery;
+pub mod github;
 mod issuer;
 pub mod jwe;
 mod jwk;
