@@ -25,4 +25,4 @@ pub use github::{AUDIENCE_ENV, GithubVerifier};
 pub use layer::{AccessPath, AccessState, authenticate, enforce, identify};
 pub use map::{AccessMap, Binding, Need};
 pub use people::provision_people;
-pub use resolve::{Resolved, STAMP_EVERY, fleet_query_token, use_dev_identity};
+pub use resolve::{Resolved, STAMP_EVERY, enrolled_key, fleet_query_token, use_dev_identity};

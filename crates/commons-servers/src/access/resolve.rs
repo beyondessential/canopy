@@ -233,6 +233,22 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 		.then_some(token.trim())
 }
 
+/// The principal that holds `key` as an enrolled key credential: by a client
+/// certificate on the device API, and by the connection a Kubernetes cluster's
+/// relay makes.
+// spec: ACC#credentials
+pub async fn enrolled_key(conn: &mut AsyncPgConnection, key: &[u8]) -> Result<Resolved> {
+	let credentials = Credential::matching(conn, Presented::Key(key)).await?;
+	let (credential, principal) =
+		pick(conn, credentials, AppError::AuthCertificateNotFound).await?;
+	Ok(Resolved {
+		principal,
+		matched: Matched::Credential {
+			credential_id: credential.id,
+		},
+	})
+}
+
 /// The internet device path: a client certificate by its public key, or with no
 /// certificate a GitHub Actions identity token. `None` where the request
 /// presents neither.
@@ -244,15 +260,7 @@ pub async fn internet(
 	github: Option<&GithubVerifier>,
 ) -> Result<Option<Resolved>> {
 	if let Some(key) = mtls::spki_from_headers(&parts.headers, trusted)? {
-		let credentials = Credential::matching(conn, Presented::Key(&key)).await?;
-		let (credential, principal) =
-			pick(conn, credentials, AppError::AuthCertificateNotFound).await?;
-		return Ok(Some(Resolved {
-			principal,
-			matched: Matched::Credential {
-				credential_id: credential.id,
-			},
-		}));
+		return enrolled_key(conn, &key).await.map(Some);
 	}
 
 	// A fleet query access token is not admitted to the device API.
