@@ -97,7 +97,7 @@ async fn a_dns_name_has_one_holder_across_kinds() {
 			problem["title"]
 				.as_str()
 				.expect("title")
-				.contains(&front.to_string()),
+				.contains("front on box"),
 			"the refusal names the address holder: {problem}"
 		);
 
