@@ -57,7 +57,7 @@ Your direction must show, not dodge, these:
 3. **A long list.** At least fifteen rows, so density and scanning are tested rather than imagined.
 4. **A secret shown exactly once** at creation, never again.
 5. **Something revoked or disabled** sitting alongside live entries.
-6. **A permission that is scoped, not global**: restricted to one group, one environment, or one kind of resource.
+6. *(Withdrawn: roles carry no scope. See Explicitly rejected in `direction-h-brief.md`.)*
 7. **The fleet, held back.** Fleet machines out of the default view, with the count and the one-step drill-down visible, and one fleet machine that does surface because it is behaving unlike the fleet.
 8. **A trust credential.** A releaser trusted by a federated claim (a GitHub Actions workflow on a named repository and environment), not by a key Canopy minted.
 9. **Taking access away in a hurry.** Decide whether your model has an explicit deny. If it does, show a deny overriding an allow. If it does not, show how an operator cuts a principal off at once, and say in the write-up why you chose that.
