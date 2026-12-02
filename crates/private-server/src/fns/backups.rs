@@ -2912,14 +2912,18 @@ pub async fn delete(
 	let config = require_config(&mut conn, args.server_group_id).await?;
 	// The Canopy-owned passphrase must not outlive its configuration, so a
 	// decommission that cannot reach the secret store is refused rather than
-	// leaving it behind. It goes first: deleting it is idempotent, so a
-	// decommission that fails after it is retried whole.
+	// leaving it behind.
+	//
+	// The configuration goes first. A passphrase delete that fails after it
+	// leaves an orphaned secret, which costs nothing; the other order would
+	// leave a live configuration whose passphrase is gone, and every credential
+	// and target issuance for the group fails until the escrow is opened.
 	// spec: BKO#per-group-configuration
 	let kube = state.kube.as_ref().ok_or_else(|| {
 		AppError::Upstream("secret store not configured; cannot delete the repo passphrase".into())
 	})?;
-	kube.delete_password(&config.repo_password_ref).await?;
 	ServerGroupBackupConfig::delete(&mut conn, args.server_group_id).await?;
+	kube.delete_password(&config.repo_password_ref).await?;
 	Ok(Json(()))
 }
 
