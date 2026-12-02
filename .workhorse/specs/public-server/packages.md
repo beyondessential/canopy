@@ -17,7 +17,7 @@ These requirements apply to the report a machine makes of the Linux packages ins
 ## Report
 
 A machine agent reports the packages installed on its machine with `POST /machine-packages` on the device API.
-The request MUST be authenticated as that machine's [device](../overview.md#device).
+The request MUST be authenticated as that machine's [device](../overview.md#device), holding Write on vulnerability reports (see [ACCROL](../private-server/access/roles.md#the-catalogue)).
 Canopy MUST take a report as describing the machine its device belongs to (see [FLT](../servers/overview.md#machine-resolution)).
 Canopy MUST refuse a report from a device that belongs to no machine.
 

@@ -10,7 +10,7 @@ These requirements apply to the replicas Canopy declares and keeps restored from
 
 ### Restore consumer
 
-A [device](../overview.md#device) holding the `backup-restore` role, which restores backups into replicas as Canopy directs and reports the outcome of each.
+A [device](../overview.md#device) holding Write on restore replica work, which restores backups into replicas as Canopy directs and reports the outcome of each.
 
 ### Replica
 
@@ -58,12 +58,12 @@ The document a product publishes for one of its versions, naming the columns to 
 
 ## Authorisation
 
-A restore consumer authenticates as a device holding the `backup-restore` [role](../private-server/device-trust.md#roles) (see [DTR](../private-server/device-trust.md#authentication)).
-Canopy MUST refuse a request to an endpoint of this specification from a device of any role other than `backup-restore` and `admin` (see [DTR](../private-server/device-trust.md#roles)).
-A device comes to hold that role as [DTR](../private-server/device-trust.md#device-creation) specifies.
-A device of the `backup-restore` role belongs to no machine and to no group.
+A restore consumer authenticates as a device (see [DTR](../private-server/device-trust.md#authentication)) bound to no machine.
+Canopy MUST refuse a request to register capabilities, fetch the worklist or obtain credentials from a device not holding Write on restore replica work (see [ACCROL](../private-server/access/roles.md#the-catalogue)).
+Canopy MUST refuse a report of a restore verification, a migration test or a redaction check from a device not holding Write on restore-health reports.
+Canopy MUST refuse every request of this specification from a device bound to a machine.
 
-Canopy MUST NOT issue credentials that permit writing to a backup repository to a device of the `backup-restore` role (see [BAK](backup.md#credentials)).
+Canopy MUST NOT issue credentials that permit writing to a backup repository through the endpoints of this specification (see [BAK](backup.md#credentials)).
 
 > [!NOTE]
 > The refusal is Canopy's and does not depend on the conduct of the restore consumer, so a compromised restore consumer cannot write to or poison a repository.

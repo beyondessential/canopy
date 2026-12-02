@@ -38,7 +38,7 @@ A run of a cluster's base backup type, the backup type whose snapshots the clust
 
 ## Authentication and resolution
 
-Canopy MUST admit a request to an endpoint of this specification only when it is authenticated as a [device](../overview.md#device) holding the machine role or the admin role (see [DTR](../private-server/device-trust.md#authentication)).
+Canopy MUST admit a request to an endpoint of this specification only when it is authenticated as a [device](../overview.md#device) bound to a machine and holding Write on backup runs (see [DTR](../private-server/device-trust.md#authentication) and [ACCROL](../private-server/access/roles.md#the-catalogue)).
 The backup API's endpoints for a restore consumer are defined by [RST](restore-replicas.md#authorisation).
 
 Canopy MUST resolve every request from the authenticated device: the machine the device belongs to, that machine's group, and the group's [backup configuration](../private-server/backup.md#backup-configuration).

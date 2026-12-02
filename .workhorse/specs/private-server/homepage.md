@@ -20,7 +20,7 @@ A homepage MUST be a path within the operator interface that:
 
 Canopy MUST refuse to record a chosen homepage that is not such a path.
 
-A homepage that names no page, whether the page was removed or the operator's access level does not show it to them, MUST open as any page that does not exist opens.
+A homepage that names no page, whether the page was removed or the operator's permissions do not show it to them, MUST open as any page that does not exist opens.
 Where that homepage is the operator's chosen homepage, the home toggle on the page it opens MUST clear it.
 
 Canopy MUST hold an operator's chosen homepage against their tailnet login, compared ignoring case, so that it holds across their sessions and the clients they use.
@@ -43,14 +43,14 @@ The safety grade of choosing and of clearing a homepage is defined by [SAFE](saf
 
 An operator's default homepage is the `home` their tailnet grants give them, and the status page where their grants give none.
 
-A Canopy capability value in the tailnet policy MAY carry these members, alongside or in place of a level key (see [ADM](access-levels.md#the-canopy-grant)):
+A Canopy capability value in the tailnet policy MAY carry these members, alongside the keys tailnet grants read (see [ACCGRT](access/grants.md#conditions)):
 
 | member | type | meaning |
 | --- | --- | --- |
 | `home` | string | a path within the operator interface, given to the grant's sources as a default homepage |
 | `priority` | number | the rank of this value's `home` against the `home` of other values |
 
-Canopy MUST give a `home` to the sources of its grant, resolved as [ADM](access-levels.md#resolving-grant-sources) resolves the sources of a level-conferring grant.
+Canopy MUST give a `home` to the sources of its grant, resolved as [ACCGRT](access/grants.md#resolving-policy-sources) resolves them.
 Canopy MUST give a `home` only where its grant's destinations include `tag:server-canopy`.
 Canopy MUST rank at zero a value that carries no `priority`, or a `priority` that is not a number.
 Canopy MUST ignore a `home` that is not a path a homepage may be (see [Root page](#root-page)).
@@ -67,5 +67,5 @@ Where an operator's grants give them several `home`s, Canopy MUST choose one as 
 > [!NOTE]
 > Operators commonly sit in several overlapping policy groups, so differing `home`s are expected, and this rule settles them without reporting a conflict.
 
-Canopy MUST refresh a default homepage derived from the policy as it refreshes the access levels derived from the policy (see [ADM](access-levels.md#freshness-and-availability)).
+Canopy MUST refresh a default homepage derived from the policy as it refreshes the holdings through tailnet grants (see [ACCGRT](access/grants.md#the-tailnet-policy)).
 When the policy cannot be read, the last default homepage read MUST stand.

@@ -51,7 +51,7 @@ Canopy MUST NOT open a connection to a Kubernetes cluster.
 A Kubernetes cluster relay's connection is continuous.
 Canopy MUST observe the loss of a Kubernetes cluster relay from the connection itself, without waiting for a request to fail.
 
-A Kubernetes cluster relay authenticates as a [device](../overview.md#device) at the relay role, and that device belongs to no machine.
+A Kubernetes cluster relay authenticates as a [device](../overview.md#device) holding Write on cluster relay connection (see [ACCROL](../private-server/access/roles.md#the-catalogue)), and that device belongs to no machine.
 Canopy MUST create, authenticate, track and revoke that device as it does any other (see [DTR](../private-server/device-trust.md)).
 
 ### Connection content

@@ -144,7 +144,7 @@ A note holds:
 Canopy MUST refuse a note whose text is empty or only whitespace.
 
 Canopy MUST offer an administrator, in the [operator interface](../overview.md#operator-interface), to add a note and to delete any note.
-Through the [fleet query interface](../private-server/mcp.md#notes), Canopy MUST offer an administrator, and a fleet query access token holding the notes grant (see [MCP](../private-server/mcp.md#access-tokens)), to add a note and to edit and delete a note of author kind `agent`.
+Through the [fleet query interface](../private-server/mcp.md#notes), Canopy MUST offer a caller holding Write on notes (see [ACCROL](../private-server/access/roles.md#the-catalogue)) to add a note and to edit and delete a note of author kind `agent`.
 Canopy MUST refuse a write to a note through the fleet query interface from any other caller.
 Through the fleet query interface, Canopy MUST refuse to edit or delete a note of author kind `operator` unless the caller is the operator who wrote it, and MUST name that as the reason.
 
