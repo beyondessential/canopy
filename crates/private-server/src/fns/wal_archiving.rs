@@ -53,8 +53,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// `machine_id`.
 #[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 pub struct LayerArgs {
+	/// The layer addressed: `fleet`, `group` or `machine`.
 	pub layer: ScheduleLayer,
+	/// The group whose layer to change, for the `group` layer; ignored at
+	/// the others.
 	pub server_group_id: Option<Uuid>,
+	/// The machine whose layer to change, for the `machine` layer; ignored at
+	/// the others.
 	pub machine_id: Option<Uuid>,
 }
 
@@ -82,8 +87,11 @@ impl LayerArgs {
 /// One layer's setting of the switch, and who set it when.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SwitchSetting {
+	/// Whether this layer switches archiving on or off for what it covers.
 	pub enabled: bool,
+	/// The login of the operator who last set the layer, when known.
 	pub set_by: Option<String>,
+	/// When the layer was last set.
 	#[schema(value_type = String, format = DateTime)]
 	pub set_at: Timestamp,
 }
@@ -114,7 +122,10 @@ pub struct ArchiveRow {
 /// A machine's switch and archives.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MachineArchiving {
+	/// The machine the row is for, which `machine_id` names to set the
+	/// machine's own layer of the switch or of an archiving schedule.
 	pub machine_id: Uuid,
+	/// The machine's name, as the view labels the row.
 	pub machine_name: String,
 	/// The machine's own setting, when it has one.
 	pub setting: Option<SwitchSetting>,
@@ -130,8 +141,13 @@ pub struct MachineArchiving {
 /// The switch's layers and the machines they reach.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct WalArchivingView {
+	/// The fleet-wide default; null when unset, which is off.
 	pub fleet: Option<SwitchSetting>,
+	/// The setting of the group addressed, or of the machine's group when a
+	/// machine is; null when it has none.
 	pub group: Option<SwitchSetting>,
+	/// The machine addressed alone, or each of the group's machines; empty
+	/// when only the fleet layer is asked for.
 	pub machines: Vec<MachineArchiving>,
 }
 
@@ -139,7 +155,10 @@ pub struct WalArchivingView {
 /// alone).
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ViewArgs {
+	/// The group whose machines and setting to show.
 	pub server_group_id: Option<Uuid>,
+	/// The machine to show alone, with its group's setting. It is shown alone
+	/// even when `server_group_id` is also given.
 	pub machine_id: Option<Uuid>,
 }
 
@@ -365,6 +384,7 @@ pub async fn set_switch(
 /// One type's archiving schedule at each layer, and what a machine follows.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ArchivingScheduleView {
+	/// The base backup type the schedule is for.
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,
@@ -378,6 +398,7 @@ pub struct ArchivingScheduleView {
 	pub machine: Option<Schedule>,
 	/// What the addressed group or machine's archiving chain resolves to.
 	pub effective: Schedule,
+	/// The layer `effective` comes from, which the view names beside it.
 	pub effective_layer: Option<ScheduleLayer>,
 	/// For a machine: what it follows for the type now, and from which chain.
 	pub follows: Option<EffectiveSchedule>,
@@ -493,9 +514,12 @@ pub async fn schedules(
 pub struct SetArchivingScheduleArgs {
 	#[serde(flatten)]
 	pub layer: LayerArgs,
+	/// The base backup type whose archiving schedule to set.
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,
+	/// What the layer holds: the schedule base backups of the type follow
+	/// while the cluster archives WAL and its archive has not stalled.
 	pub schedule: Schedule,
 }
 
@@ -534,6 +558,7 @@ pub async fn set_schedule(
 pub struct ClearArchivingScheduleArgs {
 	#[serde(flatten)]
 	pub layer: LayerArgs,
+	/// The base backup type whose archiving schedule layer to clear.
 	#[serde(rename = "type")]
 	#[schema(value_type = String)]
 	pub r#type: BackupType,

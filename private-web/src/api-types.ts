@@ -6903,7 +6903,15 @@ export interface components {
          *     views and the detections read it.
          */
         ArchiveView: {
+            /**
+             * @description The gaps, recoverable ranges and base backups the latest inspection
+             *     found; empty for an archive never inspected.
+             */
             analysis: components["schemas"]["Analysis"];
+            /**
+             * @description The archive's record, as its cluster reports it and inspection
+             *     updates it.
+             */
             archive: components["schemas"]["WalArchive"];
         };
         /** @description An archived machine, with the name of the group it sits in. */
@@ -6923,6 +6931,7 @@ export interface components {
             follows?: null | components["schemas"]["EffectiveSchedule"];
             group?: null | components["schemas"]["Schedule"];
             machine?: null | components["schemas"]["Schedule"];
+            /** @description The base backup type the schedule is for. */
             type: string;
         };
         /**
@@ -7957,6 +7966,7 @@ export interface components {
         CheckResult: "passed" | "warning" | "failed" | "broken" | "skipped";
         /** @description Clear one layer of a type's archiving schedule. */
         ClearArchivingScheduleArgs: components["schemas"]["LayerArgs"] & {
+            /** @description The base backup type whose archiving schedule layer to clear. */
             type: string;
         };
         /** @description Identifies a machine's schedule override for a backup type. */
@@ -8732,6 +8742,10 @@ export interface components {
         };
         /** @description What the switch resolves to for a machine, and the layer that decided it. */
         EffectiveSwitch: {
+            /**
+             * @description Whether archiving is on for the machine, from the nearest layer set;
+             *     off when no layer is.
+             */
             enabled: boolean;
             /** @description The layer the value comes from; none when no layer is set, which is off. */
             layer?: string | null;
@@ -9045,13 +9059,24 @@ export interface components {
             count: number;
             /** @description The first segment missing. */
             first_missing: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the segment held just before the gap landed; the same as `to`
+             *     where the archive holds none before it.
+             */
             from: string;
             /** @description The last segment missing. */
             last_missing: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The timeline replay reads the missing segments from.
+             */
             timeline: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the segment held just after the gap landed; the same as `from`
+             *     where the archive holds none after it.
+             */
             to: string;
         };
         /** @description A geographic coordinate, used to place a server on a map. */
@@ -10476,10 +10501,19 @@ export interface components {
          *     `machine_id`.
          */
         LayerArgs: {
+            /** @description The layer addressed: `fleet`, `group` or `machine`. */
             layer: components["schemas"]["ScheduleLayer"];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The machine whose layer to change, for the `machine` layer; ignored at
+             *     the others.
+             */
             machine_id?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The group whose layer to change, for the `group` layer; ignored at
+             *     the others.
+             */
             server_group_id?: string | null;
         };
         /** @description Name a lease. */
@@ -10865,8 +10899,13 @@ export interface components {
             can_archive: boolean;
             /** @description The switch as it stands for the machine, and the layer it comes from. */
             effective: components["schemas"]["EffectiveSwitch"];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The machine the row is for, which `machine_id` names to set the
+             *     machine's own layer of the switch or of an archiving schedule.
+             */
             machine_id: string;
+            /** @description The machine's name, as the view labels the row. */
             machine_name: string;
             setting?: null | components["schemas"]["SwitchSetting"];
         };
@@ -12936,9 +12975,17 @@ export interface components {
         RecordKind: "machine" | "group" | "application" | "device" | "maintenance_window" | "upgrade_plan" | "restore_replica" | "reporting_schema" | "check" | "cluster" | "credential" | "variable" | "lease" | "version" | "artifact" | "name" | "certificate" | "relying_party" | "advisory" | "source" | "issue" | "incident" | "note" | "memory_entry";
         /** @description A stretch of time an archive can recover to. */
         RecoverableRange: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The earliest point in the range: the snapshot moment of the oldest
+             *     base backup in it.
+             */
             from: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The latest point in the range: when the last segment replay reaches
+             *     without a break landed.
+             */
             to: string;
         };
         /** @description A freshly issued recovery-verification challenge. */
@@ -14808,7 +14855,12 @@ export interface components {
         };
         /** @description Set one layer of a type's archiving schedule. */
         SetArchivingScheduleArgs: components["schemas"]["LayerArgs"] & {
+            /**
+             * @description What the layer holds: the schedule base backups of the type follow
+             *     while the cluster archives WAL and its archive has not stalled.
+             */
             schedule: components["schemas"]["Schedule"];
+            /** @description The base backup type whose archiving schedule to set. */
             type: string;
         };
         /** @description Set or replace one variable. */
@@ -15459,9 +15511,14 @@ export interface components {
         };
         /** @description One layer's setting of the switch, and who set it when. */
         SwitchSetting: {
+            /** @description Whether this layer switches archiving on or off for what it covers. */
             enabled: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the layer was last set.
+             */
             set_at: string;
+            /** @description The login of the operator who last set the layer, when known. */
             set_by?: string | null;
         };
         /** @description Free-form key/value tags, as a JSON object whose values are all strings. */
@@ -16049,9 +16106,16 @@ export interface components {
          *     alone).
          */
         ViewArgs: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The machine to show alone, with its group's setting. It is shown alone
+             *     even when `server_group_id` is also given.
+             */
             machine_id?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The group whose machines and setting to show.
+             */
             server_group_id?: string | null;
         };
         /** @description A cached OSV advisory. */
@@ -16672,31 +16736,91 @@ export interface components {
         };
         /** @description An archive's record. */
         WalArchive: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description The latest moment the base backup type became due at once: the cluster
+             *     started archiving, stalled, or reported a new timeline, or inspection
+             *     found a gap no base backup follows. A base backup taken after it
+             *     answers it.
+             */
             base_due_since?: string | null;
+            /**
+             * @description The backup type whose runs are the cluster's base backups. Recovery
+             *     from the archive starts only from one of them.
+             */
             base_type: string;
+            /**
+             * @description Whether the machine still reports the cluster in this group. An archive
+             *     that is no longer current is kept while anything it holds is retained.
+             */
             current: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When a status push first reported the cluster in this group.
+             */
             first_reported_at: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The group whose bucket holds the archive. A machine that moves to
+             *     another group starts a new archive in that group's storage.
+             */
             group_id: string;
+            /**
+             * @description The timelines whose history files the archive holds, as of the latest
+             *     inspection. Replay follows them across a promotion.
+             */
             history_timelines: number[];
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Canopy's own identifier for the archive's record. In storage the
+             *     archive is named by its machine and system identifier instead.
+             */
             id: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When Canopy last inspected the archive's storage; null until it first
+             *     has. The size, newest segment and history timelines are as of then.
+             */
             inspected_at?: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the cluster archived `last_archived_segment`, as it reported.
+             */
             last_archived_at?: string | null;
+            /**
+             * @description The last WAL segment the cluster reported archiving. Set against
+             *     `writing_segment`, it shows how far archiving is behind.
+             */
             last_archived_segment?: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When a status push last reported the cluster.
+             */
             last_reported_at: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The machine whose cluster writes the archive, which names the
+             *     archive's place in the bucket, `barman/<machine id>/`.
+             */
             machine_id: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description The cluster's postgres major version. A major upgrade creates a new
+             *     cluster with a new system identifier, and so a new archive.
+             */
             major_version: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When `newest_segment` landed in storage, which the archive's age is
+             *     shown from.
+             */
             newest_landed_at?: string | null;
+            /**
+             * @description The segment that landed in storage most recently, as of the latest
+             *     inspection.
+             */
             newest_segment?: string | null;
+            /** @description Why the cluster cannot archive, as it last reported while `not-ready`. */
             not_ready_reason?: string | null;
             /**
              * @description The segment the cluster had last archived when it was last seen to have
@@ -16704,28 +16828,78 @@ export interface components {
              *     another one has archived something since, so the wait starts again.
              */
             pending_from_segment?: string | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the cluster was first seen holding a completed segment it had not
+             *     archived, timed afresh whenever archiving moves on; null while it is
+             *     caught up.
+             */
             pending_since?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The cluster's WAL segment size in bytes, postgres's default of 16MiB
+             *     where it reported none.
+             */
             segment_size: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The archive's size in bytes in storage, every object counted, as of
+             *     the latest inspection.
+             */
             size_bytes?: number | null;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the archive stalled, a completed segment having waited unarchived
+             *     for more than twelve hours; null once the cluster reports every
+             *     completed segment archived. While stalled the base backup type is due
+             *     daily and the ordinary schedule applies.
+             */
             stalled_since?: string | null;
+            /**
+             * @description The archiving state the cluster last reported: `not-ready`, `ready`,
+             *     `waiting-restart` or `archiving`.
+             */
             state: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the cluster first reported its current state. A cluster on a
+             *     switched-on machine held not ready or waiting on a restart for over a
+             *     day is raised as pending from this.
+             */
             state_since: string;
+            /**
+             * @description The cluster's postgres system identifier, in decimal as postgres prints
+             *     it. It names the cluster and its archive under the machine's prefix.
+             */
             system_identifier: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The cluster's timeline, as it last reported while archiving or waiting
+             *     on a restart.
+             */
             timeline?: number | null;
+            /**
+             * @description Every timeline the cluster has reported while archiving or waiting on a
+             *     restart. Reporting a new one while archiving makes the base backup type
+             *     due at once.
+             */
             timelines_seen: number[];
+            /** @description The WAL segment the cluster was writing when it last reported. */
             writing_segment?: string | null;
+            /**
+             * @description How far the cluster had written WAL when it last reported, as an LSN
+             *     (`0/1A2B3C4D`).
+             */
             written_lsn?: string | null;
         };
         /** @description The switch's layers and the machines they reach. */
         WalArchivingView: {
             fleet?: null | components["schemas"]["SwitchSetting"];
             group?: null | components["schemas"]["SwitchSetting"];
+            /**
+             * @description The machine addressed alone, or each of the group's machines; empty
+             *     when only the fleet layer is asked for.
+             */
             machines: components["schemas"]["MachineArchiving"][];
         };
         /** @description Request body for withdrawing a plan. */

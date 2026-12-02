@@ -81,6 +81,8 @@ pub struct WalArchivingSwitch {
 /// What the switch resolves to for a machine, and the layer that decided it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct EffectiveSwitch {
+	/// Whether archiving is on for the machine, from the nearest layer set;
+	/// off when no layer is.
 	pub enabled: bool,
 	/// The layer the value comes from; none when no layer is set, which is off.
 	#[schema(value_type = Option<String>)]
@@ -290,57 +292,113 @@ pub struct ReportedCluster {
 #[diesel(table_name = crate::schema::wal_archives)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct WalArchive {
+	/// Canopy's own identifier for the archive's record. In storage the
+	/// archive is named by its machine and system identifier instead.
 	pub id: Uuid,
+	/// The group whose bucket holds the archive. A machine that moves to
+	/// another group starts a new archive in that group's storage.
 	pub group_id: Uuid,
+	/// The machine whose cluster writes the archive, which names the
+	/// archive's place in the bucket, `barman/<machine id>/`.
 	pub machine_id: Uuid,
+	/// The cluster's postgres system identifier, in decimal as postgres prints
+	/// it. It names the cluster and its archive under the machine's prefix.
 	pub system_identifier: String,
+	/// The backup type whose runs are the cluster's base backups. Recovery
+	/// from the archive starts only from one of them.
 	#[schema(value_type = String)]
 	pub base_type: BackupType,
+	/// The cluster's postgres major version. A major upgrade creates a new
+	/// cluster with a new system identifier, and so a new archive.
 	pub major_version: i32,
+	/// The cluster's WAL segment size in bytes, postgres's default of 16MiB
+	/// where it reported none.
 	pub segment_size: i64,
+	/// The archiving state the cluster last reported: `not-ready`, `ready`,
+	/// `waiting-restart` or `archiving`.
 	#[schema(value_type = String)]
 	pub state: String,
+	/// Why the cluster cannot archive, as it last reported while `not-ready`.
 	pub not_ready_reason: Option<String>,
+	/// The cluster's timeline, as it last reported while archiving or waiting
+	/// on a restart.
 	pub timeline: Option<i64>,
+	/// How far the cluster had written WAL when it last reported, as an LSN
+	/// (`0/1A2B3C4D`).
 	pub written_lsn: Option<String>,
+	/// The WAL segment the cluster was writing when it last reported.
 	pub writing_segment: Option<String>,
+	/// The last WAL segment the cluster reported archiving. Set against
+	/// `writing_segment`, it shows how far archiving is behind.
 	pub last_archived_segment: Option<String>,
+	/// When the cluster archived `last_archived_segment`, as it reported.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>, format = DateTime)]
 	pub last_archived_at: Option<Timestamp>,
+	/// Whether the machine still reports the cluster in this group. An archive
+	/// that is no longer current is kept while anything it holds is retained.
 	pub current: bool,
+	/// When a status push first reported the cluster in this group.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String, format = DateTime)]
 	pub first_reported_at: Timestamp,
+	/// When a status push last reported the cluster.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String, format = DateTime)]
 	pub last_reported_at: Timestamp,
+	/// When the cluster first reported its current state. A cluster on a
+	/// switched-on machine held not ready or waiting on a restart for over a
+	/// day is raised as pending from this.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String, format = DateTime)]
 	pub state_since: Timestamp,
+	/// Every timeline the cluster has reported while archiving or waiting on a
+	/// restart. Reporting a new one while archiving makes the base backup type
+	/// due at once.
 	#[schema(value_type = Vec<i64>)]
 	pub timelines_seen: Vec<Option<i64>>,
 	/// The segment the cluster had last archived when it was last seen to have
 	/// caught up, which `pending_since` is counted from: a report naming
 	/// another one has archived something since, so the wait starts again.
 	pub pending_from_segment: Option<String>,
+	/// When the cluster was first seen holding a completed segment it had not
+	/// archived, timed afresh whenever archiving moves on; null while it is
+	/// caught up.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>, format = DateTime)]
 	pub pending_since: Option<Timestamp>,
+	/// When the archive stalled, a completed segment having waited unarchived
+	/// for more than twelve hours; null once the cluster reports every
+	/// completed segment archived. While stalled the base backup type is due
+	/// daily and the ordinary schedule applies.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>, format = DateTime)]
 	pub stalled_since: Option<Timestamp>,
+	/// The latest moment the base backup type became due at once: the cluster
+	/// started archiving, stalled, or reported a new timeline, or inspection
+	/// found a gap no base backup follows. A base backup taken after it
+	/// answers it.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>, format = DateTime)]
 	pub base_due_since: Option<Timestamp>,
+	/// When Canopy last inspected the archive's storage; null until it first
+	/// has. The size, newest segment and history timelines are as of then.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>, format = DateTime)]
 	pub inspected_at: Option<Timestamp>,
+	/// The archive's size in bytes in storage, every object counted, as of
+	/// the latest inspection.
 	pub size_bytes: Option<i64>,
+	/// The segment that landed in storage most recently, as of the latest
+	/// inspection.
 	pub newest_segment: Option<String>,
+	/// When `newest_segment` landed in storage, which the archive's age is
+	/// shown from.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>, format = DateTime)]
 	pub newest_landed_at: Option<Timestamp>,
+	/// The timelines whose history files the archive holds, as of the latest
+	/// inspection. Replay follows them across a promotion.
 	#[schema(value_type = Vec<i64>)]
 	pub history_timelines: Vec<Option<i64>>,
 }
@@ -1012,6 +1070,7 @@ impl WalArchiveSpan {
 // spec: BKJ#inspection
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Gap {
+	/// The timeline replay reads the missing segments from.
 	pub timeline: i64,
 	/// The first segment missing.
 	pub first_missing: String,
@@ -1019,8 +1078,12 @@ pub struct Gap {
 	pub last_missing: String,
 	/// How many segments are missing.
 	pub count: u64,
+	/// When the segment held just before the gap landed; the same as `to`
+	/// where the archive holds none before it.
 	#[schema(value_type = String, format = DateTime)]
 	pub from: Timestamp,
+	/// When the segment held just after the gap landed; the same as `from`
+	/// where the archive holds none after it.
 	#[schema(value_type = String, format = DateTime)]
 	pub to: Timestamp,
 }
@@ -1028,8 +1091,12 @@ pub struct Gap {
 /// A stretch of time an archive can recover to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RecoverableRange {
+	/// The earliest point in the range: the snapshot moment of the oldest
+	/// base backup in it.
 	#[schema(value_type = String, format = DateTime)]
 	pub from: Timestamp,
+	/// The latest point in the range: when the last segment replay reaches
+	/// without a break landed.
 	#[schema(value_type = String, format = DateTime)]
 	pub to: Timestamp,
 }
@@ -1300,7 +1367,11 @@ pub async fn base_backups(
 /// views and the detections read it.
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ArchiveView {
+	/// The archive's record, as its cluster reports it and inspection
+	/// updates it.
 	pub archive: WalArchive,
+	/// The gaps, recoverable ranges and base backups the latest inspection
+	/// found; empty for an archive never inspected.
 	pub analysis: Analysis,
 }
 
