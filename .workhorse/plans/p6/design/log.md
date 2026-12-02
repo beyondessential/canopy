@@ -4,7 +4,7 @@ Rigour: Standard. Round cap 6. Stop rule: two clean rounds, the second by fresh 
 
 ## Where the run is
 
-Step 2, direction. Round 1 closed with a direction chosen (see the taste ledger). Round 2 built and fixed the hybrid. Round 3's fresh-eyes critique found it not clean and its issues are fixed, but the user has since moved trusts from roles to principals, so H is rebuilt before round 4 judges it. The card has no specs, no plan and no commits, so there is no build to polish. Step 3 waits on an implementation.
+Step 2, direction H. Design loop 4 rebuilt H for principals, roles and tailnet grants, and its round 1 of fresh eyes is fixed except one model question: where scope lives. Round 1 was not clean, so round 2 runs once that is settled. The card has no specs and no build, so Step 3 waits on an implementation.
 
 ## Step 0 — does the card need design
 
@@ -113,6 +113,20 @@ They found 6 criticals, 16 suggestions and 6 nits, filed on the card with the tr
 The critics' view on the open questions: nothing drawn needs two scopes on one noun, since a second role covers it as `operator` and `maintenance-planner` already do; and no one objected to a suspended policy admin reading Suspended first.
 
 Round 3 is not clean, so it does not count towards the stop rule.
+
+## Design loop 4, round 1 — fresh eyes on the rebuild
+
+Five critics, as in round 3, against `shots/r4/` and text extracts. Filed as 32 issues: 1 critical, 15 suggestions, 10 nits fixed or left open, and 6 skipped as wrong.
+
+- Critical: the unauthorised kiosk was a caller the model had no place for. It is now a pending enrolled machine holding no role, its requests refused.
+- The world drifted: role end dates counted from the real date rather than the mockups' 11 Nov 2026, and several last-matched times were newer than any holder's.
+- Principals list: held roles now each say which grant gives them or when they end; the add form sits below the list, empty; the fleet is counted once and its warning machine sorts with the warnings.
+- Grants: a contains example among uncovered values, keys Canopy reads for itself (`home`) kept out of them, Delete beside Suspend, and a suspended grant says how many it would reach if resumed.
+- Roles: seeded holdings read as direct, the matrix can write Tamanu sign-in, and the self-reduction check is titled by what is lost.
+- Skipped as wrong: findings that read today as 2 Dec, two that would revert round 3 fixes, a placement already decided, and a caret already present.
+- Left for the user: a grant sets its own scope on a role that already carries scopes, and a direct holding has none.
+
+Round 1 is not clean and does not count towards the stop rule.
 
 ## Next
 
