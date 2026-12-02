@@ -401,8 +401,8 @@ def releaser_page():
     held = held_roles([("releaser", "Direct", "12 Mar 2026", "2 hours ago")])
     eff = ('<table><thead><tr><th>Permission</th><th style="width:240px">Role</th>'
            '<th style="width:150px">Last matched</th></tr></thead><tbody>'
-           f'<tr><td>Publish versions</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
-           f'<tr><td>Publish artifacts</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
+           f'<tr><td>Write versions</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
+           f'<tr><td>Write artifacts</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
            f'<tr><td>Read artifacts</td><td>{role("releaser")}</td><td>2 hours ago</td></tr>'
            f'<tr><td>Read versions</td><td>{role("releaser")}</td><td>5 days ago</td></tr>'
            '</tbody></table>')
@@ -430,7 +430,7 @@ def triage_page():
 SUSPEND = (
     '<div class="backdrop"><div class="dialog"><h2>Suspend incident-triage-bot?</h2><div class="content">'
     '<p class="d-text">Everything it does stops at once:</p>'
-    '<ul><li>Read and triage incidents, read vulnerabilities</li><li>Read and write notes</li></ul>'
+    '<ul><li>Read and write incidents, read vulnerabilities</li><li>Read and write notes</li></ul>'
     '<div style="margin-top:20px">' + field("Reason (optional)", "Posting incident notes in a loop", fw=True) + "</div>"
     f'<div class="check">{svg("cboff")}Also revoke its bearer token</div>'
     '<p class="cap" style="margin:0 0 0 28px">Revoke cannot be undone; Suspend can be lifted.</p>'
@@ -455,28 +455,28 @@ def roles_table():
     R = [
         rr("admin", "2 direct, 2 through tailnet grant admin" + cap("including 1 suspended"), "Everything",
            "4 minutes ago" + cap("declare maintenance")),
-        rr("pm", "1 direct, 1 through tailnet grant pm", "Edit project details, sign in to Tamanu",
+        rr("pm", "1 direct, 1 through tailnet grant pm", "Write projects and Tamanu sign-in tokens",
            "3 hours ago" + cap("edit project details")),
         rr("everyone", f"{PEOPLE_TOTAL} through the default tailnet grant" + f'<div style="margin-top:4px">{show(PEOPLE_TOTAL)}</div>',
            "Read everything outside Access", "3 minutes ago" + cap("read status")),
-        rr("releaser", "1 direct", "Read and publish versions and artifacts",
+        rr("releaser", "1 direct", "Read and write versions and artifacts",
            "2 hours ago" + cap("publish version 3.4.1")),
-        rr("restore-consumer", "1 direct", "Read backups; read, consume and report restore replicas; "
-           "request identity tokens for backup-sts", "1 hour ago" + cap("consume replica, harbour")),
-        rr("relay", "1 direct", "Connect cluster relay", "1 minute ago" + cap("connect cluster relay")),
+        rr("restore-consumer", "1 direct", "Read backups and restore replicas; write restore replica work, "
+           "restore-health reports and identity tokens for backup-sts", "1 hour ago" + cap("consume replica, harbour")),
+        rr("relay", "1 direct", "Write cluster relay connection", "1 minute ago" + cap("connect cluster relay")),
         rr("triage", "3 direct" + cap("including 1 with its token revoked") + "<div>3 through tailnet grant oncall</div>",
-           "Read and triage incidents, read vulnerabilities", "9 minutes ago" + cap("triage incident")),
+           "Read and write incidents, read vulnerabilities", "9 minutes ago" + cap("triage incident")),
         rr("notes", "1 direct", "Read and write notes", "8 minutes ago" + cap("write note")),
         rr("dns-and-tls", "2 direct", "Manage DNS names and TLS certificates",
            "3 hours ago" + cap("manage TLS certificate")),
-        rr("sso-grafana", "2 through machine grant monitoring-sso", "Request identity tokens for grafana-sso",
+        rr("sso-grafana", "2 through machine grant monitoring-sso", "Write identity tokens for grafana-sso",
            "14 minutes ago" + cap("request identity token")),
         rr("maintenance-planner", "1 through tailnet grant harbour-maintenance", "Write maintenance windows",
            "2 days ago" + cap("declare maintenance, harbour")),
-        rr("backup-verifier", "1 direct", "Read and report backups", "20 minutes ago" + cap("report backup verification")),
-        rr("restore-drill", "1 direct" + cap("until 25 Nov 2026"), "Read and consume restore replicas",
+        rr("backup-verifier", "1 direct", "Read backups, write backup reports", "20 minutes ago" + cap("report backup verification")),
+        rr("restore-drill", "1 direct" + cap("until 25 Nov 2026"), "Read restore replicas, write restore replica work",
            '<span class="sec2">never</span>'),
-        rr("sso-backup-runner", "1 direct" + cap("until 9 Jan 2027"), "Request identity tokens for backup-sts",
+        rr("sso-backup-runner", "1 direct" + cap("until 9 Jan 2027"), "Write identity tokens for backup-sts",
            "9 minutes ago" + cap("request identity token")),
         rr("auditor", '<span class="sec2">none</span>', "Read audit log, roles and principals", '<span class="sec2">never</span>'),
         rr("deploy-automation", "1 direct", "Write Ansible variables and maintenance windows", "11 Oct 2026" + cap("edit Ansible variable"),
@@ -485,7 +485,7 @@ def roles_table():
     fleet = row(['<a class="mono" href="#">fleet-machine</a>',
                  f"{FLEET_TOTAL} through the default machine grant" + cap(f"in {FLEET_GROUPS} groups")
                  + f'<div style="margin-top:4px">{show(FLEET_TOTAL)}</div>',
-                 "Report status and vulnerabilities, read Ansible variables",
+                 "Write status and vulnerability reports, read Ansible variables",
                  "1 minute ago" + cap("report status")], "held")
     return f"<table>{head}<tbody>{''.join(R)}{fleet}</tbody></table>"
 
@@ -505,38 +505,47 @@ page("h-roles.html", "Roles list", "Roles",
 
 # ---- h-role (restore-consumer) -----------------------------------------------
 
-VERBS = ["Read", "Write", "Manage", "Triage", "Publish", "Consume", "Report", "Request", "Connect", "Sign in"]
-# noun: (accepted verbs, checked verbs)
+VERBS = ["Read", "Write"]
+# noun: (accepted verbs, checked verbs). A section row has None. Read and Write are the only
+# verbs; an action that once had a verb of its own is a noun of its own, written.
 NOUNS = [
     ("Fleet", None),
-    ("Groups", ("Read Write Manage", "")),
+    ("Groups", ("Read Write", "")),
     ("Projects", ("Read Write", "")),
-    ("Tamanu", ("Sign_in", "")),
-    ("Machines", ("Read Write Manage", "")),
-    ("Applications", ("Read Write Manage", "")),
-    ("Status", ("Read Report", "")),
+    ("Machines", ("Read Write", "")),
+    ("Applications", ("Read Write", "")),
+    ("Status", ("Read", "")),
+    ("Status reports", ("Write", "")),
     ("Maintenance windows", ("Read Write", "")),
     ("Ansible variables", ("Read Write", "")),
-    ("Cluster relay", ("Connect", "")),
+    ("Secret Ansible values", ("Read Write", "")),
+    ("Tamanu sign-in tokens", ("Read Write", "")),
+    ("Cluster relay connection", ("Write", "")),
     ("Names and certificates", None),
-    ("DNS names", ("Read Manage", "")),
-    ("TLS certificates", ("Read Manage", "")),
-    ("Backups", None),
-    ("Backups", ("Read Write Report", "Read")),
-    ("Restore replicas", ("Read Consume Report", "Read Consume Report")),
+    ("DNS names", ("Read Write", "")),
+    ("TLS certificates", ("Read Write", "")),
+    ("Backups and restores", None),
+    ("Backups", ("Read Write", "Read")),
+    ("Backup reports", ("Write", "")),
+    ("Restore replicas", ("Read Write", "Read")),
+    ("Restore replica work", ("Write", "Write")),
+    ("Restore-health reports", ("Write", "Write")),
     ("Releases", None),
-    ("Versions", ("Read Publish", "")),
-    ("Artifacts", ("Read Publish", "")),
+    ("Versions", ("Read Write", "")),
+    ("Artifacts", ("Read Write", "")),
     ("Monitoring", None),
-    ("Incidents", ("Read Write Triage", "")),
-    ("Vulnerabilities", ("Read Write Report", "")),
+    ("Incidents", ("Read Write", "")),
+    ("Vulnerabilities", ("Read Write", "")),
+    ("Vulnerability reports", ("Write", "")),
+    ("Vulnerability triage decisions", ("Read Write", "")),
     ("Notes", ("Read Write", "")),
     ("Access", None),
-    ("Roles", ("Read Manage", "")),
-    ("Principals", ("Read Manage", "")),
+    ("Principals", ("Read Write", "")),
+    ("Roles", ("Read Write", "")),
+    ("Grants", ("Read Write", "")),
     ("Audit log", ("Read", "")),
-    ("Identity tokens for backup-sts", ("Request", "Request")),
-    ("Identity tokens for grafana-sso", ("Request", "")),
+    ("Identity tokens for backup-sts", ("Write", "Write")),
+    ("Identity tokens for grafana-sso", ("Write", "")),
 ]
 
 
@@ -588,7 +597,7 @@ page("h-role.html", "Role restore-consumer: permissions and members", "Roles", r
 def query_permissions():
     def sel(value):
         return f'<span class="sel">{value}{svg("caret")}</span>'
-    q = f'<p class="q">Who can {sel("consume")} {sel("restore replicas")}?</p>'
+    q = f'<p class="q">Who can {sel("write")} {sel("restore replica work")}?</p>'
     head = ('<thead><tr><th style="width:280px">Principal</th><th style="width:240px">Role</th><th>Held</th>'
             '<th class="r" style="width:170px">Last did this</th></tr></thead>')
 
@@ -614,11 +623,11 @@ def query_permissions():
             f'<span class="mono">everyone</span> or the {FLEET_TOTAL} fleet machines.</p>')
     answer = f"<table>{head}<tbody>{''.join(R)}{suspended}</tbody></table>{foot}"
     return ("<div>" + header("Query permissions") + q + "</div><div>"
-            + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas</p>'
+            + '<p class="sub2" style="margin-bottom:8px">5 principals can write restore replica work</p>'
             + answer + "</div>")
 
 
-page("h-query-permissions.html", "Query permissions: who can consume restore replicas", "Principals",
+page("h-query-permissions.html", "Query permissions: who can write restore replica work", "Principals",
      f'<div><span class="crumb">{svg("back")}Principals</span></div>' + query_permissions())
 
 
@@ -819,7 +828,7 @@ SELF_LOSS = [
 SELF_CONFIRM = (
     '<div class="backdrop"><div class="dialog"><h2>Lose admin?</h2>'
     '<div class="content"><p class="d-text">Removing <b class="mono">admin</b> from grant <b class="mono">admin</b> '
-    'leaves you with what <span class="mono">everyone</span> gives. You lose write and manage on:</p>'
+    'leaves you with what <span class="mono">everyone</span> gives. You lose write on:</p>'
     '<ul>' + "".join(f"<li>{x}</li>" for x in SELF_LOSS) + '</ul>'
     '<p class="cap" style="margin-top:12px">tomas.wiremu also holds admin through this grant and loses it too.</p>'
     '</div><div class="actions"><span class="btn">Back</span>'
