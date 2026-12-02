@@ -1757,10 +1757,15 @@ fn parse_push(raw: serde_json::Value) -> Result<ParsedPush> {
 		Some(_) => return Err(AppError::BadRequest("`healthy` must be a boolean".into())),
 	};
 
-	let wal_archives = obj
-		.remove("wal_archives")
-		.map(parse_wal_archives)
-		.transpose()?;
+	// Only the source that runs backups archives WAL, and only its list is
+	// read, so another source's is dropped rather than validated: a malformed
+	// one from a source Canopy would ignore anyway must not cost that source
+	// its whole push, its health checks with it.
+	// spec: STA#push
+	let wal_archives = match obj.remove("wal_archives") {
+		Some(value) if source == DEFAULT_SOURCE => Some(parse_wal_archives(value)?),
+		_ => None,
+	};
 
 	// A `machine` section is what says the reporter separated the grains
 	// itself. Its presence, not its contents: a box with nothing to say about

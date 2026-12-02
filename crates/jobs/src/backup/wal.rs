@@ -188,16 +188,20 @@ async fn latest_history(
 	if target == Timeline::FIRST {
 		return Ok(None);
 	}
-	let Some((key, compression)) = objects.iter().find_map(|o| match o.classified {
+	let Some((key, compression, size)) = objects.iter().find_map(|o| match o.classified {
 		Classified::Wal {
 			file: WalFile::TimelineHistory(t),
 			compression,
-		} if t == target && compression.is_supported() => Some((o.key.clone(), compression)),
+		} if t == target && compression.is_supported() => Some((o.key.clone(), compression, o.size)),
 		_ => None,
 	}) else {
 		warn!(%target, "WAL archive holds no readable history file for its latest timeline");
 		return Ok(None);
 	};
+	if size > HISTORY_LIMIT {
+		warn!(%key, size, "timeline history file is too large to read");
+		return Ok(None);
+	}
 	let body = s3
 		.get_object()
 		.bucket(bucket)
@@ -215,13 +219,27 @@ async fn latest_history(
 		.ok())
 }
 
+/// Most bytes a timeline history file may hold, compressed or decompressed.
+///
+/// The archive is written by the machine agent, under credentials Canopy
+/// issued it, so what it holds is the agent's to choose: a history file of a
+/// few lines per branch point is what postgres writes, and a crafted one that
+/// decompresses without bound would otherwise take the whole jobs worker, and
+/// every group's backup work with it.
+const HISTORY_LIMIT: u64 = 1024 * 1024;
+
 fn decode_history(
 	target: Timeline,
 	compression: Compression,
 	body: &[u8],
 ) -> Result<TimelineHistory> {
 	let mut content = String::new();
-	decoder(compression, body)?.read_to_string(&mut content)?;
+	decoder(compression, body)?
+		.take(HISTORY_LIMIT + 1)
+		.read_to_string(&mut content)?;
+	if content.len() as u64 > HISTORY_LIMIT {
+		anyhow::bail!("timeline history file decompresses past {HISTORY_LIMIT} bytes");
+	}
 	Ok(TimelineHistory::parse(target, &content)?)
 }
 
@@ -689,5 +707,24 @@ mod tests {
 			let history = decode_history(target, compression, &body).unwrap();
 			assert_eq!(history.switch_points().len(), 1);
 		}
+	}
+
+	/// The archive is the machine agent's to write, so a history file that
+	/// decompresses without bound is refused rather than read into memory.
+	#[test]
+	fn a_history_file_that_decompresses_past_the_cap_is_refused() {
+		let bomb = vec![b'\n'; (HISTORY_LIMIT + 1) as usize];
+		let mut zst = Vec::new();
+		database::backup::wal::barman::zstd_encoder(bomb.as_slice())
+			.unwrap()
+			.read_to_end(&mut zst)
+			.unwrap();
+		assert!(
+			(zst.len() as u64) < HISTORY_LIMIT,
+			"the compressed form is well under the cap"
+		);
+		let err = decode_history(Timeline::new(2).unwrap(), Compression::Zstd, &zst)
+			.expect_err("refused");
+		assert!(format!("{err:#}").contains("decompresses past"));
 	}
 }

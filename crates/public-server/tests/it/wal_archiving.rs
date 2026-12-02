@@ -202,6 +202,24 @@ async fn another_sources_clusters_are_ignored() {
 			resp.assert_status_ok();
 			assert!(named(&resp.json()).is_empty());
 			assert!(current(&mut conn, machine).await.is_empty());
+
+			// A list Canopy would not read either way costs that source
+			// nothing, however malformed: its health checks still land.
+			let mut hex = cluster("ready");
+			hex["system_identifier"] = "0x1f".into();
+			let resp = push(
+				&public,
+				&cert,
+				machine,
+				serde_json::json!({
+					"source": "seedling",
+					"health": [],
+					"wal_archives": [hex],
+				}),
+			)
+			.await;
+			resp.assert_status_ok();
+			assert!(current(&mut conn, machine).await.is_empty());
 		},
 	)
 	.await

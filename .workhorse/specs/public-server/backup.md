@@ -296,8 +296,8 @@ A machine agent MUST report `timeline`, `written_lsn`, `writing_segment`, `last_
 The list is the machine's whole set of archivable clusters: a cluster left out of a later list is no longer archivable.
 Canopy MUST leave the set as it stands on a push that carries no `wal_archives`.
 
-Canopy MUST refuse the push, with status 400, where `wal_archives` names a cluster twice, carries a system identifier that is not a decimal number, a segment name that is not a WAL segment name, or a segment size that is not a power of two from 1 MiB to 1 GiB.
-Canopy MUST ignore a member of a cluster that the table does not define.
+Canopy MUST refuse a push from `alertd`, with status 400, where `wal_archives` names a cluster twice, carries a system identifier that is not a decimal number, a segment name that is not a WAL segment name, or a segment size that is not a power of two from 1 MiB to 1 GiB.
+Canopy MUST ignore a member of a cluster that the table does not define, and MUST ignore `wal_archives` whole from any other check source, whatever it holds.
 
 > [!NOTE]
 > The machine agent upgrades on its own cadence, so a newer one reports members a Canopy instance yet to upgrade has never seen. Refusing those would cost the machine its whole push, its health checks among it.
