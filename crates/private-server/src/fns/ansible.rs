@@ -51,6 +51,7 @@ use serde_json::Value;
 use utoipa::ToSchema;
 
 use crate::state::AppState;
+use database::ansible_variables::MANAGED_BY_ANSIBLE;
 
 /// How many of an environment's machine Secrets are read at once. Every
 /// machine carrying a secret variable is its own read, so an unbounded fan-out
@@ -60,11 +61,6 @@ const SECRET_READS_AT_ONCE: usize = 8;
 /// The variable naming the address a run connects to, which overrides the one
 /// canopy holds for the machine.
 pub(super) const ANSIBLE_HOST: &str = "ansible_host";
-
-/// The variable saying whether a run acts on a machine, set on the machine
-/// alone.
-// spec: ANSVAR#managed-machines
-pub(super) const MANAGED: &str = "managed_by_ansible";
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
@@ -895,7 +891,11 @@ pub async fn for_group(
 				name: &host.name,
 				address: host.address.as_deref(),
 				tailnet: *tailnet,
-				managed: host.own_vars.0.get(MANAGED).is_some_and(runs::truthy),
+				managed: host
+					.own_vars
+					.0
+					.get(MANAGED_BY_ANSIBLE)
+					.is_some_and(database::ansible_variables::is_truthy),
 			})
 			.collect::<Vec<_>>(),
 	)?;

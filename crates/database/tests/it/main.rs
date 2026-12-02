@@ -5,6 +5,7 @@
 
 mod abandoned_grain_migration;
 mod access_lists;
+mod access_upgrade;
 mod ansible_catalogue;
 mod ansible_enums;
 mod ansible_leases;
@@ -32,6 +33,7 @@ mod cluster_checks;
 mod consolidated_checks;
 mod core_split_migration;
 mod dns_names;
+mod effective_permissions;
 mod event_validation;
 mod fleet_check_detail;
 mod health_rollup;

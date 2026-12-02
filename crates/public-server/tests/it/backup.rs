@@ -600,7 +600,7 @@ pub(crate) async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uu
 		#[diesel(sql_type = sql_types::Uuid)]
 		id: Uuid,
 	}
-	let row: Row = sql_query("INSERT INTO devices (role) VALUES ($1) RETURNING id")
+	let row: Row = sql_query("INSERT INTO principals (kind, name, role) VALUES ('service', 'test-' || gen_random_uuid()::text, $1) RETURNING id")
 		.bind::<sql_types::Text, _>(role)
 		.get_result(conn)
 		.await

@@ -630,7 +630,7 @@ async fn without_an_issuer_nothing_is_signed() {
 				#[diesel(sql_type = sql_types::Uuid)]
 				id: Uuid,
 			}
-			sql_query("INSERT INTO devices (role) VALUES ('server') RETURNING id")
+			sql_query("INSERT INTO principals (kind, name, role) VALUES ('machine', 'test-' || gen_random_uuid()::text, 'server') RETURNING id")
 				.get_result::<Id>(&mut conn)
 				.await
 				.unwrap()

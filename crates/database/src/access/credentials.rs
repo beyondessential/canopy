@@ -1,0 +1,258 @@
+//! Credentials: the ways a request authenticates, each held by one principal.
+//!
+//! Spec: `ACC#credentials`.
+//!
+//! Storage is one table with one nullable column set per kind, held to its kind
+//! by a `CHECK`. In Rust a credential's kind is the one [`CredentialKind`]
+//! enum, mapped to and from the columns by [`CredentialKind::to_columns`] and
+//! [`CredentialKind::from_columns`], never matched over the columns by hand.
+
+use commons_errors::{AppError, Result};
+use diesel::prelude::*;
+use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
+use serde::Serialize;
+use uuid::Uuid;
+
+/// The kind of credential, and the identifying fields of that kind.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CredentialKind {
+	/// One public key, in PublicKeyInfo form.
+	EnrolledKey { key_data: Vec<u8> },
+	/// One tailnet node.
+	TailnetNode {
+		node_id: String,
+		node_name: Option<String>,
+		tailnet: Option<String>,
+	},
+	/// Every tailnet node carrying one tag.
+	TailnetTag { tag: String },
+	/// One person's tailnet login.
+	TailnetLogin { login: String },
+	/// Runs of one workflow file of one repository, in one deployment
+	/// environment where it names one.
+	GithubActions {
+		repository: String,
+		workflow_file: String,
+		environment: Option<String>,
+	},
+	/// A secret Canopy minted, held as its digest.
+	BearerToken {
+		token_digest: Vec<u8>,
+		#[schema(value_type = String)]
+		expires_at: Timestamp,
+	},
+}
+
+/// The identifying columns of a credential, one set per kind.
+#[derive(Clone, Debug, Default, Insertable, AsChangeset)]
+#[diesel(table_name = crate::schema::credentials)]
+#[diesel(treat_none_as_null = true)]
+pub struct CredentialColumns {
+	pub key_data: Option<Vec<u8>>,
+	pub node_id: Option<String>,
+	pub node_name: Option<String>,
+	pub tailnet: Option<String>,
+	pub tag: Option<String>,
+	pub login: Option<String>,
+	pub repository: Option<String>,
+	pub workflow_file: Option<String>,
+	pub environment: Option<String>,
+	pub token_digest: Option<Vec<u8>>,
+	#[diesel(serialize_as = jiff_diesel::NullableTimestamp)]
+	pub expires_at: Option<Timestamp>,
+}
+
+impl CredentialKind {
+	/// The name of the kind, as stored.
+	pub const fn name(&self) -> &'static str {
+		match self {
+			Self::EnrolledKey { .. } => "enrolled_key",
+			Self::TailnetNode { .. } => "tailnet_node",
+			Self::TailnetTag { .. } => "tailnet_tag",
+			Self::TailnetLogin { .. } => "tailnet_login",
+			Self::GithubActions { .. } => "github_actions",
+			Self::BearerToken { .. } => "bearer_token",
+		}
+	}
+
+	/// The columns that hold this kind, and only them.
+	pub fn to_columns(&self) -> CredentialColumns {
+		let mut columns = CredentialColumns::default();
+		match self {
+			Self::EnrolledKey { key_data } => columns.key_data = Some(key_data.clone()),
+			Self::TailnetNode {
+				node_id,
+				node_name,
+				tailnet,
+			} => {
+				columns.node_id = Some(node_id.clone());
+				columns.node_name = node_name.clone();
+				columns.tailnet = tailnet.clone();
+			}
+			Self::TailnetTag { tag } => columns.tag = Some(tag.clone()),
+			Self::TailnetLogin { login } => columns.login = Some(login.clone()),
+			Self::GithubActions {
+				repository,
+				workflow_file,
+				environment,
+			} => {
+				columns.repository = Some(repository.clone());
+				columns.workflow_file = Some(workflow_file.clone());
+				columns.environment = environment.clone();
+			}
+			Self::BearerToken {
+				token_digest,
+				expires_at,
+			} => {
+				columns.token_digest = Some(token_digest.clone());
+				columns.expires_at = Some(*expires_at);
+			}
+		}
+		columns
+	}
+
+	/// The kind a row of `kind` holds in `columns`.
+	pub fn from_columns(kind: &str, columns: CredentialColumns) -> Result<Self> {
+		let missing = |column: &str| {
+			AppError::custom(format!("{kind} credential without its {column} column"))
+		};
+		Ok(match kind {
+			"enrolled_key" => Self::EnrolledKey {
+				key_data: columns.key_data.ok_or_else(|| missing("key_data"))?,
+			},
+			"tailnet_node" => Self::TailnetNode {
+				node_id: columns.node_id.ok_or_else(|| missing("node_id"))?,
+				node_name: columns.node_name,
+				tailnet: columns.tailnet,
+			},
+			"tailnet_tag" => Self::TailnetTag {
+				tag: columns.tag.ok_or_else(|| missing("tag"))?,
+			},
+			"tailnet_login" => Self::TailnetLogin {
+				login: columns.login.ok_or_else(|| missing("login"))?,
+			},
+			"github_actions" => Self::GithubActions {
+				repository: columns.repository.ok_or_else(|| missing("repository"))?,
+				workflow_file: columns
+					.workflow_file
+					.ok_or_else(|| missing("workflow_file"))?,
+				environment: columns.environment,
+			},
+			"bearer_token" => Self::BearerToken {
+				token_digest: columns
+					.token_digest
+					.ok_or_else(|| missing("token_digest"))?,
+				expires_at: columns.expires_at.ok_or_else(|| missing("expires_at"))?,
+			},
+			other => return Err(AppError::custom(format!("unknown credential kind {other}"))),
+		})
+	}
+}
+
+#[derive(Clone, Debug, Queryable, Selectable)]
+#[diesel(table_name = crate::schema::credentials)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+struct CredentialRow {
+	id: Uuid,
+	principal_id: Uuid,
+	kind: String,
+	name: Option<String>,
+	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
+	created_at: Timestamp,
+	created_by: Option<String>,
+	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
+	revoked_at: Option<Timestamp>,
+	revoked_by: Option<String>,
+	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
+	last_matched_at: Option<Timestamp>,
+	key_data: Option<Vec<u8>>,
+	node_id: Option<String>,
+	node_name: Option<String>,
+	tailnet: Option<String>,
+	tag: Option<String>,
+	login: Option<String>,
+	repository: Option<String>,
+	workflow_file: Option<String>,
+	environment: Option<String>,
+	token_digest: Option<Vec<u8>>,
+	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
+	expires_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
+pub struct Credential {
+	pub id: Uuid,
+	pub principal_id: Uuid,
+	/// What the credential is called, such as an enrolled key's name.
+	pub name: Option<String>,
+	#[schema(value_type = String)]
+	pub created_at: Timestamp,
+	pub created_by: Option<String>,
+	/// When the credential was revoked, which refuses every request presented
+	/// with it from then on.
+	#[schema(value_type = Option<String>)]
+	pub revoked_at: Option<Timestamp>,
+	pub revoked_by: Option<String>,
+	#[schema(value_type = Option<String>)]
+	pub last_matched_at: Option<Timestamp>,
+	#[serde(flatten)]
+	pub kind: CredentialKind,
+}
+
+impl Credential {
+	/// Whether the credential has not been revoked.
+	pub fn is_live(&self) -> bool {
+		self.revoked_at.is_none()
+	}
+
+	fn from_row(row: CredentialRow) -> Result<Self> {
+		let kind = CredentialKind::from_columns(
+			&row.kind,
+			CredentialColumns {
+				key_data: row.key_data,
+				node_id: row.node_id,
+				node_name: row.node_name,
+				tailnet: row.tailnet,
+				tag: row.tag,
+				login: row.login,
+				repository: row.repository,
+				workflow_file: row.workflow_file,
+				environment: row.environment,
+				token_digest: row.token_digest,
+				expires_at: row.expires_at,
+			},
+		)?;
+		Ok(Self {
+			id: row.id,
+			principal_id: row.principal_id,
+			name: row.name,
+			created_at: row.created_at,
+			created_by: row.created_by,
+			revoked_at: row.revoked_at,
+			revoked_by: row.revoked_by,
+			last_matched_at: row.last_matched_at,
+			kind,
+		})
+	}
+
+	/// Every credential `principal_id` holds, live first, oldest first.
+	pub async fn list_for(conn: &mut AsyncPgConnection, principal_id: Uuid) -> Result<Vec<Self>> {
+		use crate::schema::credentials;
+
+		credentials::table
+			.filter(credentials::principal_id.eq(principal_id))
+			.order((
+				credentials::revoked_at.is_not_null(),
+				credentials::created_at,
+			))
+			.select(CredentialRow::as_select())
+			.load(conn)
+			.await
+			.map_err(AppError::from)?
+			.into_iter()
+			.map(Self::from_row)
+			.collect()
+	}
+}

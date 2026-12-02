@@ -84,8 +84,8 @@ pub(crate) async fn bind_device(
 ) {
 	let device = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role, tailscale_node_name)
-		 VALUES ('{device}', 'server', '{tailscale_name}');
+		"INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+		 VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'server', '{tailscale_name}');
 		 UPDATE machines SET device_id = '{device}'
 		 WHERE id = (SELECT machine_id FROM applications WHERE id = '{application}')"
 	))
@@ -270,8 +270,8 @@ async fn serves_each_environment_what_a_run_configures() {
 		let central = Uuid::new_v4();
 		let database = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_name)
-			 VALUES ('{device}', 'server', 'kamaka-shared-box');
+			"INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+			 VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'kamaka-shared-box');
 			 INSERT INTO machines (id, name, group_id, device_id)
 			 VALUES ('{machine}', 'kamaka-shared-box', '{group}', '{device}');
 			 INSERT INTO applications (id, name, type, rank, group_id, machine_id)
@@ -454,8 +454,8 @@ async fn serves_each_environment_what_a_run_configures() {
 		let machine = Uuid::new_v4();
 		let device = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_name)
-			 VALUES ('{device}', 'server', 'kamaka-new.tail1234.ts.net');
+			"INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+			 VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'kamaka-new.tail1234.ts.net');
 			 INSERT INTO machines (id, name, group_id, rank, device_id)
 			 VALUES ('{machine}', 'kamaka-new', '{group}', 'production', '{device}')"
 		))
@@ -689,8 +689,8 @@ async fn insert_blank_managed_machine(
 	let machine = Uuid::new_v4();
 	let device = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role, tailscale_node_name)
-		 VALUES ('{device}', 'server', '{name}.tail1234.ts.net');
+		"INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+		 VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'server', '{name}.tail1234.ts.net');
 		 INSERT INTO machines (id, name, group_id, rank, device_id)
 		 VALUES ('{machine}', '{name}', '{group}', 'dev', '{device}');
 		 INSERT INTO ansible_variables (machine_id, name, value)

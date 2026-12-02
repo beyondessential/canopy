@@ -62,18 +62,18 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
 
 ### Schema and upgrade
 
-- [ ] `just migration access_model`: rename `devices` to `principals`, add `kind`, `name` (unique ignoring case), suspension columns and `last_matched_at`.
-- [ ] Same migration: `credentials` per the storage note; move `device_keys`, the tailnet node columns and `mcp_tokens` into it, keeping ids.
-- [ ] Same migration: `roles`, `role_permissions` (role, noun, verb), `holdings` (principal, role, end date, reason, given by), `grants`, `grant_roles`, with suspension columns on roles and grants and `last_used_at` on grants and holdings.
-- [ ] Same migration: seed the roles of ACCROL#seeded-roles and the grants of ACCGRT#seeded-grants.
-- [ ] Same migration, per the upgrade mapping: a person principal and direct `admin` / `pm` holding per access list login (reason "access list"); device roles to direct holdings; each fleet query token to a fleet query agent principal holding `everyone` plus `triage` / `notes`.
-- [ ] Diesel models in `crates/database/src/access/` (`principals.rs`, `credentials.rs`, `roles.rs`, `holdings.rs`, `grants.rs`) with `CredentialKind` and `GrantCondition` mapped through `from_columns` / `to_columns`; rename `devices.rs` call sites to the principal model.
-- [ ] `database/tests/it/access_upgrade.rs`: seed each old shape (admin and PM list logins, a device of each role, a token with each grant) on the migration before, run the migration, assert each identity's effective permissions.
+- [x] `just migration access_model`: rename `devices` to `principals`, add `kind`, `name` (unique ignoring case), suspension columns and `last_matched_at`. `principals.role` becomes nullable (only device principals hold one) and stays, with `device_keys`, the tailnet node columns, `mcp_tokens` and `access_list_entries`, until the code stops reading them; the migration copies them into the new tables.
+- [x] Same migration: `credentials` per the storage note; move `device_keys`, the tailnet node columns and `mcp_tokens` into it, keeping ids.
+- [x] Same migration: `roles`, `role_permissions` (role, noun, verb), `holdings` (principal, role, end date, reason, given by), `grants`, `grant_roles`, with suspension columns on roles and grants and `last_used_at` on grants and holdings.
+- [x] Same migration: seed the roles of ACCROL#seeded-roles and the grants of ACCGRT#seeded-grants.
+- [x] Same migration, per the upgrade mapping: a person principal and direct `admin` / `pm` holding per access list login (reason "access list"); device roles to direct holdings; each fleet query token to a fleet query agent principal holding `everyone` plus `triage` / `notes`.
+- [x] Diesel models in `crates/database/src/access/` (`principals.rs`, `credentials.rs`, `roles.rs`, `holdings.rs`, `grants.rs`) with `CredentialKind` and `GrantCondition` mapped through `from_columns` / `to_columns`. The `Device` model stays on the `principals` table, selecting device principals only, until the cutover replaces it.
+- [x] `database/tests/it/access_upgrade.rs`: seed each old shape (admin and PM list logins, a device of each role, a token with each grant) on the migration before, run the migration, assert each identity's effective permissions.
 
 ### Catalogue and effective permissions
 
-- [ ] `database::access::catalogue`: `Noun` enum with the verbs each accepts and its section, `Verb`, `Permission`, matching ACCROL#the-catalogue row for row. Test that the seeded roles name only catalogue nouns and that `admin` holds every verb on every noun.
-- [ ] `Principal::effective_permissions(conn, now, capability_values)`: direct holdings not past their end date (decided at read time, so no sweep ends them), machine grant holdings evaluated in SQL against the bound machine's group, rank, `cloud` and `managed_by_ansible`, and tailnet grant holdings evaluated in Rust against the caller's capability values; live roles only; Write implies Read. Tests for each holding route, end dates, suspended role, suspended grant, archived machine.
+- [x] `database::access::catalogue`: `Noun` enum with the verbs each accepts and its section, `Verb`, `Permission`, matching ACCROL#the-catalogue row for row. Test that the seeded roles name only catalogue nouns and that `admin` holds every verb on every noun.
+- [x] `EffectivePermissions::of(conn, principal, now, capabilities)`: direct holdings not past their end date (decided at read time, so no sweep ends them), machine grant holdings evaluated in Rust against the bound live machine's group, rank, `cloud` and `managed_by_ansible` (read with the one `is_truthy` the runs use), and tailnet grant holdings evaluated in Rust against the caller's capability values; live roles only; Write implies Read. Tests for each holding route, end dates, suspended role, suspended grant, archived machine.
 
 ### Request resolution
 
@@ -83,7 +83,7 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
   - [ ] Internet device path (`device_auth/mtls.rs`): client certificate to an enrolled key credential; with no certificate, a bearer token verified as a GitHub Actions claim.
   - [ ] Fleet query internet path (`public-server/src/mcp.rs`): bearer token digest to a bearer token credential, held to fleet query agents and to expiry.
   - [ ] Relay connection (`jobs/src/relay/mod.rs`): enrolled key to its principal, needing Write on cluster relay connection.
-- [ ] GitHub Actions claim verification in `crates/oidc`: fetch and cache GitHub's JWKS, check signature, issuer, the configured audience (new setting), expiry, exact `repository`, the path of `workflow_ref`, and `environment` where the credential names one. Unit tests with a local signing key for each refusal.
+- [ ] GitHub Actions claim verification: `oidc::github` (done, with a local signing key for each refusal) checks signature, issuer, audience, expiry and names the repository, workflow path and environment; `commons_servers` fetches and caches GitHub's JWKS, takes the configured audience (new setting), and matches the claims to the credential.
 - [ ] Error variants for each refusal in `commons-errors`, with headings in ERRORS.md.
 
 ### Permission declarations

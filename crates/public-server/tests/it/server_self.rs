@@ -173,7 +173,7 @@ async fn a_row_stored_as_server_reads_as_the_machine_role() {
 				#[diesel(sql_type = sql_types::Text)]
 				role: String,
 			}
-			let row: Role = sql_query("SELECT role FROM devices WHERE id = $1")
+			let row: Role = sql_query("SELECT role FROM principals WHERE id = $1")
 				.bind::<sql_types::Uuid, _>(device_id)
 				.get_result(&mut conn)
 				.await
@@ -187,7 +187,7 @@ async fn a_row_stored_as_server_reads_as_the_machine_role() {
 				#[diesel(sql_type = sql_types::Text)]
 				role: commons_types::device::DeviceRole,
 			}
-			let parsed: StoredRole = sql_query("SELECT role FROM devices WHERE id = $1")
+			let parsed: StoredRole = sql_query("SELECT role FROM principals WHERE id = $1")
 				.bind::<sql_types::Uuid, _>(device_id)
 				.get_result(&mut conn)
 				.await

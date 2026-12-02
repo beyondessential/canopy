@@ -41,10 +41,10 @@ async fn seed(conn: &mut AsyncPgConnection) {
 			('{DELTA}', 'Delta', NULL, NULL, NULL, NOW()), \
 			('{EPSILON}', 'Epsilon', NULL, NULL, NULL, NULL); \
 		 INSERT INTO tailscale_users (login, name) VALUES ('Pat@Example.com', 'Pat Smith'); \
-		 INSERT INTO devices (id, role, tailscale_node_name) VALUES \
-			('{CENTRAL_BOX_DEVICE}', 'server', 'alpha-central'), \
-			('{CLINIC_ONE_DEVICE}', 'server', 'alpha-clinic-one'), \
-			('{RELAY}', 'relay', NULL); \
+		 INSERT INTO principals (id, kind, name, role, tailscale_node_name) VALUES \
+			('{CENTRAL_BOX_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'alpha-central'), \
+			('{CLINIC_ONE_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'alpha-clinic-one'), \
+			('{RELAY}', 'service', 'test-' || gen_random_uuid()::text, 'relay', NULL); \
 		 INSERT INTO kubernetes_clusters (id, name, relay_identity_id) VALUES ('{CLUSTER}', 'shared', '{RELAY}'); \
 		 INSERT INTO machines (id, name, group_id, rank, device_id, deleted_at) VALUES \
 			('{CENTRAL}', 'alpha-central-box', '{ALPHA}', 'production', '{CENTRAL_BOX_DEVICE}', NULL), \

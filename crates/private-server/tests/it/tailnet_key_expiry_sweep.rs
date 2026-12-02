@@ -34,8 +34,8 @@ fn directory_with(key_expiry_disabled: bool) -> TailnetDirectory {
 async fn insert_tailnet_device(conn: &mut AsyncPgConnection) -> Uuid {
 	let id = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role, tailscale_node_id) \
-		 VALUES ('{id}', 'server', '{NODE_ID}');"
+		"INSERT INTO principals (id, kind, name, role, tailscale_node_id) \
+		 VALUES ('{id}', 'machine', 'test-' || gen_random_uuid()::text, 'server', '{NODE_ID}');"
 	))
 	.await
 	.expect("insert device");

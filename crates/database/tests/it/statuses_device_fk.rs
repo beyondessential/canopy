@@ -24,8 +24,8 @@ async fn deleting_device_nulls_status_device_id() {
 		// 1) Insert a device and keep its id
 		let device_row: RowId = sql_query(
 			r#"
-				INSERT INTO devices (role)
-				VALUES ('machine')
+				INSERT INTO principals (kind, name, role)
+				VALUES ('machine', 'test-' || gen_random_uuid()::text, 'machine')
 				RETURNING id
 			"#,
 		)
@@ -63,7 +63,7 @@ async fn deleting_device_nulls_status_device_id() {
 		let status_id = status_row.id;
 
 		// 4) Delete the device
-		sql_query("DELETE FROM devices WHERE id = $1")
+		sql_query("DELETE FROM principals WHERE id = $1")
 			.bind::<sql_types::Uuid, _>(device_id)
 			.execute(&mut conn)
 			.await

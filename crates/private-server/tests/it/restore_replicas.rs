@@ -20,7 +20,7 @@ async fn insert_group(conn: &mut AsyncPgConnection) -> Uuid {
 async fn insert_consumer(conn: &mut AsyncPgConnection) -> Uuid {
 	let id = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role) VALUES ('{id}', 'backup-restore')"
+		"INSERT INTO principals (id, kind, name, role) VALUES ('{id}', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore')"
 	))
 	.await
 	.expect("insert device");
@@ -717,7 +717,7 @@ async fn checks_reports_duration_and_surfaces_unreported_restores() {
 		let inflight_run = Uuid::new_v4();
 		let member_run = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role) VALUES ('{member_device}', 'machine');
+			"INSERT INTO principals (id, kind, name, role) VALUES ('{member_device}', 'machine', 'test-' || gen_random_uuid()::text, 'machine');
 			 WITH m AS (INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{server}', '{group}', '{member_device}') RETURNING id) INSERT INTO applications (id, host, type, group_id, machine_id) VALUES
 				('{server}', 'https://s.test', 'tamanu-central', '{group}', '{server}');
 			 -- A reported check plus the issuance that started it 5 minutes before

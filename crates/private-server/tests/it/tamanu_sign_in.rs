@@ -47,8 +47,8 @@ async fn tamanu_keyed(
 	let (pkcs8, spki) = device_key(alg);
 	let reported_key = reported_key.map_or("NULL".to_owned(), |k| format!("'{k}'"));
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role, tailscale_node_name) \
-		   VALUES ('{device}', 'machine', 'box.tail.ts.net'); \
+		"INSERT INTO principals (id, kind, name, role, tailscale_node_name) \
+		   VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'machine', 'box.tail.ts.net'); \
 		 INSERT INTO device_keys (device_id, key_data, is_active, last_authenticated_at) \
 		   VALUES ('{device}', '\\x{}', true, now()); \
 		 INSERT INTO machines (id, name, device_id) VALUES ('{id}', 'box', '{device}'); \

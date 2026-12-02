@@ -118,7 +118,7 @@ async fn unknown_tailnet_node_is_rejected_without_creating_a_row() {
 		use commons_tests::diesel_async::SimpleAsyncConnection;
 		let mut conn = conn;
 		conn.batch_execute(&format!(
-			"DO $$ BEGIN IF EXISTS (SELECT 1 FROM devices \
+			"DO $$ BEGIN IF EXISTS (SELECT 1 FROM principals \
 			 WHERE tailscale_node_id = '{unknown_node_id}') \
 			 THEN RAISE EXCEPTION 'unknown tailnet node should not create a device row'; END IF; END $$;"
 		))

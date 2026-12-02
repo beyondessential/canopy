@@ -402,7 +402,7 @@ async fn a_cron_default_is_due_in_each_machines_own_window() {
 
 		// A success since the firing ends the window.
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role) VALUES ('{0}', 'machine'); \
+			"INSERT INTO principals (id, kind, name, role) VALUES ('{0}', 'machine', 'test-' || gen_random_uuid()::text, 'machine'); \
 			 INSERT INTO backup_runs (id, device_id, group_id, machine_id, type, purpose, outcome, reported_at) \
 				VALUES ('{1}', '{0}', '{group}', '{auckland}', 'tamanu-postgres', 'backup', 'success', '2030-01-14T14:30:00Z');",
 			Uuid::new_v4(),
@@ -466,7 +466,7 @@ async fn interval_and_manual_only_are_due_as_they_were() {
 	commons_tests::server::run(async |mut conn, _public, private| {
 		let (group, machine) = ready_group_with_box(&mut conn).await;
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role) VALUES ('{0}', 'machine'); \
+			"INSERT INTO principals (id, kind, name, role) VALUES ('{0}', 'machine', 'test-' || gen_random_uuid()::text, 'machine'); \
 			 INSERT INTO backup_runs (id, device_id, group_id, machine_id, type, purpose, outcome, reported_at) \
 				VALUES ('{1}', '{0}', '{group}', '{machine}', 'tamanu-postgres', 'backup', 'success', '2030-01-14T00:00:00Z');",
 			Uuid::new_v4(),

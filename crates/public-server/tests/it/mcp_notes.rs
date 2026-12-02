@@ -76,7 +76,7 @@ async fn seed(conn: &mut AsyncPgConnection) -> Seeded {
 	};
 	let device = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role) VALUES ('{device}', 'machine'); \
+		"INSERT INTO principals (id, kind, name, role) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'machine'); \
 		 INSERT INTO server_groups (id, name) VALUES ('{g}', 'Pacific'); \
 		 INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{m}', '{g}', '{device}'); \
 		 INSERT INTO applications (id, host, type, group_id, rank, machine_id) VALUES \

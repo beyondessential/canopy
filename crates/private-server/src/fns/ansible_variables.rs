@@ -993,7 +993,7 @@ pub(super) fn variable_problems(
 			));
 		}
 	}
-	if name == super::ansible::MANAGED
+	if name == database::ansible_variables::MANAGED_BY_ANSIBLE
 		&& let Some(wider) = wider
 	{
 		problems.push(format!(

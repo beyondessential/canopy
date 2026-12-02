@@ -777,8 +777,8 @@ async fn get_detail_with_device() {
 		.unwrap();
 
 		conn.batch_execute(
-			"INSERT INTO devices (id, role) VALUES
-			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'server');
+			"INSERT INTO principals (id, kind, name, role) VALUES
+			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'machine', 'test-' || gen_random_uuid()::text, 'server');
 
 			WITH m AS (INSERT INTO machines (name, id, device_id) VALUES ('box', '11111111-1111-1111-1111-111111111111', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') RETURNING id) INSERT INTO applications (id, name, host, rank, type, machine_id) VALUES
 			('11111111-1111-1111-1111-111111111111', 'Device Application', 'https://device.example.com', 'production', 'tamanu-central', '11111111-1111-1111-1111-111111111111');
@@ -1571,8 +1571,8 @@ async fn fleet_detail_carries_healthcheck_fields() {
 async fn snapshot_reports_active_mobile_devices() {
 	commons_tests::server::run(async |mut conn, _, private| {
 		conn.batch_execute(
-			"INSERT INTO devices (id, role) VALUES
-			('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'server');
+			"INSERT INTO principals (id, kind, name, role) VALUES
+			('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'machine', 'test-' || gen_random_uuid()::text, 'server');
 
 			WITH m AS (INSERT INTO machines (name, id, device_id) VALUES ('box', '20000000-0000-0000-0000-000000000011', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') RETURNING id) INSERT INTO applications (id, host, type, machine_id) VALUES
 			('20000000-0000-0000-0000-000000000011', 'https://mobile.example.com', 'tamanu-central', '20000000-0000-0000-0000-000000000011');
@@ -1602,8 +1602,8 @@ async fn snapshot_reports_active_mobile_devices() {
 async fn snapshot_prefers_payload_node_version_over_user_agent() {
 	commons_tests::server::run(async |mut conn, _, private| {
 		conn.batch_execute(
-			"INSERT INTO devices (id, role) VALUES
-			('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'server');
+			"INSERT INTO principals (id, kind, name, role) VALUES
+			('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'machine', 'test-' || gen_random_uuid()::text, 'server');
 
 			WITH m AS (INSERT INTO machines (name, id, device_id) VALUES ('box', '20000000-0000-0000-0000-000000000010', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') RETURNING id) INSERT INTO applications (id, host, type, machine_id) VALUES
 			('20000000-0000-0000-0000-000000000010', 'https://node.example.com', 'tamanu-central', '20000000-0000-0000-0000-000000000010');
@@ -1641,8 +1641,8 @@ async fn snapshot_prefers_payload_node_version_over_user_agent() {
 async fn snapshot_node_version_falls_back_to_user_agent() {
 	commons_tests::server::run(async |mut conn, _, private| {
 		conn.batch_execute(
-			"INSERT INTO devices (id, role) VALUES
-			('cccccccc-cccc-cccc-cccc-cccccccccccc', 'server');
+			"INSERT INTO principals (id, kind, name, role) VALUES
+			('cccccccc-cccc-cccc-cccc-cccccccccccc', 'machine', 'test-' || gen_random_uuid()::text, 'server');
 
 			WITH m AS (INSERT INTO machines (name, id, device_id) VALUES ('box', '20000000-0000-0000-0000-000000000011', 'cccccccc-cccc-cccc-cccc-cccccccccccc') RETURNING id) INSERT INTO applications (id, host, type, machine_id) VALUES
 			('20000000-0000-0000-0000-000000000011', 'https://node2.example.com', 'tamanu-central', '20000000-0000-0000-0000-000000000011');

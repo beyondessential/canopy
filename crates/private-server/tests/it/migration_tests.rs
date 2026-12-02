@@ -98,8 +98,8 @@ async fn only_a_server_a_declaration_tests_is_set_up() {
 			"INSERT INTO upgrade_plans (group_id, rank, target_version_id, created_by)
 				SELECT 'bbbbbbbb-0000-0000-0000-000000000001', 'production', id, 'test@example.com'
 				FROM versions WHERE major = 2 AND minor = 63 AND patch = 0;
-			INSERT INTO devices (id, role) VALUES
-				('bbbbbbbb-0000-0000-0000-0000000000d0', 'backup-restore');
+			INSERT INTO principals (id, kind, name, role) VALUES
+				('bbbbbbbb-0000-0000-0000-0000000000d0', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore');
 			INSERT INTO restore_consumer_capabilities (consumer_device_id, intent, semantics)
 				VALUES ('bbbbbbbb-0000-0000-0000-0000000000d0', 'upgrade', '[\"migrate\"]');
 			INSERT INTO restore_replicas

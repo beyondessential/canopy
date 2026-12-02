@@ -173,7 +173,7 @@ async fn device_without_keys_cannot_auth() {
 	commons_tests::server::run(async |mut conn, public, _| {
 		// Create a device without any keys (not using run_with_device_auth)
 		conn.batch_execute(
-			"INSERT INTO devices (id, role) VALUES ('44444444-4444-4444-4444-444444444444', 'admin')",
+			"INSERT INTO principals (id, kind, name, role) VALUES ('44444444-4444-4444-4444-444444444444', 'service', 'test-' || gen_random_uuid()::text, 'admin')",
 		)
 		.await
 		.unwrap();

@@ -15,6 +15,25 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+/// The variable that marks a machine as one a run configures.
+// spec: ANSVAR#managed-machines
+pub const MANAGED_BY_ANSIBLE: &str = "managed_by_ansible";
+
+/// Whether a variable's value says its machine is one a run configures, as the
+/// inventory plugin reads it.
+// spec: ANSVAR#managed-machines
+pub fn is_truthy(value: &Value) -> bool {
+	match value {
+		Value::Bool(flag) => *flag,
+		Value::String(text) => matches!(
+			text.to_lowercase().as_str(),
+			"yes" | "true" | "on" | "1" | "y" | "t"
+		),
+		Value::Number(number) => number.as_i64() == Some(1),
+		_ => false,
+	}
+}
+
 /// One variable: where it is set, its name, and its value where it is not a
 /// secret.
 #[derive(Clone, Debug, Serialize, Queryable, Selectable, utoipa::ToSchema)]

@@ -839,7 +839,7 @@ async fn a_run_another_consumer_reported_cannot_be_claimed() {
 			let run = "77777777-7777-7777-7777-777777777777";
 			let stranger = "88888888-8888-8888-8888-888888888888";
 			conn.batch_execute(&format!(
-				"INSERT INTO devices (id, role) VALUES ('{stranger}', 'backup-restore');
+				"INSERT INTO principals (id, kind, name, role) VALUES ('{stranger}', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore');
 				 INSERT INTO backup_runs
 					(id, device_id, group_id, machine_id, type, purpose, outcome, reported_at)
 				 VALUES ('{run}', '{stranger}', '{GROUP}', '{MACHINE}',
@@ -1358,7 +1358,7 @@ async fn a_facility_is_offered_the_same_schema_as_its_centrals() {
 			// facility's machine rather than the consumer that built the schema.
 			let consumer = uuid::Uuid::new_v4();
 			conn.batch_execute(&format!(
-				"INSERT INTO devices (id, role) VALUES ('{consumer}', 'backup-restore')"
+				"INSERT INTO principals (id, kind, name, role) VALUES ('{consumer}', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore')"
 			))
 			.await
 			.expect("the builder device");

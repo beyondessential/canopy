@@ -252,8 +252,8 @@ where
 
 		let device_row: Device = sql_query(
 			r#"
-				INSERT INTO devices (role)
-				VALUES ($1)
+				INSERT INTO principals (kind, name, role)
+				VALUES ('service', 'test-' || gen_random_uuid()::text, $1)
 				RETURNING id
 			"#,
 		)
@@ -298,8 +298,8 @@ where
 
 		let device_row: Device = sql_query(
 			r#"
-				INSERT INTO devices (role)
-				VALUES ($1)
+				INSERT INTO principals (kind, name, role)
+				VALUES ('service', 'test-' || gen_random_uuid()::text, $1)
 				RETURNING id
 			"#,
 		)
@@ -353,8 +353,8 @@ where
 	TestDb::run(async |mut conn, url| {
 		let device_row: Device = sql_query(
 			r#"
-				INSERT INTO devices (role, tailscale_node_id, tailscale_node_name, tailscale_tailnet)
-				VALUES ($1, $2, 'canopy-test-server', 'test-tailnet')
+				INSERT INTO principals (kind, name, role, tailscale_node_id, tailscale_node_name, tailscale_tailnet)
+				VALUES ('service', 'test-' || gen_random_uuid()::text, $1, $2, 'canopy-test-server', 'test-tailnet')
 				RETURNING id
 			"#,
 		)

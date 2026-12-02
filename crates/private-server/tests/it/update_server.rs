@@ -67,8 +67,8 @@ async fn update_server_partial_update() {
 async fn update_server_device_id() {
 	commons_tests::server::run(async |mut conn, _, private| {
 		conn.batch_execute(
-			"INSERT INTO devices (id, role) VALUES
-			('44444444-4444-4444-4444-444444444444', 'server')"
+			"INSERT INTO principals (id, kind, name, role) VALUES
+			('44444444-4444-4444-4444-444444444444', 'machine', 'test-' || gen_random_uuid()::text, 'server')"
 		)
 		.await
 		.unwrap();
@@ -263,8 +263,8 @@ async fn update_server_notes_and_tags() {
 async fn update_server_leaves_the_machine_identity_alone() {
 	commons_tests::server::run(async |mut conn, _, private| {
 		conn.batch_execute(
-			"INSERT INTO devices (id, role) VALUES
-			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'server')"
+			"INSERT INTO principals (id, kind, name, role) VALUES
+			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'machine', 'test-' || gen_random_uuid()::text, 'server')"
 		)
 		.await
 		.unwrap();

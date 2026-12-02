@@ -713,7 +713,7 @@ async fn restore_verification_naming_another_consumers_declaration_is_403() {
 			declare_replica(&mut conn, device_id, group, "verify").await;
 
 			let other: RowId =
-				sql_query("INSERT INTO devices (role) VALUES ('backup-restore') RETURNING id")
+				sql_query("INSERT INTO principals (kind, name, role) VALUES ('service', 'test-' || gen_random_uuid()::text, 'backup-restore') RETURNING id")
 					.get_result(&mut conn)
 					.await
 					.expect("other consumer");

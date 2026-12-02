@@ -24,7 +24,7 @@ const CONSUMER: &str = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
 /// A group with a central on 2.60.0 and a facility on 2.59.0, both published.
 async fn seed(conn: &mut AsyncPgConnection) -> (Uuid, Uuid) {
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role) VALUES ('{CONSUMER}', 'backup-restore');
+		"INSERT INTO principals (id, kind, name, role) VALUES ('{CONSUMER}', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore');
 
 		 INSERT INTO versions (id, major, minor, patch, changelog, status) VALUES
 		 ('11111111-1111-1111-1111-111111111111', 2, 59, 0, '', 'published'),

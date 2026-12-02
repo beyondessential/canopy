@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-#[derive(Clone, Debug, Serialize, Deserialize, Queryable, Selectable, Insertable)]
-#[diesel(table_name = crate::schema::devices)]
+#[derive(Clone, Debug, Serialize, Deserialize, Queryable, Selectable)]
+#[diesel(table_name = crate::schema::principals)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct Device {
 	/// The ID of the device.
@@ -26,8 +26,13 @@ pub struct Device {
 
 	/// The role of the device.
 	///
-	/// This is used for permission checks.
-	#[diesel(deserialize_as = String, serialize_as = String)]
+	/// This is used for permission checks. Only a principal that authenticates
+	/// to the device API holds one, so every query for devices filters on it.
+	#[diesel(
+		deserialize_as = String,
+		select_expression = crate::schema::principals::role.assume_not_null(),
+		select_expression_type = diesel::dsl::AssumeNotNull<crate::schema::principals::role>
+	)]
 	pub role: DeviceRole,
 
 	/// Stable Tailscale node ID (e.g. `nodekey:abc...`). Populated for
@@ -93,6 +98,53 @@ pub struct DeviceKey {
 	pub last_authenticated_at: Option<Timestamp>,
 }
 
+/// The kind of principal a device of `role` is: a machine's, or a service.
+fn kind_of(role: DeviceRole) -> &'static str {
+	match role {
+		DeviceRole::Machine => "machine",
+		_ => "service",
+	}
+}
+
+/// A new device principal. Its name is provisional, from its role and the start
+/// of its id, until something better names it.
+#[derive(Insertable)]
+#[diesel(table_name = crate::schema::principals)]
+struct NewDevice {
+	id: Uuid,
+	#[diesel(serialize_as = String)]
+	role: DeviceRole,
+	kind: &'static str,
+	name: String,
+	tailscale_node_id: Option<String>,
+	tailscale_node_name: Option<String>,
+	tailscale_tailnet: Option<String>,
+}
+
+impl NewDevice {
+	fn new(role: DeviceRole) -> Self {
+		let id = Uuid::new_v4();
+		Self {
+			id,
+			role,
+			kind: kind_of(role),
+			name: format!("{role}-{}", &id.to_string()[..8]),
+			tailscale_node_id: None,
+			tailscale_node_name: None,
+			tailscale_tailnet: None,
+		}
+	}
+
+	fn on_tailnet(self, identity: TailscaleIdentity) -> Self {
+		Self {
+			tailscale_node_id: Some(identity.node_id),
+			tailscale_node_name: identity.node_name,
+			tailscale_tailnet: identity.tailnet,
+			..self
+		}
+	}
+}
+
 /// How stale a key's [`DeviceKey::last_authenticated_at`] may get before an
 /// authentication with it stamps it again, so the device API does not write on
 /// every request.
@@ -108,10 +160,10 @@ pub struct DeviceWithInfo {
 
 impl Device {
 	pub async fn from_key(db: &mut AsyncPgConnection, key: &[u8]) -> Result<Option<Self>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 
-		devices::table
-			.inner_join(device_keys::table.on(device_keys::device_id.eq(devices::id)))
+		principals::table
+			.inner_join(device_keys::table.on(device_keys::device_id.eq(principals::id)))
 			.select(Self::as_select())
 			.filter(device_keys::key_data.eq(key))
 			.filter(device_keys::is_active.eq(true))
@@ -125,11 +177,11 @@ impl Device {
 	/// the enrollment path, which only ever mints server devices (other roles
 	/// are provisioned through [`create_at_role`]).
 	pub async fn create(db: &mut AsyncPgConnection, key: Vec<u8>) -> Result<Self> {
-		use crate::schema::devices;
+		use crate::schema::principals;
 
 		// Create the device first
-		let device: Self = diesel::insert_into(devices::table)
-			.values(devices::role.eq(DeviceRole::Machine))
+		let device: Self = diesel::insert_into(principals::table)
+			.values(NewDevice::new(DeviceRole::Machine))
 			.returning(Self::as_select())
 			.get_result(db)
 			.await
@@ -150,10 +202,10 @@ impl Device {
 		role: DeviceRole,
 		key_name: Option<String>,
 	) -> Result<Self> {
-		use crate::schema::devices;
+		use crate::schema::principals;
 
-		let device: Self = diesel::insert_into(devices::table)
-			.values(devices::role.eq(role))
+		let device: Self = diesel::insert_into(principals::table)
+			.values(NewDevice::new(role))
 			.returning(Self::as_select())
 			.get_result(db)
 			.await
@@ -168,11 +220,11 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		node_id: &str,
 	) -> Result<Option<Self>> {
-		use crate::schema::devices;
+		use crate::schema::principals;
 
-		devices::table
+		principals::table
 			.select(Self::as_select())
-			.filter(devices::tailscale_node_id.eq(node_id))
+			.filter(principals::tailscale_node_id.eq(node_id))
 			.first(db)
 			.await
 			.optional()
@@ -187,15 +239,10 @@ impl Device {
 		identity: TailscaleIdentity,
 		role: DeviceRole,
 	) -> Result<Self> {
-		use crate::schema::devices;
+		use crate::schema::principals;
 
-		diesel::insert_into(devices::table)
-			.values((
-				devices::role.eq(role),
-				devices::tailscale_node_id.eq(identity.node_id),
-				devices::tailscale_node_name.eq(identity.node_name),
-				devices::tailscale_tailnet.eq(identity.tailnet),
-			))
+		diesel::insert_into(principals::table)
+			.values(NewDevice::new(role).on_tailnet(identity))
 			.returning(Self::as_select())
 			.get_result(db)
 			.await
@@ -215,10 +262,10 @@ impl Device {
 		device_id: Uuid,
 		identity: TailscaleIdentity,
 	) -> Result<()> {
-		use crate::schema::devices::dsl;
+		use crate::schema::principals::dsl;
 
 		db.transaction::<_, AppError, _>(async |conn| {
-			let conflict: Option<Self> = dsl::devices
+			let conflict: Option<Self> = dsl::principals
 				.select(Self::as_select())
 				.filter(dsl::tailscale_node_id.eq(&identity.node_id))
 				.filter(dsl::id.ne(device_id))
@@ -230,7 +277,7 @@ impl Device {
 				return Err(AppError::DeviceTailscaleNodeAlreadyClaimed);
 			}
 
-			diesel::update(dsl::devices.filter(dsl::id.eq(device_id)))
+			diesel::update(dsl::principals.filter(dsl::id.eq(device_id)))
 				.set((
 					dsl::tailscale_node_id.eq(identity.node_id),
 					dsl::tailscale_node_name.eq(identity.node_name),
@@ -248,9 +295,9 @@ impl Device {
 	/// `attach_tailscale`; leaves the device row otherwise untouched
 	/// (keys, role, server attachment all stay).
 	pub async fn detach_tailscale(db: &mut AsyncPgConnection, device_id: Uuid) -> Result<()> {
-		use crate::schema::devices::dsl;
+		use crate::schema::principals::dsl;
 
-		diesel::update(dsl::devices.filter(dsl::id.eq(device_id)))
+		diesel::update(dsl::principals.filter(dsl::id.eq(device_id)))
 			.set((
 				dsl::tailscale_node_id.eq(None::<String>),
 				dsl::tailscale_node_name.eq(None::<String>),
@@ -284,7 +331,7 @@ impl Device {
 		target_id: Uuid,
 	) -> Result<()> {
 		use crate::schema::{
-			artifacts, device_connections, device_keys, devices, issues, machines, statuses,
+			artifacts, device_connections, device_keys, issues, machines, principals, statuses,
 			versions,
 		};
 
@@ -295,15 +342,15 @@ impl Device {
 		}
 
 		db.transaction::<_, AppError, _>(async |conn| {
-			let source: Self = devices::table
+			let source: Self = principals::table
 				.select(Self::as_select())
-				.filter(devices::id.eq(source_id))
+				.filter(principals::id.eq(source_id))
 				.first(conn)
 				.await
 				.map_err(AppError::from)?;
-			let target: Self = devices::table
+			let target: Self = principals::table
 				.select(Self::as_select())
-				.filter(devices::id.eq(target_id))
+				.filter(principals::id.eq(target_id))
 				.first(conn)
 				.await
 				.map_err(AppError::from)?;
@@ -349,20 +396,20 @@ impl Device {
 				// hold the same `tailscale_node_id` on two rows (the
 				// `devices_tailscale_node_id_key` unique constraint would
 				// fire on the target update otherwise).
-				diesel::update(devices::table.filter(devices::id.eq(source_id)))
+				diesel::update(principals::table.filter(principals::id.eq(source_id)))
 					.set((
-						devices::tailscale_node_id.eq(None::<String>),
-						devices::tailscale_node_name.eq(None::<String>),
-						devices::tailscale_tailnet.eq(None::<String>),
+						principals::tailscale_node_id.eq(None::<String>),
+						principals::tailscale_node_name.eq(None::<String>),
+						principals::tailscale_tailnet.eq(None::<String>),
 					))
 					.execute(conn)
 					.await
 					.map_err(AppError::from)?;
-				diesel::update(devices::table.filter(devices::id.eq(target_id)))
+				diesel::update(principals::table.filter(principals::id.eq(target_id)))
 					.set((
-						devices::tailscale_node_id.eq(source.tailscale_node_id.as_deref()),
-						devices::tailscale_node_name.eq(source.tailscale_node_name.as_deref()),
-						devices::tailscale_tailnet.eq(source.tailscale_tailnet.as_deref()),
+						principals::tailscale_node_id.eq(source.tailscale_node_id.as_deref()),
+						principals::tailscale_node_name.eq(source.tailscale_node_name.as_deref()),
+						principals::tailscale_tailnet.eq(source.tailscale_tailnet.as_deref()),
 					))
 					.execute(conn)
 					.await
@@ -413,7 +460,7 @@ impl Device {
 				.map_err(AppError::from)?;
 
 			// Finally, delete the source device row.
-			diesel::delete(devices::table.filter(devices::id.eq(source_id)))
+			diesel::delete(principals::table.filter(principals::id.eq(source_id)))
 				.execute(conn)
 				.await
 				.map_err(AppError::from)?;
@@ -428,11 +475,11 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		device_id: Uuid,
 	) -> Result<DeviceWithInfo> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 
-		let device: Self = devices::table
+		let device: Self = principals::table
 			.select(Self::as_select())
-			.filter(devices::id.eq(device_id))
+			.filter(principals::id.eq(device_id))
 			.first(db)
 			.await
 			.map_err(AppError::from)?;
@@ -467,11 +514,11 @@ impl Device {
 	/// All devices holding a given role, newest first. Used to list restore
 	/// consumers (`backup-restore` devices) for the operator's replica forms.
 	pub async fn list_by_role(db: &mut AsyncPgConnection, role: DeviceRole) -> Result<Vec<Self>> {
-		use crate::schema::devices;
-		devices::table
+		use crate::schema::principals;
+		principals::table
 			.select(Self::as_select())
-			.filter(devices::role.eq(role))
-			.order(devices::created_at.desc())
+			.filter(principals::role.eq(role))
+			.order(principals::created_at.desc())
 			.load(db)
 			.await
 			.map_err(AppError::from)
@@ -483,11 +530,12 @@ impl Device {
 		limit: i64,
 		offset: i64,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 
-		let trusted_devices: Vec<Self> = devices::table
+		let trusted_devices: Vec<Self> = principals::table
 			.select(Self::as_select())
-			.order(devices::created_at.desc())
+			.filter(principals::role.is_not_null())
+			.order(principals::created_at.desc())
 			.limit(limit)
 			.offset(offset)
 			.load(db)
@@ -532,10 +580,11 @@ impl Device {
 
 	/// Count all devices.
 	pub async fn count_trusted(db: &mut AsyncPgConnection) -> Result<i64> {
-		use crate::schema::devices;
+		use crate::schema::principals;
 		use diesel::dsl::count_star;
 
-		devices::table
+		principals::table
+			.filter(principals::role.is_not_null())
 			.select(count_star())
 			.first(db)
 			.await
@@ -548,7 +597,7 @@ impl Device {
 		device_id: Uuid,
 		new_role: DeviceRole,
 	) -> Result<()> {
-		use crate::schema::devices::dsl;
+		use crate::schema::principals::dsl;
 
 		// A device that belongs to a machine is that machine's, so it holds the
 		// machine role while it does.
@@ -563,8 +612,8 @@ impl Device {
 			)));
 		}
 
-		diesel::update(dsl::devices.filter(dsl::id.eq(device_id)))
-			.set(dsl::role.eq(new_role))
+		diesel::update(dsl::principals.filter(dsl::id.eq(device_id)))
+			.set((dsl::role.eq(new_role), dsl::kind.eq(kind_of(new_role))))
 			.execute(db)
 			.await
 			.map_err(AppError::from)?;
@@ -593,10 +642,10 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		key: &[u8],
 	) -> Result<Option<Self>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 
-		devices::table
-			.inner_join(device_keys::table.on(device_keys::device_id.eq(devices::id)))
+		principals::table
+			.inner_join(device_keys::table.on(device_keys::device_id.eq(principals::id)))
 			.select(Self::as_select())
 			.filter(device_keys::key_data.eq(key))
 			.first(db)
@@ -647,11 +696,11 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		ids: &[Uuid],
 	) -> Result<HashMap<Uuid, String>> {
-		use crate::schema::devices::dsl;
+		use crate::schema::principals::dsl;
 		if ids.is_empty() {
 			return Ok(HashMap::new());
 		}
-		let rows: Vec<(Uuid, Option<String>)> = dsl::devices
+		let rows: Vec<(Uuid, Option<String>)> = dsl::principals
 			.select((dsl::id, dsl::tailscale_node_name))
 			.filter(dsl::id.eq_any(ids))
 			.load(db)
@@ -681,7 +730,7 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 		use diesel::sql_query;
 		use diesel::sql_types::{Binary, Bool, Uuid as SqlUuid};
 
@@ -831,9 +880,9 @@ impl Device {
 		}
 
 		// Get the matching devices
-		let matching_devices: Vec<Self> = devices::table
+		let matching_devices: Vec<Self> = principals::table
 			.select(Self::as_select())
-			.filter(devices::id.eq_any(&matching_device_ids))
+			.filter(principals::id.eq_any(&matching_device_ids))
 			.load(db)
 			.await
 			.map_err(AppError::from)?;
@@ -881,7 +930,7 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 
 		let device_ids: Vec<Uuid> = device_keys::table
 			.select(device_keys::device_id)
@@ -899,9 +948,9 @@ impl Device {
 		}
 
 		// Get devices, keys, and connections
-		let devices_result: Vec<Device> = devices::table
+		let devices_result: Vec<Device> = principals::table
 			.select(Device::as_select())
-			.filter(devices::id.eq_any(&device_ids))
+			.filter(principals::id.eq_any(&device_ids))
 			.load(db)
 			.await?;
 
@@ -944,7 +993,7 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 		use diesel::sql_query;
 		use diesel::sql_types::Uuid as SqlUuid;
 
@@ -975,9 +1024,9 @@ impl Device {
 		}
 
 		// Get devices, keys, and connections
-		let devices_result: Vec<Device> = devices::table
+		let devices_result: Vec<Device> = principals::table
 			.select(Device::as_select())
-			.filter(devices::id.eq_any(&device_ids))
+			.filter(principals::id.eq_any(&device_ids))
 			.load(db)
 			.await?;
 
@@ -1024,16 +1073,16 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::{device_keys, principals};
 
 		let needle = format!("%{query}%");
-		let device_ids: Vec<Uuid> = devices::table
-			.select(devices::id)
+		let device_ids: Vec<Uuid> = principals::table
+			.select(principals::id)
 			.filter(
-				devices::tailscale_node_id
+				principals::tailscale_node_id
 					.ilike(needle.clone())
-					.or(devices::tailscale_node_name.ilike(needle.clone()))
-					.or(devices::tailscale_tailnet.ilike(needle)),
+					.or(principals::tailscale_node_name.ilike(needle.clone()))
+					.or(principals::tailscale_tailnet.ilike(needle)),
 			)
 			.load::<Uuid>(db)
 			.await?;
@@ -1042,9 +1091,9 @@ impl Device {
 			return Ok(Vec::new());
 		}
 
-		let devices_result: Vec<Self> = devices::table
+		let devices_result: Vec<Self> = principals::table
 			.select(Self::as_select())
-			.filter(devices::id.eq_any(&device_ids))
+			.filter(principals::id.eq_any(&device_ids))
 			.load(db)
 			.await?;
 
@@ -1104,16 +1153,16 @@ impl Device {
 	pub async fn list_tailnet_bound_machines(
 		db: &mut AsyncPgConnection,
 	) -> Result<Vec<(Self, Uuid, String)>> {
-		use crate::schema::{devices, machines};
+		use crate::schema::{machines, principals};
 
-		let rows: Vec<(Self, Uuid, String)> = devices::table
-			.inner_join(machines::table.on(machines::device_id.eq(devices::id.nullable())))
-			.filter(devices::tailscale_node_id.is_not_null())
+		let rows: Vec<(Self, Uuid, String)> = principals::table
+			.inner_join(machines::table.on(machines::device_id.eq(principals::id.nullable())))
+			.filter(principals::tailscale_node_id.is_not_null())
 			.filter(machines::deleted_at.is_null())
 			.select((
 				Self::as_select(),
 				machines::id,
-				devices::tailscale_node_id.assume_not_null(),
+				principals::tailscale_node_id.assume_not_null(),
 			))
 			.load(db)
 			.await?;

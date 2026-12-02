@@ -476,8 +476,8 @@ async fn refuses_what_could_not_run() {
 		let device = Uuid::new_v4();
 		use commons_tests::diesel_async::SimpleAsyncConnection;
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_name)
-			 VALUES ('{device}', 'server', 'kamaka-unmanaged.tail1234.ts.net');
+			"INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+			 VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'kamaka-unmanaged.tail1234.ts.net');
 			 INSERT INTO machines (id, name, group_id, rank, device_id)
 			 VALUES ('{unmanaged}', 'kamaka-unmanaged', '{}', 'production', '{device}')",
 			env.group
@@ -537,8 +537,8 @@ async fn refuses_what_could_not_run() {
 		let blank = Uuid::new_v4();
 		let blank_device = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_name)
-			 VALUES ('{blank_device}', 'server', 'kamaka-new.tail1234.ts.net');
+			"INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+			 VALUES ('{blank_device}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'kamaka-new.tail1234.ts.net');
 			 INSERT INTO machines (id, name, group_id, rank, device_id)
 			 VALUES ('{blank}', 'kamaka-new', '{}', 'production', '{blank_device}');
 			 INSERT INTO ansible_variables (machine_id, name, value)
@@ -608,8 +608,8 @@ async fn assigns_a_type_to_a_machine_with_nothing_on_it() {
 			let device = Uuid::new_v4();
 			use commons_tests::diesel_async::SimpleAsyncConnection;
 			conn.batch_execute(&format!(
-				"INSERT INTO devices (id, role, tailscale_node_name)
-				 VALUES ('{device}', 'server', '{name}.tail1234.ts.net');
+				"INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+				 VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'server', '{name}.tail1234.ts.net');
 				 INSERT INTO machines (id, name, group_id, rank, device_id)
 				 VALUES ('{id}', '{name}', '{group}', 'production', '{device}')"
 			))

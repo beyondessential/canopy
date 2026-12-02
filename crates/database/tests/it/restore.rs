@@ -142,7 +142,7 @@ async fn insert_server(conn: &mut AsyncPgConnection, group_id: Uuid) -> (Uuid, U
 }
 
 async fn insert_consumer(conn: &mut AsyncPgConnection) -> Uuid {
-	sql_query("INSERT INTO devices (role) VALUES ('backup-restore') RETURNING id")
+	sql_query("INSERT INTO principals (kind, name, role) VALUES ('service', 'test-' || gen_random_uuid()::text, 'backup-restore') RETURNING id")
 		.get_result::<RowId>(conn)
 		.await
 		.expect("insert device")

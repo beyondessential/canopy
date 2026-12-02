@@ -468,7 +468,7 @@ impl ServerGroup {
 		db: &mut AsyncPgConnection,
 		group_ids: &[Uuid],
 	) -> Result<Vec<ProductionTamanu>> {
-		use crate::schema::{applications, devices, machines};
+		use crate::schema::{applications, machines, principals};
 
 		if group_ids.is_empty() {
 			return Ok(Vec::new());
@@ -489,7 +489,7 @@ impl ServerGroup {
 			Option<String>,
 			bool,
 		)> = applications::table
-			.left_join(machines::table.left_join(devices::table))
+			.left_join(machines::table.left_join(principals::table))
 			.select((
 				applications::id,
 				applications::group_id.assume_not_null(),
@@ -498,7 +498,7 @@ impl ServerGroup {
 				applications::host,
 				applications::machine_id,
 				machines::name.nullable(),
-				devices::tailscale_node_name.nullable(),
+				principals::tailscale_node_name.nullable(),
 				machines::deleted_at.nullable().is_not_null(),
 			))
 			.filter(applications::group_id.eq_any(group_ids))

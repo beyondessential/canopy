@@ -140,7 +140,7 @@ pub async fn targets(
 	conn: &mut AsyncPgConnection,
 	applications: &[Uuid],
 ) -> Result<HashMap<Uuid, Target>> {
-	use crate::schema::{applications, devices, machines};
+	use crate::schema::{applications, machines, principals};
 
 	if applications.is_empty() {
 		return Ok(HashMap::new());
@@ -161,7 +161,7 @@ pub async fn targets(
 		Uuid,
 		Option<String>,
 	)> = applications::table
-		.inner_join(machines::table.inner_join(devices::table))
+		.inner_join(machines::table.inner_join(principals::table))
 		.select((
 			applications::id,
 			applications::type_,
@@ -170,8 +170,8 @@ pub async fn targets(
 			applications::reported_key,
 			machines::id,
 			machines::name,
-			devices::id,
-			devices::tailscale_node_name,
+			principals::id,
+			principals::tailscale_node_name,
 		))
 		.filter(applications::id.eq_any(applications))
 		.filter(applications::deleted_at.is_null())

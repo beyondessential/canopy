@@ -192,7 +192,7 @@ async fn the_split_gives_every_server_a_machine_and_leaves_its_history_alone() {
 
 		// The identity's role names what it authenticates, and that is a box.
 		let role: Count = diesel::sql_query(
-			"SELECT COUNT(*) AS n FROM devices WHERE role = 'machine' \
+			"SELECT COUNT(*) AS n FROM principals WHERE role = 'machine' \
 			 AND id = '22222222-2222-2222-2222-222222222222'",
 		)
 		.get_result(&mut conn)
