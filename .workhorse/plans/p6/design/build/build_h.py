@@ -246,9 +246,10 @@ def principals_table(added=False):
     head = ('<thead><tr><th style="width:250px">Principal</th><th style="width:170px">Authenticates by</th>'
             '<th>Roles</th><th style="width:180px">Last matched</th><th class="r" style="width:190px">Status</th></tr></thead>')
     R = []
-    R.append(row([name_cell("tamanu-iti-kiosk-14", "Unknown caller"), "Tailnet node",
-                  '<span class="sec2">none</span>', '<span class="sec2">never</span>',
-                  status("not authorised", "warning") + cap("3 requests refused, the latest 3 minutes ago")]))
+    # Hard case 2: enrolled, still pending, so it holds no role and every request is refused.
+    R.append(row([name_cell("tamanu-iti-kiosk-14", "Fleet machine, pending"), "Enrolled key",
+                  '<span class="sec2">none</span>', "3 minutes ago" + cap("report status"),
+                  status("not authorised", "warning") + cap("3 requests refused")]))
     R.append(person("mei.tanaka", roles(EVERYONE, role("admin")), "4 minutes ago" + cap("declare maintenance")))
     R.append(person("rahul.verma", roles(EVERYONE, role("admin", locked=True)) + through("admin"),
                     "1 hour ago" + cap("edit role notes")))
