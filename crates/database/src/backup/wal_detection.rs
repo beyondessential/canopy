@@ -5,7 +5,7 @@
 //! operator configures each once for the fleet (see BKJ "Alerting"). All four
 //! default to a warning that does not escalate, as every backup signal does.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use commons_errors::Result;
 use commons_types::{backup::ArchiveState, status::CheckResult};
@@ -18,9 +18,10 @@ use crate::{
 	backup::{
 		refs,
 		staleness::label_list,
-		wal::{ArchiveView, WalArchive, WalArchivingSwitch, barman::SegmentName},
+		wal::{ArchiveView, SwitchSettings, WalArchive, WalArchiveSpan, barman::SegmentName},
 	},
 	issues::{CheckInstance, CheckOutcome, InstancedCheckFiling, Scope, file_check_instances},
+	machines::Machine,
 };
 
 /// How long a covered cluster may report itself not ready, or waiting on a
@@ -62,10 +63,7 @@ fn instance(archive: &WalArchive, degraded: bool, detail: serde_json::Value) -> 
 /// two, so an inspection in that window is listing an archive the report has
 /// not caught up with and contradicts nothing.
 // spec: BKJ#wal-archive-signals
-fn reported_segment_missing(
-	view: &ArchiveView,
-	spans: &[crate::backup::wal::WalArchiveSpan],
-) -> bool {
+fn reported_segment_missing(view: &ArchiveView, spans: &[WalArchiveSpan]) -> bool {
 	let a = &view.archive;
 	let (Some(inspected), Some(segment)) = (a.inspected_at, a.segment(&a.last_archived_segment))
 	else {
@@ -92,38 +90,58 @@ fn reported_segment_missing(
 }
 
 /// Run the WAL archive detections over every machine with an archive.
+///
+/// The archives, their spans, the machines, the switch and the open checks are
+/// each read once for the fleet and looked up per machine, since the sweep
+/// runs every minute; only the filing goes machine by machine.
 // spec: BKJ#detection
 pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 	let now = Timestamp::now();
-	let archives: Vec<WalArchive> = WalArchive::list_current(db).await?;
-	let mut by_machine: HashMap<Uuid, Vec<WalArchive>> = HashMap::new();
+	let views = ArchiveView::list_current(db).await?;
+	let ids: Vec<Uuid> = views.iter().map(|v| v.archive.id).collect();
+	let mut spans = WalArchiveSpan::for_archives(db, &ids).await?;
+	let mut by_machine: HashMap<Uuid, Vec<ArchiveView>> = HashMap::new();
 	let mut order = Vec::new();
-	for a in archives {
+	for v in views {
 		by_machine
-			.entry(a.machine_id)
+			.entry(v.archive.machine_id)
 			.or_insert_with(|| {
-				order.push(a.machine_id);
+				order.push(v.archive.machine_id);
 				Vec::new()
 			})
-			.push(a);
+			.push(v);
 	}
 	// Machines whose archives are no longer current still need their open
 	// findings cleared.
-	for machine_id in open_wal_checks(db).await? {
+	let mut held = open_wal_checks(db).await?;
+	for &machine_id in held.keys() {
 		if let std::collections::hash_map::Entry::Vacant(e) = by_machine.entry(machine_id) {
 			order.push(machine_id);
 			e.insert(Vec::new());
 		}
 	}
 
+	let machines: HashMap<Uuid, Machine> = Machine::get_many(db, &order)
+		.await?
+		.into_iter()
+		.map(|m| (m.id, m))
+		.collect();
+	let groups: Vec<Uuid> = {
+		let set: HashSet<Uuid> = machines.values().filter_map(|m| m.group_id).collect();
+		set.into_iter().collect()
+	};
+	let switches = SwitchSettings::load(db, &groups, &order).await?;
+
 	let mut filed = 0;
 	for machine_id in order {
-		let archives = by_machine.remove(&machine_id).unwrap_or_default();
-		let machine = crate::machines::Machine::get_by_id(db, machine_id).await?;
-		let switch = WalArchivingSwitch::resolve(db, machine_id, machine.group_id).await?;
-		let ids: Vec<Uuid> = archives.iter().map(|a| a.id).collect();
-		let mut spans = crate::backup::wal::WalArchiveSpan::for_archives(db, &ids).await?;
-		let views = ArchiveView::of(db, archives).await?;
+		let views = by_machine.remove(&machine_id).unwrap_or_default();
+		// A machine deleted since its archives were read took them and its
+		// checks with it, so there is nothing left to file or clear.
+		let Some(machine) = machines.get(&machine_id) else {
+			continue;
+		};
+		let switch = switches.resolve(machine_id, machine.group_id);
+		let held = held.remove(&machine_id).unwrap_or_default();
 
 		let mut f = Findings {
 			stalled: Vec::new(),
@@ -190,7 +208,6 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 		}
 
 		let name = machine.name.clone();
-		let held = held_wal_checks(db, machine_id).await?;
 		for (check, doc, instances, text) in [
 			(
 				refs::WAL_STALLED,
@@ -258,39 +275,28 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 	Ok(filed)
 }
 
-/// The WAL archive checks open on a machine.
-async fn held_wal_checks(
+/// The WAL archive checks open on each machine with any open, in one query
+/// for the fleet.
+async fn open_wal_checks(
 	db: &mut AsyncPgConnection,
-	machine_id: Uuid,
-) -> Result<std::collections::HashSet<&'static str>> {
+) -> Result<HashMap<Uuid, HashSet<&'static str>>> {
 	use crate::schema::issues::dsl;
-	let refs_open: Vec<String> = dsl::issues
-		.select(dsl::ref_)
-		.filter(dsl::machine_id.eq(machine_id))
-		.filter(dsl::source.eq(refs::CANOPY_SOURCE))
-		.filter(dsl::ref_.eq_any(refs::WAL_CHECKS))
-		.filter(dsl::active.eq(true))
-		.filter(dsl::resolved_at.is_null())
-		.load(db)
-		.await?;
-	Ok(refs::WAL_CHECKS
-		.into_iter()
-		.filter(|c| refs_open.iter().any(|r| r == c))
-		.collect())
-}
-
-/// Machines with any WAL archive check open.
-async fn open_wal_checks(db: &mut AsyncPgConnection) -> Result<Vec<Uuid>> {
-	use crate::schema::issues::dsl;
-	let rows: Vec<Option<Uuid>> = dsl::issues
-		.select(dsl::machine_id)
+	let rows: Vec<(Option<Uuid>, String)> = dsl::issues
+		.select((dsl::machine_id, dsl::ref_))
 		.filter(dsl::machine_id.is_not_null())
 		.filter(dsl::source.eq(refs::CANOPY_SOURCE))
 		.filter(dsl::ref_.eq_any(refs::WAL_CHECKS))
 		.filter(dsl::active.eq(true))
 		.filter(dsl::resolved_at.is_null())
-		.distinct()
 		.load(db)
 		.await?;
-	Ok(rows.into_iter().flatten().collect())
+	let mut out: HashMap<Uuid, HashSet<&'static str>> = HashMap::new();
+	for (machine_id, open) in rows {
+		let Some(machine_id) = machine_id else {
+			continue;
+		};
+		let checks = out.entry(machine_id).or_default();
+		checks.extend(refs::WAL_CHECKS.into_iter().filter(|c| *c == open));
+	}
+	Ok(out)
 }

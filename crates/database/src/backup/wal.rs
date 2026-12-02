@@ -643,21 +643,6 @@ impl WalArchive {
 			.map_err(AppError::from)
 	}
 
-	/// Every archive a machine still reports. An archive that stopped being
-	/// reported is kept as long as anything it holds is retained, which is up
-	/// to the group's whole retention, so a sweep over the fleet reads only
-	/// the current ones rather than every archive ever reported.
-	pub async fn list_current(db: &mut AsyncPgConnection) -> Result<Vec<Self>> {
-		use crate::schema::wal_archives::dsl;
-		dsl::wal_archives
-			.filter(dsl::current)
-			.order((dsl::group_id, dsl::machine_id, dsl::system_identifier))
-			.select(Self::as_select())
-			.load(db)
-			.await
-			.map_err(AppError::from)
-	}
-
 	/// The base backup type of every archive ever reported, current or not, so
 	/// a type whose archives have all stopped being reported still counts.
 	pub async fn base_types(db: &mut AsyncPgConnection) -> Result<Vec<BackupType>> {
@@ -1399,13 +1384,38 @@ impl ArchiveView {
 		Ok(archives
 			.into_iter()
 			.map(|archive| {
-				let analysis = stored
-					.get(&archive.id)
-					.and_then(|v| serde_json::from_value(v.clone()).ok())
-					.unwrap_or_default();
-				Self { archive, analysis }
+				let analysis = stored.get(&archive.id).cloned();
+				Self::with_stored(archive, analysis)
 			})
 			.collect())
+	}
+
+	/// Every archive a machine still reports, with its analysis, in one query.
+	/// An archive that stopped being reported is kept as long as anything it
+	/// holds is retained, which is up to the group's whole retention, so a
+	/// sweep over the fleet reads only the current ones rather than every
+	/// archive ever reported.
+	pub async fn list_current(db: &mut AsyncPgConnection) -> Result<Vec<Self>> {
+		use crate::schema::wal_archives::dsl;
+		let rows: Vec<(WalArchive, Option<serde_json::Value>)> = dsl::wal_archives
+			.filter(dsl::current)
+			.order((dsl::group_id, dsl::machine_id, dsl::system_identifier))
+			.select((WalArchive::as_select(), dsl::analysis))
+			.load(db)
+			.await?;
+		Ok(rows
+			.into_iter()
+			.map(|(archive, analysis)| Self::with_stored(archive, analysis))
+			.collect())
+	}
+
+	/// An analysis stored in a shape this build cannot read counts as none,
+	/// as one never stored does, until the next inspection rewrites it.
+	fn with_stored(archive: WalArchive, analysis: Option<serde_json::Value>) -> Self {
+		let analysis = analysis
+			.and_then(|v| serde_json::from_value(v).ok())
+			.unwrap_or_default();
+		Self { archive, analysis }
 	}
 }
 
