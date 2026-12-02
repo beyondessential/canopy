@@ -151,6 +151,7 @@ Round 3 is not clean, so it does not count towards the stop rule.
 | Who can is titled Query permissions | "Who can" reads well as the question's prompt but not as a page name or sidebar entry | Who can / Query permissions | User decision, 2026-12-02 |
 | Tailnet grants: Canopy holds what each key means, shown as a clear table | The user liked a's model (Canopy names the roles and scopes; the policy carries a key) and b's read-only table. The capability and destination are fixed, a grant always acts on the caller's own principal, and a credential matches a principal while a grant provisions one | `h-matches-a`, `h-matches-b` / `h-grants`, `h-grant-edit` | User decision, 2026-12-02 |
 | Nothing about permissions is hardcoded | The point of the card is to stop hardcoding permissions: shipped roles and grants are seeded defaults, editable like any other, and the roles new people and machines receive are a setting. The one guard is refusing a change that leaves no live principal able to edit roles and principals | "built-in" roles and grants / seeded, editable | User decision, 2026-12-02 |
+| Nobody drops their own access by accident | Generic, not per role: any change that would shrink the acting person's own effective permissions shows what they would lose and asks them to confirm. The lockout refusal stays for the case where no live principal could edit access at all | n/a / confirm on self-reduction | User decision, 2026-12-02 |
 
 ## Differences from the reference
 
