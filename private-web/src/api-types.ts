@@ -6247,7 +6247,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clear one layer of a type's archiving schedule, falling back to the next. */
+        /**
+         * Clear one layer of a type's archiving schedule.
+         * @description The layer below takes over: a machine falls back to its group, a group to
+         *     the fleet, and the fleet to weekly.
+         */
         post: operations["wal_archiving_clear_schedule"];
         delete?: never;
         options?: never;
@@ -6265,8 +6269,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * List the archiving schedule for each type: every type with a fleet layer or
-         *     an archive for the fleet, a group's declared types, or a machine's.
+         * List each backup type's archiving schedule, at every layer.
+         * @description The types listed are those with a fleet layer set or an archive reported
+         *     anywhere for the fleet view, a group's declared types for a group, and a
+         *     machine's own capabilities for a machine. Each carries what every layer
+         *     holds, what they resolve to, and, for a machine, the schedule it follows
+         *     now, which is the ordinary one until every cluster of the type archives.
          */
         post: operations["wal_archiving_schedules"];
         delete?: never;
@@ -6285,9 +6293,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Set one layer of a type's archiving schedule: the schedule its base backups
-         *     follow while its cluster archives WAL and has not stalled. A schedule that
-         *     would be refused is rejected with 400.
+         * Set one layer of a type's archiving schedule.
+         * @description This is the schedule the type's base backups follow while its clusters
+         *     archive WAL and none has stalled, rather than the ordinary schedule. A
+         *     schedule the layer would refuse is rejected with 400.
          */
         post: operations["wal_archiving_set_schedule"];
         delete?: never;

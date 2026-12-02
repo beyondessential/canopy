@@ -32425,6 +32425,7 @@
     },
     "/api/wal_archiving/clear_schedule": {
       "post": {
+        "description": "The layer below takes over: a machine falls back to its group, a group to\nthe fleet, and the fleet to weekly.",
         "operationId": "wal_archiving_clear_schedule",
         "requestBody": {
           "content": {
@@ -32456,7 +32457,7 @@
             "tailscale-admin": []
           }
         ],
-        "summary": "Clear one layer of a type's archiving schedule, falling back to the next.",
+        "summary": "Clear one layer of a type's archiving schedule.",
         "tags": [
           "wal_archiving"
         ],
@@ -32466,6 +32467,7 @@
     },
     "/api/wal_archiving/schedules": {
       "post": {
+        "description": "The types listed are those with a fleet layer set or an archive reported\nanywhere for the fleet view, a group's declared types for a group, and a\nmachine's own capabilities for a machine. Each carries what every layer\nholds, what they resolve to, and, for a machine, the schedule it follows\nnow, which is the ordinary one until every cluster of the type archives.",
         "operationId": "wal_archiving_schedules",
         "requestBody": {
           "content": {
@@ -32497,7 +32499,7 @@
             "tailscale-user": []
           }
         ],
-        "summary": "List the archiving schedule for each type: every type with a fleet layer or\nan archive for the fleet, a group's declared types, or a machine's.",
+        "summary": "List each backup type's archiving schedule, at every layer.",
         "tags": [
           "wal_archiving"
         ],
@@ -32507,6 +32509,7 @@
     },
     "/api/wal_archiving/set_schedule": {
       "post": {
+        "description": "This is the schedule the type's base backups follow while its clusters\narchive WAL and none has stalled, rather than the ordinary schedule. A\nschedule the layer would refuse is rejected with 400.",
         "operationId": "wal_archiving_set_schedule",
         "requestBody": {
           "content": {
@@ -32538,7 +32541,7 @@
             "tailscale-admin": []
           }
         ],
-        "summary": "Set one layer of a type's archiving schedule: the schedule its base backups\nfollow while its cluster archives WAL and has not stalled. A schedule that\nwould be refused is rejected with 400.",
+        "summary": "Set one layer of a type's archiving schedule.",
         "tags": [
           "wal_archiving"
         ],
@@ -32783,6 +32786,10 @@
     {
       "description": "Published vulnerabilities in what the production fleet runs, and their triage.",
       "name": "vulnerabilities"
+    },
+    {
+      "description": "Continuous WAL archiving for postgres clusters: the switch at each layer, how each archive is faring, and the schedule base backups follow while WAL is archived.",
+      "name": "wal_archiving"
     }
   ],
   "x-canopy-danger-reasons": [
