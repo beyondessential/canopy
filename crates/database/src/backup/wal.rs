@@ -607,26 +607,6 @@ impl WalArchive {
 			.map_err(AppError::from)
 	}
 
-	/// Every archive of some machines, current or not, by machine and then
-	/// newest report first.
-	pub async fn list_for_machines(
-		db: &mut AsyncPgConnection,
-		machines: &[Uuid],
-	) -> Result<Vec<Self>> {
-		use crate::schema::wal_archives::dsl;
-		dsl::wal_archives
-			.filter(dsl::machine_id.eq_any(machines))
-			.order((
-				dsl::machine_id,
-				dsl::current.desc(),
-				dsl::last_reported_at.desc(),
-			))
-			.select(Self::as_select())
-			.load(db)
-			.await
-			.map_err(AppError::from)
-	}
-
 	/// Every archive in a group's storage, current or not.
 	pub async fn list_for_group(db: &mut AsyncPgConnection, group_id: Uuid) -> Result<Vec<Self>> {
 		use crate::schema::wal_archives::dsl;
@@ -1371,25 +1351,27 @@ pub struct ArchiveView {
 }
 
 impl ArchiveView {
-	/// Every archive in the list with its analysis; an archive never inspected
-	/// has an empty one.
-	pub async fn of(db: &mut AsyncPgConnection, archives: Vec<WalArchive>) -> Result<Vec<Self>> {
+	/// Every archive of some machines, current or not, with its analysis, by
+	/// machine and then newest report first; an archive never inspected has an
+	/// empty analysis.
+	pub async fn list_for_machines(
+		db: &mut AsyncPgConnection,
+		machines: &[Uuid],
+	) -> Result<Vec<Self>> {
 		use crate::schema::wal_archives::dsl;
-		let ids: Vec<Uuid> = archives.iter().map(|a| a.id).collect();
-		let stored: HashMap<Uuid, serde_json::Value> = dsl::wal_archives
-			.filter(dsl::id.eq_any(&ids))
-			.filter(dsl::analysis.is_not_null())
-			.select((dsl::id, dsl::analysis.assume_not_null()))
-			.load::<(Uuid, serde_json::Value)>(db)
-			.await?
+		let rows: Vec<(WalArchive, Option<serde_json::Value>)> = dsl::wal_archives
+			.filter(dsl::machine_id.eq_any(machines))
+			.order((
+				dsl::machine_id,
+				dsl::current.desc(),
+				dsl::last_reported_at.desc(),
+			))
+			.select((WalArchive::as_select(), dsl::analysis))
+			.load(db)
+			.await?;
+		Ok(rows
 			.into_iter()
-			.collect();
-		Ok(archives
-			.into_iter()
-			.map(|archive| {
-				let analysis = stored.get(&archive.id).cloned();
-				Self::with_stored(archive, analysis)
-			})
+			.map(|(archive, analysis)| Self::with_stored(archive, analysis))
 			.collect())
 	}
 

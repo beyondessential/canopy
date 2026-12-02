@@ -274,8 +274,7 @@ pub async fn view(
 		}
 	}
 	let mut archives: HashMap<Uuid, Vec<ArchiveView>> = HashMap::new();
-	let listed = WalArchive::list_for_machines(&mut conn, &machine_ids).await?;
-	for view in ArchiveView::of(&mut conn, listed).await? {
+	for view in ArchiveView::list_for_machines(&mut conn, &machine_ids).await? {
 		archives
 			.entry(view.archive.machine_id)
 			.or_default()
