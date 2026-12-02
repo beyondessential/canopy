@@ -755,6 +755,35 @@ impl MachineBackupCapability {
 			.map_err(AppError::from)
 	}
 
+	/// The backup types a machine takes part in.
+	pub async fn enabled_types_for_machine(
+		db: &mut AsyncPgConnection,
+		machine_id: Uuid,
+	) -> Result<HashSet<BackupType>> {
+		Ok(Self::list_for_machine(db, machine_id)
+			.await?
+			.into_iter()
+			.filter(|c| c.enabled)
+			.map(|c| c.r#type)
+			.collect())
+	}
+
+	/// Every capability of some machines, by machine and then type.
+	pub async fn list_for_machines(
+		db: &mut AsyncPgConnection,
+		machines: &[Uuid],
+	) -> Result<Vec<Self>> {
+		use crate::schema::machine_backup_capabilities::dsl;
+
+		dsl::machine_backup_capabilities
+			.filter(dsl::machine_id.eq_any(machines))
+			.order((dsl::machine_id, dsl::type_))
+			.select(Self::as_select())
+			.load(db)
+			.await
+			.map_err(AppError::from)
+	}
+
 	/// All enabled `(machine, type)` capabilities fleet-wide — the candidate set
 	/// the scheduler / staleness scan starts from.
 	pub async fn list_enabled(db: &mut AsyncPgConnection) -> Result<Vec<Self>> {

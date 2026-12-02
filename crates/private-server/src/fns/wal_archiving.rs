@@ -4,6 +4,8 @@
 // spec: BKO#wal-archiving
 // spec: BKO#while-wal-is-archived
 
+use std::collections::{BTreeSet, HashMap, HashSet};
+
 use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
@@ -24,7 +26,10 @@ use database::{
 	audit::{Action, Record, RecordKind},
 	backup::{
 		schedules::{self, ARCHIVING_FLEET_DEFAULT, ArchivingSchedule, LayerKey, ScheduleBook},
-		wal::{ArchiveView, EffectiveSwitch, SwitchLayer, WalArchive, WalArchivingSwitch},
+		wal::{
+			ArchiveView, EffectiveSwitch, Naming, SwitchLayer, SwitchSettings, WalArchive,
+			WalArchivingSwitch, storage_ready,
+		},
 	},
 	machines::Machine,
 };
@@ -138,65 +143,63 @@ pub struct ViewArgs {
 	pub machine_id: Option<Uuid>,
 }
 
-async fn machine_archiving(
-	conn: &mut database::diesel_async::AsyncPgConnection,
+/// One machine's row of the view, from what [`view`] read for every machine at
+/// once: the switch's settings, the machine's enabled backup types, whether
+/// its group's storage is ready, and its archives with their analyses.
+fn machine_archiving(
 	machine: Machine,
-) -> Result<MachineArchiving> {
-	let setting = WalArchivingSwitch::get(conn, SwitchLayer::Machine(machine.id))
-		.await?
+	switches: &SwitchSettings,
+	enabled_types: HashSet<BackupType>,
+	storage_ready: bool,
+	archives: Vec<ArchiveView>,
+) -> MachineArchiving {
+	let setting = switches
+		.get(SwitchLayer::Machine(machine.id))
+		.cloned()
 		.map(SwitchSetting::from);
-	let effective = WalArchivingSwitch::resolve(conn, machine.id, machine.group_id).await?;
-	let enabled_types: Vec<BackupType> =
-		MachineBackupCapability::list_for_machine(conn, machine.id)
-			.await?
-			.into_iter()
-			.filter(|c| c.enabled)
-			.map(|c| c.r#type)
-			.collect();
-	let named: Vec<Uuid> = match machine.group_id {
-		Some(group) => database::backup::wal::named_clusters(conn, machine.id, group)
-			.await?
-			.into_iter()
-			.map(|a| a.id)
-			.collect(),
-		None => Vec::new(),
-	};
-	let archives = WalArchive::list_for_machine(conn, machine.id).await?;
+	let effective = switches.resolve(machine.id, machine.group_id);
 	let can_archive = archives
 		.iter()
-		.any(|a| a.current && a.state() != ArchiveState::NotReady);
-	let rows = ArchiveView::of(conn, archives)
-		.await?
+		.any(|v| v.archive.current && v.archive.state() != ArchiveState::NotReady);
+	let naming = machine
+		.group_id
+		.filter(|_| storage_ready)
+		.map(|group_id| Naming {
+			group_id,
+			switch_on: effective.enabled,
+			enabled_types: enabled_types.clone(),
+		});
+	let rows = archives
 		.into_iter()
 		.map(|view| {
 			let a = &view.archive;
-			let not_named_because = (effective.enabled && a.current && !named.contains(&a.id))
-				.then(|| {
-					if a.state() == ArchiveState::NotReady {
-						"not ready".to_string()
-					} else if !enabled_types.contains(&a.base_type) {
-						format!("{} backups are off for this machine", a.base_type)
-					} else if machine.group_id.is_none() {
-						"the machine is in no group".to_string()
-					} else {
-						"the group's backup storage is not ready".to_string()
-					}
-				});
+			let named = naming.as_ref().is_some_and(|n| n.names(a));
+			let not_named_because = (effective.enabled && a.current && !named).then(|| {
+				if a.state() == ArchiveState::NotReady {
+					"not ready".to_string()
+				} else if !enabled_types.contains(&a.base_type) {
+					format!("{} backups are off for this machine", a.base_type)
+				} else if machine.group_id.is_none() {
+					"the machine is in no group".to_string()
+				} else {
+					"the group's backup storage is not ready".to_string()
+				}
+			});
 			ArchiveRow {
-				named: named.contains(&a.id),
+				named,
 				not_named_because,
 				view,
 			}
 		})
 		.collect();
-	Ok(MachineArchiving {
+	MachineArchiving {
 		machine_id: machine.id,
 		machine_name: machine.name,
 		setting,
 		effective,
 		can_archive,
 		archives: rows,
-	})
+	}
 }
 
 /// The WAL archiving switch at each layer, and the machines it reaches with
@@ -220,9 +223,6 @@ pub async fn view(
 	Json(args): Json<ViewArgs>,
 ) -> Result<Json<WalArchivingView>> {
 	let mut conn = state.db.get().await?;
-	let fleet = WalArchivingSwitch::get(&mut conn, SwitchLayer::Fleet)
-		.await?
-		.map(SwitchSetting::from);
 	let machines = match (args.machine_id, args.server_group_id) {
 		(Some(id), _) => vec![Machine::get_by_id(&mut conn, id).await?],
 		(None, Some(group)) => Machine::list_for_group(&mut conn, group).await?,
@@ -231,20 +231,61 @@ pub async fn view(
 	let group_id = args
 		.server_group_id
 		.or_else(|| machines.first().and_then(|m| m.group_id));
-	let group = match group_id {
-		Some(g) => WalArchivingSwitch::get(&mut conn, SwitchLayer::Group(g))
-			.await?
-			.map(SwitchSetting::from),
-		None => None,
-	};
-	let mut out = Vec::with_capacity(machines.len());
-	for machine in machines {
-		out.push(machine_archiving(&mut conn, machine).await?);
+
+	// Everything a machine's row needs is read for all the machines at once,
+	// so a group's page costs the same few queries however many machines it
+	// has.
+	let machine_ids: Vec<Uuid> = machines.iter().map(|m| m.id).collect();
+	let machine_groups: BTreeSet<Uuid> = machines.iter().filter_map(|m| m.group_id).collect();
+	let groups: Vec<Uuid> = machine_groups.iter().copied().chain(group_id).collect();
+	let switches = SwitchSettings::load(&mut conn, &groups, &machine_ids).await?;
+	let mut ready = HashSet::new();
+	for &g in &machine_groups {
+		if storage_ready(&mut conn, g).await? {
+			ready.insert(g);
+		}
 	}
+	let mut enabled_types: HashMap<Uuid, HashSet<BackupType>> = HashMap::new();
+	for cap in MachineBackupCapability::list_for_machines(&mut conn, &machine_ids).await? {
+		if cap.enabled {
+			enabled_types
+				.entry(cap.machine_id)
+				.or_default()
+				.insert(cap.r#type);
+		}
+	}
+	let mut archives: HashMap<Uuid, Vec<ArchiveView>> = HashMap::new();
+	let listed = WalArchive::list_for_machines(&mut conn, &machine_ids).await?;
+	for view in ArchiveView::of(&mut conn, listed).await? {
+		archives
+			.entry(view.archive.machine_id)
+			.or_default()
+			.push(view);
+	}
+
 	Ok(Json(WalArchivingView {
-		fleet,
-		group,
-		machines: out,
+		fleet: switches
+			.get(SwitchLayer::Fleet)
+			.cloned()
+			.map(SwitchSetting::from),
+		group: group_id
+			.and_then(|g| switches.get(SwitchLayer::Group(g)))
+			.cloned()
+			.map(SwitchSetting::from),
+		machines: machines
+			.into_iter()
+			.map(|machine| {
+				let id = machine.id;
+				let storage_ready = machine.group_id.is_some_and(|g| ready.contains(&g));
+				machine_archiving(
+					machine,
+					&switches,
+					enabled_types.remove(&id).unwrap_or_default(),
+					storage_ready,
+					archives.remove(&id).unwrap_or_default(),
+				)
+			})
+			.collect(),
 	}))
 }
 

@@ -8,7 +8,7 @@ use axum::{
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{
-	backup_jobs::{backups_due_now_for_machine, wal_archive_for_machine},
+	backup_jobs::{PushAnswer, push_answer_for_machine},
 	device_auth::ServerDevice,
 	headers::VersionHeader,
 };
@@ -1002,25 +1002,30 @@ async fn create(
 	// is what the answer about archiving and backing up acts on.
 	// spec: STA#response
 	// spec: BAK#enabling-archiving
-	let (backup_now, wal_archive) = match machine.group_id {
+	let PushAnswer {
+		backup_now,
+		wal_archive,
+	} = match machine.group_id {
 		Some(group_id) if source == DEFAULT_SOURCE => {
 			let now = Timestamp::now();
-			if record && let Some(clusters) = wal_archives {
-				let clusters: Vec<_> = clusters
-					.into_iter()
-					.map(WalArchiveReport::into_reported)
-					.collect();
-				database::backup::wal::WalArchive::observe(
-					&mut db, machine.id, group_id, &clusters, now,
-				)
-				.await?;
-			}
-			(
-				backups_due_now_for_machine(&mut db, machine.id, group_id, now).await?,
-				wal_archive_for_machine(&mut db, machine.id, group_id).await?,
-			)
+			let archives = match wal_archives {
+				Some(clusters) if record => {
+					let clusters: Vec<_> = clusters
+						.into_iter()
+						.map(WalArchiveReport::into_reported)
+						.collect();
+					Some(
+						database::backup::wal::WalArchive::observe(
+							&mut db, machine.id, group_id, &clusters, now,
+						)
+						.await?,
+					)
+				}
+				_ => None,
+			};
+			push_answer_for_machine(&mut db, machine.id, group_id, now, archives).await?
 		}
-		_ => (Vec::new(), Vec::new()),
+		_ => PushAnswer::default(),
 	};
 
 	// A server-wide fact, like the tags: every source gets it, so an agent

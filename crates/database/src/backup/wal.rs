@@ -9,7 +9,7 @@
 //! schedule chain, the stall tracking and the due triggers all follow from the
 //! reports recorded here.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use barman::{
 	ArchivedObject, Classified, Reachability, SegmentName, SegmentSize, Start, Timeline,
@@ -194,22 +194,61 @@ impl WalArchivingSwitch {
 		machine_id: Uuid,
 		group_id: Option<Uuid>,
 	) -> Result<EffectiveSwitch> {
-		for layer in [
+		Ok(SwitchSettings::load(db, group_id.as_slice(), &[machine_id])
+			.await?
+			.resolve(machine_id, group_id))
+	}
+}
+
+/// The switch's settings at the fleet layer and at some groups' and
+/// machines' layers, read in one query, so a caller resolving the switch for
+/// several machines asks for none of it again.
+pub struct SwitchSettings(Vec<WalArchivingSwitch>);
+
+impl SwitchSettings {
+	pub async fn load(
+		db: &mut AsyncPgConnection,
+		groups: &[Uuid],
+		machines: &[Uuid],
+	) -> Result<Self> {
+		use crate::schema::wal_archiving_switch::dsl;
+		dsl::wal_archiving_switch
+			.filter(
+				dsl::server_group_id
+					.is_null()
+					.and(dsl::machine_id.is_null())
+					.or(dsl::server_group_id.eq_any(groups))
+					.or(dsl::machine_id.eq_any(machines)),
+			)
+			.select(WalArchivingSwitch::as_select())
+			.load(db)
+			.await
+			.map(Self)
+			.map_err(AppError::from)
+	}
+
+	/// The setting at a layer, when one was loaded and it has one.
+	pub fn get(&self, layer: SwitchLayer) -> Option<&WalArchivingSwitch> {
+		self.0.iter().find(|row| row.layer() == layer)
+	}
+
+	/// The switch as it stands for a machine whose own and group's layers
+	/// were loaded: see [`WalArchivingSwitch::resolve`].
+	pub fn resolve(&self, machine_id: Uuid, group_id: Option<Uuid>) -> EffectiveSwitch {
+		[
 			Some(SwitchLayer::Machine(machine_id)),
 			group_id.map(SwitchLayer::Group),
 			Some(SwitchLayer::Fleet),
 		]
 		.into_iter()
 		.flatten()
-		{
-			if let Some(row) = Self::get(db, layer).await? {
-				return Ok(EffectiveSwitch {
-					enabled: row.enabled,
-					layer: Some(layer.kind()),
-				});
-			}
-		}
-		Ok(EffectiveSwitch {
+		.find_map(|layer| {
+			self.get(layer).map(|row| EffectiveSwitch {
+				enabled: row.enabled,
+				layer: Some(layer.kind()),
+			})
+		})
+		.unwrap_or(EffectiveSwitch {
 			enabled: false,
 			layer: None,
 		})
@@ -510,15 +549,20 @@ impl WalArchive {
 			.map_err(AppError::from)
 	}
 
-	/// Every archive of a machine, current or not, newest report first.
-	pub async fn list_for_machine(
+	/// Every archive of some machines, current or not, by machine and then
+	/// newest report first.
+	pub async fn list_for_machines(
 		db: &mut AsyncPgConnection,
-		machine_id: Uuid,
+		machines: &[Uuid],
 	) -> Result<Vec<Self>> {
 		use crate::schema::wal_archives::dsl;
 		dsl::wal_archives
-			.filter(dsl::machine_id.eq(machine_id))
-			.order((dsl::current.desc(), dsl::last_reported_at.desc()))
+			.filter(dsl::machine_id.eq_any(machines))
+			.order((
+				dsl::machine_id,
+				dsl::current.desc(),
+				dsl::last_reported_at.desc(),
+			))
 			.select(Self::as_select())
 			.load(db)
 			.await
@@ -594,6 +638,11 @@ impl WalArchive {
 	/// group: each listed cluster's archive is brought up to date, every other
 	/// archive of the machine stops being current, and the machine's schedule
 	/// chains follow.
+	///
+	/// Returns the machine's current archives as written, which are exactly
+	/// the listed clusters', ordered by system identifier as
+	/// [`Self::current_for_machine`] orders them, so the rest of the push need
+	/// not read them back.
 	// spec: BAK#archivable-clusters
 	pub async fn observe(
 		db: &mut AsyncPgConnection,
@@ -601,7 +650,7 @@ impl WalArchive {
 		group_id: Uuid,
 		clusters: &[ReportedCluster],
 		now: Timestamp,
-	) -> Result<()> {
+	) -> Result<Vec<Self>> {
 		use crate::schema::wal_archives::dsl;
 		db.transaction::<_, AppError, _>(async |conn| {
 			let held: HashMap<(Uuid, String), WalArchive> = dsl::wal_archives
@@ -634,6 +683,7 @@ impl WalArchive {
 					.await?;
 			}
 
+			let mut current: BTreeMap<String, WalArchive> = BTreeMap::new();
 			for rep in clusters {
 				let prev = held.get(&(group_id, rep.system_identifier.clone()));
 				let prev_tracking = prev.map(Tracking::of);
@@ -668,12 +718,13 @@ impl WalArchive {
 					dsl::stalled_since.eq(t.stalled_since.map(jiff_diesel::Timestamp::from)),
 					dsl::base_due_since.eq(t.base_due_since.map(jiff_diesel::Timestamp::from)),
 				);
-				match prev {
+				let written = match prev {
 					Some(prev) => {
 						diesel::update(dsl::wal_archives.find(prev.id))
 							.set((values, tracking))
-							.execute(conn)
-							.await?;
+							.returning(WalArchive::as_returning())
+							.get_result(conn)
+							.await?
 					}
 					None => {
 						diesel::insert_into(dsl::wal_archives)
@@ -685,14 +736,17 @@ impl WalArchive {
 								values,
 								tracking,
 							))
-							.execute(conn)
-							.await?;
+							.returning(WalArchive::as_returning())
+							.get_result(conn)
+							.await?
 					}
-				}
+				};
+				current.insert(written.system_identifier.clone(), written);
 			}
 
-			MachineScheduleChain::refresh(conn, machine_id, now).await?;
-			Ok(())
+			let current: Vec<WalArchive> = current.into_values().collect();
+			MachineScheduleChain::refresh(conn, machine_id, &current, now).await?;
+			Ok(current)
 		})
 		.await
 	}
@@ -715,7 +769,8 @@ impl WalArchive {
 			q = q.filter(dsl::group_id.ne(group));
 		}
 		q.set(dsl::current.eq(false)).execute(db).await?;
-		MachineScheduleChain::refresh(db, machine_id, Timestamp::now()).await
+		let current = Self::current_for_machine(db, machine_id).await?;
+		MachineScheduleChain::refresh(db, machine_id, &current, Timestamp::now()).await
 	}
 
 	/// Mark the base backup type due at once from `at`, as inspection does on
@@ -745,44 +800,82 @@ impl WalArchive {
 	}
 }
 
-/// The clusters Canopy names to archive on a machine: those whose machine has
-/// the switch on, whose base backup type is an enabled capability of the
-/// machine, and which last reported themselves ready, waiting on a restart, or
-/// archiving.
+/// What decides which of a machine's clusters Canopy names to archive, besides
+/// the archives themselves: whether the switch is on for the machine, and
+/// which backup types it takes part in. Read once, so a caller that weighs
+/// several archives, or answers more than one question about the machine,
+/// asks for none of it again.
+#[derive(Debug, Clone)]
+pub struct Naming {
+	pub group_id: Uuid,
+	pub switch_on: bool,
+	pub enabled_types: HashSet<BackupType>,
+}
+
+impl Naming {
+	/// The naming for a machine in its group, or none while the group's backup
+	/// configuration is not ready: there is nowhere to archive to, so nothing
+	/// is named, and an operator view is told the same as the device is.
+	pub async fn load(
+		db: &mut AsyncPgConnection,
+		machine_id: Uuid,
+		group_id: Uuid,
+	) -> Result<Option<Self>> {
+		if !storage_ready(db, group_id).await? {
+			return Ok(None);
+		}
+		Ok(Some(Self {
+			group_id,
+			switch_on: WalArchivingSwitch::resolve(db, machine_id, Some(group_id))
+				.await?
+				.enabled,
+			enabled_types: crate::backups::MachineBackupCapability::enabled_types_for_machine(
+				db, machine_id,
+			)
+			.await?,
+		}))
+	}
+
+	/// Whether Canopy names the archive's cluster: the switch is on, the
+	/// archive is current in this group, its base backup type is an enabled
+	/// capability of the machine, and it last reported itself ready, waiting
+	/// on a restart, or archiving.
+	// spec: BAK#enabling-archiving
+	pub fn names(&self, archive: &WalArchive) -> bool {
+		self.switch_on
+			&& archive.current
+			&& archive.group_id == self.group_id
+			&& archive.state() != ArchiveState::NotReady
+			&& self.enabled_types.contains(&archive.base_type)
+	}
+}
+
+/// Whether a group's backup configuration is ready, which archiving and
+/// backing up both need.
+pub async fn storage_ready(db: &mut AsyncPgConnection, group_id: Uuid) -> Result<bool> {
+	Ok(matches!(
+		crate::backups::ServerGroupBackupConfig::get(db, group_id).await?,
+		Some(cfg) if cfg.status == commons_types::backup::BackupConfigStatus::Ready
+	))
+}
+
+/// The clusters Canopy names to archive on a machine (see [`Naming::names`]).
 // spec: BAK#enabling-archiving
 pub async fn named_clusters(
 	db: &mut AsyncPgConnection,
 	machine_id: Uuid,
 	group_id: Uuid,
 ) -> Result<Vec<WalArchive>> {
-	// Nothing is named while the group's configuration is not ready: there is
-	// nowhere to archive to, so an operator view reading this is told the same
-	// as the device is.
-	if !matches!(
-		crate::backups::ServerGroupBackupConfig::get(db, group_id).await?,
-		Some(cfg) if cfg.status == commons_types::backup::BackupConfigStatus::Ready
-	) {
+	let Some(naming) = Naming::load(db, machine_id, group_id).await? else {
+		return Ok(Vec::new());
+	};
+	if !naming.switch_on {
 		return Ok(Vec::new());
 	}
-	if !WalArchivingSwitch::resolve(db, machine_id, Some(group_id))
-		.await?
-		.enabled
-	{
-		return Ok(Vec::new());
-	}
-	let enabled: HashSet<BackupType> =
-		crate::backups::MachineBackupCapability::list_for_machine(db, machine_id)
-			.await?
-			.into_iter()
-			.filter(|c| c.enabled)
-			.map(|c| c.r#type)
-			.collect();
 	Ok(WalArchive::current_for_machine(db, machine_id)
 		.await?
 		.into_iter()
-		.filter(|a| a.group_id == group_id)
-		.filter(|a| a.state() != ArchiveState::NotReady)
-		.filter(|a| enabled.contains(&a.base_type))
+		.filter(|a| naming.names(a))
 		.collect())
 }
 
@@ -1294,20 +1387,20 @@ impl MachineScheduleChain {
 		q.load(db).await.map_err(AppError::from)
 	}
 
-	/// Bring a machine's chains into line with its current archives, stamping
-	/// a move between chains with `now`.
+	/// Bring a machine's chains into line with its current archives, as the
+	/// caller read or wrote them, stamping a move between chains with `now`.
 	pub async fn refresh(
 		db: &mut AsyncPgConnection,
 		machine_id: Uuid,
+		archives: &[WalArchive],
 		now: Timestamp,
 	) -> Result<()> {
 		use crate::schema::machine_schedule_chain::dsl;
-		let archives = WalArchive::current_for_machine(db, machine_id).await?;
 		let held = Self::list(db, Some(&[machine_id])).await?;
 		let mut types: HashSet<BackupType> = archives.iter().map(|a| a.base_type.clone()).collect();
 		types.extend(held.iter().map(|h| h.r#type.clone()));
 		for ty in types {
-			let want = chain_for(&archives, &ty);
+			let want = chain_for(archives, &ty);
 			let had = held
 				.iter()
 				.find(|h| h.r#type == ty)
