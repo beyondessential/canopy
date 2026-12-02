@@ -14,7 +14,7 @@ use std::{io::Read, time::Duration};
 use anyhow::{Context, Result};
 use commons_types::backup::ArchiveState;
 use database::{
-	BackupRepoSnapshot, ServerGroupBackupConfig,
+	BackupRepoSnapshot, BackupRun, ServerGroupBackupConfig,
 	backup::wal::{
 		BaseBackup, Inventory, WalArchive, WalArchiveSpan, analyse,
 		barman::{
@@ -327,6 +327,51 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 	Ok(())
 }
 
+/// What retention does with one archive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Disposal {
+	/// Keep what replay from the oldest base backup needs, and delete the rest.
+	Prune,
+	/// Delete the archive whole, and its record with it.
+	DeleteWhole,
+	/// Leave it alone.
+	Keep,
+}
+
+/// What to do with an archive holding `bases` base backups, given whether its
+/// cluster is archiving to it and whether the inventory the base backups were
+/// read from is current (see [`inventory_is_current`]).
+///
+/// An archive is deleted whole only on an inventory that holds every base
+/// backup retention keeps: a base backup taken since the last inspection is in
+/// no inventory, so an archive read from a stale one looks as though it has
+/// none at all.
+// spec: BKJ#maintenance
+fn disposal(bases: &[BaseBackup], archiving: bool, inventory_is_current: bool) -> Disposal {
+	match () {
+		_ if !bases.is_empty() => Disposal::Prune,
+		_ if archiving || !inventory_is_current => Disposal::Keep,
+		_ => Disposal::DeleteWhole,
+	}
+}
+
+/// Whether the group's inventory holds every base backup retention keeps: it
+/// does once the repository has been inspected since the group's newest
+/// successful backup.
+// spec: BKJ#maintenance
+async fn inventory_is_current(conn: &mut AsyncPgConnection, group_id: Uuid) -> Result<bool> {
+	let Some(inspected) = BackupRepoSnapshot::last_inspected_at_for_group(conn, group_id)
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?
+	else {
+		return Ok(false);
+	};
+	Ok(BackupRun::latest_backup_at_for_group(conn, group_id)
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?
+		.is_none_or(|backed_up| backed_up <= inspected))
+}
+
 /// Keep each of a group's archives to what its base backups need: delete what
 /// replay from the oldest of them does not reach, or the whole archive and its
 /// record when none is left and the cluster is not archiving to it.
@@ -343,6 +388,7 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 	{
 		return Ok(());
 	}
+	let inventory_current = inventory_is_current(&mut conn, config.group_id).await?;
 	let archives = WalArchive::list_for_group(&mut conn, config.group_id)
 		.await
 		.map_err(|e| anyhow::anyhow!(e))?;
@@ -363,35 +409,41 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 		let bases = base_backups(&mut conn, &archive)
 			.await
 			.map_err(|e| anyhow::anyhow!(e))?;
-		if !bases.is_empty() {
-			let expired = expired(&objects, &bases);
-			if !expired.is_empty() {
-				delete(&s3, &config.bucket, &expired).await?;
+		let archiving = archive.current && archive.state() == ArchiveState::Archiving;
+		match disposal(&bases, archiving, inventory_current) {
+			Disposal::Prune => {
+				let expired = expired(&objects, &bases);
+				if !expired.is_empty() {
+					delete(&s3, &config.bucket, &expired).await?;
+					info!(
+						group = %config.group_id,
+						archive = %archive.id,
+						deleted = expired.len(),
+						"WAL archive retention applied",
+					);
+				}
+			}
+			Disposal::DeleteWhole => {
+				let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
+				delete(&s3, &config.bucket, &keys).await?;
+				WalArchive::delete(&mut conn, archive.id)
+					.await
+					.map_err(|e| anyhow::anyhow!(e))?;
 				info!(
 					group = %config.group_id,
 					archive = %archive.id,
-					deleted = expired.len(),
-					"WAL archive retention applied",
+					"WAL archive with no base backups left deleted",
 				);
 			}
-		} else if !(archive.current && archive.state() == ArchiveState::Archiving) {
-			let keys: Vec<String> = objects.iter().map(|o| o.key.clone()).collect();
-			delete(&s3, &config.bucket, &keys).await?;
-			WalArchive::delete(&mut conn, archive.id)
-				.await
-				.map_err(|e| anyhow::anyhow!(e))?;
-			info!(
-				group = %config.group_id,
-				archive = %archive.id,
-				"WAL archive with no base backups left deleted",
-			);
-		} else {
-			// Archiving, and its first base backup not yet retained: keep it all.
-			warn!(
-				group = %config.group_id,
-				archive = %archive.id,
-				"WAL archive has no base backup yet; keeping everything",
-			);
+			Disposal::Keep => {
+				warn!(
+					group = %config.group_id,
+					archive = %archive.id,
+					archiving,
+					inventory_current,
+					"WAL archive has no base backup to keep it to; keeping everything",
+				);
+			}
 		}
 	}
 	Ok(())
@@ -511,6 +563,40 @@ mod tests {
 		assert!(
 			super::expired(&objects, &[]).is_empty(),
 			"nothing without a base backup"
+		);
+	}
+
+	/// An archive is deleted whole only when the inventory it was read from
+	/// holds every base backup retention keeps, since a base backup taken
+	/// since the last inspection is in no inventory.
+	// spec: BKJ#maintenance
+	#[test]
+	fn an_archive_is_deleted_whole_only_on_a_current_inventory() {
+		let base = BaseBackup {
+			moment: ts("2026-11-20T00:00:00Z"),
+			start: Start {
+				timeline: Timeline::new(1).unwrap(),
+				position: WalPosition(SegmentSize::DEFAULT.bytes() + 40),
+			},
+			size: SegmentSize::DEFAULT,
+		};
+		for current in [true, false] {
+			assert_eq!(
+				disposal(&[base.clone()], false, current),
+				Disposal::Prune,
+				"a base backup is pruned to whatever the inventory's age"
+			);
+			assert_eq!(
+				disposal(&[], true, current),
+				Disposal::Keep,
+				"an archiving cluster's archive is never deleted"
+			);
+		}
+		assert_eq!(disposal(&[], false, true), Disposal::DeleteWhole);
+		assert_eq!(
+			disposal(&[], false, false),
+			Disposal::Keep,
+			"an inventory older than the group's newest backup shows no base backup it does not hold"
 		);
 	}
 
