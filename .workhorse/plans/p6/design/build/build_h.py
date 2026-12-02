@@ -630,14 +630,14 @@ def query_permissions():
              roles(role("admin", struck=True, locked=True)), grant_held("admin"), '<span class="sec2">none</span>', never], "off"),
     ]
     people = held_row(people_count(PEOPLE_HELD),
-                      [roles(EVERYONE), "Direct", '<span class="sec2">none</span>' + cap("everyone does not hold Consume"), never],
+                      [roles(EVERYONE), "Direct", '<span class="sec2">none</span>' + cap("everyone does not hold consume"), never],
                       PEOPLE_HELD)
     fleet = held_row(fleet_count(HARBOUR_FLEET, "harbour"),
                      [roles(role("fleet-machine")), "Direct",
-                      '<span class="sec2">none</span>' + cap("fleet-machine does not hold Consume"), never], HARBOUR_FLEET)
+                      '<span class="sec2">none</span>' + cap("fleet-machine does not hold consume"), never], HARBOUR_FLEET)
     answer = f"<table>{head}<tbody>{''.join(R)}{people}{fleet}</tbody></table>"
     return ("<div>" + header("Query permissions") + q + "</div><div>"
-            + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas in harbour</p>'
+            + '<p class="sub2" style="margin-bottom:8px">5 principals can consume restore replicas in group harbour</p>'
             + answer + "</div>")
 
 
