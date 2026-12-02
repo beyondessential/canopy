@@ -262,7 +262,7 @@ def principals_table(added=False):
                     + through("oncall", "harbour-maintenance"), "2 days ago" + cap("declare maintenance, harbour")))
     R.append(person("jonas.keller", roles(EVERYONE, role("triage", locked=True), role("restore-drill"))
                     + through("oncall"), "3 days ago" + cap("read incidents"),
-                    status("exception", "warning") + cap("ends 25 Nov 2026")))
+                    status("role ends in 13 days", "warning") + cap("restore-drill, 15 Dec 2026")))
     R.append(person("lena.okafor", roles(EVERYONE, role("triage", locked=True)) + through("oncall"),
                     "6 Oct 2026" + cap("read versions")))
     R.append(row([name_cell("incident-triage-bot", "MCP agent"), "Bearer token",
@@ -289,7 +289,7 @@ def principals_table(added=False):
              status("new key", "warning") + cap("2 hours ago")]),
         row([name_cell("backup-runner-syd", "Fleet machine, tamanu-prod"), "Enrolled key",
              roles(role("fleet-machine"), role("sso-backup-runner")),
-             "9 minutes ago" + cap("request identity token"), status("exception", "warning") + cap("ends 30 Nov 2026")]),
+             "9 minutes ago" + cap("request identity token"), status("role ends 9 Jan 2027") + cap("sso-backup-runner")]),
         row([name_cell("tamanu-prod-web-1", "Fleet machine, tamanu-prod"), "Enrolled key",
              roles(role("fleet-machine"), role("dns-and-tls")),
              "1 minute ago" + cap("report status"), ""]),
@@ -303,7 +303,7 @@ def principals_table(added=False):
              roles(role("fleet-machine"), role("sso-grafana")),
              "2 minutes ago" + cap("report status"), ""]),
     ]
-    # Warnings first (not authorised, expiring, exception), then settled states (suspended, revoked).
+    # Warnings first (not authorised, expiring, role ending), then settled states (suspended, revoked).
     attention = ["tamanu-iti-kiosk-14", "status-digest-bot", "jonas.keller", "tomas.wiremu", "vuln-review-2025", "ci-deploy-runner"]
     first = [r for n in attention for r in R if f">{n}" in r]
     R = first + [r for r in R if r not in first]
@@ -365,7 +365,7 @@ def held_roles(rows):
     last matched. A role held directly can be removed here."""
     body = ""
     for name, held, since, last in rows:
-        act = f'<span class="iconbtn">{svg("del")}</span>' if held == "Direct" else ""
+        act = f'<span class="iconbtn">{svg("del")}</span>' if held.startswith("Direct") else ""
         body += f'<tr><td>{role(name)}</td><td>{held}</td><td>{since}</td><td>{last}</td><td class="r">{act}</td></tr>'
     return ('<table class="top"><thead><tr><th style="width:280px">Role</th><th>Held</th>'
             '<th style="width:150px">Since</th><th style="width:150px">Last matched</th>'
@@ -373,6 +373,8 @@ def held_roles(rows):
             f'<tbody>{body}</tbody></table>'
             '<div class="row top" style="margin-top:16px">'
             + field("Role", "Choose a role", 280, ph=True, caret=True)
+            + field("Until", "No end", 160, ph=True, caret=True)
+            + field("Reason (optional)", "e.g. restore drill on harbour", ph=True, fw=True)
             + '<span class="btn o">Add role</span></div>')
 
 
@@ -490,19 +492,20 @@ def roles_table():
         rr("maintenance-planner", "1 through tailnet grant harbour-maintenance", "Write maintenance windows" + cap("harbour"),
            "2 days ago" + cap("declare maintenance, harbour")),
         rr("backup-verifier", "1 direct", "Read and report backups", "20 minutes ago" + cap("report backup verification")),
+        rr("restore-drill", "1 direct" + cap("until 15 Dec 2026"), "Read, consume and report restore replicas" + cap("harbour"),
+           '<span class="sec2">never</span>'),
+        rr("sso-backup-runner", "1 direct" + cap("until 9 Jan 2027"), "Request identity tokens" + cap("backup-sts"),
+           "9 minutes ago" + cap("request identity token")),
         rr("auditor", '<span class="sec2">none</span>', "Read audit log, roles and principals", '<span class="sec2">never</span>'),
         rr("deploy-automation", "1 direct", "Write Ansible variables and maintenance windows", "11 Oct 2026" + cap("edit Ansible variable"),
            suspended_beside("sofia.alvarez", "12 Oct 2026", "Deploys moved to Ansible runs"), "off"),
     ]
-    exc = ('<tr class="sect"><td colspan="4"><span class="row" style="gap:4px">'
-           f'<span class="iconbtn" style="padding:0">{svg("more")}</span>Exceptions'
-           '<span class="cap">2 one-member roles, the next ends 25 Nov 2026</span></span></td></tr>')
     fleet = row(['<a class="mono" href="#">fleet-machine</a>' + cap(NEW_MACHINES),
                  f"{FLEET_TOTAL} on arrival" + cap(f"in {FLEET_GROUPS} groups")
                  + f'<div style="margin-top:4px">{show(FLEET_TOTAL)}</div>',
                  "Report status and vulnerabilities, read Ansible variables" + cap("own group"),
                  "1 minute ago" + cap("report status")], "held")
-    return f"<table>{head}<tbody>{''.join(R)}{exc}{fleet}</tbody></table>"
+    return f"<table>{head}<tbody>{''.join(R)}{fleet}</tbody></table>"
 
 
 def add_role():
@@ -512,7 +515,7 @@ def add_role():
             + '<span class="btn c">Add role</span></div>')
 
 
-page("h-roles.html", "Roles, all roles with exceptions collapsed", "Roles",
+page("h-roles.html", "Roles list", "Roles",
      "<div>" + header("Roles", QP)
      + '<div class="row" style="margin:16px 0 12px">' + field("Search", "Role or member", ph=True, fw=True) + "</div>"
      + roles_table() + add_role() + "</div>")
@@ -616,7 +619,7 @@ def query_permissions():
         ans([name_cell("restore-operators", "Service, Tailnet tag"), roles(role("restore-consumer")),
              "Direct", "all groups", "1 hour ago"]),
         ans([name_cell("jonas.keller@example.org", "Person, Tailnet login"), roles(role("restore-drill")),
-             "Direct" + cap("exception, ends 25 Nov 2026"), "harbour", never]),
+             "Direct" + cap("until 15 Dec 2026"), "harbour", never]),
         ans([name_cell("mei.tanaka@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
         ans([name_cell("sofia.alvarez@example.org", "Person, Tailnet login"), roles(role("admin")), "Direct", "all groups", never]),
         ans([name_cell("rahul.verma@example.org", "Person, Tailnet login"), roles(role("admin", locked=True)),
