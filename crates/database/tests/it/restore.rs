@@ -2357,3 +2357,62 @@ fn degraded_instances(instances: &serde_json::Value) -> Vec<&serde_json::Value> 
 		.filter(|i| i["effective"] != "passed" && i["effective"] != "skipped")
 		.collect()
 }
+
+/// A declaration of an intent that does not carry `check` is not something
+/// Canopy expects a report for, so it raises no restore-verification. A report
+/// it nonetheless receives is graded on its own account.
+// spec: RST#semantics
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declaration_of_an_intent_without_check_raises_nothing() {
+	TestDb::run(|mut conn, _url| async move {
+		let consumer = insert_consumer(&mut conn).await;
+		let group = insert_group(&mut conn, "g").await;
+		let (server, _application) = insert_server(&mut conn, group).await;
+		// Advertised, but without `check`: Canopy expects no report for it.
+		RestoreConsumerCapability::register(&mut conn, consumer, &[descriptor("analytics", &[])])
+			.await
+			.expect("register caps");
+		let analytics = RestoreReplica::create(
+			&mut conn,
+			new_replica(
+				consumer,
+				group,
+				Some(server),
+				RestoreIntent::from("analytics"),
+				"analytics",
+			),
+		)
+		.await
+		.expect("create");
+
+		database::restore::sweep_restore_checks(&mut conn)
+			.await
+			.expect("sweep");
+		assert_eq!(
+			active_restore_issues(&mut conn, group).await,
+			0,
+			"an intent without `check` is not held to a report"
+		);
+
+		BackupRestoreCheck::record_report(
+			&mut conn,
+			new_check_for(
+				Some(analytics.id),
+				consumer,
+				group,
+				server,
+				RestoreIntent::from("analytics"),
+				RunOutcome::Failure,
+				false,
+			),
+		)
+		.await
+		.expect("record failure");
+		assert_eq!(
+			active_restore_issues(&mut conn, group).await,
+			1,
+			"a report Canopy holds is graded whatever the intent advertises"
+		);
+	})
+	.await;
+}

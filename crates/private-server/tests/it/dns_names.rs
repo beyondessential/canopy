@@ -34,11 +34,11 @@ async fn declare_release_roundtrip() {
 			.await;
 		refused.assert_status(StatusCode::CONFLICT);
 		let problem: serde_json::Value = refused.json();
+		// Named by the application and its machine, never by an identifier.
+		// spec: FLT#naming
+		let title = problem["title"].as_str().expect("title");
 		assert!(
-			problem["title"]
-				.as_str()
-				.expect("title")
-				.contains(&front.to_string()),
+			title.contains("front on box") && !title.contains(&front.to_string()),
 			"an operator is told what to release first, but got: {problem}"
 		);
 

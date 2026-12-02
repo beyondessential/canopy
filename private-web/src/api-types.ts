@@ -652,10 +652,13 @@ export interface paths {
         put?: never;
         /**
          * Register a new external (bring-your-own-account) backup configuration.
-         * @description This only records the configuration, in a provisioning state; it does not
-         *     create the backup repository itself — call the `/backups/create_repo`
-         *     endpoint next. Returns 409 if the group already has a backup
-         *     configuration, or 404 if the group doesn't exist.
+         * @description Probes the bucket first, and refuses a mode its contents do not call for:
+         *     from-birth needs an empty bucket, passphrase mode an existing repository,
+         *     and other content is refused either way. This only records the
+         *     configuration, in a provisioning state; it does not create the backup
+         *     repository itself — call the `/backups/create_repo` endpoint next. Returns
+         *     409 if the group already has a backup configuration, or 404 if the group
+         *     doesn't exist.
          */
         post: operations["backups_create"];
         delete?: never;
