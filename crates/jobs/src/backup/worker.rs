@@ -105,6 +105,9 @@ pub enum OpKind {
 	Inspection,
 	/// A WAL archive inspection run between repository inspections.
 	WalInspection,
+	/// Keeping the group's WAL archives to what their base backups need, run
+	/// after the repository's own maintenance but tracked apart from it.
+	WalRetention,
 }
 
 /// Per-(group, op) retry backoff for failing kopia ops.

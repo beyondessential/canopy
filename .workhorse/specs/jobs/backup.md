@@ -50,6 +50,8 @@ Maintenance MUST NOT delete an object it does not recognise as a segment, a part
 
 Maintenance MUST delete an archive with no retained base backup whole, its record with it, except where its cluster is reporting `archiving`, or where the repository has not been inspected since the group's newest successful backup.
 
+Canopy MUST keep the archives after the repository's own maintenance has run, and MUST NOT fail a maintenance run, nor hold the repository's maintenance back, because keeping the archives failed.
+
 > [!NOTE]
 > A base backup taken since the last inspection is in no inventory, so an archive read from an inventory older than the group's newest backup looks as though it has no base backups at all, and deleting it would take the WAL that backup needs.
 > A segment uploaded late, after an outage, holds WAL no newer than its position says.
