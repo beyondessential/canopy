@@ -235,12 +235,18 @@ async fn malformed_clusters_are_refused() {
 
 			let mut hex = cluster("ready");
 			hex["system_identifier"] = "0x1f".into();
+			let mut too_large = cluster("ready");
+			too_large["system_identifier"] = "18446744073709551616".into();
+			let mut padded = cluster("ready");
+			padded["system_identifier"] = format!("0{SYSID}").into();
 			let mut bad_segment = cluster("archiving");
 			bad_segment["last_archived_segment"] = "not-a-segment".into();
 			let mut bad_size = cluster("ready");
 			bad_size["segment_size"] = 1000.into();
 			for clusters in [
 				vec![hex],
+				vec![too_large],
+				vec![padded],
 				vec![cluster("ready"), cluster("archiving")],
 				vec![bad_segment],
 				vec![bad_size],

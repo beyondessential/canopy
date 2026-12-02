@@ -200,9 +200,16 @@ fn parse_wal_archives(value: serde_json::Value) -> Result<Vec<WalArchiveReport>>
 	let mut seen = std::collections::HashSet::new();
 	for cluster in &list {
 		let id = &cluster.system_identifier;
-		if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+		// Postgres's system identifier is a 64-bit unsigned integer, printed in
+		// decimal. It goes into the archive's key prefix and into the session
+		// policy of a restore naming it, so it is held to exactly that form: an
+		// overlong one would break both, and a leading zero would name the same
+		// cluster's archive twice.
+		if !id.parse::<u64>().is_ok_and(|n| n.to_string() == *id) {
 			return Err(AppError::BadRequest(
-				"`wal_archives[].system_identifier` must be a decimal number".into(),
+				"`wal_archives[].system_identifier` must be a 64-bit unsigned integer in decimal, \
+				 without leading zeros"
+					.into(),
 			));
 		}
 		if !seen.insert(id.clone()) {
