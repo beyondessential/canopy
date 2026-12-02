@@ -653,7 +653,7 @@ page("h-token-minted.html", "Principals: MCP agent grafana-sidecar added, token 
 # ---- h-grants and h-grant-edit -------------------------------------------------
 # The same people hold the same grant roles as on the other pages: rahul and tomas
 # admin, priya pm, aroha, jonas and lena triage through oncall, aroha
-# maintenance-planner through harbour-maintenance. incident-watch is off and ops-desk
+# maintenance-planner through harbour-maintenance. incident-watch is suspended and ops-desk
 # has no grant, so their people hold only everyone and sit in the held-back count.
 
 CAPABILITY = "bes.au/cap/canopy"
@@ -687,22 +687,24 @@ def condition(key, op, value):
 
 
 def grants_table():
-    head = ('<thead><tr><th style="width:190px">Name</th><th style="width:200px">Condition</th><th>Sources</th>'
-            '<th style="width:230px">Roles given</th><th style="width:160px">Principals</th>'
-            '<th style="width:120px">Last used</th><th style="width:180px">Status</th>'
-            '<th class="r" style="width:70px"></th></tr></thead>')
+    head = ('<thead><tr><th style="width:280px">Name</th><th style="width:220px">Condition</th><th>Sources</th>'
+            '<th style="width:230px">Roles given</th><th style="width:180px">Principals</th>'
+            '<th style="width:120px">Last used</th><th class="r" style="width:70px"></th></tr></thead>')
 
-    def gr(name, srcs, chips, n, note, last, st="", cls=""):
+    def gr(name, srcs, chips, n, note, last, suspended=""):
         k = f'<span class="mono">{name}</span>'
+        if suspended:
+            k += status("suspended").replace('class="chip "', 'class="chip" style="margin-left:8px"')
+            k += cap(f"suspended by {suspended}")
         return row([k, condition(*GRANT_CONDITIONS[name]), sources(*srcs), roles(*chips), holders(n, note), last,
-                    st, actions("Edit")], cls)
+                    actions("Edit")], "off" if suspended else "")
     R = [
         gr("admin", ["group:canopy-admins"], [role("admin")], 2, "including 1 suspended", "1 hour ago"),
         gr("pm", ["priya.nair@example.org"], [role("pm")], 1, "", "3 hours ago"),
         gr("oncall", ["group:oncall"], [role("triage")], 3, "", "3 days ago"),
         gr("harbour-maintenance", ["group:harbour-ops"], [role("maintenance-planner")], 1, "", "2 days ago"),
         gr("incident-watch", ["autogroup:member"], [role("triage", struck=True)], 0, "", "20 Oct 2026",
-           status("off") + cap("by sofia.alvarez, 21 Oct 2026"), "off"),
+           "sofia.alvarez, 21 Oct 2026"),
     ]
     return f'<table class="top">{head}<tbody>{"".join(R)}</tbody></table>'
 
@@ -725,7 +727,7 @@ def grants_page():
             + '<div style="margin-top:16px">' + grants_table() + "</div></div>" + uncovered())
 
 
-page("h-grants.html", "Tailnet grants, with one turned off and one uncovered value", "Tailnet grants", grants_page())
+page("h-grants.html", "Tailnet grants, with one suspended and one uncovered value", "Tailnet grants", grants_page())
 
 
 def grant_role_row(name, scope):
@@ -743,7 +745,7 @@ def grant_edit(name, rows):
             + field("Name", name, mono=True, fw=True) + cond
             + ('<div class="cap" style="margin:16px 0 0">Roles</div>' if rows else "") + rows
             + '<div style="margin-top:12px"><span class="btn o s">Add role</span></div>'
-            '</div><div class="actions"><span class="btn oe">Turn off</span><span class="grow"></span>'
+            '</div><div class="actions"><span class="btn oe">Suspend</span><span class="grow"></span>'
             '<span class="btn">Cancel</span><span class="btn c">Save</span></div></div></div>')
 
 

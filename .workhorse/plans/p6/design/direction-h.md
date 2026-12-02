@@ -22,11 +22,11 @@ Every restore operator node carries one tag, so `restore-operators` is one Servi
 
 ## Departures from the brief
 
-- Conditions: `oncall` is `roles` contains `"triage"`, `harbour-maintenance` is `team` = `"harbour"`, the rest `<name>` = `true`. `incident-watch` is turned off, on `autogroup:member`; `ops-desk` = `true` is uncovered. Neither gives roles, so people they alone reach sit in the held-back 28.
+- Conditions: `oncall` is `roles` contains `"triage"`, `harbour-maintenance` is `team` = `"harbour"`, the rest `<name>` = `true`. `incident-watch` is suspended, on `autogroup:member`; `ops-desk` = `true` is uncovered. Neither gives roles, so people they alone reach sit in the held-back 28.
 - Grant rows show sources unresolved; the principals count says who holds roles through each.
 - `ci-deploy-runner` holds only the suspended `deploy-automation`, so its status reads "role suspended".
 
 ## Unsure
 
-- Whether a turned-off grant keeps its last-used date. It keeps it here.
+- Whether a suspended grant keeps its last-used date. It keeps it here.
 - Whether `fleet-machine` belongs in a Query permissions answer for consuming restores. Its count holding none may read as noise.
