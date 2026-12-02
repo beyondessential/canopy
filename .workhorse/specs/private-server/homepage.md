@@ -43,7 +43,7 @@ The safety grade of choosing and of clearing a homepage is defined by [SAFE](saf
 
 An operator's default homepage is the `home` their tailnet grants give them, and the status page where their grants give none.
 
-A Canopy capability value in the tailnet policy MAY carry these members, alongside the keys tailnet grants read (see [ACCGRT](access/grants.md#conditions)):
+A Canopy capability value in the tailnet policy MAY carry these members, alongside the keys tailnet grants read (see [ACCGRT](access/grants.md#tailnet-conditions)):
 
 | member | type | meaning |
 | --- | --- | --- |

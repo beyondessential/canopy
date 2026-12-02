@@ -24,7 +24,7 @@ The grant of each kind that has no condition and so covers every principal of it
 
 The value the tailnet policy gives a caller under the capability `bes.au/cap/canopy`.
 
-## Grants
+## Grants in common
 
 A grant carries a name, one condition, the roles it gives, and its state.
 Canopy MUST refuse a blank grant name, and a name another grant of the same kind holds, compared ignoring case.
@@ -42,7 +42,7 @@ Canopy MUST audit creating, editing, suspending, resuming and deleting a grant, 
 
 ## Tailnet grants
 
-### Conditions
+### Tailnet conditions
 
 A tailnet grant's condition is one of:
 
@@ -105,7 +105,7 @@ The page MUST list the uncovered values below the grants, each offering to creat
 
 ## Machine grants
 
-### Conditions
+### Machine conditions
 
 A machine grant's condition is one of:
 

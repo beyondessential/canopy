@@ -167,7 +167,7 @@ A control the operator could use in a higher safety mode is presented as [SAFE](
 
 The operator interface MUST present principals, roles, tailnet grants, machine grants and Query permissions under the access section of Canopy's settings.
 
-### Principals
+### Principals list
 
 The principals list MUST present each principal's name and kind, the kinds of credential it authenticates by, the roles it holds with how it holds each, when it last matched, and its status.
 The principals list SHOULD list first the principals needing attention: suspended, holding a revoked credential, or holding a role whose direct holding ends within seven days.
