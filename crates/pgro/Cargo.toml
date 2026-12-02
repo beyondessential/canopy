@@ -9,7 +9,7 @@ publish = false
 anyhow.workspace = true
 axum.workspace = true
 bes-canopy-api = { path = "../canopy-api" }
-bestool-kopia.workspace = true
+bestool-kopia = { workspace = true, features = ["proxy"] }
 cronexpr = "1.5.0"
 futures.workspace = true
 jiff.workspace = true
