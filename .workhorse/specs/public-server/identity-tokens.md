@@ -36,7 +36,13 @@ The request is a JSON object:
 Canopy MUST trim `audience` before matching it.
 A request MUST carry both of `application_type` and `application_key`, or neither.
 Without them, the token's subject MUST be the calling device's machine.
-With `application_type`, the token's subject MUST be the live application of that type on the calling device's machine.
+With them, the token's subject MUST be the live application on the calling device's machine that Canopy holds under that key, where that application is of that type.
+Canopy MUST match the key exactly as given.
+Requesting a token MUST NOT give a key to an application, nor take one from it.
+
+> [!NOTE]
+> An application is named by the key its check source reports it under, so an agent running several applications of one type can obtain a token for each.
+> Only a status push hands out a key, so an application obtains a token only once its check source has reported it under that key.
 
 Canopy MUST mint a new token, with an identifier of its own, for each request.
 Canopy MUST limit the rate of requests from each calling device.
@@ -61,7 +67,7 @@ Canopy MUST check a request against these conditions in order, and MUST refuse i
 | 2 | the request carries one of `application_type` and `application_key` without the other | 400 | `bad-request` |
 | 3 | the calling device belongs to no live machine | 412 | `device-has-no-server` |
 | 4 | `audience` names no registered relying party | 404 | `identity-audience-unknown` |
-| 5 | `application_type` names no live application on the calling device's machine, or names several | 404 | `identity-subject-not-found` |
+| 5 | Canopy holds `application_key` for no live application on the calling device's machine, or holds it for one of another type than `application_type` | 404 | `identity-subject-not-found` |
 | 6 | `application_type` is spelled as one of the [subject's labels](#subject) | 422 | `identity-subject-unrepresentable` |
 | 7 | the subject holds no grant for the relying party | 403 | `identity-token-not-granted` |
 | 8 | the subject's machine is pending or belongs to no group | 409 | `identity-subject-not-placed` |
