@@ -1812,8 +1812,11 @@ mod tests {
 			secret_access_key: "secret".into(),
 			session_token: "token".into(),
 			expiration: "2026-05-21T13:00:00Z".into(),
+			recipient: None,
+			identity: None,
 		};
 		let v: serde_json::Value = serde_json::to_value(&out).unwrap();
+		assert!(v.get("Recipient").is_none() && v.get("Identity").is_none());
 		assert_eq!(v["Version"], 1);
 		assert_eq!(v["AccessKeyId"], "AKIA");
 		assert_eq!(v["SecretAccessKey"], "secret");

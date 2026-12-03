@@ -4,7 +4,7 @@
 -- is never in the database.
 CREATE TABLE wal_base_keys (
 	run_id     UUID PRIMARY KEY,
-	group_id   UUID NOT NULL REFERENCES server_groups(id),
+	group_id   UUID NOT NULL REFERENCES server_groups(id) ON DELETE CASCADE,
 	archive_id UUID NOT NULL REFERENCES wal_archives(id) ON DELETE CASCADE,
 	recipient  TEXT NOT NULL,
 	secret_ref TEXT NOT NULL,
