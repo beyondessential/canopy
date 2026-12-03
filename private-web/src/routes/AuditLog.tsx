@@ -24,7 +24,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { callApi, useApi } from "../api";
 import ActorAvatar from "../components/ActorAvatar";
 import TimeAgo from "../components/TimeAgo";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import {
 	actorKey,
@@ -52,7 +52,7 @@ const ACTION_PREFIX = "action:";
 
 export default function AuditLog() {
 	usePageTitle("Audit log");
-	const isAdmin = useIsAdmin();
+	const isAdmin = useCan("audit_log", "read");
 	if (isAdmin === false) return <Alert severity="info">Administrators only.</Alert>;
 	if (isAdmin === undefined) return <LinearProgress />;
 	return <AuditLogPage />;

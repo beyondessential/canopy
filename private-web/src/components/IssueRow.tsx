@@ -18,7 +18,7 @@ import SnoozeIcon from "@mui/icons-material/Snooze";
 import { Fragment, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApiAction } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { humanDuration } from "../lib/humanDuration";
 import MessageView from "./MessageView";
 import NotesList, { AddNoteButton } from "./NotesList";
@@ -78,7 +78,7 @@ export default function IssueRow({
 	const [headerSnapshotOpen, setHeaderSnapshotOpen] = useState(false);
 	const snoozeActive = isSnoozeActive(issue.snoozed_until);
 	const struckThrough = !issue.active || !!issue.resolved_at;
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("checks", "write");
 	return (
 		<Box
 			sx={{

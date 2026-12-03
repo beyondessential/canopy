@@ -61,7 +61,7 @@ import {
 import type { SafetyMode } from "../safety";
 import ServerRankChip from "../components/ServerRankChip";
 import TimeAgo from "../components/TimeAgo";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { errorPreview } from "../lib/errorText";
 import { formatDuration } from "../lib/migrationTests";
@@ -84,7 +84,7 @@ type PlannableVersion = ApiResponse<"upgrade_plans", "targets">[number];
 // spec: UPG#the-dashboard
 export default function Upgrades() {
 	usePageTitle("Upgrades");
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("upgrade_plans", "write");
 	const [tick, setTick] = useState(0);
 	const fleet = useApi("upgrade_plans", "fleet", {}, [tick]);
 	const past = useApi("upgrade_plans", "history", {}, [tick]);

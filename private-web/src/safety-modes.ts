@@ -240,6 +240,7 @@ export const SAFETY_MODES = {
 	"restore_replicas/delete": "danger",
 	"restore_replicas/for_group": "read-only",
 	"restore_replicas/update": "write",
+	"roles/catalogue": "read-only",
 	"roles/create": "write",
 	"roles/delete": "danger",
 	"roles/get": "read-only",

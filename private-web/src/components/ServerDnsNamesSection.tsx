@@ -13,7 +13,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
 import { KIND_HEADINGS } from "../dnsNames";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import type { DnsNameView } from "../types";
 import DeclareField from "./DeclareField";
 import { GradedAction } from "./GradedAction";
@@ -41,7 +41,7 @@ export default function ServerDnsNamesSection({
 	refreshKey: number;
 	onChanged: () => void;
 }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("dns_names", "write");
 	const [tick, setTick] = useState(0);
 	const reload = () => {
 		setTick((t) => t + 1);

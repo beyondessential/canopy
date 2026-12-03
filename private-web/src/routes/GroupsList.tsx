@@ -3,7 +3,7 @@ import AddIcon from "@mui/icons-material/Add";
 import { Link as RouterLink } from "react-router-dom";
 import GroupShorty from "../components/GroupShorty";
 import { useApi } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { GradedAction } from "../components/GradedAction";
 
@@ -11,7 +11,7 @@ export default function GroupsList() {
 	usePageTitle("Groups");
 	const groups = useApi("fleet/groups", "list", {}, []);
 	const counts = useApi("fleet/groups", "server_counts", {}, []);
-	const admin = useIsAdmin() === true;
+	const admin = useCan("groups", "write");
 
 	if (groups.status === "loading" || groups.status === "idle") {
 		return <LinearProgress />;

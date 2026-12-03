@@ -10,7 +10,7 @@ use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{access::Caller, audit::Audit};
 use database::{
 	access::{
-		catalogue::Permission,
+		catalogue::{Noun, Permission, Section, Verb},
 		effective::{EffectivePermissions, HeldHow},
 		principals::{Principal, PrincipalKind},
 		roles::Role,
@@ -27,6 +27,7 @@ use crate::{access_guard::AccessGuard, state::AppState};
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
+		.routes(routes!(read_only, silent, needs(Roles: Read): catalogue))
 		.routes(routes!(read_only, silent, needs(Roles: Read): list))
 		.routes(routes!(read_only, silent, needs(Roles: Read): get))
 		.routes(routes!(write, audit(RoleCreated), needs(Roles: Write): create))
@@ -113,6 +114,48 @@ async fn members_of(
 		}
 	}
 	Ok(members)
+}
+
+/// A noun of the catalogue, as the role matrix presents it.
+#[derive(Serialize, ToSchema)]
+pub struct NounInfo {
+	/// The noun.
+	pub noun: Noun,
+	/// What the noun is called.
+	pub label: &'static str,
+	/// The section of the catalogue it is in.
+	pub section: Section,
+	/// What the section is called.
+	pub section_label: &'static str,
+	/// The verbs the noun accepts.
+	pub verbs: Vec<Verb>,
+}
+
+/// The catalogue of nouns a permission is a verb on, in order.
+///
+/// Requires Read on roles.
+#[utoipa::path(
+	post,
+	path = "/catalogue",
+	operation_id = "roles_catalogue",
+	tag = "access",
+	security(("tailscale-user" = [])),
+	request_body = EmptyArgs,
+	responses((status = 200, body = Vec<NounInfo>)),
+)]
+pub async fn catalogue(_args: Json<EmptyArgs>) -> Json<Vec<NounInfo>> {
+	Json(
+		Noun::ALL
+			.iter()
+			.map(|noun| NounInfo {
+				noun: *noun,
+				label: noun.label(),
+				section: noun.section(),
+				section_label: noun.section().label(),
+				verbs: noun.verbs().collect(),
+			})
+			.collect(),
+	)
 }
 
 /// A role as the list presents it.

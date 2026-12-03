@@ -29,7 +29,7 @@ import BuildIcon from "@mui/icons-material/Build";
 import DeclareMaintenanceDialog from "../components/DeclareMaintenanceDialog";
 import { GradedAction } from "../components/GradedAction";
 import { AddNoteButton } from "../components/NotesList";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { useIsNotificationHeld } from "../hooks/useIsNotificationHeld";
 import { NoteText } from "../components/Markdown";
 import TimeAgo from "../components/TimeAgo";
@@ -66,7 +66,7 @@ export default function IncidentDetail() {
 		{ incident_id: id },
 		[id, refreshTick],
 	);
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("incidents", "write");
 	// Administrators can ask for the notes that were deleted too.
 	const [showDeleted, setShowDeleted] = useState(false);
 	const notes = useApi(
@@ -182,7 +182,7 @@ function Header({
 	// A lingering incident's open notice is also gated by the drainer, so
 	// the held countdown would be wrong — the recovery state wins.
 	const held = open && heldUntilActive && !lingering;
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("incidents", "write");
 	const resolve = useApiAction("incidents", "resolve");
 	const unresolve = useApiAction("incidents", "unresolve");
 
@@ -584,7 +584,7 @@ function NoteEntry({
 	note: IncidentNoteData;
 	onChanged: () => void;
 }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("incidents", "write");
 	const del = useApiAction("incidents", "delete_note");
 	const remove = async () => {
 		try {

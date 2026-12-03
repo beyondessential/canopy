@@ -28,7 +28,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import type { AnsibleVariableView, ServerRank } from "../types";
 import { SERVER_RANK_ORDER } from "../types";
 import AnsibleImportDialog from "./AnsibleImportDialog";
@@ -282,7 +282,7 @@ function Variables({
 	catalogue: Catalogue | null;
 	onChanged: () => void;
 }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("ansible_variables", "write");
 	const [open, setOpen] = useState(count === 0);
 	const [importing, setImporting] = useState(false);
 

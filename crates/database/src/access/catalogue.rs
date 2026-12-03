@@ -105,6 +105,7 @@ macro_rules! nouns {
 		pub enum Noun {
 			$(
 				#[serde(rename = $name)]
+				#[schema(rename = $name)]
 				$variant,
 			)*
 		}

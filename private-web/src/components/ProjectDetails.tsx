@@ -21,7 +21,7 @@ import {
 import EditIcon from "@mui/icons-material/Edit";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
-import { useAccessLevel } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import type { NamedProjectDetails, PmCandidate } from "../types";
 import { GradedAction } from "./GradedAction";
 
@@ -62,7 +62,7 @@ export function PmInCharge({ details }: { details: NamedProjectDetails }) {
 }
 
 /// A group's project details, in a panel of their own on its page, with the
-/// form editing them offered from the PM level up.
+/// form editing them offered to a caller holding Write on projects.
 /// spec: GRP#project-details
 export function ProjectPanel({
 	groupId,
@@ -75,9 +75,8 @@ export function ProjectPanel({
 	details: NamedProjectDetails;
 	onSaved: () => void;
 }) {
-	const level = useAccessLevel();
 	const [editing, setEditing] = useState(false);
-	const canEdit = level === "pm" || level === "admin";
+	const canEdit = useCan("projects", "write");
 	const rows: Array<[string, React.ReactNode]> = [
 		["Project", details.project || <NoneText />],
 		["PM in charge", <PmInCharge details={details} />],

@@ -44,7 +44,7 @@ import {
 import ServerRankChip from "../components/ServerRankChip";
 import { useApi, useApiAction } from "../api";
 import { GradedAction } from "../components/GradedAction";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { humanSeconds } from "../lib/humanDuration";
 import TargetName from "../components/TargetName";
@@ -70,7 +70,7 @@ export default function ServerDetail() {
 		{ server_id: id },
 		[id],
 	);
-	const admin = useIsAdmin() === true;
+	const admin = useCan("applications", "write");
 	// Single refresh signal for everything on the page that talks to the
 	// issues/incidents APIs. Any mutation (manual-event submit, resolve/
 	// snooze on a row, etc.) bumps this so all sibling panels refetch in
