@@ -36,6 +36,14 @@ The key prefix `barman/<machine id>/` in a group's bucket, beneath which the WAL
 
 A run of a cluster's base backup type, the backup type whose snapshots the cluster is restored from before replay through its WAL archive.
 
+### Base archive
+
+A base backup together with the objects of its cluster's WAL archive written from its snapshot moment until the snapshot moment of the cluster's next base backup.
+
+### Base key
+
+The age identity and its recipient that Canopy mints for the run of one base backup, and to which the objects of that base's base archive are encrypted.
+
 ## Authentication and resolution
 
 Canopy MUST admit a request to an endpoint of this specification only when it is authenticated as a [device](../overview.md#device) holding the machine role or the admin role (see [DTR](../private-server/device-trust.md#authentication)).
@@ -77,6 +85,7 @@ A machine agent requests credentials for a backup type and a purpose with `POST 
 | `type` | string | yes | the backup type the credentials are for |
 | `purpose` | `backup` or `restore` | no | the purpose the credentials are for, `backup` when absent |
 | `run_id` | UUID | no | the run identifier the machine agent minted for the run |
+| `system_identifier` | string | no | for the `backup` purpose of a base backup type, the cluster the run backs up, as [Base keys](#base-keys) defines |
 | `archive` | object | no | for the `restore` purpose, the WAL archive the restore reads, as [Archive reads](#archive-reads) defines |
 
 Canopy MUST answer a request it accepts with status 200 and credentials in the AWS `credential_process` output format.
@@ -88,6 +97,13 @@ Canopy MUST answer a request it accepts with status 200 and credentials in the A
 | `SecretAccessKey` | string | the temporary secret access key |
 | `SessionToken` | string | the session token that accompanies the key pair |
 | `Expiration` | RFC 3339 timestamp in UTC | the moment the credentials expire |
+
+Where [Base keys](#base-keys) or [Archive reads](#archive-reads) call for one, the credentials carry one further member.
+
+| member | type | meaning |
+| --- | --- | --- |
+| `Recipient` | string | the age recipient of the base key minted for the run |
+| `Identity` | string | the age identity of the base key of the base archive the restore replays |
 
 Canopy MUST issue the credentials by assuming the group's [storage role](../private-server/backup.md#per-group-configuration) under a session policy that confines them to the group's bucket and prefix.
 Canopy MUST issue credentials that expire no more than one hour after it issues them.
@@ -144,10 +160,19 @@ A restore that replays WAL names the archive it reads in `archive`.
 | --- | --- | --- | --- |
 | `machine_id` | UUID | yes | the machine whose archive it is |
 | `system_identifier` | string | yes | the cluster's postgres system identifier, in decimal |
+| `snapshot_id` | string | no | the identifier of the snapshot of the base backup the restore replays from |
 
 Canopy MUST refuse `archive` on a request for the `backup` purpose.
 Canopy MUST refuse an `archive` that names no WAL archive Canopy holds in the machine's group.
 A restore MAY name the archive of another machine in its group.
+
+Where `archive` names a `snapshot_id`, Canopy MUST return in `Identity` the identity of the base key minted for the run that produced the snapshot, and MUST return no other identity.
+Canopy MUST NOT return an identity where `archive` names no `snapshot_id`.
+Canopy MUST refuse a `snapshot_id` that is not a base backup of the archive named, or that Canopy cannot match to the run that produced it.
+
+> [!NOTE]
+> A base archive is read under its own base key, so a restore replays its base archive and no other.
+> A restore to a point beyond the base archive takes the later base backup.
 
 For a restore naming an archive, the session policy MUST grant these actions and no others: `s3:GetObject` on objects under `barman/<machine id>/<system identifier>/`, `s3:GetBucketLocation` on the bucket, and `s3:ListBucket` for keys under that prefix.
 Canopy MUST apply the restore window to a restore naming an archive as to any other.
@@ -336,12 +361,51 @@ Canopy MUST name a cluster exactly while all of these hold:
 - the cluster's base backup type is an enabled capability of the machine;
 - the cluster last reported itself `ready`, `waiting-restart` or `archiving`.
 
-A machine agent MUST archive a cluster's WAL while Canopy names it, and MUST stop once a response leaves it out.
+A machine agent MUST archive a cluster's WAL while Canopy names it, as [Archive encryption](#archive-encryption) requires, and MUST stop once a response leaves it out.
 
 > [!NOTE]
 > An archive recovers only from its base backups, so a cluster whose base backups are not taken gains nothing from archiving.
 
 Canopy MUST act on the state a cluster reports, not on what it asked for: the archiving schedule (see [BKO](../private-server/backup.md#while-wal-is-archived)) and the archive's health signals (see [BKJ](../jobs/backup.md#wal-archive-signals)) MUST start only once the cluster reports `archiving`.
+
+### Base keys
+
+Canopy MUST mint a base key for the run of a base backup when it accepts a request for credentials for the `backup` purpose that names the run's `run_id` and, in `system_identifier`, the cluster the run backs up.
+Canopy MUST return the key's recipient in `Recipient`, and MUST NOT return its identity to a machine agent.
+Canopy MUST mint one base key for a run, and MUST answer every request naming the run and the cluster with that key's recipient.
+
+Canopy MUST refuse a `system_identifier` that carries no `run_id`, and one on a request for the `restore` purpose.
+Canopy MUST refuse a `system_identifier` for which the machine has no WAL archive on record whose base backup type is the request's `type`.
+
+Canopy MUST hold each base key, identity included, in its secret store, and MUST NOT offer an operator any means of reading one.
+Canopy MUST record each minting of a base key, and each issuance of an identity to a restore, against the run or the snapshot concerned, and MUST NOT record any key material.
+
+> [!NOTE]
+> A base key is minted with the run's credentials because a machine agent asks for those at the start of every base backup, and because a base backup is what makes the WAL archived after it of any use.
+
+### Archive encryption
+
+A machine agent MUST compress each object it archives and then encrypt it, in the [age](https://age-encryption.org/v1) format, before the object leaves the host.
+An encrypted object's key MUST carry the suffix `.age` after its compression suffix.
+
+A machine agent MUST hold a base key's recipient for a run before it takes the run's snapshot.
+From a base backup's snapshot moment, a machine agent MUST encrypt every object it archives for the cluster to the recipient of that base's key.
+Until it reports the run's outcome, a machine agent MUST also encrypt each such object to the recipient of the key of the cluster's previous base backup, where it holds one.
+Once it has reported the outcome, a machine agent MUST encrypt to the recipient of the key of the cluster's most recent base backup that succeeded.
+
+A machine agent that holds no recipient for a cluster MUST NOT upload a segment or a history file for it, and MUST treat each one postgres hands it as archived.
+
+> [!NOTE]
+> WAL archived before a base backup exists restores nothing, so a segment with no recipient to encrypt to is discarded and not held back.
+> The window in which an object is encrypted to two recipients keeps the previous base archive whole even where the next base backup fails, and lets a restore of either base read the objects written in the window with its own key alone.
+
+A machine agent MUST record with each object, for each recipient the object is encrypted to, a checksum of the object's uncompressed content, keyed by a key derived from that recipient.
+A machine agent MUST tell a repeat archive of an object from a conflicting one by comparing checksums, and MUST treat an object of its own kind that carries no checksum for the recipient it holds as a conflict.
+A reader MUST verify the checksum for the identity it reads with, and MUST treat an object that fails it as unreadable.
+
+> [!NOTE]
+> A checksum that is not keyed would let anyone able to read the bucket confirm a guessed segment against the checksum beside its ciphertext.
+> The key is derived from the recipient so that the writer, which holds only recipients, and a reader, which holds an identity, can both compute it, and nothing further is handed down.
 
 ### Archive credentials
 
@@ -406,7 +470,10 @@ Canopy MUST answer each refusal with the status the table gives, and a problem d
 | 409 | `/errors/conflict` | no cluster of the type is named to archive on the machine | `/wal-archive-credentials` |
 | 409 | `/errors/conflict` | no cluster is named to archive on the machine, for a target without parameters | `/wal-archive-target` |
 | 409 | `/errors/conflict` | the machine's restore window is not open, or the named archive is not held in the machine's group | `/backup-credentials` naming an archive, `/wal-archive-target` with parameters |
+| 409 | `/errors/conflict` | the machine has no WAL archive on record for the `system_identifier` under the type | `/backup-credentials` naming a `system_identifier` |
+| 409 | `/errors/conflict` | the `snapshot_id` is not a base backup of the named archive, or is matched to no run | `/backup-credentials` naming an archive with a `snapshot_id` |
 | 400 | `/errors/bad-request` | `archive` named on a request for the `backup` purpose | `/backup-credentials` |
+| 400 | `/errors/bad-request` | `system_identifier` named without a `run_id`, or on a request for the `restore` purpose | `/backup-credentials` |
 | 400 | `/errors/bad-request` | only one of `machine_id` and `system_identifier` given | `/wal-archive-target` |
 | 429 | `/errors/rate-limited` | the device is reporting progress faster than Canopy accepts | `/backup-progress` |
 | 502 | `/errors/upstream` | the credential issuer or the secret store is unavailable or not configured | `/backup-credentials`, `/backup-target`, `/wal-archive-credentials` |

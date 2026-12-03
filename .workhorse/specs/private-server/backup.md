@@ -53,9 +53,9 @@ Canopy MUST NOT change a backup configuration's bucket, prefix or placement once
 Canopy MUST offer an administrator to change a backup configuration's region.
 
 Canopy MUST offer an administrator to decommission a group's backups.
-Decommissioning MUST delete the group's backup configuration, and MUST delete the group's passphrase from Canopy's secret store.
+Decommissioning MUST delete the group's backup configuration, and MUST delete the group's passphrase and every [base key](../public-server/backup.md#base-keys) of the group's WAL archives from Canopy's secret store.
 Decommissioning MUST leave the bucket and its contents in place.
-Decommissioning a group whose configuration is already deleted MUST delete the group's passphrase.
+Decommissioning a group whose configuration is already deleted MUST delete the group's passphrase and those base keys.
 
 > [!NOTE]
 > A decommission that deleted the configuration and then failed to reach the secret store would otherwise leave a live credential for the retained bucket that nothing removes, the retry having nothing left to read the passphrase's name from.

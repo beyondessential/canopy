@@ -59,6 +59,14 @@ Canopy MUST keep the archives after the repository's own maintenance has run, an
 
 An archive's objects hold the bucket's object-lock retention from when they were written, as the repository's own objects do.
 
+Maintenance MUST delete a [base key](../public-server/backup.md#base-keys) once the oldest retained base backup of its archive started after the run the key was minted for, and MUST delete it only after the archive's objects before that base backup's replay start are deleted.
+Maintenance MUST delete a base key for a run that produced no base backup on the same condition.
+Where maintenance deletes an archive whole, it MUST delete the archive's base keys after the archive's objects and before the archive's record.
+
+> [!NOTE]
+> A base key is needed for as long as the objects of its base archive are retained, and retention keeps those objects as long as a retained base backup replays through them.
+> Deleting the key last leaves an archive whose deletion failed part-way still readable, where deleting it first would leave objects nothing can open.
+
 ## Passphrase rotation
 
 Canopy MUST rotate each group's repository passphrase on a cadence.
@@ -81,6 +89,7 @@ Canopy MUST stop treating a rotation as in progress 15 minutes after it began.
 ## Recovery escrow
 
 Canopy MUST escrow (see [ESC](escrow.md)) each group's passphrase and repository coordinates, and the group, machine, backup configuration, schedule, WAL archiving switch and capability records that frame them.
+The escrow MUST also carry each base key of the group's WAL archives, identity included, with the archive and the run it belongs to (see [BAK](../public-server/backup.md#base-keys)).
 The schedules escrowed MUST include the fleet-wide defaults, the group overrides and the machine overrides of both the ordinary and the archiving schedules (see [BKO](../private-server/backup.md#scheduling)).
 The WAL archiving switch escrowed MUST include its fleet-wide, group and machine layers (see [BKO](../private-server/backup.md#wal-archiving)).
 
@@ -109,6 +118,9 @@ One archive that cannot be read MUST NOT stop the inspection of the group's othe
 
 An inspection MUST list the archive whole and classify each object by barman's WAL layout.
 Only a full segment under a compression Canopy can read counts as held; a partial segment, a backup history file and an object Canopy does not recognise MUST NOT fill a gap.
+
+Canopy MUST read each archive object it reads with the identities of the [base keys](../public-server/backup.md#base-keys) it holds for the archive.
+An object that no identity opens, or whose checksum does not verify (see [BAK](../public-server/backup.md#archive-encryption)), MUST be treated as unreadable, and a segment so treated MUST NOT count as held.
 
 An inspection MUST take as the archive's base backups the retained snapshots of its base backup type from the archive's own machine whose tags name the archive's cluster and where replay from them starts (see [BAK](../public-server/backup.md#base-backups)).
 
@@ -214,6 +226,11 @@ wal-gap MUST clear once a base backup follows the gap, and Canopy MUST NOT raise
 
 Canopy MUST raise wal-reconcile for a cluster that reported archiving a segment which an inspection of its archive taken after that report does not find.
 Canopy MUST NOT reach a wal-reconcile verdict from an inspection taken before the report it would contradict.
+Canopy MUST NOT raise wal-reconcile for a segment before the one holding where replay from the oldest retained base backup of the archive starts, and MUST NOT raise it for an archive with no retained base backup.
+
+> [!NOTE]
+> A machine agent holding no recipient for a cluster discards its segments and lets postgres count them archived, and such a segment is in no archive.
+> A segment before every retained base backup's replay start recovers nothing, so a report of it says nothing about what can be restored.
 
 Canopy MUST raise wal-pending for a cluster on a machine whose WAL archiving switch is on (see [BKO](../private-server/backup.md#wal-archiving)) that has reported itself `not-ready` or `waiting-restart` for more than a day.
 
