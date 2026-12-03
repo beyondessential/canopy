@@ -36,8 +36,8 @@ Scenarios for base keys on the device API, retention, escrow and decommission. E
 
 ## Escrow and decommission
 
-- [ ] The recovery escrow carries each base key with its archive and run, and names an identity the store cannot give up (verifies spec: BKJ#recovery-escrow)
-- [ ] Decommission deletes every base key of the group's archives with the passphrase, and a repeat does the same (verifies spec: BKO#per-group-configuration)
+- [x] The recovery escrow carries each base key with its archive and run, and names an identity the store cannot give up (verifies spec: BKJ#recovery-escrow)
+- [x] Decommission deletes every base key of the group's archives with the passphrase, and a repeat does the same (verifies spec: BKO#per-group-configuration)
 
 ## Canopy's reading (verifies spec: BKJ#inspection)
 

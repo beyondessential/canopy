@@ -41,8 +41,8 @@ The device side is bestool's, and this card cannot build or test it, so everythi
 - [x] Mint on a `backup` credentials request that names `run_id` and `system_identifier`: look up the archive, mint or re-read, return `Recipient`. Mint before the STS call, so a failure to mint issues nothing
 - [x] `archive.snapshot_id` on a `restore`: refuse (409) a snapshot that is not a base backup of the named archive or is matched to no run; return the identity of that run's key in `Identity`, and no other; record `BaseKeyIssued`. Without `snapshot_id`, return no identity
 - [x] `routes!` audit clause for `credentials` now also declares `BaseKeyMinted` and `BaseKeyIssued`; handler uses `commit_ahead` for the mint per the repository rule
-- [ ] ERRORS.md entries if a new error type is added (the refusals above use existing `Conflict` and bad-request variants, so likely none)
-- [ ] `just gen-openapi && just gen-api`; commit the document and the regenerated `crates/canopy-api/`
+- [x] ERRORS.md entries: none needed, the refusals use existing `Conflict` and bad-request variants
+- [x] `just gen-openapi && just gen-api`; commit the document and the regenerated `crates/canopy-api/`
 
 ### Jobs (`crates/jobs/src/backup/`)
 
@@ -60,17 +60,17 @@ The device side is bestool's, and this card cannot build or test it, so everythi
 
 Written to the `write-good-tests` skill's rules; each cites its spec.
 
-- [ ] Database: `mint` is idempotent per run and survives a race; `BaseKey` for a snapshot id resolves through the run; deleting an archive cascades its keys
-- [ ] Unit: `expired_keys` table-driven across the cases above
-- [ ] Unit: `fold_listing`/reconcile exemption for segments before the oldest retained base's replay start
-- [ ] `crates/public-server/tests/it/backup.rs`: recipient returned and stable across two requests; no identity ever returned to a `backup` request; each refusal (no `run_id`, on a restore, no archive on record, snapshot not a base backup, snapshot matched to no run); restore with `snapshot_id` gets exactly one identity, and that identity matches the stored recipient (age round trip); a restore without `snapshot_id` gets none; both audit records exist and contain no key material
-- [ ] Jobs: maintenance deletes a key only once the oldest retained base started after it and only after objects are gone; a run with no base is covered; whole-archive deletion order; decommission deletes the keys; escrow carries them and reports an unreadable one
+- [x] Database: `mint` is idempotent per run and survives a race; `BaseKey` for a snapshot id resolves through the run; deleting an archive cascades its keys
+- [x] Unit: `expired_keys` table-driven across the cases above
+- [x] Unit: `fold_listing`/reconcile exemption for segments before the oldest retained base's replay start
+- [x] `crates/public-server/tests/it/backup.rs`: recipient returned and stable across two requests; no identity ever returned to a `backup` request; each refusal (no `run_id`, on a restore, no archive on record, snapshot not a base backup, snapshot matched to no run); restore with `snapshot_id` gets exactly one identity, and that identity matches the stored recipient (age round trip); a restore without `snapshot_id` gets none; both audit records exist and contain no key material
+- [x] Jobs: maintenance deletes a key only once the oldest retained base started after it and only after objects are gone; a run with no base is covered; whole-archive deletion order; decommission deletes the keys; escrow carries them and reports an unreadable one
 - [ ] A stand-in writer in test support that encrypts to a minted recipient with the pinned checksum construction, and a reader test that Canopy's reading of it succeeds, fails on a missing or wrong checksum, and treats an unopenable object as not held (gated on the library release, like the reading step)
 
 ### Finish
 
-- [ ] `just check`, `cargo fmt`, `just check-specs`, `just check-generated`, targeted `just test -p <crate> <filter>` for each crate touched
-- [ ] Set the card's PR title to the repository's convention
+- [x] `just check`, `cargo fmt`, `just check-specs`, `just check-generated`, targeted `just test -p <crate> <filter>` for each crate touched
+- [x] Set the card's PR title to the repository's convention
 - [ ] Delete this plan in an `unplan:` commit once shipped
 
 ## Explicitly rejected
