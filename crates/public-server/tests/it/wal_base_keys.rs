@@ -190,7 +190,7 @@ async fn requests_racing_for_a_run_agree_on_one_key() {
 /// Each refusal the failure contract gives for a `system_identifier`.
 // spec: BAK#base-keys
 #[tokio::test(flavor = "multi_thread")]
-async fn a_system_identifier_is_refused_where_it_names_nothing_to_key() {
+async fn a_system_identifier_is_refused_where_it_contradicts_the_request() {
 	commons_tests::db::TestDb::run(async |mut conn, url| {
 		let f = fixture(&mut conn, &url, true).await;
 		let run = Uuid::new_v4();
@@ -212,10 +212,6 @@ async fn a_system_identifier_is_refused_where_it_names_nothing_to_key() {
 			.await;
 		restore.assert_status(http::StatusCode::BAD_REQUEST);
 
-		f.backup(serde_json::json!({ "run_id": run, "system_identifier": "1" }))
-			.await
-			.assert_status(http::StatusCode::CONFLICT);
-
 		// The run is not keyed to another cluster once it holds a key.
 		observe(&mut conn, f.machine, f.group, "1", ArchiveState::Ready).await;
 		f.mint(run).await;
@@ -228,6 +224,52 @@ async fn a_system_identifier_is_refused_where_it_names_nothing_to_key() {
 				.await
 				.unwrap()
 				.is_none()
+		);
+	})
+	.await;
+}
+
+/// A cluster Canopy holds no archive for yet is still backed up: the
+/// credentials are issued without a recipient and nothing is minted, and the
+/// run is keyed once the archive is on record.
+// spec: BAK#base-keys
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cluster_with_no_archive_on_record_is_backed_up_without_a_recipient() {
+	commons_tests::db::TestDb::run(async |mut conn, url| {
+		let f = fixture(&mut conn, &url, true).await;
+		let run = Uuid::new_v4();
+
+		let resp = f
+			.backup(serde_json::json!({ "run_id": run, "system_identifier": "1" }))
+			.await;
+		resp.assert_status_ok();
+		let body: serde_json::Value = resp.json();
+		assert_eq!(body["AccessKeyId"], "AKIATESTKEY");
+		assert!(body.get("Recipient").is_none());
+		assert!(BaseKey::for_run(&mut conn, run).await.unwrap().is_none());
+
+		// An archive of another base backup type is no archive for this one.
+		sql_query(
+			"UPDATE wal_archives SET base_type = 'other-postgres' WHERE system_identifier = $1",
+		)
+		.bind::<sql_types::Text, _>(SYSID)
+		.execute(&mut conn)
+		.await
+		.unwrap();
+		let resp = f
+			.backup(serde_json::json!({ "run_id": run, "system_identifier": SYSID }))
+			.await;
+		resp.assert_status_ok();
+		assert!(resp.json::<serde_json::Value>().get("Recipient").is_none());
+
+		observe(&mut conn, f.machine, f.group, "1", ArchiveState::Ready).await;
+		let resp = f
+			.backup(serde_json::json!({ "run_id": run, "system_identifier": "1" }))
+			.await;
+		resp.assert_status_ok();
+		assert!(
+			resp.json::<serde_json::Value>()["Recipient"].is_string(),
+			"keyed once the archive is on record"
 		);
 	})
 	.await;

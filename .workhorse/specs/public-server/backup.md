@@ -383,13 +383,16 @@ Canopy MUST return the key's recipient in `Recipient`, and MUST NOT return its i
 Canopy MUST mint one base key for a run, and MUST answer every request naming the run and the cluster with that key's recipient.
 
 Canopy MUST refuse a `system_identifier` that carries no `run_id`, and one on a request for the `restore` purpose.
-Canopy MUST refuse a `system_identifier` for which the machine has no WAL archive on record whose base backup type is the request's `type`.
+Where the machine has no WAL archive on record for the `system_identifier` whose base backup type is the request's `type`, Canopy MUST issue the credentials, MUST mint no base key, and MUST return no `Recipient`.
+Canopy MUST refuse a `system_identifier` that names a cluster other than the one a base key already minted for the run was minted for.
 
 Canopy MUST hold each base key, identity included, in its secret store, and MUST NOT offer an operator any means of reading one.
 Canopy MUST record each minting of a base key, and each issuance of an identity to a restore, against the run or the snapshot concerned, and MUST NOT record any key material.
 
 > [!NOTE]
 > A base key is minted with the run's credentials because a machine agent asks for those at the start of every base backup, and because a base backup is what makes the WAL archived after it of any use.
+> A base backup whose cluster Canopy does not yet hold an archive for is still a backup, so it is not refused: the archive is recorded from the machine's status push, which can arrive after the run's credentials are asked for.
+> The machine agent then holds no recipient and discards the WAL it is handed, as [Archive encryption](#archive-encryption) says.
 
 ### Archive encryption
 
@@ -490,7 +493,7 @@ Canopy MUST answer each refusal with the status the table gives, and a problem d
 | 409 | `/errors/conflict` | no cluster of the type is named to archive on the machine | `/wal-archive-credentials` |
 | 409 | `/errors/conflict` | no cluster is named to archive on the machine, for a target without parameters | `/wal-archive-target` |
 | 409 | `/errors/conflict` | the machine's restore window is not open, or the named archive is not held in the machine's group | `/backup-credentials` naming an archive, `/wal-archive-target` with parameters |
-| 409 | `/errors/conflict` | the machine has no WAL archive on record for the `system_identifier` under the type | `/backup-credentials` naming a `system_identifier` |
+| 409 | `/errors/conflict` | the `system_identifier` names another cluster than the one the run's base key was minted for | `/backup-credentials` naming a `system_identifier` |
 | 409 | `/errors/conflict` | the `snapshot_id` is not a base backup of the named archive, or is matched to no run | `/backup-credentials` naming an archive with a `snapshot_id` |
 | 400 | `/errors/bad-request` | `archive` named on a request for the `backup` purpose | `/backup-credentials` |
 | 400 | `/errors/bad-request` | `system_identifier` named without a `run_id`, or on a request for the `restore` purpose | `/backup-credentials` |

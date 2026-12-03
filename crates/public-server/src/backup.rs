@@ -582,7 +582,8 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 /// A `backup` run of a base backup type that names its `run_id` and the
 /// cluster's `system_identifier` is also handed `Recipient`, the age recipient
 /// of the base key Canopy mints for the run, which the WAL archived from the
-/// run's snapshot is encrypted to. A `restore` whose `archive` names a
+/// run's snapshot is encrypted to; where the machine has no archive on record
+/// for that cluster the credentials are issued without one. A `restore` whose `archive` names a
 /// `snapshot_id` is handed `Identity`, the age identity of the base key of
 /// that base backup.
 ///
@@ -592,9 +593,9 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 /// a `backup` type is neither an enabled capability of this server nor the
 /// subject of a pending "backup now" request, when a `restore` is requested but
 /// the server's restore window is not open, or when a named archive is not held
-/// in the server's group, when the machine has no WAL archive on record for the
-/// `system_identifier`, or when a `snapshot_id` is not a base backup of the
-/// archive named; 412 when the device is not bound to a live server; 502 when
+/// in the server's group, when a `system_identifier` names another cluster than
+/// the one the run's base key was minted for, or when a `snapshot_id` is not a
+/// base backup of the archive named; 412 when the device is not bound to a live server; 502 when
 /// the credential issuer or the secret store is unavailable or not configured.
 #[utoipa::path(
 	post,
@@ -606,7 +607,7 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 	responses(
 		(status = 200, body = CredentialProcessOutput),
 		(status = 400, description = "An archive named for a backup, or a system_identifier without a run_id or for a restore.", body = ProblemDetailsSchema),
-		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, restore window not open, no such archive, or a system_identifier or snapshot_id that names no base backup.", body = ProblemDetailsSchema),
+		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, restore window not open, no such archive, a system_identifier naming another cluster than the run's key, or a snapshot_id that names no base backup.", body = ProblemDetailsSchema),
 		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
 		(status = 502, description = "STS issuance failed or is not configured.", body = ProblemDetailsSchema),
 	),
@@ -679,7 +680,7 @@ async fn credentials(
 	};
 
 	let recipient = match (&args.system_identifier, args.run_id) {
-		(Some(system_identifier), Some(run_id)) => Some(
+		(Some(system_identifier), Some(run_id)) => {
 			base_key_recipient(
 				&mut conn,
 				&audit,
@@ -689,8 +690,8 @@ async fn credentials(
 				run_id,
 				system_identifier,
 			)
-			.await?,
-		),
+			.await?
+		}
 		_ => None,
 	};
 	let identity = match (
@@ -737,7 +738,10 @@ fn require_secrets(secrets: Option<&BackupSecrets>) -> Result<&BackupSecrets> {
 }
 
 /// The recipient of the base key of a base backup run, minted the first time
-/// the run asks and the same each time after.
+/// the run asks and the same each time after. None where the machine has no
+/// archive on record for the cluster under the type: the credentials are
+/// issued all the same, since the run is still a backup, and the agent
+/// discards the WAL it has no recipient for.
 // spec: BAK#base-keys
 async fn base_key_recipient(
 	conn: &mut database::diesel_async::AsyncPgConnection,
@@ -747,29 +751,22 @@ async fn base_key_recipient(
 	r#type: &BackupType,
 	run_id: Uuid,
 	system_identifier: &str,
-) -> Result<String> {
+) -> Result<Option<String>> {
 	let group_id = require_group(machine)?;
-	let archive = database::backup::wal::WalArchive::find(
-		conn,
-		group_id,
-		machine.id,
-		system_identifier,
-	)
-	.await?
-	.filter(|archive| &archive.base_type == r#type)
-	.ok_or_else(|| {
-		AppError::Conflict(format!(
-			"this machine has no WAL archive on record for system identifier {system_identifier} under the type {type}",
-			type = r#type
-		))
-	})?;
+	let Some(archive) =
+		database::backup::wal::WalArchive::find(conn, group_id, machine.id, system_identifier)
+			.await?
+			.filter(|archive| &archive.base_type == r#type)
+	else {
+		return Ok(None);
+	};
 	let secrets = require_secrets(secrets)?;
 
 	let mut tx = audit.begin().await?;
 	BaseKey::lock_run(&mut tx, run_id).await?;
 	if let Some(held) = BaseKey::for_run(&mut tx, run_id).await? {
 		return if held.archive_id == archive.id {
-			Ok(held.recipient)
+			Ok(Some(held.recipient))
 		} else {
 			Err(AppError::Conflict(
 				"a base key was minted for this run for another cluster".into(),
@@ -795,7 +792,7 @@ async fn base_key_recipient(
 	}
 	let key = key.store(&mut tx).await?;
 	tx.settle_done(&pending, None).await?;
-	Ok(key.recipient)
+	Ok(Some(key.recipient))
 }
 
 /// The identity of the base key of the base backup a snapshot is, for a restore

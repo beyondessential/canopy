@@ -10,7 +10,8 @@ Scenarios for base keys on the device API, retention, escrow and decommission. E
 - [x] No identity is ever returned to a backup request
 - [x] Two requests for one run at once agree on one key, and the held identity is the one that recipient answers to
 - [x] A system identifier without a run id, or on a restore, is a 400
-- [x] A system identifier with no archive on record for the machine and type is a 409; so is one naming another cluster for a run that already has a key
+- [x] A system identifier with no archive on record for the machine and type gets credentials and no recipient, and nothing is minted; the run is keyed once the archive is on record
+- [x] A system identifier naming another cluster for a run that already has a key is a 409
 - [x] With no secret store, the request is a 502, nothing is minted and no credentials are issued
 - [x] Minting is recorded against the run with no key material in the entry
 
