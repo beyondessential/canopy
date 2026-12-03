@@ -305,7 +305,7 @@ pub fn spawn() -> JoinHandle<()> {
 
 			// MCP bearer tokens near their fixed one-year expiry: one
 			// coalescing issue on the nil/meta server (see `sweep_token_expiry`).
-			match database::mcp_tokens::sweep_token_expiry(&mut db).await {
+			match database::access::token_expiry::sweep_token_expiry(&mut db).await {
 				Ok(0) => {}
 				Ok(n) => debug!("filed {n} mcp token-expiry events"),
 				Err(err) => error!("mcp token-expiry sweep failed: {err}"),

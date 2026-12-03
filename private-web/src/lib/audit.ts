@@ -89,6 +89,10 @@ export function recordPath(record: AuditRecord): string | null {
 			return `/devices/${id}`;
 		case "restore_replica":
 			return "/settings/restore-consumers";
+		case "principal":
+			return `/settings/access/principals/${id}`;
+		case "role":
+			return `/settings/access/roles/${id}`;
 		default:
 			return null;
 	}

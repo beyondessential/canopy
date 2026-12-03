@@ -24,7 +24,7 @@ use commons_types::{
 };
 use database::{
 	Device, DeviceKey,
-	access_lists::{AccessListEntry, ListLevel},
+	access::{holdings::Holding, principals::Principal, roles::Role},
 	applications::Application,
 	check_policies::CheckPolicy,
 	devices::NewDeviceConnection,
@@ -190,6 +190,16 @@ async fn clear(conn: &mut AsyncPgConnection) -> Result<()> {
 	.await
 }
 
+/// Make the person principal for `login`, and give it the role directly.
+async fn give_role(conn: &mut AsyncPgConnection, login: &str, role: &str) -> Result<()> {
+	let person = Principal::person_for_login(conn, login).await?;
+	let role = Role::find_by_name(conn, role)
+		.await?
+		.ok_or_else(|| AppError::custom(format!("the {role} role is seeded by a migration")))?;
+	Holding::give(conn, person.id, role.id, None, Some("seed"), "seed").await?;
+	Ok(())
+}
+
 async fn seed_admins(conn: &mut AsyncPgConnection) -> Result<Vec<String>> {
 	let emails = [
 		"alice.operator@example.com",
@@ -197,9 +207,9 @@ async fn seed_admins(conn: &mut AsyncPgConnection) -> Result<Vec<String>> {
 		"carol.releases@example.com",
 	];
 	for email in emails {
-		AccessListEntry::add(conn, ListLevel::Admin, email).await?;
+		give_role(conn, email, "admin").await?;
 	}
-	AccessListEntry::add(conn, ListLevel::Pm, "dana.projects@example.com").await?;
+	give_role(conn, "dana.projects@example.com", "pm").await?;
 	Ok(emails.iter().map(|s| s.to_string()).collect())
 }
 

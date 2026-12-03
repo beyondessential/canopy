@@ -427,10 +427,14 @@ function ActorCell({ actor }: { actor: AuditActor }) {
 		<Box>
 			<Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
 				<ActorAvatar actor={actor} />
-				{actor.kind === "device" ? (
+				{actor.kind === "device" || actor.kind === "principal" ? (
 					<MuiLink
 						component={RouterLink}
-						to={`/devices/${encodeURIComponent(actor.id)}`}
+						to={
+							actor.kind === "device"
+								? `/devices/${encodeURIComponent(actor.id)}`
+								: `/settings/access/principals/${encodeURIComponent(actor.id)}`
+						}
 						underline="hover"
 					>
 						{name}

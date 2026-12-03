@@ -12,6 +12,7 @@ pub mod guards;
 pub mod holdings;
 pub mod principals;
 pub mod roles;
+pub mod token_expiry;
 
 /// A closed set of strings stored as Postgres `TEXT`, held to the set by a
 /// `CHECK` in the migration that makes the column.

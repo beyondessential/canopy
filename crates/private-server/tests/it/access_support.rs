@@ -116,6 +116,17 @@ pub async fn give(conn: &mut AsyncPgConnection, login: &str, role: &str) {
 	.expect("give a role");
 }
 
+/// End the direct holding of a role a login has.
+pub async fn take(conn: &mut AsyncPgConnection, login: &str, role: &str) {
+	conn.batch_execute(&format!(
+		"DELETE FROM holdings h USING principals p, roles r \
+		 WHERE h.principal_id = p.id AND h.role_id = r.id \
+		   AND p.name = '{login}' AND r.name = '{role}'"
+	))
+	.await
+	.expect("end a holding");
+}
+
 /// Give a login a role that holds `verb` on `noun`, made for it.
 pub async fn give_permission(conn: &mut AsyncPgConnection, login: &str, noun: &str, verb: &str) {
 	conn.batch_execute(&format!(

@@ -3,9 +3,10 @@
 //! limited to what agents wrote, and audited without the text.
 
 use axum_test::TestServer;
+use commons_tests::access::fleet_query_agent;
 use database::{
+	access::principals::Principal,
 	audit::{self, Actor, Filter},
-	mcp_tokens::McpToken,
 	memory::{self, NewEntry},
 	notes::{AuthorKind, IncidentNote, IssueNote},
 	notes_log::Author,
@@ -41,10 +42,9 @@ fn refused(envelope: &Value) -> bool {
 	envelope.get("error").is_some() || envelope["result"]["isError"] == json!(true)
 }
 
-async fn noting(conn: &mut AsyncPgConnection) -> (McpToken, String) {
-	McpToken::mint(conn, "scribe", "test@example.com", &["notes".to_owned()])
-		.await
-		.unwrap()
+async fn noting(conn: &mut AsyncPgConnection) -> (Principal, String) {
+	let agent = fleet_query_agent(conn, "scribe", &["notes"]).await;
+	(agent.principal, agent.secret)
 }
 
 async fn logged(conn: &mut AsyncPgConnection, action: &str) -> Vec<audit::Entry> {
@@ -99,9 +99,7 @@ async fn seed(conn: &mut AsyncPgConnection) -> Seeded {
 async fn a_token_without_the_notes_grant_is_refused_every_write_with_no_effect() {
 	commons_tests::server::run(async |mut conn, public, _private| {
 		let s = seed(&mut conn).await;
-		let (_, token) = McpToken::mint(&mut conn, "reader", "test@example.com", &[])
-			.await
-			.unwrap();
+		let token = fleet_query_agent(&mut conn, "reader", &[]).await.secret;
 		let note = IncidentNote::add(&mut conn, s.incident, "bot", AuthorKind::Agent, "x")
 			.await
 			.unwrap();

@@ -6,7 +6,6 @@
 use commons_servers::tailnet_directory::TailnetDirectory;
 use commons_tests::{axum_test::TestServer, diesel_async::SimpleAsyncConnection};
 use database::{
-	access_lists::{AccessListEntry, ListLevel},
 	audit::{Actor, RecordKind},
 	diesel_async::AsyncPgConnection,
 	tailscale_users::TailscaleUser,
@@ -69,9 +68,7 @@ async fn a_pm_edits_any_group_and_each_change_is_audited_before_and_after() {
 
 	run_with_policy(None, async |mut conn, private, _| {
 		seed(&mut conn).await;
-		AccessListEntry::add(&mut conn, ListLevel::Pm, PM)
-			.await
-			.unwrap();
+		crate::access_support::give(&mut conn, PM, "pm").await;
 		let write = raised(&private, PM, "write").await;
 
 		// Someone else is in charge of this one.
@@ -175,9 +172,7 @@ async fn an_all_level_caller_is_refused_and_a_pm_cannot_use_the_groups_own_edit(
 
 	run_with_policy(None, async |mut conn, private, _| {
 		seed(&mut conn).await;
-		AccessListEntry::add(&mut conn, ListLevel::Pm, PM)
-			.await
-			.unwrap();
+		crate::access_support::give(&mut conn, PM, "pm").await;
 
 		// Raised as far as a session goes, so each refusal is the level's.
 		let stranger = raised(&private, STRANGER, "danger").await;
@@ -227,17 +222,13 @@ async fn removing_someone_from_the_pm_list_refuses_their_next_project_details_ed
 
 	run_with_policy(None, async |mut conn, private, _| {
 		seed(&mut conn).await;
-		AccessListEntry::add(&mut conn, ListLevel::Pm, PM)
-			.await
-			.unwrap();
+		crate::access_support::give(&mut conn, PM, "pm").await;
 		let write = raised(&private, PM, "write").await;
 
 		let edited = edit(&private, PM, &write, UNLED, json!({ "project": "First" })).await;
 		assert_eq!(edited["status"], 200, "{edited}");
 
-		AccessListEntry::remove(&mut conn, ListLevel::Pm, PM)
-			.await
-			.unwrap();
+		crate::access_support::take(&mut conn, PM, "pm").await;
 
 		let refused = edit(&private, PM, &write, UNLED, json!({ "project": "Second" })).await;
 		assert_eq!(refused["status"], 403, "{refused}");
@@ -422,12 +413,8 @@ async fn the_pm_in_charge_is_suggested_from_the_pms_on_the_list_and_in_the_polic
 		],
 	}));
 	run_with_directory(Some(directory), async |mut conn, private, _| {
-		AccessListEntry::add(&mut conn, ListLevel::Pm, "Pat@Example.com")
-			.await
-			.unwrap();
-		AccessListEntry::add(&mut conn, ListLevel::Pm, "zed@example.com")
-			.await
-			.unwrap();
+		crate::access_support::give(&mut conn, "Pat@Example.com", "pm").await;
+		crate::access_support::give(&mut conn, "zed@example.com", "pm").await;
 		TailscaleUser::upsert(
 			&mut conn,
 			"Pat@Example.com",
@@ -490,9 +477,7 @@ async fn a_pm_grant_to_everyone_suggests_every_tailnet_member() {
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_tailnet_api_the_pm_in_charge_is_suggested_from_the_pm_list() {
 	run_with_directory(None, async |mut conn, private, _| {
-		AccessListEntry::add(&mut conn, ListLevel::Pm, "pat@example.com")
-			.await
-			.unwrap();
+		crate::access_support::give(&mut conn, "pat@example.com", "pm").await;
 		TailscaleUser::upsert(&mut conn, "pat@example.com", "Pat Smith", None)
 			.await
 			.unwrap();

@@ -3,7 +3,8 @@
 //! the same opaque 401 with a `WWW-Authenticate: Bearer` challenge; a minted
 //! token calls tools; hammering failures trips the per-IP rate limit.
 
-use database::mcp_tokens::McpToken;
+use commons_tests::access::fleet_query_agent;
+use database::access::{credentials::Credential, principals::Principal};
 
 /// Clients must accept both JSON and SSE on the POST leg.
 const ACCEPT: &str = "application/json, text/event-stream";
@@ -56,10 +57,11 @@ async fn refuses_without_a_usable_token() {
 		assert_eq!(unknown.status_code().as_u16(), 401);
 
 		// Revoked token.
-		let (token, plaintext) = McpToken::mint(&mut conn, "revoked", "test@example.com", &[])
+		let agent = fleet_query_agent(&mut conn, "revoked", &[]).await;
+		let plaintext = agent.secret;
+		Credential::revoke(&mut conn, agent.credential.id, "test")
 			.await
-			.expect("mint");
-		McpToken::revoke(&mut conn, token.id).await.expect("revoke");
+			.expect("revoke");
 		let revoked = public
 			.post("/mcp")
 			.add_header("accept", ACCEPT)
@@ -78,10 +80,9 @@ async fn refuses_without_a_usable_token() {
 #[tokio::test(flavor = "multi_thread")]
 async fn minted_token_calls_tools_and_records_use() {
 	commons_tests::server::run(async |mut conn, public, _private| {
-		let (token, plaintext) = McpToken::mint(&mut conn, "claude", "test@example.com", &[])
-			.await
-			.expect("mint");
-		assert!(token.last_used_at.is_none());
+		let agent = fleet_query_agent(&mut conn, "claude", &[]).await;
+		let plaintext = agent.secret.clone();
+		assert!(agent.credential.last_matched_at.is_none());
 
 		let resp = public
 			.post("/mcp")
@@ -98,17 +99,13 @@ async fn minted_token_calls_tools_and_records_use() {
 		assert!(result["structuredContent"]["total_servers"].is_u64());
 
 		// The token's credential notes that it matched the request.
-		let agent = database::access::principals::Principal::find_by_name(&mut conn, &token.name)
-			.await
-			.expect("find")
-			.expect("the token's agent");
-		let matched = database::access::credentials::Credential::list_for(&mut conn, agent.id)
+		let matched = Credential::list_for(&mut conn, agent.principal.id)
 			.await
 			.expect("credentials");
 		assert!(
 			matched
 				.iter()
-				.any(|c| c.id == token.id && c.last_matched_at.is_some()),
+				.any(|c| c.id == agent.credential.id && c.last_matched_at.is_some()),
 			"successful call must note the credential matched"
 		);
 	})
@@ -161,7 +158,7 @@ async fn oauth_discovery_is_404() {
 
 /// The budget is documented as bounding "the DB lookups a token-guesser can
 /// burn", but it was only consulted inside `refuse` — after
-/// `McpToken::find_active` had already taken a pool connection and run its
+/// the token lookup had already taken a pool connection and run its
 /// query. So an over-budget IP still cost a lookup per guess.
 ///
 /// Proved by making the lookup impossible: with the table gone, any code
@@ -192,7 +189,7 @@ async fn an_over_budget_ip_is_refused_without_a_database_lookup() {
 		}
 		assert!(spent, "failed attempts never rate limited");
 
-		diesel_async::SimpleAsyncConnection::batch_execute(&mut conn, "DROP TABLE mcp_tokens")
+		diesel_async::SimpleAsyncConnection::batch_execute(&mut conn, "DROP TABLE credentials")
 			.await
 			.expect("drop the token table");
 
@@ -319,10 +316,9 @@ mod vulnerabilities {
 		.await
 	}
 
-	async fn granted(conn: &mut AsyncPgConnection) -> (McpToken, String) {
-		McpToken::mint(conn, "triager", "test@example.com", &["triage".to_owned()])
-			.await
-			.unwrap()
+	async fn granted(conn: &mut AsyncPgConnection) -> (Principal, String) {
+		let agent = fleet_query_agent(conn, "triager", &["triage"]).await;
+		(agent.principal, agent.secret)
 	}
 
 	fn whole(id: &str, outcome: &str, reason: Option<&str>) -> Value {
@@ -456,9 +452,7 @@ mod vulnerabilities {
 	async fn a_token_without_the_triage_grant_is_refused_every_write_with_no_effect() {
 		commons_tests::server::run(async |mut conn, public, _private| {
 			items(&mut conn).await;
-			let (_, plaintext) = McpToken::mint(&mut conn, "reader", "test@example.com", &[])
-				.await
-				.unwrap();
+			let plaintext = fleet_query_agent(&mut conn, "reader", &[]).await.secret;
 
 			for (tool, arguments) in [
 				(

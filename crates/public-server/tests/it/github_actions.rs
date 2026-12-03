@@ -15,7 +15,7 @@ use oidc::github::{ISSUER, Keys};
 use ring::{
 	rand::SystemRandom,
 	rsa::KeyPair,
-	signature::{KeyPair as _, RSA_PKCS1_SHA256},
+	signature::RSA_PKCS1_SHA256,
 };
 use serde_json::{Value, json};
 

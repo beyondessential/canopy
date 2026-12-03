@@ -174,12 +174,12 @@ impl ProjectDetails {
 	}
 
 	/// Refuse a PM in charge that doesn't name a person by a login or an
-	/// address (see [`crate::access_lists::is_login_shaped`]).
+	/// address (see [`crate::access::principals::is_login_shaped`]).
 	fn validate(&self) -> Result<()> {
 		let Some(pm) = &self.pm_in_charge else {
 			return Ok(());
 		};
-		if crate::access_lists::is_login_shaped(pm) {
+		if crate::access::principals::is_login_shaped(pm) {
 			return Ok(());
 		}
 		Err(AppError::BadRequest(format!(

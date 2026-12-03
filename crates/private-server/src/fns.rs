@@ -22,7 +22,6 @@ pub mod issues;
 pub mod kubernetes_clusters;
 pub mod machines;
 pub mod maintenance;
-pub mod mcp_tokens;
 pub mod memory;
 pub mod migration_tests;
 pub mod principals;
@@ -195,7 +194,6 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 			.nest("/ansible_variables", ansible_variables::routes())
 			.nest("/issues", issues::routes())
 			.nest("/kubernetes_clusters", kubernetes_clusters::routes())
-			.nest("/mcp_tokens", mcp_tokens::routes())
 			.nest("/memory", memory::routes())
 			.nest("/grants", grants::routes())
 			.nest("/principals", principals::routes())

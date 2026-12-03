@@ -18,6 +18,22 @@ pub fn normalise_login(login: &str) -> String {
 	login.trim().to_lowercase()
 }
 
+/// Whether `login` is shaped as a tailnet login or an email address: one `@`
+/// with text either side, and nothing a login never carries (whitespace, angle
+/// brackets). Anything else could never match a caller's identity.
+// spec: GRP#project-details
+pub fn is_login_shaped(login: &str) -> bool {
+	match login.split_once('@') {
+		Some((local, domain)) => {
+			!local.is_empty()
+				&& !domain.is_empty()
+				&& !domain.contains('@')
+				&& !login.contains(|c: char| c.is_whitespace() || c == '<' || c == '>')
+		}
+		None => false,
+	}
+}
+
 text_enum! {
 	/// What a principal is, which decides the credentials it may hold.
 	pub enum PrincipalKind {
