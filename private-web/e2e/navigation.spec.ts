@@ -47,13 +47,13 @@ test.describe("sidebar navigation", () => {
 	test("expands the current section and toggles others in place", async ({
 		page,
 	}) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 
 		const settingsPages = sidebar(page).getByRole("group", {
 			name: "Settings pages",
 		});
 		await expect(settingsPages).toBeVisible();
-		await expect(sidebarLink(page, "Permissions")).toHaveAttribute(
+		await expect(sidebarLink(page, "Principals")).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -62,7 +62,7 @@ test.describe("sidebar navigation", () => {
 
 		await page.getByRole("button", { name: "Expand Fleet" }).click();
 		await expect(fleetPages).toBeVisible();
-		await expect(page).toHaveURL(/\/settings\/permissions$/);
+		await expect(page).toHaveURL(/\/settings\/access\/principals$/);
 
 		await page.getByRole("button", { name: "Collapse Fleet" }).click();
 		await expect(fleetPages).toHaveCount(0);

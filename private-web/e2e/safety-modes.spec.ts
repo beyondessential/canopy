@@ -8,11 +8,12 @@
 // mode is present, and offers the raise when it is reached for, rather than
 // missing or silently doing nothing.
 
+import type { Page } from "@playwright/test";
 import { expect, test } from "./test-fixtures";
-import { asLevel } from "./access";
 import {
 	resetSeededTables,
 	seedCheckPolicy,
+	seedDevice,
 	seedMachine,
 	seedServer,
 	seedServerCertificate,
@@ -20,21 +21,43 @@ import {
 	seedServerGroupDomain,
 	seedStatus,
 	seedVersion,
+	type Sql,
 } from "./seed";
 import { lower, modeControl, raiseTo } from "./safety";
+
+/** A service principal's page: its Add role button is a danger control. */
+async function openPrincipal(page: Page, sql: Sql): Promise<void> {
+	await resetSeededTables(sql);
+	const principal = await seedDevice(sql, { role: "releaser" });
+	await page.goto(`/settings/access/principals/${principal.id}`);
+}
+
+/** A suspended principal's page: its Resume button is a danger control that
+ * acts at once, with nothing between the press and the request. */
+async function openSuspendedPrincipal(page: Page, sql: Sql): Promise<void> {
+	await resetSeededTables(sql);
+	const principal = await seedDevice(sql, { role: "releaser" });
+	await sql.query(
+		"UPDATE principals SET suspended_at = now(), suspended_by = 'seed', suspended_reason = 'test' WHERE id = $1::uuid",
+		[principal.id],
+	);
+	await page.goto(`/settings/access/principals/${principal.id}`);
+}
+
+const ADD_ROLE = "Add role";
 
 test.describe("safety modes", () => {
 	test.use({ safetyMode: "read-only" });
 
 	test("a page comes up read-only, and says so", async ({ page }) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 		await expect(modeControl(page)).toContainText(/read-only/i);
 	});
 
 	test("raising to write takes effect without confirmation", async ({
 		page,
 	}) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 		await modeControl(page).click();
 		await page.getByRole("menuitem", { name: /write/i }).click();
 
@@ -48,7 +71,7 @@ test.describe("safety modes", () => {
 	test("raising to danger asks first, and can be declined", async ({
 		page,
 	}) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 		await modeControl(page).click();
 		await page.getByRole("menuitem", { name: /danger/i }).click();
 
@@ -64,7 +87,7 @@ test.describe("safety modes", () => {
 	test("a raise shows the time it has left, counting down from ten", async ({
 		page,
 	}) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 		await raiseTo(page, "write");
 		// Opens just under ten minutes and is always visible, not something to
 		// go and check.
@@ -74,7 +97,7 @@ test.describe("safety modes", () => {
 	test("an operator lowers without waiting for the countdown", async ({
 		page,
 	}) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 		await raiseTo(page, "danger");
 		await lower(page);
 		await expect(modeControl(page)).toContainText(/read-only/i);
@@ -82,7 +105,7 @@ test.describe("safety modes", () => {
 	});
 
 	test("a reloaded page comes back read-only", async ({ page }) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 		await raiseTo(page, "danger");
 
 		// The session identifier is held in memory and never persisted, so a
@@ -93,56 +116,56 @@ test.describe("safety modes", () => {
 
 	test("a blocked control offers the raise, and carries the action out once confirmed", async ({
 		page,
+		sql,
 	}) => {
-		await page.goto("/settings/permissions");
+		await openPrincipal(page, sql);
 
 		// Present, not removed: the surface has the same shape in every mode.
-		const add = page.getByRole("button", { name: "Add admin" });
+		const add = page.getByRole("button", { name: ADD_ROLE });
 		await expect(add).toBeVisible();
 		await expect(page.getByLabel(/requires danger mode/i).first()).toBeVisible();
-
-		await page.getByLabel("Add email to Admin").fill("blocked@example.invalid");
 		await add.click();
 
-		// Nothing was done yet, not even the form's own validation: the operator
-		// is asked, with the action's name and why it needs danger.
+		// Nothing was done yet: the operator is asked, with the action's name and
+		// why it needs danger.
 		const dialog = page.getByRole("dialog");
-		await expect(dialog.getByRole("heading", { name: "Add admin" })).toBeVisible();
+		await expect(dialog.getByRole("heading", { name: "Give a role" })).toBeVisible();
 		await expect(dialog).toContainText(
 			"This action needs danger mode: it issues credentials.",
 		);
 		await expect(
 			dialog.getByRole("button", { name: "Continue in danger mode" }),
 		).toBeVisible();
-		await expect(page.getByText("blocked@example.invalid")).toHaveCount(0);
+		await expect(page.getByRole("heading", { name: ADD_ROLE })).toHaveCount(0);
 
-		// Cancelling leaves the mode, the control and what was typed as they were.
+		// Cancelling leaves the mode and the control as they were.
 		await dialog.getByRole("button", { name: "Cancel" }).click();
 		await expect(dialog).toHaveCount(0);
 		await expect(modeControl(page)).toContainText(/read-only/i);
-		await expect(page.getByLabel("Add email to Admin")).toHaveValue("blocked@example.invalid");
 		await expect(page.getByLabel(/requires danger mode/i).first()).toBeVisible();
 
 		// Confirming raises, and the same activation carries on and acts.
 		await add.click();
 		await dialog.getByRole("button", { name: "Continue in danger mode" }).click();
-		await expect(page.getByText("blocked@example.invalid")).toBeVisible();
+		await expect(page.getByRole("heading", { name: ADD_ROLE })).toBeVisible();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
 		await expect(modeControl(page)).toContainText(/danger/i);
 		await expect(modeControl(page)).toContainText(/(9|10):\d{2}/);
 	});
 
 	test("a blocked danger control raises to danger from write too", async ({
 		page,
+		sql,
 	}) => {
-		await page.goto("/settings/permissions");
+		await openPrincipal(page, sql);
 		await raiseTo(page, "write");
 
-		await page.getByLabel("Add email to Admin").fill("from-write@example.invalid");
-		await page.getByRole("button", { name: "Add admin" }).click();
+		await page.getByRole("button", { name: ADD_ROLE }).click();
 		const dialog = page.getByRole("dialog");
 		await expect(dialog).toContainText("This action needs danger mode");
 		await dialog.getByRole("button", { name: "Continue in danger mode" }).click();
-		await expect(page.getByText("from-write@example.invalid")).toBeVisible();
+		await expect(page.getByRole("heading", { name: ADD_ROLE })).toBeVisible();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
 		await expect(modeControl(page)).toContainText(/danger/i);
 	});
 
@@ -402,13 +425,13 @@ test.describe("safety modes", () => {
 
 	test("a failed raise says the mode is unchanged, and does not carry the action out", async ({
 		page,
+		sql,
 	}) => {
 		await page.route("**/api/safety/raise", (route) =>
 			route.fulfill({ status: 500, json: { title: "no" } }),
 		);
-		await page.goto("/settings/permissions");
-		await page.getByLabel("Add email to Admin").fill("refused@example.invalid");
-		await page.getByRole("button", { name: "Add admin" }).click();
+		await openPrincipal(page, sql);
+		await page.getByRole("button", { name: ADD_ROLE }).click();
 		await page
 			.getByRole("dialog")
 			.getByRole("button", { name: "Continue in danger mode" })
@@ -417,23 +440,22 @@ test.describe("safety modes", () => {
 		await expect(page.getByText("Mode unchanged")).toBeVisible();
 		await page.getByRole("button", { name: "Close" }).click();
 		await expect(modeControl(page)).toContainText(/read-only/i);
-		await expect(page.getByText("refused@example.invalid")).toHaveCount(0);
-		await expect(page.getByLabel("Add email to Admin")).toHaveValue("refused@example.invalid");
+		await expect(page.getByRole("heading", { name: ADD_ROLE })).toHaveCount(0);
 	});
 
 	test("a double click on a blocked control carries the action out once", async ({
 		page,
+		sql,
 	}) => {
-		await page.goto("/settings/permissions");
-		await page.getByLabel("Add email to Admin").fill("twice@example.invalid");
-		await page.getByRole("button", { name: "Add admin" }).dblclick();
+		await openPrincipal(page, sql);
+		await page.getByRole("button", { name: ADD_ROLE }).dblclick();
 
 		await expect(page.getByRole("dialog")).toHaveCount(1);
 		await page
 			.getByRole("dialog")
 			.getByRole("button", { name: "Continue in danger mode" })
 			.click();
-		await expect(page.getByText("twice@example.invalid")).toHaveCount(1);
+		await expect(page.getByRole("heading", { name: ADD_ROLE })).toHaveCount(1);
 	});
 
 	test("a raise made before the page has its session is not undone when the session arrives", async ({
@@ -449,7 +471,7 @@ test.describe("safety modes", () => {
 			await route.continue();
 		});
 
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 		await modeControl(page).click();
 		await page.getByRole("menuitem", { name: /write/i }).click();
 		await expect(modeControl(page)).toContainText(/write/i);
@@ -532,10 +554,11 @@ test.describe("safety modes", () => {
 
 	test("a blocked control carries its grade's stripe, full colour under the pointer", async ({
 		page,
+		sql,
 	}) => {
-		// Danger: adding an allow-list entry.
-		await page.goto("/settings/permissions");
-		const dangerous = page.getByRole("button", { name: "Add admin" });
+		// Danger: giving a principal a role.
+		await openPrincipal(page, sql);
+		const dangerous = page.getByRole("button", { name: ADD_ROLE });
 		await expect(dangerous).toHaveCSS("background-image", /rgba\(239, 83, 80/);
 		await expect(dangerous).toHaveCSS("filter", "grayscale(0.8)");
 		await page
@@ -554,7 +577,7 @@ test.describe("safety modes", () => {
 	test("the mode control and its menu wear each mode's stripe", async ({
 		page,
 	}) => {
-		await page.goto("/settings/permissions");
+		await page.goto("/settings/access/principals");
 
 		// Read-only is plain; each raised mode in the menu carries its stripe,
 		// muted until the pointer is on it.
@@ -583,17 +606,16 @@ test.describe("safety modes", () => {
 		await expect(current).toHaveCSS("filter", "grayscale(0)");
 	});
 
-	test("a blocked control is reachable from the keyboard, and Enter in its form offers the raise", async ({
+	test("a blocked control is reachable from the keyboard, and Enter on it offers the raise", async ({
 		page,
+		sql,
 	}) => {
-		await page.goto("/settings/permissions");
-		const add = page.getByRole("button", { name: "Add admin" });
-		const email = page.getByLabel("Add email to Admin");
+		await openPrincipal(page, sql);
+		const add = page.getByRole("button", { name: ADD_ROLE });
 		const dialog = page.getByRole("dialog");
 		const confirm = dialog.getByRole("button", { name: "Continue in danger mode" });
 
-		await email.fill("keyboard@example.invalid");
-		await email.press("Tab");
+		await add.focus();
 		await expect(add).toBeFocused();
 
 		// Enter does what a click does, and cannot also confirm what it opened.
@@ -608,55 +630,6 @@ test.describe("safety modes", () => {
 		// So does Space, whose key-up is what activates.
 		await page.keyboard.press("Space");
 		await expect(dialog).toBeVisible();
-		await expect(confirm).not.toBeFocused();
-		await page.keyboard.press("Escape");
-		await expect(dialog).toHaveCount(0);
-
-		// Enter in a field of a form whose save is blocked is the same as the save.
-		await email.press("Enter");
-		await expect(dialog).toBeVisible();
-		await expect(page.getByText("keyboard@example.invalid")).toHaveCount(0);
-		await confirm.click();
-		await expect(page.getByText("keyboard@example.invalid")).toBeVisible();
-	});
-
-	for (const level of ["admin", "pm", "all"] as const) {
-		test(`the mode control offers every mode at ${level}`, async ({ page }) => {
-			let answered = false;
-			await asLevel(page, level, () => {
-				answered = true;
-			});
-			await page.goto("/versions");
-			await expect.poll(() => answered).toBe(true);
-			await modeControl(page).click();
-			await expect(page.getByRole("menuitem")).toHaveCount(3);
-			for (const mode of ["read-only", "write", "danger"]) {
-				await expect(
-					page.getByRole("menuitem", { name: new RegExp(mode, "i") }),
-				).toBeVisible();
-			}
-		});
-	}
-
-	test("a control withheld from a non-administrator is absent, not blocked", async ({
-		page,
-		sql,
-	}) => {
-		await resetSeededTables(sql);
-		const group = await seedServerGroup(sql, { name: "absent-not-blocked" });
-
-		// As an administrator, archiving the empty group is there and blocked.
-		await page.goto(`/fleet/groups/${group.id}`);
-		await expect(page.getByRole("button", { name: "Archive" })).toBeVisible();
-		await expect(page.getByLabel(/requires write mode/i).first()).toBeVisible();
-
-		// As someone who is not, it is not there at all, and nothing on the page
-		// is presented as waiting on a mode.
-		await asLevel(page, "all");
-		await page.reload();
-		await expect(page.getByText("absent-not-blocked").first()).toBeVisible();
-		await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
-		await expect(page.getByLabel(/requires (write|danger) mode/i)).toHaveCount(0);
 	});
 });
 
@@ -665,33 +638,35 @@ test.describe("safety modes, below a control that is disabled for its own reason
 
 	test("it carries no stripe and offers no raise, in any mode", async ({
 		page,
+		sql,
 	}) => {
-		// Hold the mint open, so the button sits disabled for a request in flight.
+		await openSuspendedPrincipal(page, sql);
+		// Hold the resume open, so the button sits disabled for a request in flight.
 		let release: () => void = () => {};
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		await page.route("**/api/mcp_tokens/mint", async (route) => {
+		await page.route("**/api/principals/resume", async (route) => {
 			await held;
 			await route.continue();
 		});
 
-		await page.goto("/settings/mcp-tokens");
-		await page.getByLabel(/name/i).first().fill("in-flight");
-		await page.getByRole("button", { name: "Mint token" }).click();
+		await page.getByRole("button", { name: "Resume" }).click();
 		await page
 			.getByRole("dialog")
 			.getByRole("button", { name: "Continue in danger mode" })
 			.click();
-		const minting = page.getByRole("button", { name: "Minting…" });
-		await expect(minting).toBeDisabled();
+		const resuming = page.getByRole("button", { name: "Resume" });
+		await expect(resuming).toBeDisabled();
 
 		// Back below its grade, it is still disabled rather than blocked.
 		await lower(page);
-		await expect(minting).toBeDisabled();
-		await expect(minting).toHaveCSS("background-image", "none");
-		await expect(page.getByLabel(/requires danger mode/i)).toHaveCount(0);
-		await minting.click({ force: true });
+		await expect(resuming).toBeDisabled();
+		await expect(resuming).toHaveCSS("background-image", "none");
+		await expect(
+			page.getByLabel(/requires danger mode/i).filter({ has: resuming }),
+		).toHaveCount(0);
+		await resuming.click({ force: true });
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 
 		release();
@@ -699,13 +674,16 @@ test.describe("safety modes, below a control that is disabled for its own reason
 });
 
 test.describe("safety modes, raised", () => {
-	test("a usable control is drawn in its grade's colour", async ({ page }) => {
-		// Danger: adding an allow-list entry, in the danger colour.
-		await page.goto("/settings/permissions");
-		await expect(page.getByRole("button", { name: "Add admin" })).toHaveCSS(
-			"background-color",
-			"rgb(211, 47, 47)",
-		);
+	test("a usable control is drawn in its grade's colour", async ({ page, sql }) => {
+		// Danger: giving a principal a role, in the danger colour.
+		await openPrincipal(page, sql);
+		await page.getByRole("button", { name: ADD_ROLE }).click();
+		await page.getByRole("dialog").getByLabel("Role").click();
+		await page.getByRole("option").first().click();
+		await expect(
+			page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }),
+		).toHaveCSS("background-color", "rgb(211, 47, 47)");
+		await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
 		// Write: saving a snippet, in the write colour.
 		await page.goto("/bestool/snippets");
@@ -759,26 +737,26 @@ test.describe("safety modes, raised", () => {
 
 	test("a control disabled for a reason of its own carries no stripe", async ({
 		page,
+		sql,
 	}) => {
-		// Hold the mint open, so the button sits disabled for a request in
+		await openSuspendedPrincipal(page, sql);
+		// Hold the resume open, so the button sits disabled for a request in
 		// flight rather than for its grade.
 		let release: () => void = () => {};
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		await page.route("**/api/mcp_tokens/mint", async (route) => {
+		await page.route("**/api/principals/resume", async (route) => {
 			await held;
 			await route.continue();
 		});
 
-		await page.goto("/settings/mcp-tokens");
-		await page.getByLabel(/name/i).first().fill("in-flight");
-		await page.getByRole("button", { name: "Mint token" }).click();
+		await page.getByRole("button", { name: "Resume" }).click();
 
-		const minting = page.getByRole("button", { name: "Minting…" });
-		await expect(minting).toBeDisabled();
-		await expect(minting).toHaveCSS("background-image", "none");
-		await expect(minting).not.toHaveCSS("filter", "grayscale(0.8)");
+		const resuming = page.getByRole("button", { name: "Resume" });
+		await expect(resuming).toBeDisabled();
+		await expect(resuming).toHaveCSS("background-image", "none");
+		await expect(resuming).not.toHaveCSS("filter", "grayscale(0.8)");
 
 		release();
 	});

@@ -162,6 +162,7 @@ function Actions({ detail, reload }: { detail: Detail; reload: () => void }) {
 			{principal.suspended_at ? (
 				<GradedAction calls="principals/resume" action={`Resume ${principal.name}`}>
 					<Button
+						disabled={resume.pending}
 						onClick={async () => {
 							await resume.call({ id: principal.id });
 							reload();
