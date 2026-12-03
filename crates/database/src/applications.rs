@@ -527,6 +527,31 @@ impl Application {
 			.map(Some)
 	}
 
+	/// The live application on `machine_id` that Canopy holds under exactly
+	/// `key`, if any.
+	///
+	/// Unlike [`Self::from_report_key`], this never falls back to an unkeyed
+	/// application of some type: only a key a reporter has already given one
+	/// names it.
+	// spec: IDT#requesting
+	pub async fn by_reported_key(
+		db: &mut AsyncPgConnection,
+		machine_id: Uuid,
+		key: &str,
+	) -> Result<Option<Self>> {
+		use crate::schema::applications::dsl;
+
+		dsl::applications
+			.filter(dsl::machine_id.eq(machine_id))
+			.filter(dsl::deleted_at.is_null())
+			.filter(dsl::reported_key.eq(key))
+			.select(Self::as_select())
+			.first(db)
+			.await
+			.optional()
+			.map_err(AppError::from)
+	}
+
 	/// Stand up the application a report describes. Everything about the new
 	/// record beyond what the report said is left for an operator: it takes
 	/// its machine's group, because which group a box belongs to is the
