@@ -65,7 +65,7 @@ dependencies = [
  "cipher",
  "cookie-factory",
  "futures",
- "hkdf",
+ "hkdf 0.12.4",
  "hmac 0.12.1",
  "hpke",
  "i18n-embed",
@@ -96,7 +96,7 @@ dependencies = [
  "bech32",
  "chacha20poly1305",
  "cookie-factory",
- "hkdf",
+ "hkdf 0.12.4",
  "hpke",
  "io_tee",
  "nom 8.0.0",
@@ -1251,16 +1251,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "bestool-kopia"
-version = "0.5.6"
+name = "bes-errors"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d50299018537fdccdf8618ee2b1e9ef30308787b159f60f37f61e1c7538c8adf"
+checksum = "c0ee41f09966b16c94cff95586c85d07269b6d5cf219d1b09ddf3216694cbe8a"
 dependencies = [
+ "snafu",
+]
+
+[[package]]
+name = "bestool-kopia"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "affa98e13741246f5e2c94493783cdf9b6850c0e8f1e870b91cc39dd9be075bb"
+dependencies = [
+ "age",
+ "age-core",
  "base64 0.23.1",
+ "bech32",
+ "bes-errors",
  "bytes",
- "flate2",
  "fs4",
+ "futures",
  "hex",
+ "hkdf 0.13.0",
  "hmac 0.13.0",
  "http-body-util",
  "hyper",
@@ -1268,14 +1282,13 @@ dependencies = [
  "hyper-timeout",
  "hyper-util",
  "jiff 0.2.46",
- "miette",
  "quick-xml",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "snafu",
  "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "tracing",
  "whoami",
@@ -2834,7 +2847,7 @@ dependencies = [
  "ff",
  "generic-array",
  "group",
- "hkdf",
+ "hkdf 0.12.4",
  "pem-rfc7468",
  "pkcs8",
  "rand_core 0.6.4",
@@ -3601,6 +3614,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hkdf"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
+dependencies = [
+ "hmac 0.13.0",
+]
+
+[[package]]
 name = "hmac"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3640,7 +3662,7 @@ dependencies = [
  "chacha20poly1305",
  "digest 0.10.7",
  "generic-array",
- "hkdf",
+ "hkdf 0.12.4",
  "hmac 0.12.1",
  "p256",
  "rand_core 0.6.4",
@@ -4348,6 +4370,7 @@ dependencies = [
 name = "jobs"
 version = "1.0.0"
 dependencies = [
+ "age",
  "anyhow",
  "aws-config",
  "aws-sdk-cloudwatch",
@@ -4355,6 +4378,7 @@ dependencies = [
  "aws-sdk-sts",
  "aws-smithy-mocks",
  "axum",
+ "bech32",
  "bestool-kopia",
  "cargo-lock",
  "clap",
@@ -4367,6 +4391,9 @@ dependencies = [
  "diesel-async",
  "futures",
  "glob",
+ "hex",
+ "hkdf 0.13.0",
+ "hmac 0.13.0",
  "hostname",
  "jiff 0.2.46",
  "k8s-openapi",
@@ -4381,11 +4408,14 @@ dependencies = [
  "serde",
  "serde-saphyr 2.2.0",
  "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "toml 1.2.2+spec-1.1.0",
  "tracing",
  "uuid",
+ "zstd",
 ]
 
 [[package]]
@@ -7187,6 +7217,27 @@ name = "smallvec"
 version = "1.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
+
+[[package]]
+name = "snafu"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e45cb604038abb7b926b679887b3226d8d0f23874b66623625a0454be425a4b7"
+dependencies = [
+ "snafu-derive",
+]
+
+[[package]]
+name = "snafu-derive"
+version = "0.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "287f59010008f0d7cf5e3b03196d666c1acc46c8d3e9cf34c28a1a7157601e72"
+dependencies = [
+ "heck 0.5.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.118",
+]
 
 [[package]]
 name = "socket2"

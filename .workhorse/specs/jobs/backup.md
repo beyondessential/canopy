@@ -117,7 +117,7 @@ Canopy MUST inspect an archive that is no longer current at least once a day, an
 One archive that cannot be read MUST NOT stop the inspection of the group's others, and a pass in which any archive failed MUST be treated as failed, so its retries are backed off rather than repeated each time the group is found due.
 
 An inspection MUST list the archive whole and classify each object by barman's WAL layout.
-Only a full segment under a compression Canopy can read counts as held; a partial segment, a backup history file and an object Canopy does not recognise MUST NOT fill a gap.
+Only a full segment in the archive's object format counts as held; a partial segment, a backup history file and an object Canopy does not recognise MUST NOT fill a gap.
 
 Canopy MUST read each archive object it reads with the identities of the [base keys](../public-server/backup.md#base-keys) it holds for the archive.
 An object that no identity opens, or whose checksum does not verify (see [BAK](../public-server/backup.md#archive-encryption)), MUST be treated as unreadable, and a segment so treated MUST NOT count as held.

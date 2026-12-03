@@ -29,3 +29,6 @@ pub mod s3_metrics;
 pub mod storageconfig;
 pub mod tag_reconcile;
 pub mod wal;
+
+#[cfg(test)]
+mod stand_in_store;

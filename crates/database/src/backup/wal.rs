@@ -558,14 +558,21 @@ impl WalArchive {
 		segment_size(Some(self.segment_size))
 	}
 
+	/// The key prefix the archive's cluster sits beneath in its group's
+	/// bucket: `barman/<machine id>`.
+	pub fn prefix(&self) -> String {
+		format!("barman/{}", self.machine_id)
+	}
+
+	/// The archive's cluster as the barman library names it.
+	pub fn server(&self) -> Option<barman::ServerName> {
+		barman::ServerName::new(self.system_identifier.clone()).ok()
+	}
+
 	/// The key root of the archive in its group's bucket:
 	/// `barman/<machine id>/<system identifier>/`.
 	pub fn root(&self) -> Option<barman::ServerRoot> {
-		let server = barman::ServerName::new(self.system_identifier.clone()).ok()?;
-		Some(barman::ServerRoot::new(
-			&format!("barman/{}", self.machine_id),
-			&server,
-		))
+		Some(barman::ServerRoot::new(&self.prefix(), &self.server()?))
 	}
 
 	pub async fn get(db: &mut AsyncPgConnection, id: Uuid) -> Result<Option<Self>> {
@@ -1188,8 +1195,7 @@ fn analyse_listing(
 		.filter_map(|o| match o.classified {
 			Classified::Wal {
 				file: WalFile::Segment(segment),
-				compression,
-			} if compression.is_supported() => Some((size.segment_number(segment)?, segment, o.uploaded)),
+			} => Some((size.segment_number(segment)?, segment, o.uploaded)),
 			_ => None,
 		})
 		.collect();
@@ -1694,11 +1700,23 @@ mod tests {
 
 	/// An object in the archive under `wals/`, uploaded at `at`.
 	fn obj(file: &str, at: Timestamp) -> ArchivedObject {
-		let key = if file.ends_with(".history") {
+		let file = format!("{file}{}", barman::SUFFIX);
+		let key = if file.contains(".history") {
 			format!("{}wals/{file}", root())
 		} else {
 			format!("{}wals/{}/{file}", root(), &file[..16])
 		};
+		ArchivedObject {
+			classified: barman::classify(&root(), &key),
+			key,
+			size: 1,
+			uploaded: at,
+		}
+	}
+
+	/// An object under `wals/` that is not in the archive's object format.
+	fn foreign(file: &str, at: Timestamp) -> ArchivedObject {
+		let key = format!("{}wals/{}/{file}", root(), &file[..16]);
 		ArchivedObject {
 			classified: barman::classify(&root(), &key),
 			key,
@@ -1848,15 +1866,15 @@ mod tests {
 		assert!(a.uncovered_gap.is_some());
 	}
 
-	/// Only a full segment under a compression the library reads fills its
-	/// place in replay.
+	/// Only a full segment in the archive's object format fills its place in
+	/// replay.
 	// spec: BKJ#inspection
 	#[test]
 	fn a_partial_or_unreadable_segment_does_not_fill_a_gap() {
 		let listing = [
 			run(1, 1, 5),
 			vec![
-				obj(&format!("{}.bz2", name(1, 6)), hour(6)),
+				foreign(&format!("{}.bz2", name(1, 6)), hour(6)),
 				obj(&format!("{}.partial", name(1, 7)), hour(7)),
 			],
 			run(1, 8, 10),

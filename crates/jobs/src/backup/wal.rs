@@ -9,18 +9,19 @@
 //! deletes what replay from the archive's oldest retained base backup does not
 //! need.
 
-use std::{collections::HashSet, io::Read, time::Duration};
+use std::{collections::HashSet, io::Read, path::Path, time::Duration};
 
 use anyhow::{Context, Result};
-use commons_servers::backup_secrets::BackupSecrets;
+use commons_servers::backup_secrets::{BackupSecrets, ExposeSecret as _};
 use commons_types::backup::ArchiveState;
 use database::{
 	BackupRepoSnapshot, BackupRun, ServerGroupBackupConfig,
 	backup::wal::{
 		BaseBackup, Inventory, WalArchive, WalArchiveSpan, analyse,
 		barman::{
-			ArchivedObject, Classified, Compression, SegmentName, SegmentSize, ServerRoot,
-			Timeline, TimelineHistory, WalFile, classify, decoder, latest_timeline,
+			ArchivedObject, Classified, Client, FetchOutcome, Identities, Identity, SegmentName,
+			SegmentSize, ServerName, ServerRoot, Timeline, TimelineHistory, WalFile, classify,
+			fetch, latest_timeline,
 		},
 		base_backups,
 	},
@@ -40,8 +41,8 @@ pub const INSPECT_EVERY: Duration = Duration::from_secs(24 * 3600);
 
 /// Fold a classified listing into the runs of full segments held on each
 /// timeline, the history files' timelines, the total size, and the newest
-/// segment. Only a full segment under a compression the library reads counts
-/// as held.
+/// segment. Only a full segment in the archive's object format counts as
+/// held.
 // spec: BKJ#inspection
 pub fn fold_listing(archive_id: Uuid, objects: &[ArchivedObject], size: SegmentSize) -> Inventory {
 	let mut segments: Vec<(u64, SegmentName, Timestamp)> = Vec::new();
@@ -52,15 +53,13 @@ pub fn fold_listing(archive_id: Uuid, objects: &[ArchivedObject], size: SegmentS
 		match object.classified {
 			Classified::Wal {
 				file: WalFile::Segment(segment),
-				compression,
-			} if compression.is_supported() => {
+			} => {
 				if let Some(n) = size.segment_number(segment) {
 					segments.push((n, segment, object.uploaded));
 				}
 			}
 			Classified::Wal {
 				file: WalFile::TimelineHistory(timeline),
-				..
 			} => history_timelines.push(i64::from(timeline.get())),
 			_ => {}
 		}
@@ -218,9 +217,15 @@ async fn list(
 /// Fetch and parse the history file of the listing's latest timeline, where
 /// that timeline is past the first. `None` when the archive holds no readable
 /// copy of it, which leaves replay to the timelines it can follow without it.
+///
+/// The file is read with the archive's identities: one no identity opens, or
+/// whose checksum does not verify, is unreadable, as one that does not parse
+/// is.
+// spec: BKJ#inspection
 async fn latest_history(
-	s3: &aws_sdk_s3::Client,
-	bucket: &str,
+	client: &Client,
+	server: &ServerName,
+	identities: Option<&Identities>,
 	objects: &[ArchivedObject],
 ) -> Result<Option<TimelineHistory>> {
 	let Some(target) = latest_timeline(objects.iter().map(|o| &o.classified)) else {
@@ -229,57 +234,91 @@ async fn latest_history(
 	if target == Timeline::FIRST {
 		return Ok(None);
 	}
-	let Some((key, compression, size)) = objects.iter().find_map(|o| match o.classified {
-		Classified::Wal {
-			file: WalFile::TimelineHistory(t),
-			compression,
-		} if t == target && compression.is_supported() => Some((o.key.clone(), compression, o.size)),
-		_ => None,
-	}) else {
+	let file = WalFile::TimelineHistory(target);
+	let Some(object) = objects
+		.iter()
+		.find(|o| o.classified == Classified::Wal { file })
+	else {
 		warn!(%target, "WAL archive holds no readable history file for its latest timeline");
 		return Ok(None);
 	};
-	if size > HISTORY_LIMIT {
-		warn!(%key, size, "timeline history file is too large to read");
+	if object.size > HISTORY_LIMIT {
+		warn!(key = %object.key, size = object.size, "timeline history file is too large to read");
 		return Ok(None);
 	}
-	let body = s3
-		.get_object()
-		.bucket(bucket)
-		.key(&key)
-		.send()
+	let Some(identities) = identities else {
+		warn!(key = %object.key, "WAL archive holds no base key to read its history file with");
+		return Ok(None);
+	};
+	let dir = tempfile::tempdir().context("a place to read the history file to")?;
+	let dest = dir.path().join("history");
+	let outcome = fetch(client, server, &file, identities, &dest)
 		.await
-		.with_context(|| format!("get {key}"))?
-		.body
-		.collect()
+		.with_context(|| format!("get {}", object.key))?;
+	match outcome {
+		FetchOutcome::Fetched { key } => Ok(read_history(target, &dest)
+			.inspect_err(|e| warn!(%key, "unreadable timeline history file: {e:#}"))
+			.ok()),
+		FetchOutcome::NotFound => Ok(None),
+		FetchOutcome::Unopenable { key } => {
+			warn!(%key, "no base key of the archive opens its timeline history file");
+			Ok(None)
+		}
+		FetchOutcome::Corrupt { key, cause } => {
+			warn!(%key, ?cause, "timeline history file is corrupt");
+			Ok(None)
+		}
+	}
+}
+
+/// The identities Canopy holds for an archive's base keys, or `None` where it
+/// holds none. A key whose identity cannot be read is left out, with a
+/// warning, and does not stop the others being used.
+// spec: BKJ#inspection
+async fn archive_identities(
+	conn: &mut AsyncPgConnection,
+	secrets: &BackupSecrets,
+	archive_id: Uuid,
+) -> Result<Option<Identities>> {
+	let keys = BaseKey::for_archive(conn, archive_id)
 		.await
-		.with_context(|| format!("read {key}"))?
-		.into_bytes();
-	Ok(decode_history(target, compression, &body)
-		.inspect_err(|e| warn!(%key, "unreadable timeline history file: {e:#}"))
-		.ok())
+		.map_err(|e| anyhow::anyhow!(e))?;
+	let mut held: Vec<Identity> = Vec::new();
+	for key in &keys {
+		let read = secrets
+			.read_base_key(key)
+			.await
+			.map_err(|e| anyhow::anyhow!("{e}"))
+			.and_then(|secret| {
+				secret
+					.expose_secret()
+					.parse::<Identity>()
+					.map_err(|e| anyhow::anyhow!("{e}"))
+			});
+		match read {
+			Ok(identity) => held.push(identity),
+			Err(e) => warn!(%archive_id, run = %key.run_id, "base key unreadable: {e:#}"),
+		}
+	}
+	Ok(Identities::new(held).ok())
 }
 
 /// Most bytes a timeline history file may hold, compressed or decompressed.
 ///
 /// The archive is written by the machine agent, under credentials Canopy
 /// issued it, so what it holds is the agent's to choose: a history file of a
-/// few lines per branch point is what postgres writes, and a crafted one that
-/// decompresses without bound would otherwise take the whole jobs worker, and
-/// every group's backup work with it.
+/// few lines per branch point is what postgres writes, and one far larger is
+/// not read into memory.
 const HISTORY_LIMIT: u64 = 1024 * 1024;
 
-fn decode_history(
-	target: Timeline,
-	compression: Compression,
-	body: &[u8],
-) -> Result<TimelineHistory> {
+/// Parse a fetched history file, refusing one past [`HISTORY_LIMIT`].
+fn read_history(target: Timeline, path: &Path) -> Result<TimelineHistory> {
 	let mut content = String::new();
-	decoder(compression, body)?
+	std::fs::File::open(path)?
 		.take(HISTORY_LIMIT + 1)
 		.read_to_string(&mut content)?;
 	if content.len() as u64 > HISTORY_LIMIT {
-		anyhow::bail!("timeline history file decompresses past {HISTORY_LIMIT} bytes");
+		anyhow::bail!("timeline history file holds more than {HISTORY_LIMIT} bytes");
 	}
 	Ok(TimelineHistory::parse(target, &content)?)
 }
@@ -362,19 +401,35 @@ pub async fn inspect_group(worker: &Worker, config: &ServerGroupBackupConfig) ->
 		.creds
 		.s3_client(&config.maintenance_role_arn, config.region.as_deref())
 		.await;
+	let credentials = worker
+		.creds
+		.wal_credentials(&config.maintenance_role_arn, config.region.as_deref())
+		.await;
 	let mut outcomes = Outcomes::default();
 	for archive in archives {
+		let client = worker.creds.wal_client(
+			credentials.clone(),
+			&config.bucket,
+			&archive.prefix(),
+			config.region.as_deref(),
+		);
 		outcomes.record(
 			archive.id,
 			"inspect",
-			inspect_archive(
-				worker,
-				config,
-				&s3,
-				&archive,
-				&bases.remove(&archive.id).unwrap_or_default(),
-			)
-			.await,
+			match client {
+				Ok(client) => {
+					inspect_archive(
+						worker,
+						config,
+						&s3,
+						&client,
+						&archive,
+						&bases.remove(&archive.id).unwrap_or_default(),
+					)
+					.await
+				}
+				Err(e) => Err(e),
+			},
 		);
 	}
 	info!(
@@ -409,15 +464,19 @@ async fn inspect_archive(
 	worker: &Worker,
 	config: &ServerGroupBackupConfig,
 	s3: &aws_sdk_s3::Client,
+	client: &Client,
 	archive: &WalArchive,
 	bases: &[BaseBackup],
 ) -> Result<()> {
-	let Some(root) = archive.root() else {
+	let (Some(root), Some(server)) = (archive.root(), archive.server()) else {
 		warn!(archive = %archive.id, "WAL archive has no readable key root");
 		return Ok(());
 	};
 	let objects = list(s3, &config.bucket, &root).await?;
-	let history = latest_history(s3, &config.bucket, &objects).await?;
+	let mut conn = db(worker).await?;
+	let identities = archive_identities(&mut conn, &worker.secrets, archive.id).await?;
+	drop(conn);
+	let history = latest_history(client, &server, identities.as_ref(), &objects).await?;
 	let mut conn = db(worker).await?;
 	let size = archive.size();
 	let mut inventory = fold_listing(archive.id, &objects, size);
@@ -693,10 +752,13 @@ async fn prune_archive(
 
 #[cfg(test)]
 mod tests {
-	use commons_servers::wal_keys;
-	use database::backup::wal::barman::{ServerName, Start, WalPosition};
+	use commons_servers::{backup_secrets::SecretString, wal_keys};
+	use database::backup::wal::barman::{Start, WalPosition};
 
-	use super::*;
+	use super::{
+		super::stand_in_store::{self, StandInStore},
+		*,
+	};
 
 	fn ts(s: &str) -> Timestamp {
 		s.parse().unwrap()
@@ -707,7 +769,19 @@ mod tests {
 	}
 
 	fn obj(file: &str, landed: &str) -> ArchivedObject {
-		let key = if file.len() > 16 && !file.ends_with(".history") && !file.starts_with('x') {
+		raw(
+			&format!("{file}{}", database::backup::wal::barman::SUFFIX),
+			landed,
+		)
+	}
+
+	/// An object under `wals/` that is not in the archive's object format.
+	fn foreign(file: &str, landed: &str) -> ArchivedObject {
+		raw(file, landed)
+	}
+
+	fn raw(file: &str, landed: &str) -> ArchivedObject {
+		let key = if file.len() > 16 && !file.contains(".history") && !file.starts_with('x') {
 			format!("{}wals/{}/{file}", root(), &file[..16])
 		} else {
 			format!("{}wals/{file}", root())
@@ -729,9 +803,10 @@ mod tests {
 	fn a_listing_folds_into_runs_of_full_readable_segments() {
 		let objects = [
 			obj("000000010000000000000001", "2026-12-01T01:00:00Z"),
-			obj("000000010000000000000002.gz", "2026-12-01T02:00:00Z"),
-			obj("000000010000000000000003.zst", "2026-12-01T03:00:00Z"),
-			obj("000000010000000000000004.bz2", "2026-12-01T04:00:00Z"),
+			foreign("000000010000000000000002.gz", "2026-12-01T02:00:00Z"),
+			obj("000000010000000000000003", "2026-12-01T03:00:00Z"),
+			foreign("000000010000000000000004.bz2", "2026-12-01T04:00:00Z"),
+			foreign("000000010000000000000007.zst", "2026-12-01T04:30:00Z"),
 			obj("000000010000000000000005.partial", "2026-12-01T05:00:00Z"),
 			obj("000000010000000000000006", "2026-12-01T06:00:00Z"),
 			obj("00000002.history", "2026-12-01T06:30:00Z"),
@@ -739,7 +814,7 @@ mod tests {
 				"000000010000000000000003.00000028.backup",
 				"2026-12-01T03:00:00Z",
 			),
-			obj("xnotes.txt", "2026-12-01T07:00:00Z"),
+			foreign("xnotes.txt", "2026-12-01T07:00:00Z"),
 		];
 		let inv = fold_listing(Uuid::nil(), &objects, SegmentSize::DEFAULT);
 		let runs: Vec<(&str, &str)> = inv
@@ -750,12 +825,13 @@ mod tests {
 		assert_eq!(
 			runs,
 			vec![
-				("000000010000000000000001", "000000010000000000000003"),
+				("000000010000000000000001", "000000010000000000000001"),
+				("000000010000000000000003", "000000010000000000000003"),
 				("000000010000000000000006", "000000010000000000000006"),
 			]
 		);
 		assert_eq!(inv.history_timelines, vec![2]);
-		assert_eq!(inv.size_bytes, 90);
+		assert_eq!(inv.size_bytes, 100);
 		assert_eq!(
 			inv.newest_segment.as_deref(),
 			Some("000000010000000000000006")
@@ -781,7 +857,7 @@ mod tests {
 			obj("000000020000000000000003", "2026-12-01T01:00:00Z"),
 			obj("000000020000000000000004", "2026-11-20T01:00:00Z"),
 			obj("00000003.history", "2026-11-25T00:00:00Z"),
-			obj("xnotes.txt", "2026-11-01T00:00:00Z"),
+			foreign("xnotes.txt", "2026-11-01T00:00:00Z"),
 		];
 		let base = |tl: u32, n: u64| BaseBackup {
 			moment: ts("2026-11-20T00:00:00Z"),
@@ -796,12 +872,12 @@ mod tests {
 		assert_eq!(
 			file_names(&expired),
 			vec![
-				"00000001.history",
-				"000000010000000000000001",
-				"000000010000000000000002.partial",
-				"000000020000000000000002",
-				"000000020000000000000002.00000028.backup",
-				"000000020000000000000003",
+				"00000001.history.zst.age",
+				"000000010000000000000001.zst.age",
+				"000000010000000000000002.partial.zst.age",
+				"000000020000000000000002.zst.age",
+				"000000020000000000000002.00000028.backup.zst.age",
+				"000000020000000000000003.zst.age",
 			]
 		);
 		assert!(
@@ -1002,40 +1078,198 @@ mod tests {
 		assert!(needs_inspection(false, yesterday, now));
 	}
 
-	#[test]
-	fn a_history_file_reads_under_each_compression() {
-		let content = "1\t0/B000000\tno recovery target specified\n";
-		let target = Timeline::new(2).unwrap();
-		let mut zst = Vec::new();
-		database::backup::wal::barman::zstd_encoder(content.as_bytes())
+	/// A store holding timeline 2's history file, written to the contract for
+	/// `recipients`, and what inspection lists for it.
+	struct HistoryFixture {
+		store: StandInStore,
+		listing: Vec<ArchivedObject>,
+	}
+
+	const HISTORY: &str = "1\t0/B000000\tno recovery target specified\n";
+
+	impl HistoryFixture {
+		async fn new(object: stand_in_store::Written) -> Self {
+			let store = StandInStore::start().await;
+			let listing = vec![obj("00000002.history", "2026-12-01T06:30:00Z")];
+			store.put(&listing[0].key, object);
+			Self { store, listing }
+		}
+
+		async fn read(&self, identities: &[&SecretString]) -> Option<TimelineHistory> {
+			let identities = Identities::new(
+				identities
+					.iter()
+					.map(|i| i.expose_secret().parse::<Identity>().unwrap()),
+			)
+			.ok();
+			latest_history(
+				&self.store.client("barman/m"),
+				&ServerName::new("7001").unwrap(),
+				identities.as_ref(),
+				&self.listing,
+			)
+			.await
 			.unwrap()
-			.read_to_end(&mut zst)
-			.unwrap();
-		for (compression, body) in [
-			(Compression::None, content.as_bytes().to_vec()),
-			(Compression::Zstd, zst),
-		] {
-			let history = decode_history(target, compression, &body).unwrap();
+		}
+	}
+
+	/// A history file written to the contract is read with the identity of
+	/// the recipient it was written to, whichever of its recipients that is.
+	// spec: BKJ#inspection
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_history_file_written_to_the_contract_is_read() {
+		let (previous, next) = (wal_keys::generate(), wal_keys::generate());
+		let object =
+			stand_in_store::write(HISTORY.as_bytes(), &[&previous.recipient, &next.recipient]);
+		let fixture = HistoryFixture::new(object).await;
+		for identity in [&previous.identity, &next.identity] {
+			let history = fixture.read(&[identity]).await.expect("read");
 			assert_eq!(history.switch_points().len(), 1);
 		}
 	}
 
-	/// The archive is the machine agent's to write, so a history file that
-	/// decompresses without bound is refused rather than read into memory.
-	#[test]
-	fn a_history_file_that_decompresses_past_the_cap_is_refused() {
-		let bomb = vec![b'\n'; (HISTORY_LIMIT + 1) as usize];
-		let mut zst = Vec::new();
-		database::backup::wal::barman::zstd_encoder(bomb.as_slice())
-			.unwrap()
-			.read_to_end(&mut zst)
-			.unwrap();
+	/// An object no held identity opens is unreadable, and so is one that
+	/// opens but whose checksum is missing, differs, or whose content is not
+	/// what its checksum was made of.
+	// spec: BKJ#inspection
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_history_file_that_does_not_open_or_verify_is_unreadable() {
+		let (held, other) = (wal_keys::generate(), wal_keys::generate());
+
+		let fixture = HistoryFixture::new(stand_in_store::write(
+			HISTORY.as_bytes(),
+			&[&other.recipient],
+		))
+		.await;
 		assert!(
-			(zst.len() as u64) < HISTORY_LIMIT,
-			"the compressed form is well under the cap"
+			fixture.read(&[&held.identity]).await.is_none(),
+			"encrypted to a key Canopy does not hold"
 		);
-		let err = decode_history(Timeline::new(2).unwrap(), Compression::Zstd, &zst)
-			.expect_err("refused");
-		assert!(format!("{err:#}").contains("decompresses past"));
+		assert!(
+			fixture
+				.read(&[&held.identity, &other.identity])
+				.await
+				.is_some(),
+			"the same object reads once Canopy holds that key"
+		);
+
+		let mut object = stand_in_store::write(HISTORY.as_bytes(), &[&held.recipient]);
+		object.checksums.clear();
+		assert!(
+			HistoryFixture::new(object)
+				.await
+				.read(&[&held.identity])
+				.await
+				.is_none(),
+			"no checksum under the key"
+		);
+
+		let mut object = stand_in_store::write(HISTORY.as_bytes(), &[&held.recipient]);
+		object.checksums[0].1 = stand_in_store::checksum(&held.recipient, b"another content");
+		assert!(
+			HistoryFixture::new(object)
+				.await
+				.read(&[&held.identity])
+				.await
+				.is_none(),
+			"a checksum of other content"
+		);
+
+		let mut object = stand_in_store::write(HISTORY.as_bytes(), &[&held.recipient]);
+		object.checksums = vec![(
+			stand_in_store::key_id(&other.recipient),
+			stand_in_store::checksum(&other.recipient, HISTORY.as_bytes()),
+		)];
+		assert!(
+			HistoryFixture::new(object)
+				.await
+				.read(&[&held.identity])
+				.await
+				.is_none(),
+			"a checksum under another recipient's key id does not stand in for the opener's"
+		);
+
+		let mut object = stand_in_store::write(HISTORY.as_bytes(), &[&held.recipient]);
+		object.body = HISTORY.as_bytes().to_vec();
+		assert!(
+			HistoryFixture::new(object)
+				.await
+				.read(&[&held.identity])
+				.await
+				.is_none(),
+			"an object that is not an age file"
+		);
+	}
+
+	/// With no identity held there is nothing to read the file with, and no
+	/// request is made for it.
+	// spec: BKJ#inspection
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_history_file_is_unreadable_where_no_base_key_is_held() {
+		let held = wal_keys::generate();
+		let fixture = HistoryFixture::new(stand_in_store::write(
+			HISTORY.as_bytes(),
+			&[&held.recipient],
+		))
+		.await;
+		assert!(fixture.read(&[]).await.is_none());
+	}
+
+	/// A key whose identity the store cannot give up is left out, and the
+	/// archive's other keys are still used.
+	// spec: BKJ#inspection
+	#[tokio::test(flavor = "multi_thread")]
+	async fn an_unreadable_base_key_does_not_stop_the_others_being_used() {
+		use diesel_async::SimpleAsyncConnection;
+		commons_tests::db::TestDb::run(async |mut conn, _url| {
+			let (group, machine, archive) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+			conn.batch_execute(&format!(
+				"INSERT INTO server_groups (id, name) VALUES ('{group}', 'g');
+				 INSERT INTO machines (id, name, group_id) VALUES ('{machine}', 'box', '{group}');
+				 INSERT INTO wal_archives (id, group_id, machine_id, system_identifier, base_type, major_version, state)
+				 VALUES ('{archive}', '{group}', '{machine}', '7001', 'tamanu-postgres', 17, 'archiving');"
+			))
+			.await
+			.unwrap();
+
+			let secrets = BackupSecrets::memory();
+			assert!(
+				archive_identities(&mut conn, &secrets, archive).await.unwrap().is_none(),
+				"no base key"
+			);
+
+			let (held, lost) = (Uuid::from_u128(1), Uuid::from_u128(2));
+			let minted = wal_keys::generate();
+			for (run, put) in [(held, true), (lost, false)] {
+				let generated = if put { &minted } else { &wal_keys::generate() };
+				let key = BaseKey::new(run, group, archive, generated.recipient.clone());
+				key.store(&mut conn).await.unwrap();
+				if put {
+					secrets.put_base_key(&key, &generated.identity).await.unwrap();
+				}
+			}
+			let identities = archive_identities(&mut conn, &secrets, archive)
+				.await
+				.unwrap()
+				.expect("one identity is held");
+			let recipients: Vec<String> = identities
+				.iter()
+				.map(|i| i.recipient().to_string())
+				.collect();
+			assert_eq!(recipients, [minted.recipient]);
+		})
+		.await;
+	}
+
+	/// The agent writes what the archive holds, so a history file far larger
+	/// than postgres writes is refused rather than read into memory.
+	// spec: BKJ#inspection
+	#[test]
+	fn a_history_file_past_the_cap_is_refused() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("history");
+		std::fs::write(&path, vec![b'\n'; (HISTORY_LIMIT + 1) as usize]).unwrap();
+		let err = read_history(Timeline::new(2).unwrap(), &path).expect_err("refused");
+		assert!(format!("{err:#}").contains("more than"));
 	}
 }

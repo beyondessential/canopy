@@ -37,6 +37,7 @@ use axum::{
 	http::{HeaderMap, StatusCode, header::AUTHORIZATION},
 	routing::get,
 };
+use bestool_kopia::barman;
 use bestool_kopia::proxy::{
 	self, BoxError, CredentialProvider, Credentials as ProxyCredentials, RunningProxy,
 	S3ProxyConfig,
@@ -135,6 +136,53 @@ impl CredsServer {
 			conf = conf.region(aws_sdk_s3::config::Region::new(r.to_string()));
 		}
 		aws_sdk_s3::Client::from_conf(conf.build())
+	}
+
+	/// Credentials for `role_arn`, refreshed ahead of expiry, for the barman
+	/// library's own signed requests to a group's bucket (the WAL archives'
+	/// encrypted objects, which only the library reads).
+	pub async fn wal_credentials(
+		&self,
+		role_arn: &str,
+		region: Option<&str>,
+	) -> Arc<dyn CredentialProvider> {
+		let mut builder = AssumeRoleProvider::builder(role_arn)
+			.session_name("canopy-wal")
+			.configure(&self.sdk_config);
+		if let Some(r) = region {
+			builder = builder.region(Region::new(r.to_string()));
+		}
+		Arc::new(RefreshingAssumeRole {
+			provider: SharedCredentialsProvider::new(builder.build().await),
+			cached: tokio::sync::Mutex::new(None),
+		})
+	}
+
+	/// A barman library client for the archives beneath `prefix` in `bucket`,
+	/// signing with `credentials`.
+	pub fn wal_client(
+		&self,
+		credentials: Arc<dyn CredentialProvider>,
+		bucket: &str,
+		prefix: &str,
+		region: Option<&str>,
+	) -> Result<barman::Client> {
+		let region = region
+			.filter(|r| !r.is_empty())
+			.or_else(|| self.sdk_config.region().map(|r| r.as_ref()))
+			.context("no region to reach the group's bucket in")?;
+		let host = format!("s3.{region}.amazonaws.com");
+		barman::Client::new(
+			barman::Destination {
+				bucket: bucket.to_string(),
+				prefix: prefix.to_string(),
+				region: region.to_string(),
+				endpoint: format!("https://{host}"),
+				host,
+			},
+			credentials,
+		)
+		.context("setting up the WAL archive client")
 	}
 
 	/// Assume `role_arn` and return its current **static** credentials, for the

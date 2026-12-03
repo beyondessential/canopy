@@ -42,5 +42,6 @@ Scenarios for base keys on the device API, retention, escrow and decommission. E
 
 ## Canopy's reading (verifies spec: BKJ#inspection)
 
-- [ ] Canopy reads an object encrypted to a minted recipient with the held identity, and verifies the keyed checksum
-- [ ] An object no held identity opens, or whose checksum is missing or differs, is unreadable and so not held, and shows as a gap
+- [x] Canopy reads a history file encrypted to a minted recipient with the held identity, and verifies the keyed checksum, whichever of two recipients it was written to
+- [x] A history file no held identity opens, or whose checksum is missing, differs, or sits under another recipient's key id, or that is not an age file, is unreadable; so is one read with no identity held
+- [x] A base key whose identity the store cannot give up is left out and the archive's others are used
