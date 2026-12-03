@@ -47,10 +47,15 @@ pub fn routes() -> OpenApiRouter<AppState> {
 pub struct IdentityTokenArgs {
 	/// The relying party, by the audience it expects tokens to carry.
 	pub audience: String,
-	/// The application on the calling machine the token names. Without it, the
-	/// token names the machine itself.
+	/// The type of the application on the calling machine the token names.
+	/// Sent with `application_key`; without both, the token names the machine
+	/// itself.
 	#[serde(default)]
 	pub application_type: Option<ApplicationType>,
+	/// The key the application's check source reports it under. Sent with
+	/// `application_type`.
+	#[serde(default)]
+	pub application_key: Option<String>,
 }
 
 /// The token, and what it says, so a client can log what it was given without
@@ -99,7 +104,8 @@ struct Claims<'a> {
 	responses(
 		(status = 200, body = IdentityTokenResponse),
 		(status = 403, description = "The subject holds no grant for the relying party.", body = ProblemDetailsSchema),
-		(status = 404, description = "No relying party has this audience, or no live application of this type is on the machine.", body = ProblemDetailsSchema),
+		(status = 400, description = "Only one of the application's type and key is sent.", body = ProblemDetailsSchema),
+		(status = 404, description = "No relying party has this audience, or no live application of this type is reported under this key on the machine.", body = ProblemDetailsSchema),
 		(status = 409, description = "The subject's machine is pending or belongs to no group.", body = ProblemDetailsSchema),
 		(status = 422, description = "The application type is spelled as one of the subject's labels.", body = ProblemDetailsSchema),
 		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
@@ -125,28 +131,44 @@ pub async fn issue(
 		return Err(AppError::RateLimited);
 	}
 
+	// 2.
+	let wanted = match (args.application_type, args.application_key) {
+		(None, None) => None,
+		(Some(r#type), Some(key)) => Some((r#type, key)),
+		(Some(_), None) => {
+			return Err(AppError::BadRequest(
+				"application_type is sent with application_key".into(),
+			));
+		}
+		(None, Some(_)) => {
+			return Err(AppError::BadRequest(
+				"application_key is sent with application_type".into(),
+			));
+		}
+	};
+
 	let mut conn = state.db.get().await?;
 
-	// 2.
+	// 3.
 	let machine = Machine::get_by_device_id(&mut conn, device.id)
 		.await?
 		.filter(|m| m.deleted_at.is_none())
 		.ok_or(AppError::DeviceHasNoServer)?;
 
-	// 3.
+	// 4.
 	let party = RelyingParty::by_audience(&mut conn, args.audience.trim())
 		.await?
 		.ok_or_else(|| AppError::IdentityAudienceUnknown(args.audience.clone()))?;
 
-	// 4.
-	let application = match &args.application_type {
+	// 5.
+	let application = match &wanted {
 		None => None,
-		Some(wanted) => Some(application_of(&mut conn, &machine, wanted).await?),
+		Some((r#type, key)) => Some(application_named(&mut conn, &machine, r#type, key).await?),
 	};
 
-	// 5. Beside no such subject, and ahead of the grant and placement, since
+	// 6. Beside no such subject, and ahead of the grant and placement, since
 	// neither an operator nor waiting can clear it.
-	if let Some(wanted) = &args.application_type
+	if let Some((wanted, _)) = &wanted
 		&& identity::is_subject_label(&wanted.to_string())
 	{
 		return Err(AppError::IdentitySubjectUnrepresentable(format!(
@@ -178,7 +200,7 @@ pub async fn issue(
 		.ok()
 		.and_then(|p| identity::subject(p, &machine, application.as_ref()));
 
-	// 6. A workload asking for access no operator has given it, which is kept:
+	// 7. A workload asking for access no operator has given it, which is kept:
 	// committed ahead, since the refusal rolls back the handler's transaction,
 	// and settled failed at once.
 	// spec: IDT#recording
@@ -210,7 +232,7 @@ pub async fn issue(
 		)));
 	}
 
-	// 7. After the grant, so a subject missing both learns first of the one
+	// 8. After the grant, so a subject missing both learns first of the one
 	// waiting cannot clear.
 	let placement = placement
 		.map_err(|unplaced| AppError::IdentitySubjectNotPlaced(unplaced.describe().to_owned()))?;
@@ -223,7 +245,7 @@ pub async fn issue(
 	};
 	let group = ServerGroup::get_by_id(&mut conn, placement.group_id).await?;
 
-	// 8.
+	// 9.
 	let Some(issuer) = &state.identity else {
 		return Err(AppError::Upstream(
 			"identity tokens are not configured on this Canopy instance".into(),
@@ -276,26 +298,23 @@ pub async fn issue(
 	}))
 }
 
-/// The live application of `wanted` type on `machine`, named by type the way the
-/// DNS name endpoints name one.
-async fn application_of(
+/// The live application on `machine` that Canopy holds under `key`, where it is
+/// of `wanted` type. Only a key a status push has already given an application
+/// names it, and asking never gives or takes one.
+// spec: IDT#requesting
+async fn application_named(
 	conn: &mut database::diesel_async::AsyncPgConnection,
 	machine: &Machine,
 	wanted: &ApplicationType,
+	key: &str,
 ) -> Result<Application> {
-	let mut matching: Vec<Application> = machine
-		.applications(conn)
-		.await?
-		.into_iter()
-		.filter(|a| a.r#type == *wanted)
-		.collect();
-	match matching.len() {
-		1 => Ok(matching.remove(0)),
-		0 => Err(AppError::IdentitySubjectNotFound(format!(
-			"this machine has no live {wanted} application"
+	match Application::by_reported_key(conn, machine.id, key).await? {
+		Some(application) if application.r#type == *wanted => Ok(application),
+		Some(_) => Err(AppError::IdentitySubjectNotFound(format!(
+			"the application reported under {key:?} on this machine is not of type {wanted}"
 		))),
-		_ => Err(AppError::IdentitySubjectNotFound(format!(
-			"this machine has several {wanted} applications, so the type names none of them"
+		None => Err(AppError::IdentitySubjectNotFound(format!(
+			"no live application on this machine is reported under {key:?}"
 		))),
 	}
 }

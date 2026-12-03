@@ -6,6 +6,7 @@ use axum_test::TestServer;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use commons_tests::server::{IDENTITY_ISSUER, identity_key};
 use database::{
+	applications::Application,
 	audit::{self, Actor, Entry, Filter, Status},
 	identity::{self, GrantSubject, IdentityKey, RelyingParty},
 };
@@ -45,8 +46,8 @@ async fn placed(conn: &mut AsyncPgConnection, device_id: Uuid, rank: Option<&str
 	.expect("insert machine");
 	let application = Uuid::new_v4();
 	sql_query(
-		"INSERT INTO applications (id, name, type, group_id, machine_id) \
-		 VALUES ($1, 'central', 'tamanu-central', $2, $3)",
+		"INSERT INTO applications (id, name, type, group_id, machine_id, reported_key) \
+		 VALUES ($1, 'central', 'tamanu-central', $2, $3, 'central')",
 	)
 	.bind::<sql_types::Uuid, _>(application)
 	.bind::<sql_types::Uuid, _>(group)
@@ -211,7 +212,7 @@ async fn an_application_token_names_the_application() {
 			let response = ask(
 				&public,
 				&cert,
-				json!({ "audience": AUDIENCE, "application_type": "tamanu-central" }),
+				json!({ "audience": AUDIENCE, "application_type": "tamanu-central", "application_key": "central" }),
 			)
 			.await;
 			response.assert_status_ok();
@@ -253,7 +254,7 @@ async fn grants_on_machine_and_application_do_not_cover_each_other() {
 			let response = ask(
 				&public,
 				&cert,
-				json!({ "audience": AUDIENCE, "application_type": "tamanu-central" }),
+				json!({ "audience": AUDIENCE, "application_type": "tamanu-central", "application_key": "central" }),
 			)
 			.await;
 			response.assert_status(StatusCode::FORBIDDEN);
@@ -343,7 +344,7 @@ async fn other_refusals_leave_nothing_in_the_log() {
 			let no_such = ask(
 				&public,
 				&cert,
-				json!({ "audience": AUDIENCE, "application_type": "senaite" }),
+				json!({ "audience": AUDIENCE, "application_type": "senaite", "application_key": "central" }),
 			)
 			.await;
 			no_such.assert_status(StatusCode::NOT_FOUND);
@@ -428,7 +429,7 @@ async fn an_application_type_spelled_as_a_label_is_unrepresentable() {
 			let response = ask(
 				&public,
 				&cert,
-				json!({ "audience": AUDIENCE, "application_type": "machine" }),
+				json!({ "audience": AUDIENCE, "application_type": "machine", "application_key": "central" }),
 			)
 			.await;
 			response.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
@@ -459,11 +460,124 @@ async fn an_archived_application_is_no_such_subject() {
 			let response = ask(
 				&public,
 				&cert,
-				json!({ "audience": AUDIENCE, "application_type": "tamanu-central" }),
+				json!({ "audience": AUDIENCE, "application_type": "tamanu-central", "application_key": "central" }),
 			)
 			.await;
 			response.assert_status(StatusCode::NOT_FOUND);
 			assert_eq!(problem_type(&response.json()), "identity-subject-not-found");
+		},
+	)
+	.await;
+}
+
+/// Inserts another live application on the fixture's machine.
+async fn another_application(
+	conn: &mut AsyncPgConnection,
+	at: &Placed,
+	r#type: &str,
+	key: Option<&str>,
+) -> Uuid {
+	let id = Uuid::new_v4();
+	sql_query(
+		"INSERT INTO applications (id, name, type, group_id, machine_id, reported_key) \
+		 VALUES ($1, 'other', $2, $3, $4, $5)",
+	)
+	.bind::<sql_types::Uuid, _>(id)
+	.bind::<sql_types::Text, _>(r#type)
+	.bind::<sql_types::Uuid, _>(at.group)
+	.bind::<sql_types::Uuid, _>(at.machine)
+	.bind::<sql_types::Nullable<sql_types::Text>, _>(key)
+	.execute(conn)
+	.await
+	.expect("insert application");
+	id
+}
+
+/// Several applications of one type on a machine are told apart by their keys.
+// spec: IDT#requesting
+#[tokio::test(flavor = "multi_thread")]
+async fn each_key_names_its_own_application_of_a_shared_type() {
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _private| {
+			let at = placed(&mut conn, device_id, Some("production")).await;
+			let second =
+				another_application(&mut conn, &at, "tamanu-central", Some("second")).await;
+			let party = party(&mut conn, None).await;
+			grant(&mut conn, GrantSubject::Application(at.application), &party).await;
+			grant(&mut conn, GrantSubject::Application(second), &party).await;
+
+			for (key, id) in [("central", at.application), ("second", second)] {
+				let response = ask(
+					&public,
+					&cert,
+					json!({ "audience": AUDIENCE, "application_type": "tamanu-central", "application_key": key }),
+				)
+				.await;
+				response.assert_status_ok();
+				let body: Value = response.json();
+				let claims = verified_claims(body["token"].as_str().unwrap());
+				assert_eq!(claims["application_id"], id.to_string(), "{key}");
+			}
+		},
+	)
+	.await;
+}
+
+/// The type and the key name an application together, so either alone is
+/// malformed rather than a request for the machine.
+// spec: IDT#requesting, IDT#refusals
+#[tokio::test(flavor = "multi_thread")]
+async fn half_a_pair_is_a_bad_request() {
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _private| {
+			let at = placed(&mut conn, device_id, Some("production")).await;
+			let party = party(&mut conn, None).await;
+			grant(&mut conn, GrantSubject::Machine(at.machine), &party).await;
+			grant(&mut conn, GrantSubject::Application(at.application), &party).await;
+
+			for body in [
+				json!({ "audience": AUDIENCE, "application_type": "tamanu-central" }),
+				json!({ "audience": AUDIENCE, "application_key": "central" }),
+			] {
+				let response = ask(&public, &cert, body.clone()).await;
+				response.assert_status(StatusCode::BAD_REQUEST);
+				assert_eq!(problem_type(&response.json()), "bad-request", "{body}");
+			}
+			assert!(issuances(&mut conn).await.is_empty());
+		},
+	)
+	.await;
+}
+
+/// Only a status push gives an application its key: asking for a token under a
+/// key Canopy does not hold neither finds nor keys an unkeyed application.
+// spec: IDT#requesting
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_canopy_does_not_hold_claims_nothing() {
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _private| {
+			let at = placed(&mut conn, device_id, Some("production")).await;
+			let unkeyed = another_application(&mut conn, &at, "senaite", None).await;
+			let party = party(&mut conn, None).await;
+			grant(&mut conn, GrantSubject::Application(unkeyed), &party).await;
+
+			let response = ask(
+				&public,
+				&cert,
+				json!({ "audience": AUDIENCE, "application_type": "senaite", "application_key": "lims" }),
+			)
+			.await;
+			response.assert_status(StatusCode::NOT_FOUND);
+			assert_eq!(problem_type(&response.json()), "identity-subject-not-found");
+
+			let key = Application::get_by_id(&mut conn, unkeyed)
+				.await
+				.unwrap()
+				.reported_key;
+			assert_eq!(key, None);
 		},
 	)
 	.await;
@@ -494,7 +608,13 @@ async fn a_caller_asking_too_fast_is_held_back_first() {
 					.await
 					.assert_status(StatusCode::PRECONDITION_FAILED);
 			}
-			let response = ask(&public, &cert, json!({ "audience": AUDIENCE })).await;
+			// Half a pair is malformed, and still held back first.
+			let response = ask(
+				&public,
+				&cert,
+				json!({ "audience": AUDIENCE, "application_key": "central" }),
+			)
+			.await;
 			response.assert_status(StatusCode::TOO_MANY_REQUESTS);
 		},
 	)
@@ -616,7 +736,7 @@ async fn an_unknown_audience_comes_before_an_unknown_subject() {
 			let response = ask(
 				&public,
 				&cert,
-				json!({ "audience": "https://typo.example", "application_type": "senaite" }),
+				json!({ "audience": "https://typo.example", "application_type": "senaite", "application_key": "central" }),
 			)
 			.await;
 			assert_eq!(problem_type(&response.json()), "identity-audience-unknown");

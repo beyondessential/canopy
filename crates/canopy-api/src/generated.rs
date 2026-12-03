@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.1.0";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "e22f728ea5e3e7fc18d4c8815018909b6b37ea009365e5ebe73440836fac1594";
+pub const OPENAPI_BLAKE3: &str = "7e23bf974be00422fe3fcb718ba8fb4aa469f028e3981f9cfe2d534d04edb044";
 
 /// Error types.
 pub mod error {
@@ -1710,13 +1710,20 @@ lands.*/
 ///    "audience"
 ///  ],
 ///  "properties": {
+///    "application_key": {
+///      "description": "The key the application's check source reports it under. Sent with\n`application_type`.",
+///      "type": [
+///        "string",
+///        "null"
+///      ]
+///    },
 ///    "application_type": {
 ///      "oneOf": [
 ///        {
 ///          "type": "null"
 ///        },
 ///        {
-///          "description": "The application on the calling machine the token names. Without it, the\ntoken names the machine itself.",
+///          "description": "The type of the application on the calling machine the token names.\nSent with `application_key`; without both, the token names the machine\nitself.",
 ///          "$ref": "#/components/schemas/ApplicationType"
 ///        }
 ///      ]
@@ -1733,6 +1740,10 @@ lands.*/
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct IdentityTokenArgs {
+    /**The key the application's check source reports it under. Sent with
+`application_type`.*/
+    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    pub application_key: ::std::option::Option<::std::string::String>,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub application_type: ::std::option::Option<ApplicationType>,
     ///The relying party, by the audience it expects tokens to carry.
