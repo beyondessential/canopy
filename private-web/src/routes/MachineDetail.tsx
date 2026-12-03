@@ -529,8 +529,8 @@ function Figures({
 			)}
 			{filesystems.length > 0 && (
 				<InfoItem label="Filesystems">
-					{filesystems.map((fs) => (
-						<Typography key={fs.mountpoint} variant="body2">
+					{filesystems.map((fs, index) => (
+						<Typography key={`${fs.mountpoint}/${index}`} variant="body2">
 							<Box component="span" sx={{ fontFamily: "monospace" }}>
 								{fs.mountpoint}
 							</Box>{" "}
