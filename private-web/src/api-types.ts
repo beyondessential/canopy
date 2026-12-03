@@ -732,8 +732,8 @@ export interface paths {
          * Delete a group's backup configuration (decommission).
          * @description The bucket and its existing backups are left untouched — object lock
          *     prevents deletion — but this stops credential issuance for the group and
-         *     deletes the stored repository passphrase, which must not outlive its
-         *     configuration.
+         *     deletes the stored repository passphrase and the base keys of the group's
+         *     WAL archives, which must not outlive its configuration.
          *
          *     Retrying after a failure part-way finishes the decommission: a group with no
          *     configuration left still has its passphrase deleted.
@@ -6492,6 +6492,13 @@ export interface components {
             base_backups: string[];
             /** @description Every gap replay from the oldest segment held meets, in replay order. */
             gaps: components["schemas"]["Gap"][];
+            /**
+             * Format: int64
+             * @description The number of the segment holding where replay from the oldest retained
+             *     base backup starts, in segments of the archive's size. None where the
+             *     archive has no retained base backup.
+             */
+            oldest_replay_segment?: number | null;
             /** @description The points the archive can recover to, merged, oldest first. */
             ranges: components["schemas"]["RecoverableRange"][];
             uncovered_gap?: null | components["schemas"]["Gap"];

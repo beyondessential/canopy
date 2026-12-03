@@ -1050,6 +1050,63 @@ async fn a_decommission_retried_without_its_config_still_removes_the_passphrase(
 	.await;
 }
 
+/// A decommission deletes the base keys of the group's WAL archives with its
+/// passphrase, and a repeat of it, with nothing left, is not an error.
+// spec: BKO#per-group-configuration
+#[tokio::test(flavor = "multi_thread")]
+async fn a_decommission_deletes_the_groups_base_keys() {
+	use database::backup::wal_keys::BaseKey;
+
+	commons_tests::server::run(async |mut conn, _public, private| {
+		let group_id = seed_group(&mut conn).await;
+		private
+			.post("/api/backups/create")
+			.json(&serde_json::json!({
+				"server_group_id": group_id,
+				"bucket": "bes-iac",
+				"target_role_arn": "arn:aws:iam::123:role/dev",
+				"maintenance_role_arn": "arn:aws:iam::123:role/maint",
+				"mode": "from_birth",
+			}))
+			.await
+			.assert_status_ok();
+
+		let (machine, archive) = (Uuid::new_v4(), Uuid::new_v4());
+		conn.batch_execute(&format!(
+			"INSERT INTO machines (id, name, group_id) VALUES ('{machine}', 'box', '{group_id}');
+			 INSERT INTO wal_archives
+			   (id, group_id, machine_id, system_identifier, base_type, major_version, state)
+			 VALUES ('{archive}', '{group_id}', '{machine}', '7001', 'tamanu-postgres', 17, 'archiving');"
+		))
+		.await
+		.expect("seed an archive");
+		for run in [Uuid::from_u128(1), Uuid::from_u128(2)] {
+			BaseKey::new(run, group_id, archive, "age1recipient".into())
+				.store(&mut conn)
+				.await
+				.expect("store a key");
+		}
+
+		let decommission = async || {
+			private
+				.post("/api/backups/delete")
+				.json(&serde_json::json!({ "server_group_id": group_id }))
+				.await
+		};
+		decommission().await.assert_status_ok();
+		assert!(
+			BaseKey::for_group(&mut conn, group_id)
+				.await
+				.unwrap()
+				.is_empty()
+		);
+
+		// Nothing left to delete: the repeat finishes as the first did.
+		decommission().await.assert_status_ok();
+	})
+	.await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn upsert_creates_then_reapplies_idempotently() {
 	commons_tests::server::run(async |mut conn, _public, private| {

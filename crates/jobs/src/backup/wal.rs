@@ -23,8 +23,8 @@ use database::{
 			Timeline, TimelineHistory, WalFile, classify, decoder, latest_timeline,
 		},
 		base_backups,
-		wal_keys::BaseKey,
 	},
+	backup::wal_keys::BaseKey,
 	diesel_async::AsyncPgConnection,
 };
 use jiff::Timestamp;

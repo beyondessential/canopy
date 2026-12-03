@@ -113,6 +113,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "snapshot_id": {
+            "description": "The snapshot of the base backup the restore replays from. Canopy then\nreturns the identity of that base backup's key in `Identity`, and no\nother. Without it no identity is returned.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "system_identifier": {
             "description": "The cluster's postgres system identifier, in decimal.",
             "type": "string"
@@ -252,6 +259,13 @@
           "run_id": {
             "description": "This must be the run-uuid the client minted for this run.\nThe field is optional only so older clients don't break; it WILL be made\nmandatory in future.",
             "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "system_identifier": {
+            "description": "For a `backup` of a base backup type: the postgres system identifier,\nin decimal, of the cluster the run backs up. Canopy then mints the base\nkey of the run and returns its recipient in `Recipient`, which the\nrun's WAL is encrypted to. Needs `run_id`, and is refused for a\n`restore`.",
             "type": [
               "string",
               "null"
@@ -495,6 +509,20 @@
             "description": "When the credentials expire, as an RFC 3339 / ISO 8601 UTC instant.\nCredentials last at most one hour; request a fresh set per run.",
             "format": "date-time",
             "type": "string"
+          },
+          "Identity": {
+            "description": "For a `restore` request whose `archive` named a `snapshot_id`: the age\nidentity of the base key of the base backup that snapshot is, which\nopens the objects of that base archive.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Recipient": {
+            "description": "For a `backup` request that named a `system_identifier`: the age\nrecipient of the base key minted for the run, which the run's WAL is\nencrypted to.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "SecretAccessKey": {
             "description": "The temporary AWS secret access key.",
@@ -2741,7 +2769,7 @@
     },
     "/backup-credentials": {
       "post": {
-        "description": "Issues temporary AWS credentials scoped to the backup storage of the\ncalling server's group, in the `credential_process` output format. With\n`purpose: backup` the credentials can upload and manage backup data but\ncannot destroy existing backups; with `purpose: restore` they are strictly\nread-only. Neither reaches any WAL archive. A `restore` naming an `archive`\ninstead reads that archive alone. They expire after at most one hour, so\nrequest a fresh set for each run rather than caching them. Every issuance\nis recorded for audit.\n\nThe storage coordinates the credentials apply to (bucket, prefix, region)\ncome from `GET /backup-target`, or `GET /wal-archive-target` for an archive.\n\nErrors: 400 when an `archive` is named for a `backup`; 409 when the server\nis not in a group, when the group's backup configuration is not ready, when\na `backup` type is neither an enabled capability of this server nor the\nsubject of a pending \"backup now\" request, when a `restore` is requested but\nthe server's restore window is not open, or when a named archive is not held\nin the server's group; 412 when the device is not bound to a live server;\n502 when the credential issuer is unavailable or not configured.",
+        "description": "Issues temporary AWS credentials scoped to the backup storage of the\ncalling server's group, in the `credential_process` output format. With\n`purpose: backup` the credentials can upload and manage backup data but\ncannot destroy existing backups; with `purpose: restore` they are strictly\nread-only. Neither reaches any WAL archive. A `restore` naming an `archive`\ninstead reads that archive alone. They expire after at most one hour, so\nrequest a fresh set for each run rather than caching them. Every issuance\nis recorded for audit.\n\nThe storage coordinates the credentials apply to (bucket, prefix, region)\ncome from `GET /backup-target`, or `GET /wal-archive-target` for an archive.\n\nA `backup` run of a base backup type that names its `run_id` and the\ncluster's `system_identifier` is also handed `Recipient`, the age recipient\nof the base key Canopy mints for the run, which the WAL archived from the\nrun's snapshot is encrypted to. A `restore` whose `archive` names a\n`snapshot_id` is handed `Identity`, the age identity of the base key of\nthat base backup.\n\nErrors: 400 when an `archive` is named for a `backup`, or a\n`system_identifier` without a `run_id` or for a `restore`; 409 when the server\nis not in a group, when the group's backup configuration is not ready, when\na `backup` type is neither an enabled capability of this server nor the\nsubject of a pending \"backup now\" request, when a `restore` is requested but\nthe server's restore window is not open, or when a named archive is not held\nin the server's group, when the machine has no WAL archive on record for the\n`system_identifier`, or when a `snapshot_id` is not a base backup of the\narchive named; 412 when the device is not bound to a live server; 502 when\nthe credential issuer or the secret store is unavailable or not configured.",
         "operationId": "mint_backup_credentials",
         "requestBody": {
           "content": {
@@ -2772,7 +2800,7 @@
                 }
               }
             },
-            "description": "An archive named for a backup."
+            "description": "An archive named for a backup, or a system_identifier without a run_id or for a restore."
           },
           "409": {
             "content": {
@@ -2782,7 +2810,7 @@
                 }
               }
             },
-            "description": "Application ungrouped, no ready config, backup type not enabled, restore window not open, or no such archive."
+            "description": "Application ungrouped, no ready config, backup type not enabled, restore window not open, no such archive, or a system_identifier or snapshot_id that names no base backup."
           },
           "412": {
             "content": {
@@ -2815,7 +2843,9 @@
           "backup"
         ],
         "x-canopy-audit": [
-          "backup_credentials_issued"
+          "backup_credentials_issued",
+          "wal_base_key_minted",
+          "wal_base_key_issued"
         ]
       }
     },

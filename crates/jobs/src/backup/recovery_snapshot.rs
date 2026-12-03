@@ -1150,6 +1150,76 @@ mod tests {
 		.await;
 	}
 
+	/// Every base key is escrowed with its identity, its archive and its run, so
+	/// the archive's objects can still be opened once Canopy's own Secrets are
+	/// gone; an identity the store cannot give up is left null and reported.
+	// spec: BKJ#recovery-escrow
+	#[tokio::test(flavor = "multi_thread")]
+	async fn snapshot_includes_base_keys_with_their_identities() {
+		TestDb::run(|mut conn, _url| async move {
+			let group_id = seed_configured_group(&mut conn).await;
+			let (machine, archive) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+			conn.batch_execute(&format!(
+				"INSERT INTO machines (id, name, group_id) VALUES ('{machine}', 'box', '{group_id}');
+				 INSERT INTO wal_archives
+				   (id, group_id, machine_id, system_identifier, base_type, major_version, state)
+				 VALUES ('{archive}', '{group_id}', '{machine}', '7001', 'tamanu-postgres', 17, 'archiving');"
+			))
+			.await
+			.unwrap();
+
+			let secrets = BackupSecrets::memory();
+			let (held, lost) = (uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2));
+			let mut recipients = Vec::new();
+			for run in [held, lost] {
+				let generated = commons_servers::wal_keys::generate();
+				recipients.push(generated.recipient.clone());
+				let key = BaseKey::new(run, group_id, archive, generated.recipient);
+				key.store(&mut conn).await.unwrap();
+				if run == held {
+					secrets
+						.put_base_key(&key, &generated.identity)
+						.await
+						.unwrap();
+				}
+			}
+
+			let snapshot = build_snapshot(&mut conn, &secrets, Timestamp::now())
+				.await
+				.unwrap();
+			let value: serde_json::Value = serde_json::from_slice(&snapshot.json).unwrap();
+			let keys = value["wal_base_keys"].as_array().unwrap();
+			assert_eq!(keys.len(), 2);
+
+			let find = |run: uuid::Uuid| {
+				keys.iter()
+					.find(|k| k["run_id"] == run.to_string())
+					.expect("the key is escrowed")
+			};
+			let escrowed = find(held);
+			assert_eq!(escrowed["archive_id"], archive.to_string());
+			assert_eq!(escrowed["machine_id"], machine.to_string());
+			assert_eq!(escrowed["system_identifier"], "7001");
+			assert_eq!(escrowed["recipient"], recipients[0]);
+			let identity: SecretString = escrowed["identity"].as_str().unwrap().into();
+			assert!(commons_servers::wal_keys::answers_to(
+				&identity,
+				&recipients[0]
+			));
+
+			assert!(find(lost)["identity"].is_null());
+			assert!(
+				snapshot
+					.gaps
+					.iter()
+					.any(|g| g.contains(&lost.to_string()) && !g.contains(&held.to_string())),
+				"{:?}",
+				snapshot.gaps
+			);
+		})
+		.await;
+	}
+
 	/// A configuration still being onboarded has no Secret yet; that is not
 	/// a gap until it has been that way for longer than onboarding takes.
 	// spec: ESC#recovery-requirements

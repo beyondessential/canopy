@@ -1874,7 +1874,10 @@ mod tests {
 	fn an_empty_archive_has_nothing_to_say() {
 		assert_eq!(
 			analysed(&[], None, &[base(1, 2, hour(2))]),
-			Analysis::default()
+			Analysis {
+				oldest_replay_segment: Some(2),
+				..Default::default()
+			}
 		);
 	}
 
