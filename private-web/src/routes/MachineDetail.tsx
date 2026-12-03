@@ -41,6 +41,7 @@ import TimeAgo from "../components/TimeAgo";
 import TimezoneTooltip from "../components/TimezoneTooltip";
 import { useIsAdmin } from "../hooks/useIsAdmin";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { describeFilesystem, readFilesystems } from "../lib/filesystems";
 import { humanSeconds } from "../lib/humanDuration";
 import {
 	incidentTargetName,
@@ -502,6 +503,7 @@ function Figures({
 	const cores = readNumber(figures, "cpuCores");
 	const memory = readNumber(figures, "totalMemoryBytes");
 	const uptime = readNumber(figures, "uptimeSecs");
+	const filesystems = readFilesystems(figures);
 	const bestool = readString(figures, "bestoolVersion");
 	return (
 		<>
@@ -524,6 +526,18 @@ function Figures({
 			{memory != null && <InfoItem label="Memory" value={gibibytes(memory)} />}
 			{uptime != null && (
 				<InfoItem label="Uptime" value={humanSeconds(uptime)} />
+			)}
+			{filesystems.length > 0 && (
+				<InfoItem label="Filesystems">
+					{filesystems.map((fs) => (
+						<Typography key={fs.mountpoint} variant="body2">
+							<Box component="span" sx={{ fontFamily: "monospace" }}>
+								{fs.mountpoint}
+							</Box>{" "}
+							{describeFilesystem(fs)}
+						</Typography>
+					))}
+				</InfoItem>
 			)}
 			{bestool && <InfoItem label="bestool" value={bestool} mono />}
 		</>
