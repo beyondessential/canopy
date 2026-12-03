@@ -1,19 +1,55 @@
 # A8: default elliptic-curve keys to P-384
 
 Canopy never generates the key behind a Let's Encrypt certificate: applications send a CSR and Canopy already certifies any elliptic curve.
-bestool and seedling are moving their own defaults to P-384 separately; Canopy's part is to mint P-384 where it mints keys and to accept P-384 wherever their keys arrive.
-
-## Sites
-
-- [ ] Provisioned device keys (`device_auth/keygen.rs`): mint P-384 (DPK).
-- [ ] Enrolment proof of possession (`device_auth/pop.rs`): verify P-256/SHA-256 and P-384/SHA-384, refuse anything else (DTR).
-- [ ] Enrolment request doc (`public-server/src/enrollment.rs` signature field): drop "P-256"; then `just gen-openapi && just gen-api` (description only, not a semver break).
-- [ ] Identity signing (`oidc` keyring, `jwt.rs`, `jwk.rs`, `der.rs`, discovery): ES384 with key-service `ECC_NIST_P384` keys; local keys P-384; JWK `crv` P-384; DER-to-JOSE for 48-byte coordinates; refuse and self-alert on a non-P-384 configured key (IDP, IDT, TSI).
-- [ ] Sign-in encryption (`oidc/jwe.rs`, `jwk.rs` thumbprint): ECDH-ES on the recipient key's curve, P-256 or P-384 (TSI#encryption). Concat KDF stays one SHA-256 round for A256GCM.
-- [ ] Dev tool `bin/identity.rs`, test fixtures (`commons-tests`, `relay`, `relay-protocol`, private/public-server tests, `identity-discovery` tests, e2e `device-keys.spec.ts`), fake CA in `acme.rs`: P-384.
+bestool and seedling are moving their own defaults to P-384 separately. Canopy's part is to mint P-384 where it mints keys, sign identity tokens with ES384, and accept P-384 wherever device keys arrive.
 
 ## Notes
 
 - Identity signing switches outright to ES384, with no ES256 overlap: the identity provider has no real relying parties yet. Instances with P-256 key-service keys configured need new P-384 keys (a key service cannot change a key's curve).
-- Existing P-256 device keys stay active; nothing forces rotation.
+- Existing P-256 device keys stay active; nothing forces rotation. Device-key paths (JWE recipient, enrolment) take both curves; signing keys take P-384 only.
 - Relying parties (machine agent, Tamanu) must verify ES384 and decrypt P-384 ECDH-ES; that work sits in their repos.
+- A configured signing key on the wrong curve is a distinct keyring state, not "unread": it is never published or signed with, never falls back to a kid recorded from an earlier read, and the self-alert names it as such.
+
+## oidc crate
+
+- [ ] `jwk.rs`: a `Curve` enum (P-256, P-384) carried by `PublicJwk`. `from_point` picks the curve from the uncompressed point's length (65 or 97 bytes); `from_spki_der` matches the `prime256v1` and `secp384r1` SPKI prefixes. `crv`, `alg` (ES256/ES384) and the RFC 7638 thumbprint's canonical `crv` follow the curve. Expose `curve()` for callers.
+- [ ] `lib.rs`: replace `Error::NotP256` with `UnsupportedKey(String)` (neither curve) and `NotP384(String)` (a signing key on another curve); update messages.
+- [ ] `der.rs`: `ecdsa_der_to_jose` produces the P-384 JOSE form (two 48-byte scalars, `[u8; 96]`); fix the doc comments. Short-form lengths still suffice (a P-384 signature body is under 128 bytes).
+- [ ] `keyring.rs`: local keys use `ECDSA_P384_SHA384_FIXED_SIGNING`; `local_from_pkcs8` refuses a non-P-384 key; key service reads require `KeySpec::EccNistP384` (else `NotP384`) and sign with `SigningAlgorithmSpec::EcdsaSha384` over a SHA-384 digest; `sign` returns `[u8; 96]`.
+- [ ] `keyring.rs`: `Keyring::keys()` returns a per-key status (`Read(SigningKey)`, `Unread`, `WrongCurve`) in place of `Option<SigningKey>`. A wrong-curve key is retried on the same `RETRY` cadence, since a key reference such as an alias can be repointed.
+- [ ] `jwt.rs`: header `alg` ES384; tests verify with `ECDSA_P384_SHA384_FIXED`.
+- [ ] `discovery.rs`: `id_token_signing_alg_values_supported` is `["ES384"]`.
+- [ ] `jwe.rs`: `encrypt` agrees with `ECDH_P256` or `ECDH_P384` by the recipient's curve, and the `epk` header's `crv` matches. The Concat KDF stays one SHA-256 round (A256GCM's 256 bits). `point()` decodes per curve.
+- [ ] `jwe.rs` `decrypt`: open with a P-256 or P-384 PKCS#8 key, picking the curve from the key. Add `p384` (via `cargo add`, same features as `p256`) as an optional dependency under `decrypt` and as a dev-dependency.
+- [ ] Unit tests: JWK round trip and thumbprint for P-384; other curves refused; DER-to-JOSE at 48-byte width (sign byte, short integers, over-long refused); JWE round trip to a P-256 and a P-384 key, a P-521 key refused; local key and `local_from_pkcs8` refuse P-256.
+
+## Identity provider consumers
+
+- [ ] Regenerate `crates/commons-tests/src/fixtures/identity-key.p8` as a P-384 PKCS#8 key ring can read (with the public key embedded).
+- [ ] `identity-discovery/src/lib.rs`: `jwks` publishes `Read` keys only; test expects ES384.
+- [ ] `commons-servers/src/identity_signing.rs`: treat `WrongCurve` as unable to sign with that key.
+- [ ] `jobs/src/identity.rs`: map key statuses; a wrong-curve key goes into a new `KeysConfigured.wrong_curve` list and never takes its kid from `IdentityKey::by_ref`.
+- [ ] `database/src/self_alerts.rs`: `identity_discovery_finding` warns naming each wrong-curve key ("configured but not a P-384 key: …"), carried in the detail as `keys_not_p384`. Unit test beside the existing finding tests.
+- [ ] `private-web/src/routes/SelfAlerts.tsx` `NamedKeys`: a chip per `keys_not_p384` entry ("not P-384"); extend `e2e/self-alerts.spec.ts` to seed and show it.
+- [ ] `public-server/tests/it/identity.rs` and `private-server/tests/it/tamanu_sign_in.rs`: verify ES384 with the P-384 fixture key.
+
+## Device keys
+
+- [ ] `commons-servers/src/device_auth/keygen.rs`: mint with `PKCS_ECDSA_P384_SHA384`; doc comments. Assert the minted SPKI is P-384 in `private-server/tests/it/device_keys.rs`.
+- [ ] `commons-servers/src/device_auth/pop.rs`: read the SPKI's named curve and verify with `ECDSA_P256_SHA256_ASN1` or `ECDSA_P384_SHA384_ASN1`; any other curve or key kind is `EnrollmentFailed`. Module doc updated. Unit tests: P-384/SHA-384 verifies, P-384 signed with SHA-256 refused, P-521 refused.
+- [ ] `public-server/src/enrollment.rs`: the `signature` field's doc no longer names P-256; run `just gen-openapi && just gen-api` and commit the document and client.
+- [ ] `public-server/tests/it/machine_enrollment.rs`: enrol a machine with a P-384 key on both the internet-facing and tailnet paths, keeping the existing P-256 cases.
+- [ ] `private-server/tests/it/tamanu_sign_in.rs`: sign in to a Tamanu whose device last authenticated with a P-384 key, and open the token with it, beside the P-256 case.
+
+## Dev tool, fake authority and fixtures
+
+- [ ] `commons-servers/src/bin/identity.rs`: P-384.
+- [ ] `commons-servers/src/acme.rs` `self_signed`: P-384.
+- [ ] `commons-tests/src/server.rs` (`make_certificate`, `make_signing_certificate`), `relay/src/config.rs` tests, `relay-protocol/tests/handshake.rs`: P-384. The `make_signing_certificate` signer moves to `ECDSA_P384_SHA384_ASN1_SIGNING`, so the enrolment tests that sign with it exercise P-384 by default.
+- [ ] `private-web/e2e/device-keys.spec.ts`: keep the P-256 add-from-key fixture (an outside key on the older curve is still accepted), fix its comment if needed.
+
+## Finish
+
+- [ ] `just check`, `cargo fmt`, `just typecheck`; targeted `just test -p oidc`, `-p commons-servers`, `-p database <identity>`, `-p jobs identity`, `-p public-server enrollment identity`, `-p private-server tamanu_sign_in device_keys`; targeted e2e for self-alerts.
+- [ ] `grep -rn "P256\|P-256\|ES256"` over `crates`, `private-web/src` and `private-web/e2e`: what remains is deliberate (device-key acceptance of P-256 and its tests).
+- [ ] Set the PR title.
