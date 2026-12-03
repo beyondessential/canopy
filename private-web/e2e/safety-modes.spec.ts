@@ -9,6 +9,7 @@
 // missing or silently doing nothing.
 
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 import {
 	resetSeededTables,
 	seedCheckPolicy,
@@ -622,9 +623,8 @@ test.describe("safety modes", () => {
 	for (const level of ["admin", "pm", "all"] as const) {
 		test(`the mode control offers every mode at ${level}`, async ({ page }) => {
 			let answered = false;
-			await page.route("**/api/commons/current_user_level", (route) => {
+			await asLevel(page, level, () => {
 				answered = true;
-				return route.fulfill({ json: level });
 			});
 			await page.goto("/versions");
 			await expect.poll(() => answered).toBe(true);
@@ -652,9 +652,7 @@ test.describe("safety modes", () => {
 
 		// As someone who is not, it is not there at all, and nothing on the page
 		// is presented as waiting on a mode.
-		await page.route("**/api/commons/current_user_level", (route) =>
-			route.fulfill({ json: "all" }),
-		);
+		await asLevel(page, "all");
 		await page.reload();
 		await expect(page.getByText("absent-not-blocked").first()).toBeVisible();
 		await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);

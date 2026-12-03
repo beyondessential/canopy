@@ -167,7 +167,7 @@ async function applicationTypeOf(sql: Sql, applicationId: string): Promise<strin
  * statement with CASCADE. */
 export async function resetSeededTables(sql: Sql): Promise<void> {
 	await sql.query(
-		"TRUNCATE statuses, application_reported_detail, machine_reported_detail, issues, device_keys, applications, machines, server_groups, server_group_domains, devices, versions, tailscale_users, check_policies, scoped_check_policies, source_policies, server_group_backup_config, server_group_backup_schedule, machine_backup_capabilities, backup_requests, backup_runs, backup_run_progress, backup_repo_stats, backup_maintenance_runs, backup_credential_issuances, wal_archiving_switch, wal_archives, backup_archiving_schedules, machine_schedule_chain, restore_replicas, restore_consumer_capabilities, backup_restore_checks, migration_tests, migration_timings, reporting_schema_builds, reporting_schema_requests, migration_test_requests, upgrade_plans, maintenance_windows, ansible_variables, ansible_leases, ansible_catalogue, version_known_issues, recovery_vault_writes, application_names, application_certificate_names, application_certificates, kubernetes_clusters, compromised_keys, relying_parties, identity_keys, vulnerabilities, repository_reads, repository_packages RESTART IDENTITY CASCADE",
+		"TRUNCATE statuses, application_reported_detail, machine_reported_detail, issues, device_keys, applications, machines, server_groups, server_group_domains, principals, versions, tailscale_users, check_policies, scoped_check_policies, source_policies, server_group_backup_config, server_group_backup_schedule, machine_backup_capabilities, backup_requests, backup_runs, backup_run_progress, backup_repo_stats, backup_maintenance_runs, backup_credential_issuances, wal_archiving_switch, wal_archives, backup_archiving_schedules, machine_schedule_chain, restore_replicas, restore_consumer_capabilities, backup_restore_checks, migration_tests, migration_timings, reporting_schema_builds, reporting_schema_requests, migration_test_requests, upgrade_plans, maintenance_windows, ansible_variables, ansible_leases, ansible_catalogue, version_known_issues, recovery_vault_writes, application_names, application_certificate_names, application_certificates, kubernetes_clusters, compromised_keys, relying_parties, identity_keys, vulnerabilities, repository_reads, repository_packages RESTART IDENTITY CASCADE",
 	);
 	// The truncate takes the migration-seeded nil "Canopy" application with
 	// it; self-alerts attach to that row, so put it back.
@@ -477,7 +477,8 @@ export async function seedDevice(
 	const id = randomUUID();
 	const role = opts.role ?? "machine";
 	await sql.query(
-		`INSERT INTO devices (id, role, tailscale_node_name) VALUES ($1, $2, $3)`,
+		`INSERT INTO principals (id, kind, name, role, tailscale_node_name)
+		 VALUES ($1::uuid, CASE WHEN $2::text IN ('machine', 'server') THEN 'machine' ELSE 'service' END, 'seed-' || $1::text, $2::text, $3)`,
 		[id, role, opts.tailscaleNodeName ?? null],
 	);
 	return { id, role };
@@ -3024,7 +3025,7 @@ export async function seedAccessListEntry(
 
 /** Empty both levels' lists. */
 export async function resetAccessLists(sql: Sql): Promise<void> {
-	await sql.query("TRUNCATE access_list_entries");
+	await sql.query("DELETE FROM access_list_entries");
 }
 
 /** Choose `path` as `login`'s homepage. */

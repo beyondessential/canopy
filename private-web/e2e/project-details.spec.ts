@@ -14,6 +14,7 @@ import {
 	seedTailscaleUser,
 } from "./seed";
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Project" });
 const detail = (page: Page, label: string) =>
@@ -21,11 +22,7 @@ const detail = (page: Page, label: string) =>
 const editProject = (page: Page) =>
 	panel(page).getByRole("button", { name: "Edit project" });
 
-function asLevel(page: Page, level: "admin" | "pm" | "all") {
-	return page.route("**/api/commons/current_user_level", (route) =>
-		route.fulfill({ json: level }),
-	);
-}
+
 
 test.describe("project details, in write mode", () => {
 	test.use({ safetyMode: "read-only" });

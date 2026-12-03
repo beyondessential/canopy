@@ -1,4 +1,5 @@
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 import {
 	resetSeededTables,
 	seedCluster,
@@ -167,13 +168,7 @@ test.describe("a cluster's page", () => {
 		sql,
 	}) => {
 		const cluster = await seedCluster(sql, { name: "ops-readonly" });
-		await page.route("**/api/commons/current_user_level", (route) =>
-			route.fulfill({
-				status: 200,
-				contentType: "application/json",
-				body: '"all"',
-			}),
-		);
+		await asLevel(page, "all");
 
 		await page.goto(`/fleet/clusters/${cluster.id}`);
 
