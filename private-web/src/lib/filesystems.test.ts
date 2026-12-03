@@ -67,9 +67,17 @@ describe("describeFilesystem", () => {
 		).toBe("ext4, LUKS");
 	});
 
-	it("shows an encryption it has no word for as sent", () => {
+	it("shows an encryption or unlock it has no word for as sent", () => {
 		expect(
 			describeFilesystem({ mountpoint: "/", fsType: "zfs", encryption: "native" }),
 		).toBe("zfs, native");
+		expect(
+			describeFilesystem({
+				mountpoint: "/",
+				fsType: "ext4",
+				encryption: "toString",
+				unlock: "constructor",
+			}),
+		).toBe("ext4, toString, constructor");
 	});
 });
