@@ -711,6 +711,13 @@
       "IdentityTokenArgs": {
         "description": "What a machine asks for.",
         "properties": {
+          "application_key": {
+            "description": "The key the application's check source reports it under. Sent with\n`application_type`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "application_type": {
             "oneOf": [
               {
@@ -718,7 +725,7 @@
               },
               {
                 "$ref": "#/components/schemas/ApplicationType",
-                "description": "The application on the calling machine the token names. Without it, the\ntoken names the machine itself."
+                "description": "The type of the application on the calling machine the token names.\nSent with `application_key`; without both, the token names the machine\nitself."
               }
             ]
           },
@@ -3124,6 +3131,16 @@
             },
             "description": ""
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            },
+            "description": "Only one of the application's type and key is sent."
+          },
           "403": {
             "content": {
               "application/json": {
@@ -3142,7 +3159,7 @@
                 }
               }
             },
-            "description": "No relying party has this audience, or no live application of this type is on the machine."
+            "description": "No relying party has this audience, or no live application of this type is reported under this key on the machine."
           },
           "409": {
             "content": {
