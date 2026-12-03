@@ -6,7 +6,7 @@
 
 use commons_errors::AppError;
 use database::{
-	access::catalogue::{Noun, Verb},
+	access::catalogue::Noun,
 	audit::{self, Action, Record},
 	diesel_async::AsyncConnection,
 	memory::{

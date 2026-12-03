@@ -117,10 +117,10 @@ Each item swaps the module's `TailscaleUser` / `TailscalePm` / `TailscaleAdmin` 
 
 ### Guards and administration
 
-- [ ] Lockout guard: refuse any change leaving no live principal with Write on principals and Write on roles.
-- [ ] Self-reduction: one before/after comparison of the caller's effective permissions around any access change, returning a confirmation (loss list by section, and for a role or grant change the other principals losing a permission) unless the request carries the confirmation.
-- [ ] Audit actions in the `actions!` catalogue for creating, deleting, suspending and resuming principals; adding, editing and revoking credentials; giving and ending direct holdings; and creating, editing, suspending, resuming and deleting roles and grants.
-- [ ] Private API `fns/principals.rs`, `fns/roles.rs`, `fns/grants.rs` (tailnet and machine) and `fns/query_permissions.rs`, graded so widening is issues and narrowing invalidates; bearer token minted once in the response; provisioned enrolled keys (DPK) moved onto principals; `just gen-openapi`.
+- [x] Lockout guard (`private-server/src/access_guard.rs`, one comparison with the self-reduction; refuses only a change that leaves nobody where somebody could before, so an instance with no administrator can still be set up): refuse any change leaving no live principal with Write on principals and Write on roles.
+- [x] Self-reduction: one before/after comparison of the caller's effective permissions around any access change, returning a confirmation (loss list by section, and for a role or grant change the other principals losing a permission) unless the request carries the confirmation.
+- [x] Audit actions in the `actions!` catalogue for creating, deleting, suspending and resuming principals; adding, editing and revoking credentials; giving and ending direct holdings; and creating, editing, suspending, resuming and deleting roles and grants.
+- [~] Private API `fns/principals.rs` (done: principals, credentials, holdings, roles, grants, query permissions; open: provisioned enrolled keys (DPK) move off `fns/devices.rs` onto principals), `fns/roles.rs`, `fns/grants.rs` (tailnet and machine) and `fns/query_permissions.rs`, graded so widening is issues and narrowing invalidates; bearer token minted once in the response; provisioned enrolled keys (DPK) moved onto principals; `just gen-openapi`.
 - [ ] Public API: `just gen-openapi && just gen-api`, and confirm `cargo-semver-checks` passes against the published client.
 
 ### SPA

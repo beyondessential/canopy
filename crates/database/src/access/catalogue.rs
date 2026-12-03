@@ -223,7 +223,9 @@ impl std::fmt::Display for Noun {
 	utoipa::ToSchema,
 )]
 pub struct Permission {
+	/// The noun the permission is on.
 	pub noun: Noun,
+	/// The verb it allows.
 	pub verb: Verb,
 }
 

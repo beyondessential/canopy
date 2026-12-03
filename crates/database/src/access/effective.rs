@@ -42,7 +42,9 @@ pub enum HeldHow {
 /// One live role a principal holds, and how.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct HeldRole {
+	/// The role.
 	pub role_id: Uuid,
+	/// The role's name.
 	pub role_name: String,
 	#[serde(flatten)]
 	pub how: HeldHow,
@@ -54,6 +56,7 @@ pub struct HeldRole {
 /// live holding.
 #[derive(Clone, Debug, Default, Serialize, utoipa::ToSchema)]
 pub struct EffectivePermissions {
+	/// The live roles held, and how each is held.
 	pub roles: Vec<HeldRole>,
 }
 

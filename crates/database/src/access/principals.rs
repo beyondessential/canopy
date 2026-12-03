@@ -34,25 +34,34 @@ text_enum! {
 	}
 }
 
+/// One identity known to Canopy: the actor the audit log names.
 #[derive(Clone, Debug, Serialize, Queryable, Selectable, utoipa::ToSchema)]
 #[diesel(table_name = crate::schema::principals)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct Principal {
+	/// The principal's identifier.
 	pub id: Uuid,
+	/// When the principal was made.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String)]
 	pub created_at: Timestamp,
+	/// When it last changed.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String)]
 	pub updated_at: Timestamp,
+	/// What the principal is.
 	pub kind: PrincipalKind,
 	/// Unique among principals, ignoring case.
 	pub name: String,
+	/// When it was suspended, if it is.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>)]
 	pub suspended_at: Option<Timestamp>,
+	/// Who suspended it.
 	pub suspended_by: Option<String>,
+	/// Why it was suspended.
 	pub suspended_reason: Option<String>,
+	/// When a request last matched the principal.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>)]
 	pub last_matched_at: Option<Timestamp>,
@@ -222,7 +231,11 @@ impl Principal {
 	/// Make a principal of a kind an administrator creates: a service, a CI
 	/// workflow or a fleet query agent.
 	// spec: ACC#principals
-	pub async fn create(conn: &mut AsyncPgConnection, kind: PrincipalKind, name: &str) -> Result<Self> {
+	pub async fn create(
+		conn: &mut AsyncPgConnection,
+		kind: PrincipalKind,
+		name: &str,
+	) -> Result<Self> {
 		use crate::schema::principals;
 
 		if !matches!(
@@ -235,7 +248,9 @@ impl Principal {
 		}
 		let name = name.trim();
 		if name.is_empty() {
-			return Err(AppError::BadRequest("a principal's name is not blank".into()));
+			return Err(AppError::BadRequest(
+				"a principal's name is not blank".into(),
+			));
 		}
 		if Self::find_by_name(conn, name).await?.is_some() {
 			return Err(AppError::ConflictStated(format!(
@@ -257,7 +272,10 @@ impl Principal {
 		use crate::schema::{credentials, holdings, principals};
 
 		let principal = Self::get(conn, id).await?;
-		if matches!(principal.kind, PrincipalKind::Person | PrincipalKind::Machine) {
+		if matches!(
+			principal.kind,
+			PrincipalKind::Person | PrincipalKind::Machine
+		) {
 			return Err(AppError::BadRequest(format!(
 				"a {} principal is not deleted: it is suspended instead",
 				principal.kind
@@ -285,7 +303,12 @@ impl Principal {
 
 	/// Suspend a principal, recording who did it and why.
 	// spec: ACC#suspension
-	pub async fn suspend(conn: &mut AsyncPgConnection, id: Uuid, by: &str, reason: &str) -> Result<Self> {
+	pub async fn suspend(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		by: &str,
+		reason: &str,
+	) -> Result<Self> {
 		use crate::schema::principals;
 
 		let reason = reason.trim();

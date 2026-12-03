@@ -188,6 +188,8 @@ pub async fn current_principal(
 /// The principal a request was matched to, and what it may do.
 #[derive(Serialize, ToSchema)]
 pub struct CurrentPrincipal {
+	/// The principal the request was matched to.
 	pub principal: database::access::principals::Principal,
+	/// What the principal may do, and the role each permission comes through.
 	pub effective: database::access::effective::EffectivePermissions,
 }

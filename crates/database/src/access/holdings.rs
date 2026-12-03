@@ -6,22 +6,30 @@ use jiff::Timestamp;
 use serde::Serialize;
 use uuid::Uuid;
 
+/// One principal's direct holding of one role.
 #[derive(Clone, Debug, Serialize, diesel::Queryable, diesel::Selectable, utoipa::ToSchema)]
 #[diesel(table_name = crate::schema::holdings)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct Holding {
+	/// The holding's identifier.
 	pub id: Uuid,
+	/// The principal that holds the role.
 	pub principal_id: Uuid,
+	/// The role held.
 	pub role_id: Uuid,
 	/// When the holding ends, if it does.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>)]
 	pub ends_at: Option<Timestamp>,
+	/// Why the role was given.
 	pub reason: Option<String>,
+	/// Who gave it.
 	pub given_by: Option<String>,
+	/// When the role was given.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String)]
 	pub created_at: Timestamp,
+	/// When a request last used it.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>)]
 	pub last_used_at: Option<Timestamp>,
@@ -77,7 +85,10 @@ impl Holding {
 
 	/// End a direct holding, returning it.
 	// spec: ACCROL#holdings
-	pub async fn end(conn: &mut diesel_async::AsyncPgConnection, id: Uuid) -> commons_errors::Result<Self> {
+	pub async fn end(
+		conn: &mut diesel_async::AsyncPgConnection,
+		id: Uuid,
+	) -> commons_errors::Result<Self> {
 		use crate::schema::holdings;
 		use diesel::prelude::*;
 		use diesel_async::RunQueryDsl;

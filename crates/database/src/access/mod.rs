@@ -8,6 +8,7 @@ pub mod catalogue;
 pub mod credentials;
 pub mod effective;
 pub mod grants;
+pub mod guards;
 pub mod holdings;
 pub mod principals;
 pub mod roles;

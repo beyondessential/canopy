@@ -372,13 +372,26 @@ impl Grant {
 		let refuse = |why: &str| Err(AppError::BadRequest(why.to_owned()));
 		match (origin, condition) {
 			(_, GrantCondition::Default) => refuse("only the default case has no condition"),
-			(GrantOrigin::Tailnet, GrantCondition::Tailnet { key, operator, value }) => {
+			(
+				GrantOrigin::Tailnet,
+				GrantCondition::Tailnet {
+					key,
+					operator,
+					value,
+				},
+			) => {
 				if key.trim().is_empty() {
-					return refuse("a tailnet condition names a key of the Canopy capability value");
+					return refuse(
+						"a tailnet condition names a key of the Canopy capability value",
+					);
 				}
 				match value {
 					Value::String(_) | Value::Number(_) | Value::Bool(_) => {}
-					_ => return refuse("a tailnet condition's value is a string, a number or a boolean"),
+					_ => {
+						return refuse(
+							"a tailnet condition's value is a string, a number or a boolean",
+						);
+					}
 				}
 				let _ = operator;
 				Ok(())
@@ -503,7 +516,12 @@ impl Grant {
 
 	/// Suspend a grant, ending every holding through it.
 	// spec: ACCGRT#grants-in-common
-	pub async fn suspend(conn: &mut AsyncPgConnection, id: Uuid, by: &str, reason: &str) -> Result<Self> {
+	pub async fn suspend(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		by: &str,
+		reason: &str,
+	) -> Result<Self> {
 		use crate::schema::grants;
 
 		let reason = reason.trim();

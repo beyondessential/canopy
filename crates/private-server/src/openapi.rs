@@ -16,7 +16,7 @@ use utoipa::{
 	),
 	modifiers(&SecuritySchemes, &RequestCompression, &DangerReasons),
 	tags(
-		(name = "access", description = "Who holds the access levels above all: the levels' lists, and what the tailnet policy grants each."),
+		(name = "access", description = "Principals, their credentials and holdings, roles, tailnet and machine grants, and who may do what."),
 		(name = "audit", description = "The audit log of administrative actions."),
 		(name = "backups", description = "Group backup-repo onboarding, scheduling, and stats."),
 		(name = "bestool", description = "Bestool SQL snippet library."),

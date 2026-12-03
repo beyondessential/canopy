@@ -13,6 +13,7 @@ pub mod commons;
 pub mod devices;
 pub mod dns_names;
 pub mod domains;
+pub mod grants;
 pub mod healthchecks;
 pub mod homepage;
 pub mod identity;
@@ -24,8 +25,11 @@ pub mod maintenance;
 pub mod mcp_tokens;
 pub mod memory;
 pub mod migration_tests;
+pub mod principals;
+pub mod query_permissions;
 pub mod reporting_schemas;
 pub mod restore_replicas;
+pub mod roles;
 pub mod safety;
 pub mod self_alerts;
 pub mod server_groups;
@@ -193,6 +197,10 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 			.nest("/kubernetes_clusters", kubernetes_clusters::routes())
 			.nest("/mcp_tokens", mcp_tokens::routes())
 			.nest("/memory", memory::routes())
+			.nest("/grants", grants::routes())
+			.nest("/principals", principals::routes())
+			.nest("/query_permissions", query_permissions::routes())
+			.nest("/roles", roles::routes())
 			.nest("/migration_tests", migration_tests::routes())
 			.nest("/reporting_schemas", reporting_schemas::routes())
 			.nest("/restore_replicas", restore_replicas::routes())

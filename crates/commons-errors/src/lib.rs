@@ -314,6 +314,24 @@ impl AppError {
 	pub fn custom(err: impl ToString) -> Self {
 		Self::Custom(err.to_string())
 	}
+
+	/// A problem of its own type, for an outcome a client reads the detail of as
+	/// data, such as a change that asks to be confirmed. `slug` is the problem's
+	/// type as a path, such as `/errors/access-reduction-unconfirmed`.
+	pub fn problem(
+		status: StatusCode,
+		slug: &'static str,
+		title: impl Into<String>,
+		detail: impl Into<String>,
+	) -> Self {
+		Self::Problem(Box::new(
+			ProblemDetails::new()
+				.with_status(status)
+				.with_type(Uri::from_static(slug))
+				.with_title(title)
+				.with_detail(detail),
+		))
+	}
 }
 
 impl From<std::io::Error> for AppError {
@@ -421,8 +439,10 @@ impl AppError {
 			// Everything below is a server-side fault or a non-HTTP context,
 			// and answers 500. Listed rather than wildcarded so a new variant
 			// has to be placed deliberately.
+			// A problem built whole carries its own status.
+			Self::Problem(problem) => problem.status.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+
 			Self::Custom(_)
-			| Self::Problem(_)
 			| Self::Environment(_)
 			| Self::DatabasePool(_)
 			| Self::DatabaseQuery(_)

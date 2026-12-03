@@ -214,22 +214,30 @@ struct CredentialRow {
 	expires_at: Option<Timestamp>,
 }
 
+/// One way of authenticating, held by one principal.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct Credential {
+	/// The credential's identifier.
 	pub id: Uuid,
+	/// The principal that holds the credential.
 	pub principal_id: Uuid,
 	/// What the credential is called, such as an enrolled key's name.
 	pub name: Option<String>,
+	/// When the credential was added.
 	#[schema(value_type = String)]
 	pub created_at: Timestamp,
+	/// Who added it.
 	pub created_by: Option<String>,
 	/// When the credential was revoked, which refuses every request presented
 	/// with it from then on.
 	#[schema(value_type = Option<String>)]
 	pub revoked_at: Option<Timestamp>,
+	/// Who revoked it.
 	pub revoked_by: Option<String>,
+	/// When it last matched a request.
 	#[schema(value_type = Option<String>)]
 	pub last_matched_at: Option<Timestamp>,
+	/// The kind of principal.
 	#[serde(flatten)]
 	pub kind: CredentialKind,
 }
@@ -496,19 +504,27 @@ impl Credential {
 	pub async fn revoke(conn: &mut AsyncPgConnection, id: Uuid, by: &str) -> Result<Self> {
 		use crate::schema::credentials;
 
-		diesel::update(credentials::table.find(id).filter(credentials::revoked_at.is_null()))
-			.set((
-				credentials::revoked_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
-				credentials::revoked_by.eq(by),
-			))
-			.execute(conn)
-			.await
-			.map_err(AppError::from)?;
+		diesel::update(
+			credentials::table
+				.find(id)
+				.filter(credentials::revoked_at.is_null()),
+		)
+		.set((
+			credentials::revoked_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
+			credentials::revoked_by.eq(by),
+		))
+		.execute(conn)
+		.await
+		.map_err(AppError::from)?;
 		Self::get(conn, id).await
 	}
 
 	/// Rename a credential.
-	pub async fn rename(conn: &mut AsyncPgConnection, id: Uuid, name: Option<&str>) -> Result<Self> {
+	pub async fn rename(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		name: Option<&str>,
+	) -> Result<Self> {
 		use crate::schema::credentials;
 
 		diesel::update(credentials::table.find(id))

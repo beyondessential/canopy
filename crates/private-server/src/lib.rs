@@ -1,3 +1,4 @@
+pub mod access_guard;
 pub mod backup_probe;
 pub mod fns;
 pub mod mcp;

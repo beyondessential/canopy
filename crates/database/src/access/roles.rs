@@ -13,23 +13,30 @@ use uuid::Uuid;
 
 use super::catalogue::{Noun, Permission, Verb};
 
+/// A named set of permissions, held by principals.
 #[derive(Clone, Debug, Serialize, Queryable, Selectable, utoipa::ToSchema)]
 #[diesel(table_name = crate::schema::roles)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct Role {
+	/// The role's identifier.
 	pub id: Uuid,
 	/// Unique among roles, ignoring case.
 	pub name: String,
+	/// When the role was made.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String)]
 	pub created_at: Timestamp,
+	/// When the role last changed.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
 	#[schema(value_type = String)]
 	pub updated_at: Timestamp,
+	/// When it was suspended, if it is.
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	#[schema(value_type = Option<String>)]
 	pub suspended_at: Option<Timestamp>,
+	/// Who suspended it.
 	pub suspended_by: Option<String>,
+	/// Why it was suspended.
 	pub suspended_reason: Option<String>,
 }
 
@@ -115,11 +122,17 @@ impl Role {
 		Ok(name)
 	}
 
-	async fn check_name_free(conn: &mut AsyncPgConnection, name: &str, except: Option<Uuid>) -> Result<()> {
+	async fn check_name_free(
+		conn: &mut AsyncPgConnection,
+		name: &str,
+		except: Option<Uuid>,
+	) -> Result<()> {
 		if let Some(held) = Self::find_by_name(conn, name).await?
 			&& Some(held.id) != except
 		{
-			return Err(AppError::ConflictStated(format!("a role is already named {name}")));
+			return Err(AppError::ConflictStated(format!(
+				"a role is already named {name}"
+			)));
 		}
 		Ok(())
 	}
@@ -202,7 +215,12 @@ impl Role {
 
 	/// Suspend a role, withholding its permissions from every member.
 	// spec: ACCROL#roles
-	pub async fn suspend(conn: &mut AsyncPgConnection, id: Uuid, by: &str, reason: &str) -> Result<Self> {
+	pub async fn suspend(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		by: &str,
+		reason: &str,
+	) -> Result<Self> {
 		use crate::schema::roles;
 
 		let reason = reason.trim();

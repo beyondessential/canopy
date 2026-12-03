@@ -115,6 +115,13 @@ malformed, signed by a key GitHub does not publish, expired, or issued for
 another audience, or no credential names the repository, workflow file and
 environment it claims.
 
+## Access reduction unconfirmed
+
+Issued when a change to access would take a permission from the principal making
+it, and the request did not confirm it. The detail is a JSON object naming each
+permission the caller would lose and the other principals that would lose one;
+repeat the request with the confirmation to apply it.
+
 ## Ingest denied
 
 Issued when a status push comes from a reporting source whose ingest mode
