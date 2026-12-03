@@ -94,4 +94,171 @@ impl Role {
 		}
 		Ok(by_role)
 	}
+
+	/// Every role, by name.
+	pub async fn list(conn: &mut AsyncPgConnection) -> Result<Vec<Self>> {
+		use crate::schema::roles;
+
+		roles::table
+			.order(super::lower(roles::name).asc())
+			.select(Self::as_select())
+			.load(conn)
+			.await
+			.map_err(AppError::from)
+	}
+
+	fn named(name: &str) -> Result<&str> {
+		let name = name.trim();
+		if name.is_empty() {
+			return Err(AppError::BadRequest("a role's name is not blank".into()));
+		}
+		Ok(name)
+	}
+
+	async fn check_name_free(conn: &mut AsyncPgConnection, name: &str, except: Option<Uuid>) -> Result<()> {
+		if let Some(held) = Self::find_by_name(conn, name).await?
+			&& Some(held.id) != except
+		{
+			return Err(AppError::ConflictStated(format!("a role is already named {name}")));
+		}
+		Ok(())
+	}
+
+	async fn set_permissions(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		permissions: &BTreeSet<Permission>,
+	) -> Result<()> {
+		use crate::schema::role_permissions;
+
+		diesel::delete(role_permissions::table.filter(role_permissions::role_id.eq(id)))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		let rows: Vec<_> = permissions
+			.iter()
+			.map(|permission| {
+				(
+					role_permissions::role_id.eq(id),
+					role_permissions::noun.eq(permission.noun.as_str()),
+					role_permissions::verb.eq(permission.verb.as_str()),
+				)
+			})
+			.collect();
+		diesel::insert_into(role_permissions::table)
+			.values(&rows)
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok(())
+	}
+
+	/// Make a role holding `permissions`.
+	// spec: ACCROL#roles
+	pub async fn create(
+		conn: &mut AsyncPgConnection,
+		name: &str,
+		permissions: &BTreeSet<Permission>,
+	) -> Result<Self> {
+		use crate::schema::roles;
+
+		let name = Self::named(name)?;
+		Self::check_name_free(conn, name, None).await?;
+		let role: Self = diesel::insert_into(roles::table)
+			.values(roles::name.eq(name))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)?;
+		Self::set_permissions(conn, role.id, permissions).await?;
+		Ok(role)
+	}
+
+	/// Edit a role's name and permissions, returning the permissions it held.
+	// spec: ACCROL#roles
+	pub async fn edit(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		name: &str,
+		permissions: &BTreeSet<Permission>,
+	) -> Result<(Self, BTreeSet<Permission>)> {
+		use crate::schema::roles;
+
+		let name = Self::named(name)?;
+		Self::check_name_free(conn, name, Some(id)).await?;
+		let before = Self::permissions_of(conn, &[id])
+			.await?
+			.remove(&id)
+			.unwrap_or_default();
+		let role: Self = diesel::update(roles::table.find(id))
+			.set(roles::name.eq(name))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)?;
+		Self::set_permissions(conn, id, permissions).await?;
+		Ok((role, before))
+	}
+
+	/// Suspend a role, withholding its permissions from every member.
+	// spec: ACCROL#roles
+	pub async fn suspend(conn: &mut AsyncPgConnection, id: Uuid, by: &str, reason: &str) -> Result<Self> {
+		use crate::schema::roles;
+
+		let reason = reason.trim();
+		if reason.is_empty() {
+			return Err(AppError::BadRequest("a suspension gives its reason".into()));
+		}
+		diesel::update(roles::table.find(id))
+			.set((
+				roles::suspended_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
+				roles::suspended_by.eq(by),
+				roles::suspended_reason.eq(reason),
+			))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)
+	}
+
+	pub async fn resume(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Self> {
+		use crate::schema::roles;
+
+		diesel::update(roles::table.find(id))
+			.set((
+				roles::suspended_at.eq(None::<jiff_diesel::Timestamp>),
+				roles::suspended_by.eq(None::<String>),
+				roles::suspended_reason.eq(None::<String>),
+			))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)
+	}
+
+	/// Delete a role, ending every holding of it and removing it from every
+	/// grant that gives it. Returns how many of each.
+	// spec: ACCROL#roles
+	pub async fn delete(conn: &mut AsyncPgConnection, id: Uuid) -> Result<(Self, usize, usize)> {
+		use crate::schema::{grant_roles, holdings, roles};
+
+		let role = Self::get(conn, id).await?;
+		let held: i64 = holdings::table
+			.filter(holdings::role_id.eq(id))
+			.count()
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)?;
+		let given: i64 = grant_roles::table
+			.filter(grant_roles::role_id.eq(id))
+			.count()
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)?;
+		diesel::delete(roles::table.find(id))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok((role, held as usize, given as usize))
+	}
 }

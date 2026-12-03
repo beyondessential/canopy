@@ -218,4 +218,106 @@ impl Principal {
 		.await
 		.map_err(AppError::from)
 	}
+
+	/// Make a principal of a kind an administrator creates: a service, a CI
+	/// workflow or a fleet query agent.
+	// spec: ACC#principals
+	pub async fn create(conn: &mut AsyncPgConnection, kind: PrincipalKind, name: &str) -> Result<Self> {
+		use crate::schema::principals;
+
+		if !matches!(
+			kind,
+			PrincipalKind::Service | PrincipalKind::CiWorkflow | PrincipalKind::FleetQueryAgent
+		) {
+			return Err(AppError::BadRequest(format!(
+				"an administrator does not create a principal of the {kind} kind"
+			)));
+		}
+		let name = name.trim();
+		if name.is_empty() {
+			return Err(AppError::BadRequest("a principal's name is not blank".into()));
+		}
+		if Self::find_by_name(conn, name).await?.is_some() {
+			return Err(AppError::ConflictStated(format!(
+				"a principal is already named {name}"
+			)));
+		}
+		diesel::insert_into(principals::table)
+			.values((principals::kind.eq(kind), principals::name.eq(name)))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)
+	}
+
+	/// Delete a principal an administrator created, revoking every credential it
+	/// holds and ending every holding it has. Returns how many of each.
+	// spec: ACC#principals
+	pub async fn delete(conn: &mut AsyncPgConnection, id: Uuid) -> Result<(Self, usize, usize)> {
+		use crate::schema::{credentials, holdings, principals};
+
+		let principal = Self::get(conn, id).await?;
+		if matches!(principal.kind, PrincipalKind::Person | PrincipalKind::Machine) {
+			return Err(AppError::BadRequest(format!(
+				"a {} principal is not deleted: it is suspended instead",
+				principal.kind
+			)));
+		}
+		let revoked: i64 = credentials::table
+			.filter(credentials::principal_id.eq(id))
+			.filter(credentials::revoked_at.is_null())
+			.count()
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)?;
+		let ended: i64 = holdings::table
+			.filter(holdings::principal_id.eq(id))
+			.count()
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)?;
+		diesel::delete(principals::table.find(id))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok((principal, revoked as usize, ended as usize))
+	}
+
+	/// Suspend a principal, recording who did it and why.
+	// spec: ACC#suspension
+	pub async fn suspend(conn: &mut AsyncPgConnection, id: Uuid, by: &str, reason: &str) -> Result<Self> {
+		use crate::schema::principals;
+
+		let reason = reason.trim();
+		if reason.is_empty() {
+			return Err(AppError::BadRequest("a suspension gives its reason".into()));
+		}
+		diesel::update(principals::table.find(id))
+			.set((
+				principals::suspended_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
+				principals::suspended_by.eq(by),
+				principals::suspended_reason.eq(reason),
+			))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)
+	}
+
+	/// Resume a suspended principal.
+	// spec: ACC#suspension
+	pub async fn resume(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Self> {
+		use crate::schema::principals;
+
+		diesel::update(principals::table.find(id))
+			.set((
+				principals::suspended_at.eq(None::<jiff_diesel::Timestamp>),
+				principals::suspended_by.eq(None::<String>),
+				principals::suspended_reason.eq(None::<String>),
+			))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)
+	}
 }

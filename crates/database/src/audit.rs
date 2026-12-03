@@ -97,6 +97,12 @@ pub enum RecordKind {
 	Note,
 	/// An incident memory entry, by its title.
 	MemoryEntry,
+	/// A principal, by its name.
+	Principal,
+	/// A role, by its name.
+	Role,
+	/// A tailnet grant or a machine grant, by its name.
+	Grant,
 }
 
 /// A record an action acted on: its identifier, and its name as it was when the
@@ -1015,14 +1021,150 @@ actions! {
 	// spec: ACC#principals-list
 	AccessListEntryAdded = "access_list_entry_added", "Add to access list", retention = Year {
 		records { }
-		detail { level: crate::access_lists::ListLevel, login: String }
+		detail { level: String, login: String }
 	}
 
 	/// A login was taken off a level's list.
 	// spec: ACC#principals-list
 	AccessListEntryRemoved = "access_list_entry_removed", "Remove from access list", retention = Year {
 		records { }
-		detail { level: crate::access_lists::ListLevel, login: String }
+		detail { level: String, login: String }
+	}
+
+	/// A principal was created.
+	// spec: ACC#principals
+	PrincipalCreated = "principal_created", "Create principal", retention = Year {
+		records { principal: Record }
+		detail { kind: String }
+	}
+
+	/// A principal was deleted, which revoked its credentials and ended its
+	/// holdings.
+	// spec: ACC#principals
+	PrincipalDeleted = "principal_deleted", "Delete principal", retention = Year {
+		records { principal: Record }
+		detail { kind: String, credentials_revoked: usize, holdings_ended: usize }
+	}
+
+	/// A principal was suspended.
+	// spec: ACC#suspension
+	PrincipalSuspended = "principal_suspended", "Suspend principal", retention = Year {
+		records { principal: Record }
+		detail { reason: String }
+	}
+
+	/// A suspended principal was resumed.
+	// spec: ACC#suspension
+	PrincipalResumed = "principal_resumed", "Resume principal", retention = Year {
+		records { principal: Record }
+		detail { }
+	}
+
+	/// A credential was added to a principal. The credential's secret is never
+	/// part of the entry.
+	// spec: ACC#credentials
+	CredentialAdded = "credential_added", "Add credential", retention = Year {
+		records { principal: Record, credential: Record }
+		detail { kind: String }
+	}
+
+	/// A credential was edited.
+	// spec: ACC#credentials
+	CredentialEdited = "credential_edited", "Edit credential", retention = Year {
+		records { principal: Record, credential: Record }
+		detail { kind: String }
+	}
+
+	/// A credential was revoked.
+	// spec: ACC#credentials
+	CredentialRevoked = "credential_revoked", "Revoke credential", retention = Year {
+		records { principal: Record, credential: Record }
+		detail { kind: String }
+	}
+
+	/// A principal was given a role directly.
+	// spec: ACCROL#holdings
+	RoleHoldingGiven = "role_holding_given", "Give role", retention = Year {
+		records { principal: Record, role: Record }
+		detail { ends_at: Option<String>, reason: Option<String> }
+	}
+
+	/// A principal's direct holding of a role was ended.
+	// spec: ACCROL#holdings
+	RoleHoldingEnded = "role_holding_ended", "End role holding", retention = Year {
+		records { principal: Record, role: Record }
+		detail { }
+	}
+
+	/// A role was created.
+	// spec: ACCROL#roles
+	RoleCreated = "role_created", "Create role", retention = Year {
+		records { role: Record }
+		detail { permissions: Vec<String> }
+	}
+
+	/// A role's name or permissions were edited.
+	// spec: ACCROL#roles
+	RoleEdited = "role_edited", "Edit role", retention = Year {
+		records { role: Record }
+		detail { before: Vec<String>, after: Vec<String> }
+	}
+
+	/// A role was suspended.
+	// spec: ACCROL#roles
+	RoleSuspended = "role_suspended", "Suspend role", retention = Year {
+		records { role: Record }
+		detail { reason: String }
+	}
+
+	/// A suspended role was resumed.
+	// spec: ACCROL#roles
+	RoleResumed = "role_resumed", "Resume role", retention = Year {
+		records { role: Record }
+		detail { }
+	}
+
+	/// A role was deleted, which ended every holding of it and removed it from
+	/// every grant that gave it.
+	// spec: ACCROL#roles
+	RoleDeleted = "role_deleted", "Delete role", retention = Year {
+		records { role: Record }
+		detail { holdings_ended: usize, grants_changed: usize }
+	}
+
+	/// A tailnet grant or a machine grant was created.
+	// spec: ACCGRT#grants-in-common
+	GrantCreated = "grant_created", "Create grant", retention = Year {
+		records { grant: Record }
+		detail { origin: String, condition: String, roles: Vec<String> }
+	}
+
+	/// A grant's name, condition or roles were edited.
+	// spec: ACCGRT#grants-in-common
+	GrantEdited = "grant_edited", "Edit grant", retention = Year {
+		records { grant: Record }
+		detail { origin: String, condition: String, roles: Vec<String> }
+	}
+
+	/// A grant was suspended.
+	// spec: ACCGRT#grants-in-common
+	GrantSuspended = "grant_suspended", "Suspend grant", retention = Year {
+		records { grant: Record }
+		detail { reason: String }
+	}
+
+	/// A suspended grant was resumed.
+	// spec: ACCGRT#grants-in-common
+	GrantResumed = "grant_resumed", "Resume grant", retention = Year {
+		records { grant: Record }
+		detail { }
+	}
+
+	/// A grant was deleted.
+	// spec: ACCGRT#grants-in-common
+	GrantDeleted = "grant_deleted", "Delete grant", retention = Year {
+		records { grant: Record }
+		detail { origin: String, roles: Vec<String> }
 	}
 
 	/// A group's project details were changed. The detail holds each detail

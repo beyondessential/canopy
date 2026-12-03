@@ -345,4 +345,212 @@ impl Grant {
 			.await
 			.map_err(AppError::from)
 	}
+
+	pub async fn get(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Self> {
+		use crate::schema::grants;
+
+		Self::from_row(
+			grants::table
+				.find(id)
+				.select(GrantRow::as_select())
+				.first(conn)
+				.await
+				.map_err(AppError::from)?,
+		)
+	}
+
+	/// The roles a grant gives.
+	pub async fn role_ids(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Vec<Uuid>> {
+		Ok(Self::roles_of(conn, &[id])
+			.await?
+			.into_iter()
+			.map(|(_, role)| role)
+			.collect())
+	}
+
+	fn check_condition(origin: GrantOrigin, condition: &GrantCondition) -> Result<()> {
+		let refuse = |why: &str| Err(AppError::BadRequest(why.to_owned()));
+		match (origin, condition) {
+			(_, GrantCondition::Default) => refuse("only the default case has no condition"),
+			(GrantOrigin::Tailnet, GrantCondition::Tailnet { key, operator, value }) => {
+				if key.trim().is_empty() {
+					return refuse("a tailnet condition names a key of the Canopy capability value");
+				}
+				match value {
+					Value::String(_) | Value::Number(_) | Value::Bool(_) => {}
+					_ => return refuse("a tailnet condition's value is a string, a number or a boolean"),
+				}
+				let _ = operator;
+				Ok(())
+			}
+			(GrantOrigin::Machine, GrantCondition::Machine(_)) => Ok(()),
+			_ => refuse("the condition does not belong to this kind of grant"),
+		}
+	}
+
+	async fn check_name_free(
+		conn: &mut AsyncPgConnection,
+		origin: GrantOrigin,
+		name: &str,
+		except: Option<Uuid>,
+	) -> Result<()> {
+		let name = name.trim();
+		if name.is_empty() {
+			return Err(AppError::BadRequest("a grant's name is not blank".into()));
+		}
+		let held = Self::list(conn, origin).await?;
+		if held.iter().any(|grant| {
+			Some(grant.id) != except
+				&& grant
+					.name
+					.as_deref()
+					.is_some_and(|held| held.to_lowercase() == name.to_lowercase())
+		}) {
+			return Err(AppError::ConflictStated(format!(
+				"a {origin} grant is already named {name}"
+			)));
+		}
+		Ok(())
+	}
+
+	async fn set_roles(conn: &mut AsyncPgConnection, id: Uuid, roles: &[Uuid]) -> Result<()> {
+		use crate::schema::grant_roles;
+
+		diesel::delete(grant_roles::table.filter(grant_roles::grant_id.eq(id)))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		let rows: Vec<_> = roles
+			.iter()
+			.map(|role| (grant_roles::grant_id.eq(id), grant_roles::role_id.eq(*role)))
+			.collect();
+		diesel::insert_into(grant_roles::table)
+			.values(&rows)
+			.on_conflict_do_nothing()
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok(())
+	}
+
+	/// Make a grant of `origin` giving `roles` to whoever meets `condition`.
+	// spec: ACCGRT#grants-in-common
+	pub async fn create(
+		conn: &mut AsyncPgConnection,
+		origin: GrantOrigin,
+		name: &str,
+		condition: &GrantCondition,
+		roles: &[Uuid],
+	) -> Result<Self> {
+		use crate::schema::grants;
+
+		Self::check_condition(origin, condition)?;
+		Self::check_name_free(conn, origin, name, None).await?;
+		let id: Uuid = diesel::insert_into(grants::table)
+			.values((
+				grants::origin.eq(origin),
+				grants::name.eq(name.trim()),
+				condition.to_columns(),
+			))
+			.returning(grants::id)
+			.get_result(conn)
+			.await
+			.map_err(AppError::from)?;
+		Self::set_roles(conn, id, roles).await?;
+		Self::get(conn, id).await
+	}
+
+	/// Edit a grant. A default case takes only its roles: it has no name or
+	/// condition to change.
+	// spec: ACCGRT#grants-in-common
+	pub async fn edit(
+		conn: &mut AsyncPgConnection,
+		id: Uuid,
+		name: Option<&str>,
+		condition: Option<&GrantCondition>,
+		roles: &[Uuid],
+	) -> Result<Self> {
+		use crate::schema::grants;
+
+		let grant = Self::get(conn, id).await?;
+		if grant.is_default() {
+			if name.is_some() || condition.is_some() {
+				return Err(AppError::BadRequest(
+					"a default case has no name or condition to change".into(),
+				));
+			}
+		} else {
+			if let Some(condition) = condition {
+				Self::check_condition(grant.origin, condition)?;
+				diesel::update(grants::table.find(id))
+					.set(condition.to_columns())
+					.execute(conn)
+					.await
+					.map_err(AppError::from)?;
+			}
+			if let Some(name) = name {
+				Self::check_name_free(conn, grant.origin, name, Some(id)).await?;
+				diesel::update(grants::table.find(id))
+					.set(grants::name.eq(name.trim()))
+					.execute(conn)
+					.await
+					.map_err(AppError::from)?;
+			}
+		}
+		Self::set_roles(conn, id, roles).await?;
+		Self::get(conn, id).await
+	}
+
+	/// Suspend a grant, ending every holding through it.
+	// spec: ACCGRT#grants-in-common
+	pub async fn suspend(conn: &mut AsyncPgConnection, id: Uuid, by: &str, reason: &str) -> Result<Self> {
+		use crate::schema::grants;
+
+		let reason = reason.trim();
+		if reason.is_empty() {
+			return Err(AppError::BadRequest("a suspension gives its reason".into()));
+		}
+		diesel::update(grants::table.find(id))
+			.set((
+				grants::suspended_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
+				grants::suspended_by.eq(by),
+				grants::suspended_reason.eq(reason),
+			))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Self::get(conn, id).await
+	}
+
+	pub async fn resume(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Self> {
+		use crate::schema::grants;
+
+		diesel::update(grants::table.find(id))
+			.set((
+				grants::suspended_at.eq(None::<jiff_diesel::Timestamp>),
+				grants::suspended_by.eq(None::<String>),
+				grants::suspended_reason.eq(None::<String>),
+			))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Self::get(conn, id).await
+	}
+
+	/// Delete a grant, which a default case cannot be.
+	// spec: ACCGRT#grants-in-common
+	pub async fn delete(conn: &mut AsyncPgConnection, id: Uuid) -> Result<(Self, Vec<Uuid>)> {
+		use crate::schema::grants;
+
+		let grant = Self::get(conn, id).await?;
+		if grant.is_default() {
+			return Err(AppError::BadRequest("a default case is not deleted".into()));
+		}
+		let roles = Self::role_ids(conn, id).await?;
+		diesel::delete(grants::table.find(id))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok((grant, roles))
+	}
 }

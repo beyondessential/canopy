@@ -357,4 +357,165 @@ impl Credential {
 			.map_err(AppError::from)?;
 		Ok(())
 	}
+
+	/// Add a credential to a principal, holding it to the kinds the principal's
+	/// kind may hold.
+	// spec: ACC#credentials
+	pub async fn add(
+		conn: &mut AsyncPgConnection,
+		principal: &super::principals::Principal,
+		name: Option<&str>,
+		by: &str,
+		kind: CredentialKind,
+	) -> Result<Self> {
+		use super::principals::{Principal, PrincipalKind};
+		use crate::schema::credentials;
+
+		match (&kind, principal.kind) {
+			(CredentialKind::TailnetLogin { .. }, PrincipalKind::Person) => {}
+			(CredentialKind::TailnetLogin { .. }, _) => {
+				return Err(AppError::BadRequest(
+					"only a person principal holds a tailnet login credential".into(),
+				));
+			}
+			(_, PrincipalKind::Person) => {
+				return Err(AppError::BadRequest(
+					"a person principal holds no credential but its tailnet login".into(),
+				));
+			}
+			(CredentialKind::BearerToken { .. }, PrincipalKind::FleetQueryAgent) => {}
+			(CredentialKind::BearerToken { .. }, _) => {
+				return Err(AppError::BadRequest(
+					"only a fleet query agent holds a bearer token credential".into(),
+				));
+			}
+			(CredentialKind::TailnetTag { .. } | CredentialKind::GithubActions { .. }, _)
+				if Principal::is_bound(conn, principal.id).await? =>
+			{
+				return Err(AppError::BadRequest(format!(
+					"a principal bound to a machine holds no {} credential",
+					kind.name()
+				)));
+			}
+			_ => {}
+		}
+		let blank = |text: &str| text.trim().is_empty();
+		let empty = match &kind {
+			CredentialKind::TailnetTag { tag } => blank(tag),
+			CredentialKind::TailnetNode { node_id, .. } => blank(node_id),
+			CredentialKind::GithubActions {
+				repository,
+				workflow_file,
+				..
+			} => blank(repository) || blank(workflow_file),
+			CredentialKind::TailnetLogin { login } => blank(login),
+			CredentialKind::EnrolledKey { key_data } => key_data.is_empty(),
+			CredentialKind::BearerToken { .. } => false,
+		};
+		if empty {
+			return Err(AppError::BadRequest(format!(
+				"a {} credential names what it identifies",
+				kind.name()
+			)));
+		}
+
+		let columns = kind.to_columns();
+		let id: Uuid = diesel::insert_into(credentials::table)
+			.values((
+				credentials::principal_id.eq(principal.id),
+				credentials::kind.eq(kind.name()),
+				credentials::name.eq(name),
+				credentials::created_by.eq(by),
+				columns,
+			))
+			.returning(credentials::id)
+			.get_result(conn)
+			.await
+			.map_err(|err| match err {
+				diesel::result::Error::DatabaseError(
+					diesel::result::DatabaseErrorKind::UniqueViolation,
+					_,
+				) => AppError::ConflictStated(
+					"another principal holds an identical live credential".into(),
+				),
+				other => AppError::from(other),
+			})?;
+		Self::get(conn, id).await
+	}
+
+	/// Mint a bearer token for a fleet query agent: the credential, and the
+	/// secret, which is returned this once and stored only as its digest.
+	// spec: ACC#bearer-token
+	pub async fn mint_token(
+		conn: &mut AsyncPgConnection,
+		principal: &super::principals::Principal,
+		name: Option<&str>,
+		by: &str,
+	) -> Result<(Self, String)> {
+		use base64::Engine as _;
+
+		let mut raw = [0u8; 32];
+		getrandom::fill(&mut raw).map_err(|e| AppError::custom(format!("CSPRNG failure: {e}")))?;
+		let secret = format!(
+			"{TOKEN_PREFIX}{}",
+			base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
+		);
+		let expires_at = Timestamp::now()
+			.checked_add(jiff::SignedDuration::from_hours(365 * 24))
+			.map_err(|e| AppError::custom(format!("bad token lifetime: {e}")))?;
+		let credential = Self::add(
+			conn,
+			principal,
+			name,
+			by,
+			CredentialKind::BearerToken {
+				token_digest: token_digest(&secret),
+				expires_at,
+			},
+		)
+		.await?;
+		Ok((credential, secret))
+	}
+
+	pub async fn get(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Self> {
+		use crate::schema::credentials;
+
+		Self::from_row(
+			credentials::table
+				.find(id)
+				.select(CredentialRow::as_select())
+				.first(conn)
+				.await
+				.map_err(AppError::from)?,
+		)
+	}
+
+	/// Revoke a credential, recording who did it. Revoking one already revoked
+	/// changes nothing.
+	// spec: ACC#credentials
+	pub async fn revoke(conn: &mut AsyncPgConnection, id: Uuid, by: &str) -> Result<Self> {
+		use crate::schema::credentials;
+
+		diesel::update(credentials::table.find(id).filter(credentials::revoked_at.is_null()))
+			.set((
+				credentials::revoked_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
+				credentials::revoked_by.eq(by),
+			))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Self::get(conn, id).await
+	}
+
+	/// Rename a credential.
+	pub async fn rename(conn: &mut AsyncPgConnection, id: Uuid, name: Option<&str>) -> Result<Self> {
+		use crate::schema::credentials;
+
+		diesel::update(credentials::table.find(id))
+			.set(credentials::name.eq(name))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Self::get(conn, id).await
+	}
 }

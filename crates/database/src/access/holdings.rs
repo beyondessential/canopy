@@ -35,3 +35,75 @@ impl Holding {
 		self.ends_at.is_none_or(|ends_at| ends_at > now)
 	}
 }
+
+impl Holding {
+	/// Give a principal a role directly, with an optional end date and reason. A
+	/// principal holds a role directly once: giving it again replaces the end
+	/// date and reason.
+	// spec: ACCROL#holdings
+	pub async fn give(
+		conn: &mut diesel_async::AsyncPgConnection,
+		principal_id: Uuid,
+		role_id: Uuid,
+		ends_at: Option<Timestamp>,
+		reason: Option<&str>,
+		by: &str,
+	) -> commons_errors::Result<Self> {
+		use crate::schema::holdings;
+		use diesel::prelude::*;
+		use diesel_async::RunQueryDsl;
+
+		let ends = ends_at.map(jiff_diesel::Timestamp::from);
+		diesel::insert_into(holdings::table)
+			.values((
+				holdings::principal_id.eq(principal_id),
+				holdings::role_id.eq(role_id),
+				holdings::ends_at.eq(ends),
+				holdings::reason.eq(reason),
+				holdings::given_by.eq(by),
+			))
+			.on_conflict((holdings::principal_id, holdings::role_id))
+			.do_update()
+			.set((
+				holdings::ends_at.eq(ends),
+				holdings::reason.eq(reason),
+				holdings::given_by.eq(by),
+			))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(commons_errors::AppError::from)
+	}
+
+	/// End a direct holding, returning it.
+	// spec: ACCROL#holdings
+	pub async fn end(conn: &mut diesel_async::AsyncPgConnection, id: Uuid) -> commons_errors::Result<Self> {
+		use crate::schema::holdings;
+		use diesel::prelude::*;
+		use diesel_async::RunQueryDsl;
+
+		diesel::delete(holdings::table.find(id))
+			.returning(Self::as_select())
+			.get_result(conn)
+			.await
+			.map_err(commons_errors::AppError::from)
+	}
+
+	/// Every direct holding of a principal, by when it was given.
+	pub async fn list_for(
+		conn: &mut diesel_async::AsyncPgConnection,
+		principal_id: Uuid,
+	) -> commons_errors::Result<Vec<Self>> {
+		use crate::schema::holdings;
+		use diesel::prelude::*;
+		use diesel_async::RunQueryDsl;
+
+		holdings::table
+			.filter(holdings::principal_id.eq(principal_id))
+			.order(holdings::created_at.asc())
+			.select(Self::as_select())
+			.load(conn)
+			.await
+			.map_err(commons_errors::AppError::from)
+	}
+}
