@@ -103,16 +103,7 @@ function Page({ origin }: { origin: Origin }) {
 					</Link>
 				</Alert>
 			)}
-			{canWrite && origin === "machine" && (
-				<Box>
-					<GradedAction opens="grants/create" action="Create a grant">
-						<Button startIcon={<AddIcon />} variant="contained" onClick={() => setEditing({})}>
-							Create grant
-						</Button>
-					</GradedAction>
-				</Box>
-			)}
-			{canWrite && origin === "tailnet" && (
+			{canWrite && (
 				<Box>
 					<GradedAction opens="grants/create" action="Create a grant">
 						<Button startIcon={<AddIcon />} variant="contained" onClick={() => setEditing({})}>

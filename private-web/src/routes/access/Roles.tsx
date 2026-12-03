@@ -148,12 +148,13 @@ function DetailPage() {
 	const resume = useApiAction("roles", "resume");
 	usePageTitle(read.status === "ok" ? read.data.role.name : "Role");
 
+	const loaded = read.status === "ok" ? read.data : undefined;
 	useEffect(() => {
-		if (read.status === "ok") {
-			setName(read.data.role.name);
-			setHeld(new Set(read.data.permissions.map((p) => `${p.noun}:${p.verb}`)));
+		if (loaded) {
+			setName(loaded.role.name);
+			setHeld(new Set(loaded.permissions.map((p) => `${p.noun}:${p.verb}`)));
 		}
-	}, [read]);
+	}, [loaded]);
 
 	const update = useAccessChange("roles", "update", () => read.status === "ok" && read.reload());
 	const suspend = useAccessChange("roles", "suspend", () => {
