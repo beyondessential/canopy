@@ -44,6 +44,14 @@ A base backup together with the objects of its cluster's WAL archive written fro
 
 The age identity and its recipient that Canopy mints for the run of one base backup, and to which the objects of that base's base archive are encrypted.
 
+## Borrowed terms
+
+| term | meaning |
+| --- | --- |
+| age, identity, recipient | as defined by [age](https://age-encryption.org/v1), where an identity is an X25519 secret key and its recipient the matching public key |
+| HKDF-SHA-256 | the HMAC-based key derivation function, as defined by [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) |
+| HMAC-SHA-256 | the keyed hash, as defined by [RFC 2104](https://www.rfc-editor.org/rfc/rfc2104) |
+
 ## Authentication and resolution
 
 Canopy MUST admit a request to an endpoint of this specification only when it is authenticated as a [device](../overview.md#device) holding the machine role or the admin role (see [DTR](../private-server/device-trust.md#authentication)).
@@ -399,13 +407,25 @@ A machine agent that holds no recipient for a cluster MUST NOT upload a segment 
 > WAL archived before a base backup exists restores nothing, so a segment with no recipient to encrypt to is discarded and not held back.
 > The window in which an object is encrypted to two recipients keeps the previous base archive whole even where the next base backup fails, and lets a restore of either base read the objects written in the window with its own key alone.
 
-A machine agent MUST record with each object, for each recipient the object is encrypted to, a checksum of the object's uncompressed content, keyed by a key derived from that recipient.
-A machine agent MUST tell a repeat archive of an object from a conflicting one by comparing checksums, and MUST treat an object of its own kind that carries no checksum for the recipient it holds as a conflict.
-A reader MUST verify the checksum for the identity it reads with, and MUST treat an object that fails it as unreadable.
+A machine agent MUST record with each object, for each recipient the object is encrypted to, a checksum of the object's uncompressed content, under the following construction.
+
+- A recipient's key id is the first sixteen lowercase hexadecimal characters of the SHA-256 of the recipient's 32-byte X25519 public key.
+- A recipient's checksum key is the 32 bytes that HKDF-SHA-256 outputs from the recipient's 32-byte X25519 public key as input keying material, with no salt and the info string `canopy-wal-checksum-v1`.
+- The checksum is the HMAC-SHA-256 of the object's uncompressed content under the recipient's checksum key, in lowercase hexadecimal.
+- The object carries each checksum as user metadata named `checksum-` followed by the recipient's key id.
+
+A reader holding an identity MUST derive its recipient's key id and checksum key from the identity's public key, and MUST verify the checksum the object carries under that key id.
+A reader MUST treat an object that carries no checksum under that key id, or whose checksum differs, as unreadable.
+
+A machine agent MUST tell a repeat archive of an object from a conflicting one by the checksums.
+Where an existing object carries a checksum under the key id of a recipient the machine agent holds, a checksum equal to the one it computes is a repeat archive, and one that differs is a conflict.
+An existing object that carries no checksum under the key id of any recipient the machine agent holds MUST be treated as a conflict.
 
 > [!NOTE]
 > A checksum that is not keyed would let anyone able to read the bucket confirm a guessed segment against the checksum beside its ciphertext.
-> The key is derived from the recipient so that the writer, which holds only recipients, and a reader, which holds an identity, can both compute it, and nothing further is handed down.
+> The recipient is not visible in the bucket, because an age header does not name its recipient, so a key derived from it keeps a guess unconfirmable and needs no further secret handed down.
+> The writer holds only recipients and a reader holds an identity, and each derives the same checksum key from the same public key.
+> The key id groups the objects of one base archive and discloses nothing from which the recipient can be recovered.
 
 ### Archive credentials
 
