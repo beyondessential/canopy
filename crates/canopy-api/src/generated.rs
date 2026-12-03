@@ -9,104 +9,7 @@ pub const OPENAPI_VERSION: &str = "3.0.1";
 /// version moving with it can be told from one that did not.
 pub const OPENAPI_BLAKE3: &str = "2db7e4564d1df80f3faf32045e8cf20cfe87f3aafd96bd5904a24c0850a3df4d";
 
-/// Error types.
-pub mod error {
-    /// Error from a `TryFrom` or `FromStr` implementation.
-    pub struct ConversionError(::std::borrow::Cow<'static, str>);
-    impl ::std::error::Error for ConversionError {}
-    impl ::std::fmt::Display for ConversionError {
-        fn fmt(
-            &self,
-            f: &mut ::std::fmt::Formatter<'_>,
-        ) -> Result<(), ::std::fmt::Error> {
-            ::std::fmt::Display::fmt(&self.0, f)
-        }
-    }
-    impl ::std::fmt::Debug for ConversionError {
-        fn fmt(
-            &self,
-            f: &mut ::std::fmt::Formatter<'_>,
-        ) -> Result<(), ::std::fmt::Error> {
-            ::std::fmt::Debug::fmt(&self.0, f)
-        }
-    }
-    impl From<&'static str> for ConversionError {
-        fn from(value: &'static str) -> Self {
-            Self(value.into())
-        }
-    }
-    impl From<String> for ConversionError {
-        fn from(value: String) -> Self {
-            Self(value.into())
-        }
-    }
-}
 ///What one application on the asking machine may act on.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "What one application on the asking machine may act on.",
-///  "type": "object",
-///  "required": [
-///    "certificates",
-///    "domains",
-///    "may_manage_dns",
-///    "may_manage_tls",
-///    "paused",
-///    "registered_names",
-///    "type"
-///  ],
-///  "properties": {
-///    "certificate_names": {
-///      "description": "The DNS names it declares for certificates, whether or not a\ncertificate has been issued for them yet.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "certificates": {
-///      "description": "The certificates Canopy holds for it.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/HeldCertificate"
-///      }
-///    },
-///    "domains": {
-///      "description": "The domains its group controls.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "may_manage_dns": {
-///      "description": "Whether this application may manage its own DNS records.",
-///      "type": "boolean"
-///    },
-///    "may_manage_tls": {
-///      "description": "Whether this application may obtain its own TLS certificates.",
-///      "type": "boolean"
-///    },
-///    "paused": {
-///      "description": "Whether Canopy is currently making no new changes on its behalf.",
-///      "type": "boolean"
-///    },
-///    "registered_names": {
-///      "description": "The names it has registered addresses for.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "type": {
-///      "description": "The type of application these entitlements belong to.\n\nA reporter correlates an entry to a workload it runs by the machine it\nasked as and this type. Canopy's own identifier for the application is\ninternal and never on the wire.",
-///      "$ref": "#/components/schemas/ApplicationType"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -137,50 +40,6 @@ internal and never on the wire.*/
     pub type_: ApplicationType,
 }
 ///One application within a push, as the reporter found it.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "One application within a push, as the reporter found it.",
-///  "type": "object",
-///  "required": [
-///    "detail",
-///    "type"
-///  ],
-///  "properties": {
-///    "capabilities": {
-///      "description": "What this source declares the application and its reporter accept from\nCanopy, by name: the whole declaration, so a name left out of a later\npush is withdrawn, and absent declares none. `tamanu-sign-in` says the\nTamanu accepts sign-in tokens and the agent on its box opens and checks\nthem. A name Canopy does not recognise is held and means nothing to it.",
-///      "type": [
-///        "array",
-///        "null"
-///      ],
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "detail": {
-///      "description": "Everything the reporter has to say about this application beyond its\nchecks, including its `tamanuVersion`.",
-///      "type": "object"
-///    },
-///    "health": {
-///      "description": "This application's checks. Reported bare; Canopy qualifies them with\nthe application's type when cataloguing them.",
-///      "type": [
-///        "array",
-///        "null"
-///      ],
-///      "items": {
-///        "$ref": "#/components/schemas/HealthCheck"
-///      }
-///    },
-///    "type": {
-///      "description": "What this application is: the software and the role it plays together,\nfor example `tamanu-central`. Required, and part of how Canopy\ncorrelates the report to its own record — a different type under a key\nalready in use means the reporter has stopped reporting one application\nand started reporting another.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -190,14 +49,14 @@ Canopy, by name: the whole declaration, so a name left out of a later
 push is withdrawn, and absent declares none. `tamanu-sign-in` says the
 Tamanu accepts sign-in tokens and the agent on its box opens and checks
 them. A name Canopy does not recognise is held and means nothing to it.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub capabilities: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     /**Everything the reporter has to say about this application beyond its
 checks, including its `tamanuVersion`.*/
     pub detail: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     /**This application's checks. Reported bare; Canopy qualifies them with
 the application's type when cataloguing them.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub health: ::std::option::Option<::std::vec::Vec<HealthCheck>>,
     /**What this application is: the software and the role it plays together,
 for example `tamanu-central`. Required, and part of how Canopy
@@ -208,19 +67,6 @@ and started reporting another.*/
     pub type_: ::std::string::String,
 }
 ///What an application is: the software and the role it plays, as a slug. The set is open — a report carrying a type Canopy does not know creates an application of that type, which simply carries no per-type capabilities.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "What an application is: the software and the role it plays, as a slug. The set is open — a report carrying a type Canopy does not know creates an application of that type, which simply carries no per-type capabilities.",
-///  "examples": [
-///    "tamanu-central"
-///  ],
-///  "type": "string"
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -250,84 +96,19 @@ impl ::std::convert::From<::std::string::String> for ApplicationType {
         Self(value)
     }
 }
+impl ::std::fmt::Display for ApplicationType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
 impl ::std::str::FromStr for ApplicationType {
     type Err = ::std::convert::Infallible;
     fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
         Ok(Self(value.to_string()))
     }
 }
-impl ::std::fmt::Display for ApplicationType {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
 /**A downloadable artifact belonging to a release version: an installer,
 package, or other file published for a given type and platform.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A downloadable artifact belonging to a release version: an installer,\npackage, or other file published for a given type and platform.",
-///  "type": "object",
-///  "required": [
-///    "artifact_type",
-///    "download_url",
-///    "id",
-///    "platform"
-///  ],
-///  "properties": {
-///    "artifact_type": {
-///      "description": "What kind of artifact this is (e.g. an installer or package name).",
-///      "type": "string"
-///    },
-///    "device_id": {
-///      "description": "The device that registered this artifact, if it was registered by a\nreleaser device rather than created by an operator.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "digest": {
-///      "description": "Subresource Integrity digest of the artifact's bytes, e.g.\n`sha256-LCTbqp…`, where one was recorded.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "download_url": {
-///      "description": "URL the artifact can be downloaded from.",
-///      "type": "string"
-///    },
-///    "id": {
-///      "description": "Unique identifier of the artifact.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "platform": {
-///      "description": "The platform the artifact targets (e.g. an OS or architecture name).",
-///      "type": "string"
-///    },
-///    "version_id": {
-///      "description": "The exact version this artifact belongs to. `null` for range\nartifacts, which apply to every version matching\n`version_range_pattern` instead.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "version_range_pattern": {
-///      "description": "Semver range this artifact applies to (e.g. `^2.10.0`), for artifacts\nshared across a range of versions rather than pinned to one. `null`\nfor exact-version artifacts.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -336,11 +117,11 @@ pub struct Artifact {
     pub artifact_type: ::std::string::String,
     /**The device that registered this artifact, if it was registered by a
 releaser device rather than created by an operator.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub device_id: ::std::option::Option<::uuid::Uuid>,
     /**Subresource Integrity digest of the artifact's bytes, e.g.
 `sha256-LCTbqp…`, where one was recorded.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub digest: ::std::option::Option<::std::string::String>,
     ///URL the artifact can be downloaded from.
     pub download_url: ::std::string::String,
@@ -351,43 +132,15 @@ releaser device rather than created by an operator.*/
     /**The exact version this artifact belongs to. `null` for range
 artifacts, which apply to every version matching
 `version_range_pattern` instead.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub version_id: ::std::option::Option<::uuid::Uuid>,
     /**Semver range this artifact applies to (e.g. `^2.10.0`), for artifacts
 shared across a range of versions rather than pinned to one. `null`
 for exact-version artifacts.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub version_range_pattern: ::std::option::Option<::std::string::String>,
 }
 ///`BTreeMap`
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "type": "object",
-///  "additionalProperties": {
-///    "description": "Describes one configurable parameter that a replica of a restore intent\naccepts.",
-///    "type": "object",
-///    "required": [
-///      "type"
-///    ],
-///    "properties": {
-///      "default": {
-///        "description": "The value used when the parameter is left unset. `None` means an\nunset parameter is sent as JSON `null` rather than a default value."
-///      },
-///      "type": {
-///        "description": "The parameter's data type, which determines how its value is\nvalidated.",
-///        "$ref": "#/components/schemas/ParamType"
-///      }
-///    }
-///  },
-///  "propertyNames": {
-///    "type": "string"
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(transparent)]
 pub struct BTreeMap(
@@ -418,35 +171,13 @@ impl ::std::convert::From<
 }
 /**Describes one configurable parameter that a replica of a restore intent
 accepts.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Describes one configurable parameter that a replica of a restore intent\naccepts.",
-///  "type": "object",
-///  "required": [
-///    "type"
-///  ],
-///  "properties": {
-///    "default": {
-///      "description": "The value used when the parameter is left unset. `None` means an\nunset parameter is sent as JSON `null` rather than a default value."
-///    },
-///    "type": {
-///      "description": "The parameter's data type, which determines how its value is\nvalidated.",
-///      "$ref": "#/components/schemas/ParamType"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct BTreeMapValue {
     /**The value used when the parameter is left unset. `None` means an
 unset parameter is sent as JSON `null` rather than a default value.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub default: ::std::option::Option<::serde_json::Value>,
     /**The parameter's data type, which determines how its value is
 validated.*/
@@ -454,28 +185,6 @@ validated.*/
     pub type_: ParamType,
 }
 ///Request body for registering the backup types a server can run.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Request body for registering the backup types a server can run.",
-///  "type": "object",
-///  "required": [
-///    "types"
-///  ],
-///  "properties": {
-///    "types": {
-///      "description": "The backup types this server is able to run. Each type is a plain\nstring (e.g. `tamanu-postgres`); custom type names are accepted.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -486,37 +195,6 @@ string (e.g. `tamanu-postgres`); custom type names are accepted.*/
 }
 /**Request body for minting short-lived S3 credentials for a backup or
 restore run.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Request body for minting short-lived S3 credentials for a backup or\nrestore run.",
-///  "type": "object",
-///  "required": [
-///    "type"
-///  ],
-///  "properties": {
-///    "purpose": {
-///      "description": "What the credentials will be used for. `backup` (the default) grants\nwrite access for uploading backups; `restore` grants strictly read-only\naccess. Either way the credentials are scoped to the group's backup\nstorage only.",
-///      "$ref": "#/components/schemas/BackupPurpose"
-///    },
-///    "run_id": {
-///      "description": "This must be the run-uuid the client minted for this run.\nThe field is optional only so older clients don't break; it WILL be made\nmandatory in future.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "type": {
-///      "description": "The backup type the credentials are for (e.g. `tamanu-postgres`). For a\n`backup`, the type must be an enabled capability of this server or the\nsubject of a pending \"backup now\" request; for a `restore`, the server's\nrestore window must be open (an operator allows restores for it in\ncanopy). Otherwise the request is rejected with 409.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -525,12 +203,12 @@ pub struct BackupCredentialsArgs {
 write access for uploading backups; `restore` grants strictly read-only
 access. Either way the credentials are scoped to the group's backup
 storage only.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub purpose: ::std::option::Option<BackupPurpose>,
     /**This must be the run-uuid the client minted for this run.
 The field is optional only so older clients don't break; it WILL be made
 mandatory in future.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub run_id: ::std::option::Option<::uuid::Uuid>,
     /**The backup type the credentials are for (e.g. `tamanu-postgres`). For a
 `backup`, the type must be an enabled capability of this server or the
@@ -544,20 +222,6 @@ canopy). Otherwise the request is rejected with 409.*/
 Determines the access the credential grants: a `backup` credential can
 write new data but not delete existing data, while a `restore`
 credential is read-only.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Why a backup credential was issued, or what a reported run was for.\nDetermines the access the credential grants: a `backup` credential can\nwrite new data but not delete existing data, while a `restore`\ncredential is read-only.",
-///  "type": "string",
-///  "enum": [
-///    "backup",
-///    "restore"
-///  ]
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -622,45 +286,6 @@ impl ::std::convert::TryFrom<::std::string::String> for BackupPurpose {
 }
 /**The backup storage target for the calling server's group: where the backup
 repository lives and the passphrase to open it.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The backup storage target for the calling server's group: where the backup\nrepository lives and the passphrase to open it.",
-///  "type": "object",
-///  "required": [
-///    "bucket",
-///    "prefix",
-///    "region",
-///    "repo_password",
-///    "storage"
-///  ],
-///  "properties": {
-///    "bucket": {
-///      "description": "Name of the S3 bucket holding the group's backup repository.",
-///      "type": "string"
-///    },
-///    "prefix": {
-///      "description": "Key prefix within the bucket under which the repository lives. Normally\nempty (the repository is at the bucket root).",
-///      "type": "string"
-///    },
-///    "region": {
-///      "description": "AWS region of the bucket.",
-///      "type": "string"
-///    },
-///    "repo_password": {
-///      "description": "Passphrase for the group's backup repository (a Kopia repository).",
-///      "$ref": "#/definitions/CanopySecret"
-///    },
-///    "storage": {
-///      "description": "Kind of storage backend. Always `\"s3\"`.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -678,38 +303,6 @@ empty (the repository is at the bucket root).*/
     pub storage: ::std::string::String,
 }
 ///Request to start device enrollment against a machine.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Request to start device enrollment against a machine.",
-///  "type": "object",
-///  "required": [
-///    "server_id",
-///    "token"
-///  ],
-///  "properties": {
-///    "server_id": {
-///      "description": "ID of the machine to enroll against. Named `server_id` because that is\nthe name fielded agents send; the value has always identified the box.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "spki": {
-///      "description": "Base64-standard-encoded DER SubjectPublicKeyInfo (SPKI) of the\ndevice's public key. Only required when enrolling over a transport\nwith no client certificate to read the key from (e.g. over\nTailscale); omit it when enrolling over mTLS, where the key is\ntaken from the presented client certificate. The returned challenge\nis bound to this key, so the same value must be supplied again when\ncompleting enrollment.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "token": {
-///      "description": "The enrollment token issued by an operator for this machine.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -724,36 +317,12 @@ Tailscale); omit it when enrolling over mTLS, where the key is
 taken from the presented client certificate. The returned challenge
 is bound to this key, so the same value must be supplied again when
 completing enrollment.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub spki: ::std::option::Option<::std::string::String>,
     ///The enrollment token issued by an operator for this machine.
     pub token: ::std::string::String,
 }
 ///A freshly-issued enrollment challenge to sign and return.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A freshly-issued enrollment challenge to sign and return.",
-///  "type": "object",
-///  "required": [
-///    "channel_binding_required",
-///    "nonce"
-///  ],
-///  "properties": {
-///    "channel_binding_required": {
-///      "description": "True if the server requires channel-binding data (the connection's\nTLS exported keying material) to be folded into the signed\ntranscript. Only relevant when enrolling over mTLS; it never\napplies on a transport without TLS channel binding.",
-///      "type": "boolean"
-///    },
-///    "nonce": {
-///      "description": "Base64-standard-encoded 32-byte challenge nonce. Sign it, together\nwith the machine ID, device public key, and channel-binding data if\nrequired, and submit the signature when completing enrollment.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -769,95 +338,28 @@ required, and submit the signature when completing enrollment.*/
     pub nonce: ::std::string::String,
 }
 ///Where a certificate request stands, and the chain once there is one.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Where a certificate request stands, and the chain once there is one.",
-///  "type": "object",
-///  "required": [
-///    "key_must_be_replaced",
-///    "name",
-///    "revoked",
-///    "state",
-///    "usable"
-///  ],
-///  "properties": {
-///    "chain": {
-///      "description": "The chain, PEM, once Canopy holds one — including while a renewal is\nunder way, the chain in hand staying valid until the new one lands.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "key_must_be_replaced": {
-///      "description": "Whether the key must be replaced before asking again, rather than just the\ncertificate.",
-///      "type": "boolean"
-///    },
-///    "last_error": {
-///      "description": "Why the last attempt failed, if one did. Present while Canopy is still\nretrying.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "name": {
-///      "description": "The name the certificate is (or will be) for, as Canopy normalised it.",
-///      "type": "string"
-///    },
-///    "not_after": {
-///      "description": "When it expires.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "profile": {
-///      "description": "The profile it was issued under, if the authority named one.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "revoked": {
-///      "description": "Whether an operator revoked it. Stop serving it and ask again.",
-///      "type": "boolean"
-///    },
-///    "state": {
-///      "description": "`pending`, `issued`, `failed`, or `revoked`.",
-///      "type": "string"
-///    },
-///    "usable": {
-///      "description": "Whether the chain can be served now.",
-///      "type": "boolean"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct CertificateResponse {
     /**The chain, PEM, once Canopy holds one — including while a renewal is
 under way, the chain in hand staying valid until the new one lands.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub chain: ::std::option::Option<::std::string::String>,
     /**Whether the key must be replaced before asking again, rather than just the
 certificate.*/
     pub key_must_be_replaced: bool,
     /**Why the last attempt failed, if one did. Present while Canopy is still
 retrying.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_error: ::std::option::Option<::std::string::String>,
     ///The name the certificate is (or will be) for, as Canopy normalised it.
     pub name: ::std::string::String,
     ///When it expires.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub not_after: ::std::option::Option<::std::string::String>,
     ///The profile it was issued under, if the authority named one.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub profile: ::std::option::Option<::std::string::String>,
     ///Whether an operator revoked it. Stop serving it and ask again.
     pub revoked: bool,
@@ -871,23 +373,6 @@ retrying.*/
 Older reports may send a plain pass/fail flag instead of one of these
 outcomes; when that happens a passing flag is treated as `passed` and a
 failing flag as `failed`.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Outcome of a single health check reported in a server's status update.\n\nOlder reports may send a plain pass/fail flag instead of one of these\noutcomes; when that happens a passing flag is treated as `passed` and a\nfailing flag as `failed`.",
-///  "type": "string",
-///  "enum": [
-///    "passed",
-///    "warning",
-///    "failed",
-///    "broken",
-///    "skipped"
-///  ]
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -965,21 +450,6 @@ impl ::std::convert::TryFrom<::std::string::String> for CheckResult {
 /**How a server should treat one of its healthchecks, distilled from
 canopy's operator-side configuration (the policy catalog and the
 silences) into a three-level device-facing vocabulary.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "How a server should treat one of its healthchecks, distilled from\ncanopy's operator-side configuration (the policy catalog and the\nsilences) into a three-level device-facing vocabulary.",
-///  "type": "string",
-///  "enum": [
-///    "skip",
-///    "warn",
-///    "fail"
-///  ]
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -1048,43 +518,6 @@ impl ::std::convert::TryFrom<::std::string::String> for CheckSeverity {
 }
 /**Request to complete device enrollment by presenting a signed
 challenge obtained from the start-enrollment endpoint.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Request to complete device enrollment by presenting a signed\nchallenge obtained from the start-enrollment endpoint.",
-///  "type": "object",
-///  "required": [
-///    "nonce",
-///    "server_id",
-///    "signature"
-///  ],
-///  "properties": {
-///    "nonce": {
-///      "description": "Base64-standard-encoded challenge nonce returned when enrollment\nwas started.",
-///      "type": "string"
-///    },
-///    "server_id": {
-///      "description": "ID of the machine being enrolled. Must match the value used when\nstarting enrollment.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "signature": {
-///      "description": "Base64-standard-encoded ASN.1 DER ECDSA (P-256, SHA-256) signature\nover the challenge transcript, proving possession of the device's\nprivate key. The transcript is the byte concatenation of: the raw\nchallenge nonce, the raw 16 bytes of the machine ID, the DER SPKI of\nthe device public key, and — only when channel binding was flagged\nas required — the connection's TLS exported keying material.",
-///      "type": "string"
-///    },
-///    "spki": {
-///      "description": "Base64-standard-encoded DER SPKI of the device's public key. Only\nrequired when enrolling over a transport with no client\ncertificate to read the key from; must match the key used when\nenrollment was started.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1106,36 +539,10 @@ as required — the connection's TLS exported keying material.*/
 required when enrolling over a transport with no client
 certificate to read the key from; must match the key used when
 enrollment was started.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub spki: ::std::option::Option<::std::string::String>,
 }
 ///Result of a successful enrollment.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Result of a successful enrollment.",
-///  "type": "object",
-///  "required": [
-///    "device_id",
-///    "server_id"
-///  ],
-///  "properties": {
-///    "device_id": {
-///      "description": "The device identity created or reused for this enrollment. The\ndevice authenticates as this ID from now on.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "server_id": {
-///      "description": "The machine the device is now enrolled against.",
-///      "type": "string",
-///      "format": "uuid"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1149,47 +556,6 @@ device authenticates as this ID from now on.*/
 /**Short-lived AWS credentials in the AWS `credential_process` output format,
 so they can be consumed directly by AWS SDKs and tools. Field names use the
 exact casing (`Version`, `AccessKeyId`, ...) that format requires.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Short-lived AWS credentials in the AWS `credential_process` output format,\nso they can be consumed directly by AWS SDKs and tools. Field names use the\nexact casing (`Version`, `AccessKeyId`, ...) that format requires.",
-///  "type": "object",
-///  "required": [
-///    "AccessKeyId",
-///    "Expiration",
-///    "SecretAccessKey",
-///    "SessionToken",
-///    "Version"
-///  ],
-///  "properties": {
-///    "AccessKeyId": {
-///      "description": "The temporary AWS access key ID.",
-///      "type": "string"
-///    },
-///    "Expiration": {
-///      "description": "When the credentials expire, as an RFC 3339 / ISO 8601 UTC instant.\nCredentials last at most one hour; request a fresh set per run.",
-///      "$ref": "#/definitions/CanopyTimestamp"
-///    },
-///    "SecretAccessKey": {
-///      "description": "The temporary AWS secret access key.",
-///      "$ref": "#/definitions/CanopySecret"
-///    },
-///    "SessionToken": {
-///      "description": "The session token that must accompany the temporary key pair.",
-///      "$ref": "#/definitions/CanopySecret"
-///    },
-///    "Version": {
-///      "description": "Version of the `credential_process` format. Always the literal `1`.",
-///      "type": "integer",
-///      "format": "int32",
-///      "minimum": 0.0
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1212,73 +578,6 @@ Credentials last at most one hour; request a fresh set per run.*/
     pub version: i32,
 }
 ///What a server is entitled to do with names, and what it already holds.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "What a server is entitled to do with names, and what it already holds.",
-///  "type": "object",
-///  "required": [
-///    "certificates",
-///    "domains",
-///    "may_manage_dns",
-///    "may_manage_tls",
-///    "paused",
-///    "registered_names"
-///  ],
-///  "properties": {
-///    "applications": {
-///      "description": "One entry per application on the asking machine.\n\nAn identity belongs to a machine, so an agent asks on behalf of the box\nand gets an answer for every workload on it. The flat fields above\ndescribe a single-application machine, which is every machine today;\non a machine hosting several they are left at their defaults and this\nlist is the answer.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/ApplicationEntitlements"
-///      }
-///    },
-///    "certificate_names": {
-///      "description": "The DNS names this server declares for certificates, whether or not a\ncertificate has been issued for them yet. Kept apart from\n`registered_names`, which are for addresses.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "certificates": {
-///      "description": "The certificates Canopy holds for this server.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/HeldCertificate"
-///      }
-///    },
-///    "domains": {
-///      "description": "The domains this server's group controls. Any name at or beneath one of\nthese is a name this server may act on — which is what lets an agent\nrequest a certificate before anything asks for one.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "may_manage_dns": {
-///      "description": "Whether this server may manage its own DNS records.",
-///      "type": "boolean"
-///    },
-///    "may_manage_tls": {
-///      "description": "Whether this server may obtain its own TLS certificates.",
-///      "type": "boolean"
-///    },
-///    "paused": {
-///      "description": "Whether Canopy is currently making no new changes on this server's\nbehalf. While true, requests are refused and an agent should wait.",
-///      "type": "boolean"
-///    },
-///    "registered_names": {
-///      "description": "The names this server has registered addresses for.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1319,61 +618,6 @@ behalf. While true, requests are refused and an agent should wait.*/
 a single result or a set of instances.
 
 Exactly one of `result`, `healthy` and `instances` must be present.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "One health check within a status push: its name, its own detail, and either\na single result or a set of instances.\n\nExactly one of `result`, `healthy` and `instances` must be present.",
-///  "type": "object",
-///  "required": [
-///    "check"
-///  ],
-///  "properties": {
-///    "check": {
-///      "description": "Name of the check. Must be a non-empty string, and should stay stable\nacross pushes: results for the same name are correlated over time, so\nsuccessive failures and the eventual recovery land on the same issue.",
-///      "type": "string"
-///    },
-///    "detail": {
-///      "description": "The check's own fields (shown in the status UI as a key/value block,\nand read by operator-defined policy rules as `check.<field>`). For a\ncheck with `instances`, the fields its instances share; a rule reads an\ninstance's own field of the same name over it.\n\nAn object. A check with a single result may instead carry its fields\nflat beside `check` and `result` (see `extra`), but not both ways at\nonce; a check with `instances` carries its fields here only. A `detail`\nholding anything but an object is one of those flat fields.",
-///      "type": "object"
-///    },
-///    "healthy": {
-///      "description": "Legacy pass/fail form: `true` means `passed`, `false` means `failed`.\nMutually exclusive with `result` and `instances`.",
-///      "type": [
-///        "boolean",
-///        "null"
-///      ]
-///    },
-///    "instances": {
-///      "description": "The check's instances, in place of a `result`: one entry per instance\nof the check's condition (one per device, per resource, per mount),\nkeyed by an instance key the reporter chooses. A key must not be empty,\nmust be unique within the check, and must identify the same instance\nacross this reporter's pushes.\n\nThe set is the check's complete one: an instance left out of a push\nhas recovered, so passing instances are sent too, and an empty object\nrecovers every instance the check held. Each instance is graded\nthrough the check's policy on its own, and the check takes the most\nurgent result among the instances that were not skipped. Canopy writes\nthe check's message from its graded instances, naming the degraded ones\nby label.\n\nA check that could not run reports `result: broken` without instances:\nbrokenness belongs to the whole check, never to one instance.\n\nOnly an object is a set of instances. An `instances` holding anything\nelse beside a single result is one of the check's flat fields.",
-///      "type": [
-///        "object",
-///        "null"
-///      ],
-///      "additionalProperties": {
-///        "$ref": "#/components/schemas/HealthCheckInstance"
-///      },
-///      "propertyNames": {
-///        "type": "string"
-///      }
-///    },
-///    "result": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "Outcome of the check: `passed`, `warning`, `failed`, `broken`, or\n`skipped`. Exactly one of `result` / `healthy` / `instances` must be\npresent per entry. `warning` and `failed` open the check's issue as\ngraded by its policy; `broken` (the check itself errored, not the\nsystem under test) neither confirms nor clears a known failure — the\nissue stays open, retaining its contribution; `skipped` (a precondition\nwas not met) and `passed` open nothing and close prior issues.",
-///          "$ref": "#/components/schemas/CheckResult"
-///        }
-///      ]
-///    }
-///  },
-///  "additionalProperties": true
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1396,7 +640,7 @@ holding anything but an object is one of those flat fields.*/
     pub detail: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     /**Legacy pass/fail form: `true` means `passed`, `false` means `failed`.
 Mutually exclusive with `result` and `instances`.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub healthy: ::std::option::Option<bool>,
     /**The check's instances, in place of a `result`: one entry per instance
 of the check's condition (one per device, per resource, per mount),
@@ -1417,11 +661,11 @@ brokenness belongs to the whole check, never to one instance.
 
 Only an object is a set of instances. An `instances` holding anything
 else beside a single result is one of the check's flat fields.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub instances: ::std::option::Option<
         ::std::collections::HashMap<::std::string::String, HealthCheckInstance>,
     >,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub result: ::std::option::Option<CheckResult>,
     /// Any further keys the schema accepts alongside those above,
     /// carried verbatim.
@@ -1430,36 +674,6 @@ else beside a single result is one of the check's flat fields.*/
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
 ///One instance of a health check.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "One instance of a health check.",
-///  "type": "object",
-///  "required": [
-///    "result"
-///  ],
-///  "properties": {
-///    "detail": {
-///      "description": "This instance's own fields. Must be an object. A rule reads them as\n`check.<field>`, over the check's shared `detail`.",
-///      "type": "object"
-///    },
-///    "label": {
-///      "description": "How the instance is named to an operator, in the check's message and\nwherever it is listed. Without one, the instance is named by its key.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "result": {
-///      "description": "What this instance observed: `passed`, `warning`, `failed`, or\n`skipped`. Required. `broken` is refused, being the whole check's\nresult (report it as the check's own `result`, without instances), and\nthe legacy `healthy` boolean is not accepted on an instance.",
-///      "$ref": "#/components/schemas/CheckResult"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1471,7 +685,7 @@ pub struct HealthCheckInstance {
     pub detail: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     /**How the instance is named to an operator, in the check's message and
 wherever it is listed. Without one, the instance is named by its key.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub label: ::std::option::Option<::std::string::String>,
     /**What this instance observed: `passed`, `warning`, `failed`, or
 `skipped`. Required. `broken` is refused, being the whole check's
@@ -1481,59 +695,6 @@ the legacy `healthy` boolean is not accepted on an instance.*/
 }
 /**A certificate Canopy holds for the asking server, as the server needs to see
 it: enough to decide whether to renew, and nothing about anyone else.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A certificate Canopy holds for the asking server, as the server needs to see\nit: enough to decide whether to renew, and nothing about anyone else.",
-///  "type": "object",
-///  "required": [
-///    "key_fingerprint",
-///    "key_must_be_replaced",
-///    "name",
-///    "revoked",
-///    "usable"
-///  ],
-///  "properties": {
-///    "key_fingerprint": {
-///      "description": "Hex SHA-256 of the certified key's subject public key info, so an agent\ncan tell whether this covers a key it still holds.",
-///      "type": "string"
-///    },
-///    "key_must_be_replaced": {
-///      "description": "Whether the key itself is condemned, not just the certificate — the key\npair has to be replaced before asking again.",
-///      "type": "boolean"
-///    },
-///    "name": {
-///      "description": "The name it covers.",
-///      "type": "string"
-///    },
-///    "not_after": {
-///      "description": "When it expires.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "profile": {
-///      "description": "The profile it was issued under, if the authority named one.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "revoked": {
-///      "description": "Whether an operator has revoked it. Stop serving it.",
-///      "type": "boolean"
-///    },
-///    "usable": {
-///      "description": "Whether it can still be served: not revoked, not expired. True even while\na renewal is under way, the chain in hand staying valid until the new one\nlands.",
-///      "type": "boolean"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1547,10 +708,10 @@ pair has to be replaced before asking again.*/
     ///The name it covers.
     pub name: ::std::string::String,
     ///When it expires.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub not_after: ::std::option::Option<::std::string::String>,
     ///The profile it was issued under, if the authority named one.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub profile: ::std::option::Option<::std::string::String>,
     ///Whether an operator has revoked it. Stop serving it.
     pub revoked: bool,
@@ -1560,76 +721,17 @@ lands.*/
     pub usable: bool,
 }
 ///What a machine asks for.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "What a machine asks for.",
-///  "type": "object",
-///  "required": [
-///    "audience"
-///  ],
-///  "properties": {
-///    "application_type": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "The application on the calling machine the token names. Without it, the\ntoken names the machine itself.",
-///          "$ref": "#/components/schemas/ApplicationType"
-///        }
-///      ]
-///    },
-///    "audience": {
-///      "description": "The relying party, by the audience it expects tokens to carry.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct IdentityTokenArgs {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub application_type: ::std::option::Option<ApplicationType>,
     ///The relying party, by the audience it expects tokens to carry.
     pub audience: ::std::string::String,
 }
 /**The token, and what it says, so a client can log what it was given without
 decoding it.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The token, and what it says, so a client can log what it was given without\ndecoding it.",
-///  "type": "object",
-///  "required": [
-///    "expires_at",
-///    "subject",
-///    "token"
-///  ],
-///  "properties": {
-///    "expires_at": {
-///      "description": "When it expires.",
-///      "$ref": "#/definitions/CanopyTimestamp"
-///    },
-///    "subject": {
-///      "description": "The subject it names.",
-///      "type": "string"
-///    },
-///    "token": {
-///      "description": "The signed token.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1643,56 +745,19 @@ pub struct IdentityTokenResponse {
 }
 /**One restore purpose a consumer advertises support for: the behaviours it
 opts into and the settings it accepts per replica.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "One restore purpose a consumer advertises support for: the behaviours it\nopts into and the settings it accepts per replica.",
-///  "type": "object",
-///  "required": [
-///    "intent"
-///  ],
-///  "properties": {
-///    "description": {
-///      "description": "Human-readable description of the intent, if provided.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "intent": {
-///      "description": "Name of the intent: an arbitrary identifier chosen by the consumer\n(e.g. `verify`); any name may be advertised.",
-///      "type": "string"
-///    },
-///    "params": {
-///      "description": "Configurable parameters this intent accepts per replica, keyed by\nparameter name.",
-///      "$ref": "#/components/schemas/BTreeMap"
-///    },
-///    "semantics": {
-///      "description": "Behaviours this intent opts into. Recognised values are `check` (a\nhealth report is expected for each replica), `once` (a given snapshot\nis only ever dispatched to a replica once, rather than repeatedly until\noverdue), `url` (a replica's health report includes a link to it),\n`migrate` (Canopy names a target version and the replica applies that\nversion's migrations), `redact` (the replica de-identifies the restored\ndata before serving it), and `reporting-schema` (the replica builds a\nTamanu reporting schema and registers it for the group). Unrecognised\nvalues are stored but have no effect, so a consumer may advertise ahead\nof Canopy support.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct IntentDescriptor {
     ///Human-readable description of the intent, if provided.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
     /**Name of the intent: an arbitrary identifier chosen by the consumer
 (e.g. `verify`); any name may be advertised.*/
     pub intent: ::std::string::String,
     /**Configurable parameters this intent accepts per replica, keyed by
 parameter name.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub params: ::std::option::Option<BTreeMap>,
     /**Behaviours this intent opts into. Recognised values are `check` (a
 health report is expected for each replica), `once` (a given snapshot
@@ -1709,30 +774,6 @@ of Canopy support.*/
     pub semantics: ::std::vec::Vec<::std::string::String>,
 }
 ///One installed package, by its source package.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "One installed package, by its source package.",
-///  "type": "object",
-///  "required": [
-///    "name",
-///    "version"
-///  ],
-///  "properties": {
-///    "name": {
-///      "description": "The source package's name, as `dpkg-query` gives it in `${source:Package}`.",
-///      "type": "string"
-///    },
-///    "version": {
-///      "description": "The source package's version, as `dpkg-query` gives it in `${source:Version}`.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1743,38 +784,6 @@ pub struct MachinePackage {
     pub version: ::std::string::String,
 }
 ///The packages installed on a machine.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The packages installed on a machine.",
-///  "type": "object",
-///  "required": [
-///    "distribution",
-///    "packages",
-///    "release"
-///  ],
-///  "properties": {
-///    "distribution": {
-///      "description": "The distribution's identifier, as `/etc/os-release` gives it in `ID`\n(e.g. `ubuntu`).",
-///      "type": "string"
-///    },
-///    "packages": {
-///      "description": "Every installed package, by source package. The whole list: it replaces\nthe one before.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/MachinePackage"
-///      }
-///    },
-///    "release": {
-///      "description": "The distribution's release, as `/etc/os-release` gives it in\n`VERSION_ID` (e.g. `24.04`).",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1790,47 +799,6 @@ the one before.*/
     pub release: ::std::string::String,
 }
 ///The calling identity, the box it is enrolled as, and what runs on that box.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The calling identity, the box it is enrolled as, and what runs on that box.",
-///  "type": "object",
-///  "required": [
-///    "applications",
-///    "device_id",
-///    "machine_id"
-///  ],
-///  "properties": {
-///    "applications": {
-///      "description": "The types of application Canopy currently holds for that machine. Empty\nfor a box that has enrolled but not yet reported what runs on it, which\nis awaiting a report rather than an error.\n\nA workload is named by its type, which is what the reporter itself said\nit was. Canopy's own identifier for an application is internal and never\non the wire.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/ApplicationType"
-///      }
-///    },
-///    "device_id": {
-///      "description": "The calling identity's own identifier.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "issuer": {
-///      "description": "The issuer this Canopy instance signs tokens as, when it signs any: what\nan agent checks a sign-in token's `iss` against, and where it fetches\nthe key set to verify one.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "machine_id": {
-///      "description": "The machine this identity is enrolled as.",
-///      "type": "string",
-///      "format": "uuid"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1848,103 +816,12 @@ on the wire.*/
     /**The issuer this Canopy instance signs tokens as, when it signs any: what
 an agent checks a sign-in token's `iss` against, and where it fetches
 the key set to verify one.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub issuer: ::std::option::Option<::std::string::String>,
     ///The machine this identity is enrolled as.
     pub machine_id: ::uuid::Uuid,
 }
 ///How the target version's migrations went against the restored replica.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "How the target version's migrations went against the restored replica.",
-///  "type": "object",
-///  "required": [
-///    "data_bytes_after",
-///    "data_bytes_before",
-///    "timings",
-///    "total_elapsed_seconds"
-///  ],
-///  "properties": {
-///    "application_type": {
-///      "description": "The type of application whose candidate version was tried, echoed from\nthe worklist entry's `application_type`. Omitted by a consumer that\npredates the entry carrying it, in which case Canopy derives the\napplication from the machine and the version.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "data_bytes_after": {
-///      "description": "Size of the data after they ran. The growth between the two is what shows\na migration that backfills heavily.",
-///      "type": "integer",
-///      "format": "int64"
-///    },
-///    "data_bytes_before": {
-///      "description": "Size of the data before the migrations ran.",
-///      "type": "integer",
-///      "format": "int64"
-///    },
-///    "error": {
-///      "description": "What the migration runner said about that failure: the message, and the\nDETAIL naming the row it refused, which is what tells a deployment what\nto fix. Send no connection strings or credentials. Kept to the first\n2000 characters.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "failed_migration": {
-///      "description": "The migration that failed, when one did.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "post_migration_elapsed_seconds": {
-///      "description": "Whole seconds the work the application does after its migrations took,\nsuch as rebuilding derived data. Omit it where the version does not\nrecord it.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "post_migration_timings": {
-///      "description": "Each step of that work which did something, in the order they ran. Empty\nwhere the version records only the total; a report with steps and no\n`post_migration_elapsed_seconds` is refused.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/PostMigrationTimingArgs"
-///      }
-///    },
-///    "target_version": {
-///      "description": "The version whose migrations were applied, as semver, taken from the\nworklist entry's `target_version`. This is the version the consumer\nactually migrated to; send it in preference to echoing the identifier.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "target_version_id": {
-///      "description": "The version whose migrations were applied, as the identifier a consumer\nechoes from the worklist entry's `target_version_id`. Accepted only for\nolder consumers that report the identifier; omit it when `target_version`\nis sent.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "timings": {
-///      "description": "One entry per migration that ran, in the order they ran.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/MigrationTimingArgs"
-///      }
-///    },
-///    "total_elapsed_seconds": {
-///      "description": "Whole seconds the whole migration run took.",
-///      "type": "integer",
-///      "format": "int64"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -1953,7 +830,7 @@ pub struct MigrationArgs {
 the worklist entry's `application_type`. Omitted by a consumer that
 predates the entry carrying it, in which case Canopy derives the
 application from the machine and the version.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub application_type: ::std::option::Option<::std::string::String>,
     /**Size of the data after they ran. The growth between the two is what shows
 a migration that backfills heavily.*/
@@ -1964,15 +841,15 @@ a migration that backfills heavily.*/
 DETAIL naming the row it refused, which is what tells a deployment what
 to fix. Send no connection strings or credentials. Kept to the first
 2000 characters.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<::std::string::String>,
     ///The migration that failed, when one did.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub failed_migration: ::std::option::Option<::std::string::String>,
     /**Whole seconds the work the application does after its migrations took,
 such as rebuilding derived data. Omit it where the version does not
 record it.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub post_migration_elapsed_seconds: ::std::option::Option<i64>,
     /**Each step of that work which did something, in the order they ran. Empty
 where the version records only the total; a report with steps and no
@@ -1983,13 +860,13 @@ where the version records only the total; a report with steps and no
     /**The version whose migrations were applied, as semver, taken from the
 worklist entry's `target_version`. This is the version the consumer
 actually migrated to; send it in preference to echoing the identifier.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub target_version: ::std::option::Option<::std::string::String>,
     /**The version whose migrations were applied, as the identifier a consumer
 echoes from the worklist entry's `target_version_id`. Accepted only for
 older consumers that report the identifier; omit it when `target_version`
 is sent.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub target_version_id: ::std::option::Option<::uuid::Uuid>,
     ///One entry per migration that ran, in the order they ran.
     pub timings: ::std::vec::Vec<MigrationTimingArgs>,
@@ -1997,31 +874,6 @@ is sent.*/
     pub total_elapsed_seconds: i64,
 }
 ///How long one migration took.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "How long one migration took.",
-///  "type": "object",
-///  "required": [
-///    "elapsed_seconds",
-///    "name"
-///  ],
-///  "properties": {
-///    "elapsed_seconds": {
-///      "description": "Whole seconds it took.",
-///      "type": "integer",
-///      "format": "int64"
-///    },
-///    "name": {
-///      "description": "The migration's name, as the migration runner reports it.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -2036,23 +888,6 @@ determines how its value is validated. `duration` and `bytes` values must
 be non-negative integers (a count of seconds and of bytes, respectively);
 `integer` accepts any whole number, positive or negative; `boolean` is a
 JSON boolean; `text` is a JSON string.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The data type of a restore-replica configuration parameter, which\ndetermines how its value is validated. `duration` and `bytes` values must\nbe non-negative integers (a count of seconds and of bytes, respectively);\n`integer` accepts any whole number, positive or negative; `boolean` is a\nJSON boolean; `text` is a JSON string.",
-///  "type": "string",
-///  "enum": [
-///    "duration",
-///    "bytes",
-///    "boolean",
-///    "integer",
-///    "text"
-///  ]
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -2128,39 +963,6 @@ impl ::std::convert::TryFrom<::std::string::String> for ParamType {
     }
 }
 ///How long one step of the work after the migrations took.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "How long one step of the work after the migrations took.",
-///  "type": "object",
-///  "required": [
-///    "elapsed_seconds",
-///    "name"
-///  ],
-///  "properties": {
-///    "elapsed_seconds": {
-///      "description": "Whole seconds it took.",
-///      "type": "integer",
-///      "format": "int64"
-///    },
-///    "name": {
-///      "description": "The step, as the application names it.",
-///      "type": "string"
-///    },
-///    "rows": {
-///      "description": "Rows the step wrote, where the application counts them.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -2170,7 +972,7 @@ pub struct PostMigrationTimingArgs {
     ///The step, as the application names it.
     pub name: ::std::string::String,
     ///Rows the step wrote, where the application counts them.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub rows: ::std::option::Option<i64>,
 }
 /**Standard error response body, returned for every non-2xx response.
@@ -2178,54 +980,13 @@ pub struct PostMigrationTimingArgs {
 This follows the RFC 7807 "Problem Details" shape: a stable machine-readable
 `type`, a short `title`, the repeated HTTP `status` code, and an optional
 `detail` string with specifics of this particular occurrence.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Standard error response body, returned for every non-2xx response.\n\nThis follows the RFC 7807 \"Problem Details\" shape: a stable machine-readable\n`type`, a short `title`, the repeated HTTP `status` code, and an optional\n`detail` string with specifics of this particular occurrence.",
-///  "type": "object",
-///  "required": [
-///    "status",
-///    "title",
-///    "type"
-///  ],
-///  "properties": {
-///    "detail": {
-///      "description": "Human-readable explanation specific to this occurrence of the\nproblem, if any extra detail is available.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "status": {
-///      "description": "HTTP status code of the response, repeated here for convenience.",
-///      "type": "integer",
-///      "format": "int32",
-///      "minimum": 0.0,
-///      "example": 404
-///    },
-///    "title": {
-///      "description": "Short, human-readable summary of the problem type. Does not vary\nbetween occurrences of the same `type`.",
-///      "type": "string"
-///    },
-///    "type": {
-///      "description": "A URI reference identifying the problem type. Stable across\noccurrences of the same error, so callers can match on it.",
-///      "type": "string",
-///      "format": "uri",
-///      "example": "/errors/resource-not-found"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct ProblemDetailsSchema {
     /**Human-readable explanation specific to this occurrence of the
 problem, if any extra detail is available.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub detail: ::std::option::Option<::std::string::String>,
     ///HTTP status code of the response, repeated here for convenience.
     pub status: i32,
@@ -2238,185 +999,30 @@ occurrences of the same error, so callers can match on it.*/
     pub type_: ::std::string::String,
 }
 ///A progress sample from a run still in flight.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A progress sample from a run still in flight.",
-///  "type": "object",
-///  "required": [
-///    "run_id",
-///    "type"
-///  ],
-///  "properties": {
-///    "bytes_cached": {
-///      "description": "Bytes found already present in the repository, and so not re-uploaded.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "bytes_estimated": {
-///      "description": "Total bytes this run currently expects to handle. May be revised upward.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "bytes_hashed": {
-///      "description": "Bytes processed (hashed, compressed) so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "bytes_read": {
-///      "description": "Source bytes read so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "bytes_uploaded": {
-///      "description": "Bytes uploaded to the repository so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "current_path": {
-///      "description": "What the run is working on right now, for display.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "errors": {
-///      "description": "Errors hit so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "extra": {
-///      "description": "Any further detail the backup engine emits. Canopy makes no commitment\nabout its shape: it is stored and shown verbatim, never interpreted.",
-///      "type": "object"
-///    },
-///    "files_done": {
-///      "description": "Files finished so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "files_estimated": {
-///      "description": "Total files this run currently expects to handle.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "ignored_errors": {
-///      "description": "Errors hit and deliberately ignored so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "purpose": {
-///      "description": "Whether this is a `backup` or a `restore` run.",
-///      "$ref": "#/components/schemas/BackupPurpose"
-///    },
-///    "run_id": {
-///      "description": "The run-uuid the client minted for this run — the same one it passes to\n`POST /backup-credentials` and reports under at `POST /backup-report`.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "s3_received_payload_bytes": {
-///      "description": "Bytes of decoded object payload received from S3 so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_received_raw_bytes": {
-///      "description": "Bytes of raw HTTP traffic received from S3 so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_sent_payload_bytes": {
-///      "description": "Bytes of decoded object payload sent to S3 so far.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_sent_raw_bytes": {
-///      "description": "Bytes of raw HTTP traffic sent to S3 so far, including protocol and\nsigning overhead.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "snapshot_taken_at": {
-///      "description": "When this run froze the data it is backing up — the point in time the\nbackup represents, as opposed to when its upload finishes. Send it as soon\nas it is known (before any transfer starts). Recorded once per run: the\nfirst value Canopy sees stands, whether it arrives here or on the report.",
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "$ref": "#/definitions/CanopyTimestamp"
-///        }
-///      ]
-///    },
-///    "type": {
-///      "description": "The backup type being run (e.g. `tamanu-postgres`).",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct ProgressArgs {
     ///Bytes found already present in the repository, and so not re-uploaded.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub bytes_cached: ::std::option::Option<i64>,
     ///Total bytes this run currently expects to handle. May be revised upward.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub bytes_estimated: ::std::option::Option<i64>,
     ///Bytes processed (hashed, compressed) so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub bytes_hashed: ::std::option::Option<i64>,
     ///Source bytes read so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub bytes_read: ::std::option::Option<i64>,
     ///Bytes uploaded to the repository so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub bytes_uploaded: ::std::option::Option<i64>,
     ///What the run is working on right now, for display.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub current_path: ::std::option::Option<::std::string::String>,
     ///Errors hit so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub errors: ::std::option::Option<i64>,
     /**Any further detail the backup engine emits. Canopy makes no commitment
 about its shape: it is stored and shown verbatim, never interpreted.*/
@@ -2424,79 +1030,44 @@ about its shape: it is stored and shown verbatim, never interpreted.*/
     #[builder(default)]
     pub extra: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     ///Files finished so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub files_done: ::std::option::Option<i64>,
     ///Total files this run currently expects to handle.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub files_estimated: ::std::option::Option<i64>,
     ///Errors hit and deliberately ignored so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ignored_errors: ::std::option::Option<i64>,
     ///Whether this is a `backup` or a `restore` run.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub purpose: ::std::option::Option<BackupPurpose>,
     /**The run-uuid the client minted for this run — the same one it passes to
 `POST /backup-credentials` and reports under at `POST /backup-report`.*/
     pub run_id: ::uuid::Uuid,
     ///Bytes of decoded object payload received from S3 so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_received_payload_bytes: ::std::option::Option<i64>,
     ///Bytes of raw HTTP traffic received from S3 so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_received_raw_bytes: ::std::option::Option<i64>,
     ///Bytes of decoded object payload sent to S3 so far.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_sent_payload_bytes: ::std::option::Option<i64>,
     /**Bytes of raw HTTP traffic sent to S3 so far, including protocol and
 signing overhead.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_sent_raw_bytes: ::std::option::Option<i64>,
     /**When this run froze the data it is backing up — the point in time the
 backup represents, as opposed to when its upload finishes. Send it as soon
 as it is known (before any transfer starts). Recorded once per run: the
 first value Canopy sees stands, whether it arrives here or on the report.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub snapshot_taken_at: ::std::option::Option<::jiff::Timestamp>,
     ///The backup type being run (e.g. `tamanu-postgres`).
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
 ///A publicly-listed central server that a client can connect to.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A publicly-listed central server that a client can connect to.",
-///  "type": "object",
-///  "required": [
-///    "host",
-///    "name"
-///  ],
-///  "properties": {
-///    "host": {
-///      "description": "The server's reachable base URL.",
-///      "$ref": "#/components/schemas/UrlField"
-///    },
-///    "name": {
-///      "description": "Public-facing display name of the server.",
-///      "type": "string"
-///    },
-///    "rank": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "The server's environment tier (production, clone, demo, test, or\ndev), if set. Used to order the listing and to let clients label\nnon-production entries.",
-///          "$ref": "#/components/schemas/ServerRank"
-///        }
-///      ]
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -2505,7 +1076,7 @@ pub struct PublicServer {
     pub host: UrlField,
     ///Public-facing display name of the server.
     pub name: ::std::string::String,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub rank: ::std::option::Option<ServerRank>,
 }
 /**How the masking manifest went against the restored replica.
@@ -2513,115 +1084,28 @@ pub struct PublicServer {
 Reported when the redaction settles, which for a failure is before any
 switchover: the restore itself succeeded and is reported healthy, and the
 replica stays on the data it was already serving.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "How the masking manifest went against the restored replica.\n\nReported when the redaction settles, which for a failure is before any\nswitchover: the restore itself succeeded and is reported healthy, and the\nreplica stays on the data it was already serving.",
-///  "type": "object",
-///  "required": [
-///    "outcome"
-///  ],
-///  "properties": {
-///    "columns_masked": {
-///      "description": "How many columns the manifest masked.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "columns_skipped": {
-///      "description": "How many columns the manifest named but could not mask. Non-zero is\nwhat makes an outcome `partial`.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "error": {
-///      "description": "Why the redaction failed, when it did.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "manifest_version": {
-///      "description": "The version resolved into the manifest URL. Omit when the URL named no\nversion to resolve.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "outcome": {
-///      "description": "How far the manifest got: `complete`, `partial`, or `failed`.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct RedactionArgs {
     ///How many columns the manifest masked.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub columns_masked: ::std::option::Option<i64>,
     /**How many columns the manifest named but could not mask. Non-zero is
 what makes an outcome `partial`.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub columns_skipped: ::std::option::Option<i64>,
     ///Why the redaction failed, when it did.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<::std::string::String>,
     /**The version resolved into the manifest URL. Omit when the URL named no
 version to resolve.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub manifest_version: ::std::option::Option<::std::string::String>,
     ///How far the manifest got: `complete`, `partial`, or `failed`.
     pub outcome: ::std::string::String,
 }
 ///The name a server should be reachable at, and where.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The name a server should be reachable at, and where.",
-///  "type": "object",
-///  "required": [
-///    "addresses",
-///    "name"
-///  ],
-///  "properties": {
-///    "addresses": {
-///      "description": "Every external address this server is reachable at. IPv4 addresses become\nA records and IPv6 addresses AAAA records, replacing whatever was\nregistered before. An empty list withdraws the name.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "application_type": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "The type of the application on this machine the name is for, where the\nmachine hosts several and the agent knows which serves it. Unneeded once\nthe name is declared, and on a machine hosting one application.",
-///          "$ref": "#/components/schemas/ApplicationType"
-///        }
-///      ]
-///    },
-///    "name": {
-///      "description": "The name to publish records at. Must sit within a domain this server's\ngroup controls.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -2630,60 +1114,13 @@ pub struct RegisterNameArgs {
 A records and IPv6 addresses AAAA records, replacing whatever was
 registered before. An empty list withdraws the name.*/
     pub addresses: ::std::vec::Vec<::std::string::String>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub application_type: ::std::option::Option<ApplicationType>,
     /**The name to publish records at. Must sit within a domain this server's
 group controls.*/
     pub name: ::std::string::String,
 }
 ///What Canopy holds for a registered name.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "What Canopy holds for a registered name.",
-///  "type": "object",
-///  "required": [
-///    "addresses",
-///    "name",
-///    "published",
-///    "published_addresses"
-///  ],
-///  "properties": {
-///    "addresses": {
-///      "description": "The addresses Canopy will publish.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "last_error": {
-///      "description": "Why the last publish attempt failed, if it did.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "name": {
-///      "description": "The name, as Canopy normalised it.",
-///      "type": "string"
-///    },
-///    "published": {
-///      "description": "Whether the zone has caught up with what was asked for.",
-///      "type": "boolean"
-///    },
-///    "published_addresses": {
-///      "description": "The addresses Canopy has published so far. Differs from `addresses` until\nthe change has been reconciled into the zone.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -2691,7 +1128,7 @@ pub struct RegisteredName {
     ///The addresses Canopy will publish.
     pub addresses: ::std::vec::Vec<::std::string::String>,
     ///Why the last publish attempt failed, if it did.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_error: ::std::option::Option<::std::string::String>,
     ///The name, as Canopy normalised it.
     pub name: ::std::string::String,
@@ -2702,115 +1139,15 @@ the change has been reconciled into the zone.*/
     pub published_addresses: ::std::vec::Vec<::std::string::String>,
 }
 ///Report of a completed backup or restore run.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Report of a completed backup or restore run.",
-///  "type": "object",
-///  "required": [
-///    "outcome",
-///    "purpose",
-///    "run_id",
-///    "type"
-///  ],
-///  "properties": {
-///    "bytes_uploaded": {
-///      "description": "Total bytes of backup data uploaded during the run, if known.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "error": {
-///      "description": "Human-readable error detail, when the run failed.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "outcome": {
-///      "description": "Whether the run succeeded (`success`) or failed (`failure`).",
-///      "$ref": "#/components/schemas/RunOutcome"
-///    },
-///    "purpose": {
-///      "description": "Whether the run was a `backup` or a `restore`.",
-///      "$ref": "#/components/schemas/BackupPurpose"
-///    },
-///    "run_id": {
-///      "description": "Client-generated UUID identifying this run, minted at run start. Each\nrun must use a fresh UUID: reporting the same `run_id` twice is\nrejected with 409.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "s3_received_payload_bytes": {
-///      "description": "Bytes of decoded object payload received from S3 during the run.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_received_raw_bytes": {
-///      "description": "Bytes of raw HTTP traffic received from S3 during the run, including\nprotocol overhead.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_sent_payload_bytes": {
-///      "description": "Bytes of decoded object payload sent to S3 during the run (excluding\nprotocol and signing overhead).",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_sent_raw_bytes": {
-///      "description": "Bytes of raw HTTP traffic sent to S3 during the run, including protocol\nand signing overhead. Report on both success and failure; omit when\ntraffic was not measured.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "snapshot_id": {
-///      "description": "Identifier of the repository snapshot the run produced, for a\nsuccessful backup.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "snapshot_taken_at": {
-///      "description": "When this run froze the data it backed up — the point in time the backup\nrepresents, as opposed to when its upload finished. Often a filesystem-level\nsnapshot taken before the transfer, in which case it is not recoverable\nfrom the repository and only the device can report it. Recorded once per\nrun: if progress reports already carried it, that value stands.",
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "$ref": "#/definitions/CanopyTimestamp"
-///        }
-///      ]
-///    },
-///    "type": {
-///      "description": "The backup type that ran (e.g. `tamanu-postgres`).",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct ReportArgs {
     ///Total bytes of backup data uploaded during the run, if known.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub bytes_uploaded: ::std::option::Option<i64>,
     ///Human-readable error detail, when the run failed.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<::std::string::String>,
     ///Whether the run succeeded (`success`) or failed (`failure`).
     pub outcome: RunOutcome,
@@ -2821,86 +1158,37 @@ run must use a fresh UUID: reporting the same `run_id` twice is
 rejected with 409.*/
     pub run_id: ::uuid::Uuid,
     ///Bytes of decoded object payload received from S3 during the run.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_received_payload_bytes: ::std::option::Option<i64>,
     /**Bytes of raw HTTP traffic received from S3 during the run, including
 protocol overhead.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_received_raw_bytes: ::std::option::Option<i64>,
     /**Bytes of decoded object payload sent to S3 during the run (excluding
 protocol and signing overhead).*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_sent_payload_bytes: ::std::option::Option<i64>,
     /**Bytes of raw HTTP traffic sent to S3 during the run, including protocol
 and signing overhead. Report on both success and failure; omit when
 traffic was not measured.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_sent_raw_bytes: ::std::option::Option<i64>,
     /**Identifier of the repository snapshot the run produced, for a
 successful backup.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub snapshot_id: ::std::option::Option<::std::string::String>,
     /**When this run froze the data it backed up — the point in time the backup
 represents, as opposed to when its upload finished. Often a filesystem-level
 snapshot taken before the transfer, in which case it is not recoverable
 from the repository and only the device can report it. Recorded once per
 run: if progress reports already carried it, that value stands.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub snapshot_taken_at: ::std::option::Option<::jiff::Timestamp>,
     ///The backup type that ran (e.g. `tamanu-postgres`).
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
 ///What a reporting-schema build reports beyond its replica's restore health.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "What a reporting-schema build reports beyond its replica's restore health.",
-///  "type": "object",
-///  "required": [
-///    "built"
-///  ],
-///  "properties": {
-///    "artifacts": {
-///      "description": "The artifacts the build registered, of which the schema is one.",
-///      "type": "array",
-///      "items": {
-///        "type": "string",
-///        "format": "uuid"
-///      }
-///    },
-///    "built": {
-///      "description": "Whether a schema came out of the build.",
-///      "type": "boolean"
-///    },
-///    "error": {
-///      "description": "What went wrong, where the build failed.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "target_version": {
-///      "description": "The version the schema was built for, as semver, echoed from the\nworklist entry's `target_version`.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "target_version_id": {
-///      "description": "The same version as the identifier, echoed from `target_version_id`.\nAccepted for a consumer that reports the identifier; omit it when\n`target_version` is sent.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -2912,59 +1200,24 @@ pub struct ReportingSchemaArgs {
     ///Whether a schema came out of the build.
     pub built: bool,
     ///What went wrong, where the build failed.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<::std::string::String>,
     /**The version the schema was built for, as semver, echoed from the
 worklist entry's `target_version`.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub target_version: ::std::option::Option<::std::string::String>,
     /**The same version as the identifier, echoed from `target_version_id`.
 Accepted for a consumer that reports the identifier; omit it when
 `target_version` is sent.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub target_version_id: ::std::option::Option<::uuid::Uuid>,
 }
 ///A request to certify a key for a name.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A request to certify a key for a name.",
-///  "type": "object",
-///  "required": [
-///    "csr",
-///    "name"
-///  ],
-///  "properties": {
-///    "application_type": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "The type of the application on this machine the name is for, where the\nmachine hosts several and the agent knows which serves it. Unneeded once\nthe name is declared, and on a machine hosting one application.",
-///          "$ref": "#/components/schemas/ApplicationType"
-///        }
-///      ]
-///    },
-///    "csr": {
-///      "description": "The certificate signing request, DER, base64. Must ask for exactly `name`\nand nothing else — a request carrying any other name is refused rather\nthan trimmed.",
-///      "type": "string"
-///    },
-///    "name": {
-///      "description": "The name to certify. Must sit within a domain this server's group\ncontrols.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct RequestCertificateArgs {
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub application_type: ::std::option::Option<ApplicationType>,
     /**The certificate signing request, DER, base64. Must ask for exactly `name`
 and nothing else — a request carrying any other name is refused rather
@@ -2976,28 +1229,6 @@ controls.*/
 }
 /**Request body for registering the restore intents a consumer device can
 satisfy.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Request body for registering the restore intents a consumer device can\nsatisfy.",
-///  "type": "object",
-///  "required": [
-///    "intents"
-///  ],
-///  "properties": {
-///    "intents": {
-///      "description": "The intents this device can satisfy — arbitrary consumer-chosen\nidentifiers (e.g. `verify`) — each with its description, the semantics\nit opts into, and the schema of the parameters it accepts. Replaces the\ndevice's previously advertised set wholesale.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/IntentDescriptor"
-///      }
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3011,30 +1242,6 @@ device's previously advertised set wholesale.*/
 /**Read-only S3 credentials plus the repository passphrase for one group and
 backup type: everything needed to open the group's backup repository and
 read a snapshot out of it.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Read-only S3 credentials plus the repository passphrase for one group and\nbackup type: everything needed to open the group's backup repository and\nread a snapshot out of it.",
-///  "type": "object",
-///  "required": [
-///    "credentials",
-///    "repo_password"
-///  ],
-///  "properties": {
-///    "credentials": {
-///      "description": "Temporary read-only AWS credentials in the `credential_process` output\nformat, valid for at most one hour.",
-///      "$ref": "#/components/schemas/CredentialProcessOutput"
-///    },
-///    "repo_password": {
-///      "description": "Passphrase for the group's backup repository (a Kopia repository).",
-///      "$ref": "#/definitions/CanopySecret"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3046,39 +1253,6 @@ format, valid for at most one hour.*/
     pub repo_password: crate::Redacted<::std::string::String>,
 }
 ///Request body for minting read-only restore credentials.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Request body for minting read-only restore credentials.",
-///  "type": "object",
-///  "required": [
-///    "group",
-///    "type"
-///  ],
-///  "properties": {
-///    "group": {
-///      "description": "The server group whose backup repository to read.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "run_id": {
-///      "description": "This must be the run-uuid the client minted for this run.\nThe field is optional only so older clients don't break; it WILL be made\nmandatory in future.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "type": {
-///      "description": "The backup type to restore (e.g. `tamanu-postgres`).",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3088,27 +1262,13 @@ pub struct RestoreCredentialsArgs {
     /**This must be the run-uuid the client minted for this run.
 The field is optional only so older clients don't break; it WILL be made
 mandatory in future.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub run_id: ::std::option::Option<::uuid::Uuid>,
     ///The backup type to restore (e.g. `tamanu-postgres`).
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
 }
 ///Outcome of a reported backup or restore run.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Outcome of a reported backup or restore run.",
-///  "type": "string",
-///  "enum": [
-///    "success",
-///    "failure"
-///  ]
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -3172,32 +1332,6 @@ impl ::std::convert::TryFrom<::std::string::String> for RunOutcome {
     }
 }
 ///The calling device's own identity, as assigned at enrollment.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The calling device's own identity, as assigned at enrollment.",
-///  "type": "object",
-///  "required": [
-///    "device_id",
-///    "server_id"
-///  ],
-///  "properties": {
-///    "device_id": {
-///      "description": "The calling device's own identity.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "server_id": {
-///      "description": "The box the calling device is enrolled as. This is the id a device\npushes status against, and the one `GET /machines/self` calls\n`machine_id`.",
-///      "type": "string",
-///      "format": "uuid"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3210,23 +1344,6 @@ pushes status against, and the one `GET /machines/self` calls
     pub server_id: ::uuid::Uuid,
 }
 ///The environment tier of a server, from `production` down to `dev`.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The environment tier of a server, from `production` down to `dev`.",
-///  "type": "string",
-///  "enum": [
-///    "production",
-///    "clone",
-///    "demo",
-///    "test",
-///    "dev"
-///  ]
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -3302,39 +1419,13 @@ impl ::std::convert::TryFrom<::std::string::String> for ServerRank {
     }
 }
 ///A single named SQL snippet from the bestool snippet library.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A single named SQL snippet from the bestool snippet library.",
-///  "type": "object",
-///  "required": [
-///    "sql"
-///  ],
-///  "properties": {
-///    "description": {
-///      "description": "Human-readable explanation of what the snippet does, if the author\nprovided one.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "sql": {
-///      "description": "The snippet's SQL text.",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct SnippetResponse {
     /**Human-readable explanation of what the snippet does, if the author
 provided one.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub description: ::std::option::Option<::std::string::String>,
     ///The snippet's SQL text.
     pub sql: ::std::string::String,
@@ -3345,67 +1436,6 @@ health.
 Besides the reserved `healthy` and `health` keys described here, any
 additional top-level fields are accepted and stored verbatim as extra
 status data.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A status push: a server's periodic heartbeat carrying its self-reported\nhealth.\n\nBesides the reserved `healthy` and `health` keys described here, any\nadditional top-level fields are accepted and stored verbatim as extra\nstatus data.",
-///  "type": "object",
-///  "required": [
-///    "health"
-///  ],
-///  "properties": {
-///    "applications": {
-///      "description": "The applications the reporter found on the machine, each with its own\nhealth checks and detail, keyed by a key the reporter chooses.\n\nThe key must be unique among the applications on that machine and must\nidentify the same application across this reporter's pushes; what it is\nderived from is the reporter's own business. Canopy correlates on the\nmachine, the key and the type together, and never discloses its own\nidentifier for an application.\n\nOnly read alongside `machine`. An application named here that Canopy\ndoes not already hold is created.",
-///      "type": [
-///        "object",
-///        "null"
-///      ],
-///      "additionalProperties": {
-///        "$ref": "#/components/schemas/ApplicationReport"
-///      },
-///      "propertyNames": {
-///        "type": "string"
-///      }
-///    },
-///    "health": {
-///      "description": "Per-check breakdown. A push without a `health` array is the legacy\nTamanu direct-report format: it is treated as the `tamanu` source\nreporting a single always-passing `tasks` heartbeat check. May be\nempty (`[]`) for a source that genuinely runs no checks — which\nrecovers every check it previously reported. Each entry must\ninclude a non-empty `check` name and exactly one of `result` /\n`healthy` / `instances`; a check's own fields (latency, free disk %,\ncertificate expiry, etc.) go in its `detail`, or flat beside a single\nresult, and are recorded verbatim and shown in the status UI.\n\nEvery check name seen — whatever its result — is added to the\noperator-facing check catalog, where the policy grading its results\ncan be reviewed and adjusted. A check whose effective result is\nfailed or warning opens (or keeps open) its issue; a broken check\nkeeps the same issue open, retaining a known failure's contribution\nwhile warning the check itself is broken; effective passed and\nskipped results open nothing and close prior issues.",
-///      "type": "array",
-///      "items": {
-///        "$ref": "#/components/schemas/HealthCheck"
-///      }
-///    },
-///    "healthy": {
-///      "description": "Overall self-reported health of the server. **Absent means `true`**,\nso senders that predate this field are never treated as unhealthy by\nomission. Recorded for historical analysis and display, but **not\nconsulted for incident or severity decisions** — those are derived\nfrom the per-check results in `health`, with each check's severity\ncontrolled by an operator-managed catalog.",
-///      "type": [
-///        "boolean",
-///        "null"
-///      ]
-///    },
-///    "machine": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "The machine's own health checks and detail: what the box is, rather\nthan what runs on it.\n\nSending this puts the push in the current format, and Canopy takes the\nseparation as given. A push without it is a transitional unified push,\nwhich Canopy separates into the two grains itself from `health` and the\nflat body.",
-///          "$ref": "#/components/schemas/TargetReport"
-///        }
-///      ]
-///    },
-///    "source": {
-///      "description": "The name of the source pushing this status: the reporting agent, e.g.\n`alertd`. Multiple sources may report on one server, each with its own\nset of checks; a source's push only opens and recovers its own checks.\n\n**Transitionally optional: this field will become mandatory.** A push\nwithout a `source` is attributed to `alertd`; new reporters must send\ntheir own name. Must be a non-empty string; the names `canopy` and\n`manual` are reserved for canopy itself and are rejected.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    }
-///  },
-///  "additionalProperties": true
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3421,7 +1451,7 @@ identifier for an application.
 
 Only read alongside `machine`. An application named here that Canopy
 does not already hold is created.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub applications: ::std::option::Option<
         ::std::collections::HashMap<::std::string::String, ApplicationReport>,
     >,
@@ -3449,9 +1479,9 @@ omission. Recorded for historical analysis and display, but **not
 consulted for incident or severity decisions** — those are derived
 from the per-check results in `health`, with each check's severity
 controlled by an operator-managed catalog.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub healthy: ::std::option::Option<bool>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub machine: ::std::option::Option<TargetReport>,
     /**The name of the source pushing this status: the reporting agent, e.g.
 `alertd`. Multiple sources may report on one server, each with its own
@@ -3461,7 +1491,7 @@ set of checks; a source's push only opens and recovers its own checks.
 without a `source` is attributed to `alertd`; new reporters must send
 their own name. Must be a non-empty string; the names `canopy` and
 `manual` are reserved for canopy itself and are rejected.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub source: ::std::option::Option<::std::string::String>,
     /// Any further keys the schema accepts alongside those above,
     /// carried verbatim.
@@ -3472,73 +1502,6 @@ their own name. Must be a non-empty string; the names `canopy` and
 /**The status-push response: only the return-path instructions the device
 can act on. The stored status record is deliberately not echoed back —
 the device already has everything it sent.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "The status-push response: only the return-path instructions the device\ncan act on. The stored status record is deliberately not echoed back —\nthe device already has everything it sent.",
-///  "type": "object",
-///  "required": [
-///    "backup_now",
-///    "check_severities",
-///    "names",
-///    "tags"
-///  ],
-///  "properties": {
-///    "applications": {
-///      "description": "Canopy's answer about each application the push described, keyed by the\nkey the reporter named it with. Present only for a push in the current\nformat.\n\nA key Canopy holds no application for is absent rather than empty,\nwhich is what a source whose pushes are ignored sees: nothing was\ncreated for it to be told about.",
-///      "type": [
-///        "object",
-///        "null"
-///      ],
-///      "additionalProperties": {
-///        "$ref": "#/components/schemas/TargetResponse"
-///      },
-///      "propertyNames": {
-///        "type": "string"
-///      }
-///    },
-///    "backup_now": {
-///      "description": "Backup types the server should back up now: operator-requested\none-offs plus scheduled backups that are due. Each serializes as a\nplain string (e.g. `\"tamanu-postgres\"`). The device should run each\nlisted type, then report via `POST /backup-report`; an empty list\nmeans nothing to do. Only sent to `alertd` pushes (the agent that\nruns backups); other sources always receive an empty list.",
-///      "type": "array",
-///      "items": {
-///        "type": "string"
-///      }
-///    },
-///    "check_severities": {
-///      "description": "The effective handling of every healthcheck canopy knows about, keyed\nby check name (as reported in `health[].check`): `skip` (silenced for\nthis server, or classified below warning), `warn` (warning), or `fail`\n(error or critical). Only the static severity baseline is reflected —\noperator-defined conditional rules are evaluated per push and not\nincluded. Checks absent from the map are new to canopy and default to\n`warn`. Clients that predate this field can safely ignore it; the\nsame mapping is served on demand at `GET /status/{server_id}/check-severities`.",
-///      "type": "object",
-///      "additionalProperties": {
-///        "$ref": "#/components/schemas/CheckSeverity"
-///      },
-///      "propertyNames": {
-///        "type": "string"
-///      }
-///    },
-///    "machine": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "Canopy's answer about the machine. Present only for a push in the\ncurrent format: a transitional unified push is answered by the flat\nfields above and nothing else, so the response a fielded reporter sees\nis the one it already saw.",
-///          "$ref": "#/components/schemas/TargetResponse"
-///        }
-///      ]
-///    },
-///    "names": {
-///      "description": "What this server is entitled to do with names: the domains its group\ncontrols, the grants it holds, whether it is paused, and the names and\ncertificates it already has. A server-wide fact, so returned to every\nsource — an agent already reporting status learns of a new domain or a\nnewly granted permission without asking separately. Identical to what\n`GET /names/entitlements` returns. Clients that predate this field can\nsafely ignore it.",
-///      "$ref": "#/components/schemas/Entitlements"
-///    },
-///    "tags": {
-///      "description": "The server's effective tags: its own tags overlaid on its group's,\nplus the synthetic read-only `canopy:` tags and effective `billing.*`\nlabels. Identical to what the standalone `GET /tags` endpoint\nreturns — see that endpoint for the full contract. Clients that\npredate this field can safely ignore it.\n\nOn a push in the current format this is the machine's, the push being\nthe machine's; each application's own are under `applications`.",
-///      "$ref": "#/components/schemas/TagMap"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3550,7 +1513,7 @@ format.
 A key Canopy holds no application for is absent rather than empty,
 which is what a source whose pushes are ignored sees: nothing was
 created for it to be told about.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub applications: ::std::option::Option<
         ::std::collections::HashMap<::std::string::String, TargetResponse>,
     >,
@@ -3573,7 +1536,7 @@ same mapping is served on demand at `GET /status/{server_id}/check-severities`.*
         ::std::string::String,
         CheckSeverity,
     >,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub machine: ::std::option::Option<TargetResponse>,
     /**What this server is entitled to do with names: the domains its group
 controls, the grants it holds, whether it is paused, and the names and
@@ -3594,19 +1557,6 @@ the machine's; each application's own are under `applications`.*/
     pub tags: TagMap,
 }
 ///Free-form key/value tags, as a JSON object whose values are all strings.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Free-form key/value tags, as a JSON object whose values are all strings.",
-///  "type": "object",
-///  "additionalProperties": {
-///    "type": "string"
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(transparent)]
 pub struct TagMap(
@@ -3642,35 +1592,6 @@ impl ::std::convert::From<
 
 A machine and an application are described the same way, so the two grains
 read alike and a reporter builds one shape for both.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "One target's material within a push: its health checks and its detail.\n\nA machine and an application are described the same way, so the two grains\nread alike and a reporter builds one shape for both.",
-///  "type": "object",
-///  "required": [
-///    "detail"
-///  ],
-///  "properties": {
-///    "detail": {
-///      "description": "Everything the reporter has to say about this target beyond its checks.\nRecorded verbatim against the target it was attached to.",
-///      "type": "object"
-///    },
-///    "health": {
-///      "description": "This target's checks. Absent and empty mean the same thing — the source\ncurrently has no checks for this target — which recovers every check it\npreviously reported for it.",
-///      "type": [
-///        "array",
-///        "null"
-///      ],
-///      "items": {
-///        "$ref": "#/components/schemas/HealthCheck"
-///      }
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3681,40 +1602,10 @@ Recorded verbatim against the target it was attached to.*/
     /**This target's checks. Absent and empty mean the same thing — the source
 currently has no checks for this target — which recovers every check it
 previously reported for it.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub health: ::std::option::Option<::std::vec::Vec<HealthCheck>>,
 }
 ///What Canopy answers about one target the push described.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "What Canopy answers about one target the push described.",
-///  "type": "object",
-///  "required": [
-///    "check_severities",
-///    "tags"
-///  ],
-///  "properties": {
-///    "check_severities": {
-///      "description": "How every check this reporter can file against this target is graded,\non the same terms as the top-level `check_severities`. Keyed by bare\ncheck name, so a machine check and an application check of the same\nname are each answered under the target they belong to.",
-///      "type": "object",
-///      "additionalProperties": {
-///        "$ref": "#/components/schemas/CheckSeverity"
-///      },
-///      "propertyNames": {
-///        "type": "string"
-///      }
-///    },
-///    "tags": {
-///      "description": "This target's effective tags, on the same terms as the top-level\n`tags`.",
-///      "$ref": "#/components/schemas/TagMap"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -3733,17 +1624,6 @@ name are each answered under the target they belong to.*/
 }
 /**A URL, given as a plain string. Any trailing slash is stripped when the
 value is returned.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A URL, given as a plain string. Any trailing slash is stripped when the\nvalue is returned.",
-///  "type": "string",
-///  "format": "uri"
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -3773,196 +1653,31 @@ impl ::std::convert::From<::std::string::String> for UrlField {
         Self(value)
     }
 }
+impl ::std::fmt::Display for UrlField {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
 impl ::std::str::FromStr for UrlField {
     type Err = ::std::convert::Infallible;
     fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
         Ok(Self(value.to_string()))
     }
 }
-impl ::std::fmt::Display for UrlField {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
 ///Report of a restore attempt and the health of the resulting replica.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Report of a restore attempt and the health of the resulting replica.",
-///  "type": "object",
-///  "required": [
-///    "group",
-///    "intent",
-///    "observed_at",
-///    "outcome",
-///    "replica_healthy",
-///    "replica_id",
-///    "type"
-///  ],
-///  "properties": {
-///    "error": {
-///      "description": "Human-readable error detail, when the restore failed.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "group": {
-///      "description": "The server group whose backup was restored.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "health_details": {
-///      "description": "Arbitrary structured health data to record alongside the report\n(database statistics, whether indexes needed rebuilding, and so on).\nStored and displayed as-is."
-///    },
-///    "intent": {
-///      "description": "The restore intent this attempt was performed under.",
-///      "type": "string"
-///    },
-///    "machine_id": {
-///      "description": "The machine whose backup was restored, from the worklist entry's\n`machine_id`.\n\nOptional only so a reporter built against the earlier shape, which knew\nthis as `server_id`, is still accepted; one of the two must be present.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "migration": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "What the migrations did, for a report under a `migrate` intent. Omit for\nevery other intent.",
-///          "$ref": "#/components/schemas/MigrationArgs"
-///        }
-///      ]
-///    },
-///    "observed_at": {
-///      "description": "When the restore result was observed, as an RFC 3339 timestamp.",
-///      "type": "string"
-///    },
-///    "outcome": {
-///      "description": "Whether the restore succeeded (`success`) or failed (`failure`).",
-///      "type": "string"
-///    },
-///    "postgres_version": {
-///      "description": "Version of the PostgreSQL server the data was restored into, if\napplicable.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "redaction": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "What the masking manifest did, for a replica that redacts. Omit for a\nreplica that doesn't.",
-///          "$ref": "#/components/schemas/RedactionArgs"
-///        }
-///      ]
-///    },
-///    "replica_healthy": {
-///      "description": "Whether the restored database came up healthy and passed readiness\nchecks. A replica only counts as verified when the outcome is\n`success` and this is `true`.",
-///      "type": "boolean"
-///    },
-///    "replica_id": {
-///      "description": "The declaration this report concerns, taken from the worklist entry's\n`replica_id`. Required: several replicas can share one group, machine,\ntype, and intent, so a report that named no declaration could not be\nattributed to one of them.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "reporting_schema": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "What a reporting-schema build produced, where the replica was restored\nfor one. Absent on any other report.",
-///          "$ref": "#/components/schemas/ReportingSchemaArgs"
-///        }
-///      ]
-///    },
-///    "run_id": {
-///      "description": "This must be the run-uuid the client minted for this run.\nThe field is optional only so older clients don't break; it WILL be made\nmandatory in future.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "s3_received_payload_bytes": {
-///      "description": "Bytes of decoded object payload received from S3 during the restore.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_received_raw_bytes": {
-///      "description": "Bytes of raw HTTP traffic received from S3 during the restore,\nincluding protocol overhead.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_sent_payload_bytes": {
-///      "description": "Bytes of decoded object payload sent to S3 during the restore.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "s3_sent_raw_bytes": {
-///      "description": "Bytes of raw HTTP traffic sent to S3 during the restore, including\nprotocol and signing overhead. Omit when traffic was not measured.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "server_id": {
-///      "description": "The same machine under the name this field carried when a server was a\nbox and the software on it at once.\n\nDeprecated in favour of `machine_id`. A report naming only this is\naccepted and read as the machine, since a machine that predates the\nsplit took its application's id. Naming both is an error rather than a\nsilent preference, because a reporter that disagrees with itself about\nwhat it restored has not been understood.",
-///      "deprecated": true,
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "snapshot_id": {
-///      "description": "Identifier of the snapshot that was restored. Omit on a failure that\nnever got as far as selecting a snapshot.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "type": {
-///      "description": "The backup type that was restored (e.g. `tamanu-postgres`).",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct VerificationArgs {
     ///Human-readable error detail, when the restore failed.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<::std::string::String>,
     ///The server group whose backup was restored.
     pub group: ::uuid::Uuid,
     /**Arbitrary structured health data to record alongside the report
 (database statistics, whether indexes needed rebuilding, and so on).
 Stored and displayed as-is.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub health_details: ::std::option::Option<::serde_json::Value>,
     ///The restore intent this attempt was performed under.
     pub intent: ::std::string::String,
@@ -3971,9 +1686,9 @@ Stored and displayed as-is.*/
 
 Optional only so a reporter built against the earlier shape, which knew
 this as `server_id`, is still accepted; one of the two must be present.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub machine_id: ::std::option::Option<::uuid::Uuid>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub migration: ::std::option::Option<MigrationArgs>,
     ///When the restore result was observed, as an RFC 3339 timestamp.
     pub observed_at: ::std::string::String,
@@ -3981,9 +1696,9 @@ this as `server_id`, is still accepted; one of the two must be present.*/
     pub outcome: ::std::string::String,
     /**Version of the PostgreSQL server the data was restored into, if
 applicable.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub postgres_version: ::std::option::Option<::std::string::String>,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub redaction: ::std::option::Option<RedactionArgs>,
     /**Whether the restored database came up healthy and passed readiness
 checks. A replica only counts as verified when the outcome is
@@ -3994,26 +1709,26 @@ checks. A replica only counts as verified when the outcome is
 type, and intent, so a report that named no declaration could not be
 attributed to one of them.*/
     pub replica_id: ::uuid::Uuid,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub reporting_schema: ::std::option::Option<ReportingSchemaArgs>,
     /**This must be the run-uuid the client minted for this run.
 The field is optional only so older clients don't break; it WILL be made
 mandatory in future.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub run_id: ::std::option::Option<::uuid::Uuid>,
     ///Bytes of decoded object payload received from S3 during the restore.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_received_payload_bytes: ::std::option::Option<i64>,
     /**Bytes of raw HTTP traffic received from S3 during the restore,
 including protocol overhead.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_received_raw_bytes: ::std::option::Option<i64>,
     ///Bytes of decoded object payload sent to S3 during the restore.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_sent_payload_bytes: ::std::option::Option<i64>,
     /**Bytes of raw HTTP traffic sent to S3 during the restore, including
 protocol and signing overhead. Omit when traffic was not measured.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub s3_sent_raw_bytes: ::std::option::Option<i64>,
     /**The same machine under the name this field carried when a server was a
 box and the software on it at once.
@@ -4023,11 +1738,11 @@ accepted and read as the machine, since a machine that predates the
 split took its application's id. Naming both is an error rather than a
 silent preference, because a reporter that disagrees with itself about
 what it restored has not been understood.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub server_id: ::std::option::Option<::uuid::Uuid>,
     /**Identifier of the snapshot that was restored. Omit on a failure that
 never got as far as selecting a snapshot.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub snapshot_id: ::std::option::Option<::std::string::String>,
     ///The backup type that was restored (e.g. `tamanu-postgres`).
     #[serde(rename = "type")]
@@ -4035,72 +1750,6 @@ never got as far as selecting a snapshot.*/
 }
 /**A release version of the monitored software, with its publication
 status and changelog.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A release version of the monitored software, with its publication\nstatus and changelog.",
-///  "type": "object",
-///  "required": [
-///    "changelog",
-///    "created_at",
-///    "id",
-///    "major",
-///    "minor",
-///    "patch",
-///    "status",
-///    "updated_at"
-///  ],
-///  "properties": {
-///    "changelog": {
-///      "description": "Changelog text for this version, as Markdown.",
-///      "type": "string"
-///    },
-///    "created_at": {
-///      "description": "When the version record was created.",
-///      "$ref": "#/definitions/CanopyTimestamp"
-///    },
-///    "device_id": {
-///      "description": "The releaser device that published this version, if it was published\nby a device rather than created by an operator.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "id": {
-///      "description": "Unique identifier of the version.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "major": {
-///      "description": "Major version number.",
-///      "type": "integer",
-///      "format": "int32"
-///    },
-///    "minor": {
-///      "description": "Minor version number.",
-///      "type": "integer",
-///      "format": "int32"
-///    },
-///    "patch": {
-///      "description": "Patch version number.",
-///      "type": "integer",
-///      "format": "int32"
-///    },
-///    "status": {
-///      "description": "Publication status: `draft`, `published`, or `yanked`.",
-///      "$ref": "#/components/schemas/VersionStatus"
-///    },
-///    "updated_at": {
-///      "description": "When the version record was last changed.",
-///      "$ref": "#/definitions/CanopyTimestamp"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -4111,7 +1760,7 @@ pub struct Version {
     pub created_at: ::jiff::Timestamp,
     /**The releaser device that published this version, if it was published
 by a device rather than created by an operator.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub device_id: ::std::option::Option<::uuid::Uuid>,
     ///Unique identifier of the version.
     pub id: ::uuid::Uuid,
@@ -4127,21 +1776,6 @@ by a device rather than created by an operator.*/
     pub updated_at: ::jiff::Timestamp,
 }
 ///Publication status of a release version.
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "Publication status of a release version.",
-///  "type": "string",
-///  "enum": [
-///    "draft",
-///    "published",
-///    "yanked"
-///  ]
-///}
-/// ```
-/// </details>
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -4210,54 +1844,6 @@ impl ::std::convert::TryFrom<::std::string::String> for VersionStatus {
 }
 /**A release version as returned by the version-listing endpoints: the
 version numbers, publication status, and changelog.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "A release version as returned by the version-listing endpoints: the\nversion numbers, publication status, and changelog.",
-///  "type": "object",
-///  "required": [
-///    "changelog",
-///    "id",
-///    "major",
-///    "minor",
-///    "patch",
-///    "status"
-///  ],
-///  "properties": {
-///    "changelog": {
-///      "description": "Changelog text for this version, as Markdown.",
-///      "type": "string"
-///    },
-///    "id": {
-///      "description": "Unique identifier of the version.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "major": {
-///      "description": "Major version number.",
-///      "type": "integer",
-///      "format": "int32"
-///    },
-///    "minor": {
-///      "description": "Minor version number.",
-///      "type": "integer",
-///      "format": "int32"
-///    },
-///    "patch": {
-///      "description": "Patch version number.",
-///      "type": "integer",
-///      "format": "int32"
-///    },
-///    "status": {
-///      "description": "Publication status: `draft`, `published`, or `yanked`.",
-///      "$ref": "#/components/schemas/VersionStatus"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -4280,140 +1866,6 @@ declaration expanded against a single server, carrying the snapshot to
 restore and the repository coordinates to find it. S3 credentials and the
 repository passphrase are obtained separately via
 `POST /restore-credentials`.*/
-///
-/// <details><summary>JSON schema</summary>
-///
-/// ```json
-///{
-///  "description": "One replica the consumer device should currently maintain: an operator\ndeclaration expanded against a single server, carrying the snapshot to\nrestore and the repository coordinates to find it. S3 credentials and the\nrepository passphrase are obtained separately via\n`POST /restore-credentials`.",
-///  "type": "object",
-///  "required": [
-///    "bucket",
-///    "group_id",
-///    "intent",
-///    "machine_id",
-///    "name",
-///    "params",
-///    "prefix",
-///    "region",
-///    "replica_id",
-///    "server_id",
-///    "storage",
-///    "type"
-///  ],
-///  "properties": {
-///    "application_type": {
-///      "description": "For a `migrate` entry, the type of application whose candidate version is\nunder test. Absent on any other entry.\n\nA snapshot is a machine's and a candidate version is an application's, so\na migration test names both: it restores the machine's data and applies\nthat application's next version's migrations to it. The workload is named\nby its type, which is what the reporter itself said it was; Canopy's own\nidentifier for an application is internal and never on the wire.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "bucket": {
-///      "description": "Name of the S3 bucket holding the group's backup repository.",
-///      "type": "string"
-///    },
-///    "group_id": {
-///      "description": "The server group whose backup repository holds the snapshot.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "intent": {
-///      "description": "The restore intent this entry is for; one of the intents this device\nadvertised via `POST /restore-capabilities`.",
-///      "type": "string"
-///    },
-///    "machine_id": {
-///      "description": "The machine whose backup should be restored. Echo it back in reports.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "name": {
-///      "description": "Operator-assigned label for the declaration.",
-///      "type": "string"
-///    },
-///    "overdue_after_seconds": {
-///      "description": "Bound, in whole seconds, after which the replica counts as overdue;\n`null` means no bound. Interpreted per the intent's semantics: for a\nrun-once (`once`) intent, how long the latest snapshot may go without a\nhealthy verification report; for a standing replica, how stale its last\nhealthy report may be.",
-///      "type": [
-///        "integer",
-///        "null"
-///      ],
-///      "format": "int64"
-///    },
-///    "params": {
-///      "description": "Resolved parameter values for this replica: one key per parameter the\nintent advertises. Parameters the operator left unset carry the\nintent's declared default, or JSON `null` when there is none.",
-///      "type": "object"
-///    },
-///    "prefix": {
-///      "description": "Key prefix within the bucket under which the repository lives. Normally\nempty (the repository is at the bucket root).",
-///      "type": "string"
-///    },
-///    "rank": {
-///      "oneOf": [
-///        {
-///          "type": "null"
-///        },
-///        {
-///          "description": "The environment the entry is for, on a reporting-schema build. The\nschema is registered against it, so a build echoes it back rather than\nworking it out from the machine it restored.",
-///          "$ref": "#/components/schemas/ServerRank"
-///        }
-///      ]
-///    },
-///    "region": {
-///      "description": "AWS region of the bucket.",
-///      "type": "string"
-///    },
-///    "replica_id": {
-///      "description": "Identifier of the declaration this entry was expanded from. Echo it\nback in `POST /restore-verification` reports.",
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "server_id": {
-///      "description": "The same machine under the name this field carried when a server was a\nbox and the software on it at once.\n\nDeprecated in favour of `machine_id`, and emitted so a consumer built\nagainst the earlier shape keeps working across the transition. Every\nmachine that predates the split took its application's id, so for those\nthe two values are equal; a machine created since has no server to be.",
-///      "deprecated": true,
-///      "type": "string",
-///      "format": "uuid"
-///    },
-///    "snapshot_at": {
-///      "description": "When that snapshot was reported, as an RFC 3339 timestamp; `null` if\nunknown.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "snapshot_id": {
-///      "description": "Identifier of the snapshot to restore — the latest successful backup\nfor this server and type. `null` when no successful backup is known\nyet.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "storage": {
-///      "description": "Kind of storage backend. Always `\"s3\"`.",
-///      "type": "string"
-///    },
-///    "target_version": {
-///      "description": "For a `migrate` intent, the version whose schema migrations to apply\nafter restoring. Obtain them from that version's published artefacts, the\nsame way a server being upgraded does. `null` for every other intent.",
-///      "type": [
-///        "string",
-///        "null"
-///      ]
-///    },
-///    "target_version_id": {
-///      "description": "Identifier of that version. Echo it back in the migration-test report.",
-///      "type": [
-///        "string",
-///        "null"
-///      ],
-///      "format": "uuid"
-///    },
-///    "type": {
-///      "description": "The backup type to restore (e.g. `tamanu-postgres`).",
-///      "type": "string"
-///    }
-///  }
-///}
-/// ```
-/// </details>
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[derive(::bon::Builder)]
 #[non_exhaustive]
@@ -4426,7 +1878,7 @@ a migration test names both: it restores the machine's data and applies
 that application's next version's migrations to it. The workload is named
 by its type, which is what the reporter itself said it was; Canopy's own
 identifier for an application is internal and never on the wire.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub application_type: ::std::option::Option<::std::string::String>,
     ///Name of the S3 bucket holding the group's backup repository.
     pub bucket: ::std::string::String,
@@ -4444,7 +1896,7 @@ advertised via `POST /restore-capabilities`.*/
 run-once (`once`) intent, how long the latest snapshot may go without a
 healthy verification report; for a standing replica, how stale its last
 healthy report may be.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub overdue_after_seconds: ::std::option::Option<i64>,
     /**Resolved parameter values for this replica: one key per parameter the
 intent advertises. Parameters the operator left unset carry the
@@ -4453,7 +1905,7 @@ intent's declared default, or JSON `null` when there is none.*/
     /**Key prefix within the bucket under which the repository lives. Normally
 empty (the repository is at the bucket root).*/
     pub prefix: ::std::string::String,
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub rank: ::std::option::Option<ServerRank>,
     ///AWS region of the bucket.
     pub region: ::std::string::String,
@@ -4470,26 +1922,58 @@ the two values are equal; a machine created since has no server to be.*/
     pub server_id: ::uuid::Uuid,
     /**When that snapshot was reported, as an RFC 3339 timestamp; `null` if
 unknown.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub snapshot_at: ::std::option::Option<::std::string::String>,
     /**Identifier of the snapshot to restore — the latest successful backup
 for this server and type. `null` when no successful backup is known
 yet.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub snapshot_id: ::std::option::Option<::std::string::String>,
     ///Kind of storage backend. Always `"s3"`.
     pub storage: ::std::string::String,
     /**For a `migrate` intent, the version whose schema migrations to apply
 after restoring. Obtain them from that version's published artefacts, the
 same way a server being upgraded does. `null` for every other intent.*/
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub target_version: ::std::option::Option<::std::string::String>,
     ///Identifier of that version. Echo it back in the migration-test report.
-    #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub target_version_id: ::std::option::Option<::uuid::Uuid>,
     ///The backup type to restore (e.g. `tamanu-postgres`).
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
+}
+/// Error types.
+pub mod error {
+    /// Error from a `TryFrom` or `FromStr` implementation.
+    pub struct ConversionError(::std::borrow::Cow<'static, str>);
+    impl ::std::error::Error for ConversionError {}
+    impl ::std::fmt::Display for ConversionError {
+        fn fmt(
+            &self,
+            f: &mut ::std::fmt::Formatter<'_>,
+        ) -> Result<(), ::std::fmt::Error> {
+            ::std::fmt::Display::fmt(&self.0, f)
+        }
+    }
+    impl ::std::fmt::Debug for ConversionError {
+        fn fmt(
+            &self,
+            f: &mut ::std::fmt::Formatter<'_>,
+        ) -> Result<(), ::std::fmt::Error> {
+            ::std::fmt::Debug::fmt(&self.0, f)
+        }
+    }
+    impl From<&'static str> for ConversionError {
+        fn from(value: &'static str) -> Self {
+            Self(value.into())
+        }
+    }
+    impl From<String> for ConversionError {
+        fn from(value: String) -> Self {
+            Self(value.into())
+        }
+    }
 }
 
 /// Request for `POST /artifacts/groups/{group}/{rank}/{version}/{artifact_type}/{platform}`.

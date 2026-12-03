@@ -48,7 +48,7 @@ use database::diesel_async::AsyncPgConnection;
 use rmcp::{
 	ServerHandler,
 	handler::server::router::{prompt::PromptRouter, tool::ToolRouter},
-	model::{ErrorData as McpError, ServerCapabilities, ServerInfo},
+	model::{ErrorData as McpError, ServerCapabilities, ServerConfig},
 	prompt_handler, tool_handler,
 	transport::streamable_http_server::{
 		StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
@@ -114,8 +114,8 @@ impl CanopyMcp {
 #[tool_handler(router = self.tool_router.clone())]
 #[prompt_handler(router = self.prompt_router.clone())]
 impl ServerHandler for CanopyMcp {
-	fn get_info(&self) -> ServerInfo {
-		let mut info = ServerInfo::default();
+	fn get_info(&self) -> ServerConfig {
+		let mut info = ServerConfig::default();
 		info.instructions = Some(
 			"Access to the Canopy fleet: machines, applications, groups, health/status, \
 			 Tamanu versions, planned upgrades, backups, incidents/issues, and vulnerabilities. \
@@ -206,7 +206,7 @@ pub fn service(
 	// exactly what a multi-replica Canopy instance behind the Tailscale ingress does.
 	// This is a read-only request/response API with no server-initiated push, so
 	// sessions buy us nothing.
-	config.stateful_mode = false;
+	config.legacy_session_mode = false;
 	// Return plain `application/json` per request instead of an SSE stream. With
 	// no streaming there's no long-lived response for a proxy to buffer or drop.
 	config.json_response = true;
