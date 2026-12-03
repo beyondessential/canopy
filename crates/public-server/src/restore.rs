@@ -861,6 +861,8 @@ async fn credentials(
 			secret_access_key: creds.secret_access_key().to_owned(),
 			session_token: creds.session_token().to_owned(),
 			expiration: expires_at.to_string(),
+			recipient: None,
+			identity: None,
 		},
 		repo_password,
 	}))

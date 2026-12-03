@@ -1094,6 +1094,11 @@ pub struct Analysis {
 	/// The newest gap, while no base backup replays past it to the archive's
 	/// end.
 	pub uncovered_gap: Option<Gap>,
+	/// The number of the segment holding where replay from the oldest retained
+	/// base backup starts, in segments of the archive's size. None where the
+	/// archive has no retained base backup.
+	#[serde(default)]
+	pub oldest_replay_segment: Option<u64>,
 }
 
 /// One of an archive's base backups: its snapshot moment and where replay
@@ -1103,6 +1108,10 @@ pub struct BaseBackup {
 	pub moment: Timestamp,
 	pub start: Start,
 	pub size: SegmentSize,
+	/// The run that produced the snapshot, where a run of the group reported
+	/// it. The run's [base key](super::wal_keys) is what its base archive is
+	/// encrypted to.
+	pub run_id: Option<Uuid>,
 }
 
 /// Where replay from a base backup starts, as its snapshot's tags give it.
@@ -1154,6 +1163,21 @@ fn follow(
 /// first timeline), and its base backups.
 // spec: BKJ#inspection
 pub fn analyse(
+	listing: &[ArchivedObject],
+	history: Option<&TimelineHistory>,
+	bases: &[BaseBackup],
+	size: SegmentSize,
+) -> Analysis {
+	Analysis {
+		oldest_replay_segment: bases
+			.iter()
+			.map(|b| b.size.segment_number_at(b.start.position))
+			.min(),
+		..analyse_listing(listing, history, bases, size)
+	}
+}
+
+fn analyse_listing(
 	listing: &[ArchivedObject],
 	history: Option<&TimelineHistory>,
 	bases: &[BaseBackup],
@@ -1286,6 +1310,7 @@ pub fn analyse(
 		ranges: merged,
 		base_backups: bases.iter().map(|b| b.moment).collect(),
 		uncovered_gap,
+		oldest_replay_segment: None,
 	}
 }
 
@@ -1302,6 +1327,8 @@ struct BaseRow {
 	wal_start: String,
 	#[diesel(sql_type = diesel::sql_types::BigInt)]
 	wal_segment_size: i64,
+	#[diesel(sql_type = diesel::sql_types::Nullable<diesel::sql_types::Uuid>)]
+	run_id: Option<Uuid>,
 }
 
 impl BaseRow {
@@ -1313,6 +1340,7 @@ impl BaseRow {
 				position: self.wal_start.parse().ok()?,
 			},
 			size: SegmentSize::new(u64::try_from(self.wal_segment_size).ok()?).ok()?,
+			run_id: self.run_id,
 		})
 	}
 }
@@ -1332,7 +1360,7 @@ pub async fn base_backups(
 	let rows: Vec<BaseRow> = diesel::sql_query(
 		"SELECT a.id AS archive_id,
 		        COALESCE(r.snapshot_taken_at, o.snapshot_at) AS moment,
-		        o.wal_timeline, o.wal_start, o.wal_segment_size
+		        o.wal_timeline, o.wal_start, o.wal_segment_size, r.id AS run_id
 		 FROM wal_archives a
 		 JOIN backup_repo_observed_snapshots o
 		   ON o.group_id = a.group_id AND o.system_identifier = a.system_identifier
@@ -1340,7 +1368,7 @@ pub async fn base_backups(
 		   ON s.group_id = o.group_id AND s.source = o.source
 		  AND s.machine_id = a.machine_id AND s.type = a.base_type
 		 LEFT JOIN LATERAL (
-		   SELECT snapshot_taken_at FROM backup_runs r
+		   SELECT id, snapshot_taken_at FROM backup_runs r
 		   WHERE r.group_id = o.group_id AND r.snapshot_id = o.snapshot_id
 		   ORDER BY reported_at LIMIT 1
 		 ) r ON true
@@ -1693,6 +1721,7 @@ mod tests {
 				position: WalPosition(u64::from(n) * SegmentSize::DEFAULT.bytes() + 40),
 			},
 			size: SegmentSize::DEFAULT,
+			run_id: None,
 		}
 	}
 

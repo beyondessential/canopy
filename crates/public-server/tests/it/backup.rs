@@ -566,6 +566,15 @@ async fn report_no_live_server_is_412() {
 /// client (and no kube), against the given DB url. Mirrors the harness wiring
 /// but lets the test inject the stubbed STS path.
 pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> TestServer {
+	public_server_with_stores(url, sts, None)
+}
+
+/// [`public_server_with_sts`] with a secret store too.
+pub(crate) fn public_server_with_stores(
+	url: &str,
+	sts: aws_sdk_sts::Client,
+	kube: Option<commons_servers::backup_secrets::BackupSecrets>,
+) -> TestServer {
 	let db = database::init_to(url);
 	let state = public_server::state::AppState {
 		client_cert_header: commons_servers::device_auth::mtls::ClientCertHeader::Xfcc,
@@ -576,7 +585,7 @@ pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> Tes
 		tailnet_directory: None,
 		rate_limiter: Default::default(),
 		sts: Some(sts),
-		kube: None,
+		kube,
 		artifacts: None,
 		dns_zones: Vec::new(),
 		identity: None,

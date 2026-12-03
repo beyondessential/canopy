@@ -38,3 +38,4 @@ mod tamanu_sign_in;
 mod timesync;
 mod versions;
 mod wal_archiving;
+mod wal_base_keys;

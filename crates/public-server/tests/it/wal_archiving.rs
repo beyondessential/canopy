@@ -18,7 +18,7 @@ use crate::backup::{
 	make_config, make_group, make_server, public_server_with_sts, seed_device,
 };
 
-const SYSID: &str = "7401234567890123456";
+pub(crate) const SYSID: &str = "7401234567890123456";
 
 /// Set the archiving switch at one layer: the fleet when neither a group nor a
 /// machine is given.
@@ -41,7 +41,10 @@ async fn switch(
 
 /// A grouped machine with a ready configuration, `tamanu-postgres` enabled and
 /// archiving switched on for the fleet.
-async fn archivable_machine(conn: &mut AsyncPgConnection, device_id: Uuid) -> (Uuid, Uuid) {
+pub(crate) async fn archivable_machine(
+	conn: &mut AsyncPgConnection,
+	device_id: Uuid,
+) -> (Uuid, Uuid) {
 	let group = make_group(conn).await;
 	let machine = make_server(conn, device_id, Some(group)).await;
 	make_config(conn, group, "ready").await;
@@ -60,7 +63,7 @@ fn cluster(state: &str) -> serde_json::Value {
 }
 
 /// Record a cluster as the machine's reporter would, without a push.
-async fn observe(
+pub(crate) async fn observe(
 	conn: &mut AsyncPgConnection,
 	machine_id: Uuid,
 	group_id: Uuid,

@@ -2907,8 +2907,8 @@ fn repo_password_ref(group_id: Uuid) -> String {
 ///
 /// The bucket and its existing backups are left untouched — object lock
 /// prevents deletion — but this stops credential issuance for the group and
-/// deletes the stored repository passphrase, which must not outlive its
-/// configuration.
+/// deletes the stored repository passphrase and the base keys of the group's
+/// WAL archives, which must not outlive its configuration.
 ///
 /// Retrying after a failure part-way finishes the decommission: a group with no
 /// configuration left still has its passphrase deleted.
@@ -2949,7 +2949,17 @@ pub async fn delete(
 	if config.is_some() {
 		ServerGroupBackupConfig::delete(&mut conn, args.server_group_id).await?;
 	}
+	// The archives' base keys go with the passphrase: the group's WAL archives
+	// stay in the bucket, unreadable. The archives are found by the group, so
+	// a retry still finds them, and the records go last for the same reason.
+	// spec: BKO#per-group-configuration
+	for archive in
+		database::backup::wal::WalArchive::list_for_group(&mut conn, args.server_group_id).await?
+	{
+		kube.delete_base_keys(archive.id).await?;
+	}
 	kube.delete_password(&password_ref).await?;
+	database::backup::wal_keys::BaseKey::delete_for_group(&mut conn, args.server_group_id).await?;
 	Ok(Json(()))
 }
 

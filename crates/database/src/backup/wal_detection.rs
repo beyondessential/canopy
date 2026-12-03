@@ -73,7 +73,11 @@ fn instance(archive: &WalArchive, degraded: bool, detail: serde_json::Value) -> 
 /// two, so an inspection in that window is listing an archive the report has
 /// not caught up with and contradicts nothing.
 // spec: BKJ#wal-archive-signals
-fn reported_segment_missing(a: &WalArchive, spans: &[WalArchiveSpan]) -> bool {
+fn reported_segment_missing(
+	a: &WalArchive,
+	spans: &[WalArchiveSpan],
+	oldest_replay_segment: Option<u64>,
+) -> bool {
 	let (Some(inspected), Some(segment)) = (a.inspected_at, a.segment(&a.last_archived_segment))
 	else {
 		return false;
@@ -85,6 +89,12 @@ fn reported_segment_missing(a: &WalArchive, spans: &[WalArchiveSpan]) -> bool {
 	let Some(at) = size.segment_number(segment) else {
 		return false;
 	};
+	// A segment archived before the oldest retained base backup's replay start
+	// restores nothing and is deleted by retention, and an archive with no
+	// retained base backup holds none that restores anything.
+	if oldest_replay_segment.is_none_or(|oldest| at < oldest) {
+		return false;
+	}
 	!spans.iter().any(|s| {
 		let (Ok(first), Ok(last)) = (
 			s.first_segment.parse::<SegmentName>(),
@@ -105,6 +115,7 @@ fn reported_segment_missing(a: &WalArchive, spans: &[WalArchiveSpan]) -> bool {
 struct Swept {
 	archive: WalArchive,
 	uncovered_gap: Option<Gap>,
+	oldest_replay_segment: Option<u64>,
 }
 
 /// Every archive a machine still reports, in one query. An archive that
@@ -121,7 +132,11 @@ async fn current_archives(db: &mut AsyncPgConnection) -> Result<Vec<Swept>> {
 	// raise pending against every machine in a group with nowhere to archive.
 	// A machine in a group that stops being ready has its findings cleared
 	// with those of any machine whose archives are no longer swept.
-	let rows: Vec<(WalArchive, Option<serde_json::Value>)> = dsl::wal_archives
+	let rows: Vec<(
+		WalArchive,
+		Option<serde_json::Value>,
+		Option<serde_json::Value>,
+	)> = dsl::wal_archives
 		.filter(dsl::current)
 		.filter(
 			dsl::group_id.eq_any(
@@ -134,14 +149,16 @@ async fn current_archives(db: &mut AsyncPgConnection) -> Result<Vec<Swept>> {
 		.select((
 			WalArchive::as_select(),
 			dsl::analysis.retrieve_as_object("uncovered_gap"),
+			dsl::analysis.retrieve_as_object("oldest_replay_segment"),
 		))
 		.load(db)
 		.await?;
 	Ok(rows
 		.into_iter()
-		.map(|(archive, gap)| Swept {
+		.map(|(archive, gap, oldest)| Swept {
 			archive,
 			uncovered_gap: gap.and_then(|v| serde_json::from_value(v).ok()),
+			oldest_replay_segment: oldest.and_then(|v| v.as_u64()),
 		})
 		.collect())
 }
@@ -235,7 +252,7 @@ pub async fn sweep(db: &mut AsyncPgConnection) -> Result<usize> {
 				if a.inspected_at.is_some() {
 					f.reconcile.push(instance(
 						a,
-						reported_segment_missing(a, &own_spans),
+						reported_segment_missing(a, &own_spans, view.oldest_replay_segment),
 						serde_json::json!({
 							"base_type": a.base_type.to_string(),
 							"last_archived_segment": a.last_archived_segment,

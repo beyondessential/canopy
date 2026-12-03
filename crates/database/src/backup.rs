@@ -21,6 +21,7 @@ pub mod schedules;
 pub mod staleness;
 pub mod wal;
 pub mod wal_detection;
+pub mod wal_keys;
 
 use commons_errors::Result;
 use diesel_async::AsyncPgConnection;

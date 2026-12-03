@@ -760,6 +760,24 @@ actions! {
 		detail { backup_type: String, purpose: String, run_id: Option<String>, archive: Option<String> }
 	}
 
+	/// A base key was minted for a base backup run, so the WAL archived after
+	/// its snapshot has a recipient to be encrypted to. Never carries key
+	/// material. Committed ahead of the write to the secret store.
+	// spec: BAK#base-keys
+	WalBaseKeyMinted = "wal_base_key_minted", "Mint a WAL base key", tier = Routine {
+		records { group: Record, machine: Record }
+		detail { run_id: String, system_identifier: String }
+	}
+
+	/// The identity of a base key was issued to a restore that names the
+	/// snapshot of the base backup it replays from. Never carries key
+	/// material.
+	// spec: BAK#archive-reads
+	WalBaseKeyIssued = "wal_base_key_issued", "Issue a WAL base key to a restore", retention = Year {
+		records { group: Record, machine: Record }
+		detail { snapshot_id: String, archive: String, run_id: String }
+	}
+
 	/// A layer of the WAL archiving switch was set or cleared. `enabled` is
 	/// none when the layer was cleared, falling back to the next.
 	// spec: BKO#wal-archiving

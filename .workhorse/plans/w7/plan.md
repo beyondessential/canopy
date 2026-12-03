@@ -24,37 +24,37 @@ The device side is bestool's, and this card cannot build or test it, so everythi
 
 ### Database
 
-- [ ] `just migration wal_base_keys`: the `wal_base_keys` table above, with an index on `archive_id` and `ON DELETE CASCADE` from the archive
-- [ ] `database::backup::wal_keys` model: `BaseKey::find_for_run`, `mint` (insert, losing a race returns the existing row), `for_archive`, `for_group`, `delete`, and the key of the base backup named by a snapshot id (joins `backup_runs.snapshot_id`)
-- [ ] `BaseBackup.run_id` populated in `base_backups` (`crates/database/src/backup/wal.rs`), carried through its tests
-- [ ] A pure `expired_keys(keys, bases)` beside `expired` in `jobs/src/backup/wal.rs`, holding the retention rule above, including "no retained base: none", "oldest base has no key: none" and a run that produced no base
-- [ ] Audit actions in the `actions!` catalogue (`crates/database/src/audit.rs`): `BaseKeyMinted` (records `group`, `machine`; detail `run_id`, `system_identifier`) and `BaseKeyIssued` for an identity handed to a restore (records `group`, `machine`; detail `snapshot_id`, `archive`). Neither detail carries key material. Update `.workhorse/specs/platform/audit-log.md` if it lists actions
+- [x] `just migration wal_base_keys`: the `wal_base_keys` table above, with an index on `archive_id` and `ON DELETE CASCADE` from the archive
+- [x] `database::backup::wal_keys` model: `BaseKey::find_for_run`, `mint` (insert, losing a race returns the existing row), `for_archive`, `for_group`, `delete`, and the key of the base backup named by a snapshot id (joins `backup_runs.snapshot_id`)
+- [x] `BaseBackup.run_id` populated in `base_backups` (`crates/database/src/backup/wal.rs`), carried through its tests
+- [x] A pure `expired_keys(keys, bases)` beside `expired` in `jobs/src/backup/wal.rs`, holding the retention rule above, including "no retained base: none", "oldest base has no key: none" and a run that produced no base
+- [x] Audit actions in the `actions!` catalogue (`crates/database/src/audit.rs`): `BaseKeyMinted` (records `group`, `machine`; detail `run_id`, `system_identifier`) and `BaseKeyIssued` for an identity handed to a restore (records `group`, `machine`; detail `snapshot_id`, `archive`). Neither detail carries key material. Update `.workhorse/specs/platform/audit-log.md` if it lists actions
 
 ### Secret store
 
-- [ ] `BackupSecrets` methods for a base key's identity: write under the archive's Secret (creating it on first use), read, forget one, delete the archive's Secret, each mapped to `AppError::Upstream` like the passphrase ones. In-memory variant for tests
+- [x] `BackupSecrets` methods for a base key's identity: write under the archive's Secret (creating it on first use), read, forget one, delete the archive's Secret, each mapped to `AppError::Upstream` like the passphrase ones. In-memory variant for tests
 
 ### Public server (`crates/public-server/src/backup.rs`)
 
-- [ ] `BackupCredentialsArgs.system_identifier: Option<String>` and `ArchiveRef.snapshot_id: Option<String>`, documented as optional; `Recipient` and `Identity` as optional members on the credentials response (a distinct response type that flattens `CredentialProcessOutput`, so the AWS `credential_process` members are untouched)
-- [ ] Refusals for `system_identifier`: 400 without `run_id`, 400 on a `restore`, 409 where the machine has no archive on record for that identifier with the request's base backup type
-- [ ] Mint on a `backup` credentials request that names `run_id` and `system_identifier`: look up the archive, mint or re-read, return `Recipient`. Mint before the STS call, so a failure to mint issues nothing
-- [ ] `archive.snapshot_id` on a `restore`: refuse (409) a snapshot that is not a base backup of the named archive or is matched to no run; return the identity of that run's key in `Identity`, and no other; record `BaseKeyIssued`. Without `snapshot_id`, return no identity
-- [ ] `routes!` audit clause for `credentials` now also declares `BaseKeyMinted` and `BaseKeyIssued`; handler uses `commit_ahead` for the mint per the repository rule
+- [x] `BackupCredentialsArgs.system_identifier: Option<String>` and `ArchiveRef.snapshot_id: Option<String>`, documented as optional; `Recipient` and `Identity` as optional members on the credentials response (a distinct response type that flattens `CredentialProcessOutput`, so the AWS `credential_process` members are untouched)
+- [x] Refusals for `system_identifier`: 400 without `run_id`, 400 on a `restore`, 409 where the machine has no archive on record for that identifier with the request's base backup type
+- [x] Mint on a `backup` credentials request that names `run_id` and `system_identifier`: look up the archive, mint or re-read, return `Recipient`. Mint before the STS call, so a failure to mint issues nothing
+- [x] `archive.snapshot_id` on a `restore`: refuse (409) a snapshot that is not a base backup of the named archive or is matched to no run; return the identity of that run's key in `Identity`, and no other; record `BaseKeyIssued`. Without `snapshot_id`, return no identity
+- [x] `routes!` audit clause for `credentials` now also declares `BaseKeyMinted` and `BaseKeyIssued`; handler uses `commit_ahead` for the mint per the repository rule
 - [ ] ERRORS.md entries if a new error type is added (the refusals above use existing `Conflict` and bad-request variants, so likely none)
 - [ ] `just gen-openapi && just gen-api`; commit the document and the regenerated `crates/canopy-api/`
 
 ### Jobs (`crates/jobs/src/backup/`)
 
-- [ ] Maintenance: after `expired` deletes objects in `prune_archive`, delete keys per `expired_keys` (rows and secret entries), objects first; a key whose secret entry is already gone is not an error
-- [ ] Whole-archive deletion (`Disposal::DeleteWhole`): delete objects, then the archive's keys and its Secret, then `WalArchive::delete`
-- [ ] `wal-reconcile` ignores segments before the replay start of the archive's oldest retained base backup, and an archive with no retained base backup (`database/src/backup/wal_detection.rs` and the analysis in `wal.rs` it reads)
-- [ ] Recovery escrow (`recovery_snapshot.rs`): carry every base key, identity included, with archive and run id, held in `SecretString` like the passphrase; an identity that cannot be read is listed in the snapshot's "left out" as the other unreadable secrets are
+- [x] Maintenance: after `expired` deletes objects in `prune_archive`, delete keys per `expired_keys` (rows and secret entries), objects first; a key whose secret entry is already gone is not an error
+- [x] Whole-archive deletion (`Disposal::DeleteWhole`): delete objects, then the archive's keys and its Secret, then `WalArchive::delete`
+- [x] `wal-reconcile` ignores segments before the replay start of the archive's oldest retained base backup, and an archive with no retained base backup (`database/src/backup/wal_detection.rs` and the analysis in `wal.rs` it reads)
+- [x] Recovery escrow (`recovery_snapshot.rs`): carry every base key, identity included, with archive and run id, held in `SecretString` like the passphrase; an identity that cannot be read is listed in the snapshot's "left out" as the other unreadable secrets are
 - [ ] Inspection and corruption checks (gated on the library release): bump `bestool-kopia`, give the reader the archive's identities, treat an object no identity opens or whose checksum fails as unreadable, so it is not held and shows as a gap. No new check, and none defaults to Failed
 
 ### Private server
 
-- [ ] Decommission (`crates/database/src/backups.rs` config delete and its private-server caller): delete every base key's secret alongside the passphrase, and again on a repeat decommission (idempotent: nothing left is not an error)
+- [x] Decommission (`crates/database/src/backups.rs` config delete and its private-server caller): delete every base key's secret alongside the passphrase, and again on a repeat decommission (idempotent: nothing left is not an error)
 
 ### Tests
 

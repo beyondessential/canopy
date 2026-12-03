@@ -12,6 +12,7 @@
 use std::{collections::HashSet, io::Read, time::Duration};
 
 use anyhow::{Context, Result};
+use commons_servers::backup_secrets::BackupSecrets;
 use commons_types::backup::ArchiveState;
 use database::{
 	BackupRepoSnapshot, BackupRun, ServerGroupBackupConfig,
@@ -22,6 +23,7 @@ use database::{
 			Timeline, TimelineHistory, WalFile, classify, decoder, latest_timeline,
 		},
 		base_backups,
+		wal_keys::BaseKey,
 	},
 	diesel_async::AsyncPgConnection,
 };
@@ -138,6 +140,33 @@ pub fn expired(objects: &[ArchivedObject], bases: &[BaseBackup]) -> Vec<String> 
 			Classified::Foreign => false,
 		})
 		.map(|o| o.key.clone())
+		.collect()
+}
+
+/// The base keys of an archive that retention no longer needs, by run: those
+/// minted before the key of the oldest retained base backup's run. A base
+/// archive is read under its own key, and retention keeps every object a
+/// retained base backup replays through, so a key goes only once every base
+/// backup that needed it has. Nothing is deleted without a retained base
+/// backup to measure from, nor where that base backup has no key, which is a
+/// base backup nothing was minted for.
+// spec: BKJ#wal-archive-maintenance
+pub fn expired_keys(keys: &[BaseKey], bases: &[BaseBackup]) -> Vec<Uuid> {
+	let Some(oldest) = bases
+		.iter()
+		.min_by_key(|b| b.size.segment_number_at(b.start.position))
+	else {
+		return Vec::new();
+	};
+	let Some(floor) = oldest
+		.run_id
+		.and_then(|run| keys.iter().find(|k| k.run_id == run))
+	else {
+		return Vec::new();
+	};
+	keys.iter()
+		.filter(|k| k.minted_at < floor.minted_at)
+		.map(|k| k.run_id)
 		.collect()
 }
 
@@ -558,6 +587,41 @@ pub async fn prune_group(worker: &Worker, config: &ServerGroupBackupConfig) -> R
 	outcomes.into_result()
 }
 
+/// Delete the base keys of an archive that retention no longer needs: each
+/// identity from the secret store, then its record. Run only after the
+/// archive's expired objects are deleted. A key whose identity is already gone
+/// is not an error, so a pass that stopped between the two is finished by the
+/// next.
+// spec: BKJ#wal-archive-maintenance
+async fn delete_keys(
+	conn: &mut AsyncPgConnection,
+	secrets: &BackupSecrets,
+	archive_id: Uuid,
+	bases: &[BaseBackup],
+) -> Result<()> {
+	let keys = BaseKey::for_archive(conn, archive_id)
+		.await
+		.map_err(|e| anyhow::anyhow!(e))?;
+	let expired = expired_keys(&keys, bases);
+	for key in keys.iter().filter(|k| expired.contains(&k.run_id)) {
+		secrets
+			.forget_base_key(key)
+			.await
+			.map_err(|e| anyhow::anyhow!(e.error))?;
+		BaseKey::delete(conn, key.run_id)
+			.await
+			.map_err(|e| anyhow::anyhow!(e))?;
+	}
+	if !expired.is_empty() {
+		info!(
+			archive = %archive_id,
+			deleted = expired.len(),
+			"WAL archive base keys no retained base backup needs deleted",
+		);
+	}
+	Ok(())
+}
+
 /// Keep one archive to what its base backups need.
 // spec: BKJ#maintenance
 async fn prune_archive(
@@ -593,11 +657,17 @@ async fn prune_archive(
 					"WAL archive retention applied",
 				);
 			}
+			delete_keys(&mut *db(worker).await?, &worker.secrets, archive.id, bases).await?;
 		}
 		Disposal::DeleteWhole => {
 			let objects = list(s3, &config.bucket, &root).await?;
 			let keys = recognised(&objects);
 			delete(s3, &config.bucket, &keys).await?;
+			worker
+				.secrets
+				.delete_base_keys(archive.id)
+				.await
+				.map_err(|e| anyhow::anyhow!(e))?;
 			WalArchive::delete(&mut *db(worker).await?, archive.id)
 				.await
 				.map_err(|e| anyhow::anyhow!(e))?;
@@ -623,6 +693,7 @@ async fn prune_archive(
 
 #[cfg(test)]
 mod tests {
+	use commons_servers::wal_keys;
 	use database::backup::wal::barman::{ServerName, Start, WalPosition};
 
 	use super::*;
@@ -719,6 +790,7 @@ mod tests {
 				position: WalPosition(n * SegmentSize::DEFAULT.bytes() + 40),
 			},
 			size: SegmentSize::DEFAULT,
+			run_id: None,
 		};
 		let expired = expired(&objects, &[base(2, 6), base(2, 4)]);
 		assert_eq!(
@@ -747,6 +819,128 @@ mod tests {
 	/// have all gone: read from a current inventory, after an inspection has
 	/// found one for it. Reading none is otherwise a tagging fault or an
 	/// inventory that predates the backup, and its WAL is kept.
+	fn key(run: Uuid, minted: &str) -> BaseKey {
+		let mut key = BaseKey::new(run, Uuid::nil(), Uuid::nil(), "age1".into());
+		key.minted_at = ts(minted);
+		key
+	}
+
+	/// A key goes only once the oldest retained base backup's own key is later
+	/// than it, which keeps that base backup's key, and every later one,
+	/// including a run's that produced no base backup.
+	// spec: BKJ#wal-archive-maintenance
+	#[test]
+	fn a_base_key_is_kept_while_a_retained_base_backup_needs_it() {
+		let (a, b, failed, c) = (
+			Uuid::from_u128(1),
+			Uuid::from_u128(2),
+			Uuid::from_u128(3),
+			Uuid::from_u128(4),
+		);
+		let keys = [
+			key(a, "2026-11-01T00:00:00Z"),
+			key(b, "2026-11-08T00:00:00Z"),
+			key(failed, "2026-11-15T00:00:00Z"),
+			key(c, "2026-11-22T00:00:00Z"),
+		];
+		let base = |n: u64, run: Option<Uuid>| BaseBackup {
+			moment: ts("2026-11-20T00:00:00Z"),
+			start: Start {
+				timeline: Timeline::new(1).unwrap(),
+				position: WalPosition(n * SegmentSize::DEFAULT.bytes() + 40),
+			},
+			size: SegmentSize::DEFAULT,
+			run_id: run,
+		};
+
+		assert!(
+			expired_keys(&keys, &[]).is_empty(),
+			"no base backup retained"
+		);
+		assert!(
+			expired_keys(&keys, &[base(2, Some(a))]).is_empty(),
+			"the oldest retained base backup's own key stays"
+		);
+		assert_eq!(
+			expired_keys(&keys, &[base(9, Some(c)), base(4, Some(b))]),
+			vec![a],
+			"measured from the oldest base backup, not the newest"
+		);
+		assert_eq!(
+			expired_keys(&keys, &[base(9, Some(c))]),
+			vec![a, b, failed],
+			"a run that produced no base backup goes on the same condition"
+		);
+		assert!(
+			expired_keys(&keys, &[base(2, None)]).is_empty(),
+			"a base backup nothing was minted for measures nothing"
+		);
+		assert!(
+			expired_keys(&keys, &[base(2, Some(Uuid::from_u128(9)))]).is_empty(),
+			"nor does one whose key is not held"
+		);
+	}
+
+	/// Deleting the keys retention no longer needs removes each from the
+	/// secret store and the database, and leaves the rest, and a pass run
+	/// again after one stopped between the two finishes it.
+	// spec: BKJ#wal-archive-maintenance
+	#[tokio::test(flavor = "multi_thread")]
+	async fn expired_base_keys_go_from_the_store_and_the_database() {
+		use diesel_async::SimpleAsyncConnection;
+		commons_tests::db::TestDb::run(async |mut conn, _url| {
+			let (group, machine, archive) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+			conn.batch_execute(&format!(
+				"INSERT INTO server_groups (id, name) VALUES ('{group}', 'g');
+				 INSERT INTO machines (id, name, group_id) VALUES ('{machine}', 'box', '{group}');
+				 INSERT INTO wal_archives (id, group_id, machine_id, system_identifier, base_type, major_version, state)
+				 VALUES ('{archive}', '{group}', '{machine}', '7001', 'tamanu-postgres', 17, 'archiving');"
+			))
+			.await
+			.unwrap();
+
+			let secrets = BackupSecrets::memory();
+			let (old, new) = (Uuid::from_u128(1), Uuid::from_u128(2));
+			for (run, minted) in [(old, "2026-11-01T00:00:00Z"), (new, "2026-11-08T00:00:00Z")] {
+				let mut key = BaseKey::new(run, group, archive, wal_keys::generate().recipient);
+				key.minted_at = ts(minted);
+				key.store(&mut conn).await.unwrap();
+				secrets
+					.put_base_key(&key, &wal_keys::generate().identity)
+					.await
+					.unwrap();
+			}
+			let base = BaseBackup {
+				moment: ts("2026-11-09T00:00:00Z"),
+				start: Start {
+					timeline: Timeline::new(1).unwrap(),
+					position: WalPosition(SegmentSize::DEFAULT.bytes() + 40),
+				},
+				size: SegmentSize::DEFAULT,
+				run_id: Some(new),
+			};
+
+			delete_keys(&mut conn, &secrets, archive, &[base]).await.unwrap();
+			let kept = BaseKey::for_archive(&mut conn, archive).await.unwrap();
+			assert_eq!(kept.iter().map(|k| k.run_id).collect::<Vec<_>>(), [new]);
+			let held = secrets
+				.try_read_secret_keys(&BaseKey::secret_name(archive))
+				.await
+				.unwrap()
+				.unwrap();
+			assert_eq!(
+				held.keys().collect::<Vec<_>>(),
+				[&new.to_string()],
+				"the identity goes with the record"
+			);
+
+			// Nothing retained to measure from: nothing goes.
+			delete_keys(&mut conn, &secrets, archive, &[]).await.unwrap();
+			assert_eq!(BaseKey::for_archive(&mut conn, archive).await.unwrap().len(), 1);
+		})
+		.await;
+	}
+
 	// spec: BKJ#wal-archive-maintenance
 	#[test]
 	fn an_archive_is_deleted_whole_only_once_its_base_backups_are_known_gone() {
@@ -757,6 +951,7 @@ mod tests {
 				position: WalPosition(SegmentSize::DEFAULT.bytes() + 40),
 			},
 			size: SegmentSize::DEFAULT,
+			run_id: None,
 		};
 		let bases = [base];
 		let standing = |bases, archiving, inventory_is_current, had_base_backup| Standing {

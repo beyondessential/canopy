@@ -38,7 +38,8 @@ use database::{
 	applications::Application,
 	backup::{
 		schedules::{ArchivingSchedule, MachineBackupSchedule, ScheduleChange},
-		wal::WalArchivingSwitch,
+		wal::{WalArchive, WalArchivingSwitch},
+		wal_keys::BaseKey,
 	},
 	self_alerts::{self, RECOVERY_ESCROW_DOC, RECOVERY_ESCROW_REF},
 	server_groups::ServerGroup,
@@ -83,7 +84,9 @@ const REPO_PASSWORD_KEY: &str = "password";
 /// replaced or removed, each named by its variable and the change.
 /// Version 6 adds the WAL archiving switch's layers and the archiving schedule
 /// chain's layers; the schedule history names the chain of each change.
-const SCHEMA_VERSION: u32 = 6;
+/// Version 7 adds each WAL archive's base keys, identities included, with the
+/// archive and run each belongs to.
+const SCHEMA_VERSION: u32 = 7;
 
 /// Where + how the recovery vault is written. Recipients are mandatory; the rest
 /// comes from `CANOPY_RECOVERY_VAULT_*`.
@@ -145,6 +148,8 @@ struct RecoverySnapshot {
 	// spec: BKJ#recovery-escrow
 	backup_archiving_schedules: Vec<ArchivingSchedule>,
 	wal_archiving_switch: Vec<WalArchivingSwitch>,
+	// spec: BKJ#recovery-escrow
+	wal_base_keys: Vec<RecoveryBaseKey>,
 	/// Older snapshots in the vault carry the key under its earlier name.
 	#[serde(rename = "inventory_variables")]
 	ansible_variables: Vec<RecoveryAnsibleVariables>,
@@ -187,6 +192,33 @@ fn expose_one<S: serde::Serializer>(
 	serializer: S,
 ) -> std::result::Result<S::Ok, S::Error> {
 	serializer.serialize_str(value.expose_secret())
+}
+
+/// One base key of a WAL archive, with the identity that opens the objects of
+/// its base archive: without it those objects are unreadable for good.
+#[derive(Serialize)]
+struct RecoveryBaseKey {
+	run_id: uuid::Uuid,
+	group_id: uuid::Uuid,
+	archive_id: uuid::Uuid,
+	machine_id: uuid::Uuid,
+	system_identifier: String,
+	recipient: String,
+	minted_at: String,
+	/// Null where the secret store did not give it up, which is also reported
+	/// as a gap.
+	#[serde(serialize_with = "expose_optional")]
+	identity: Option<SecretString>,
+}
+
+fn expose_optional<S: serde::Serializer>(
+	value: &Option<SecretString>,
+	serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+	match value {
+		Some(value) => serializer.serialize_str(value.expose_secret()),
+		None => serializer.serialize_none(),
+	}
 }
 
 #[derive(Serialize)]
@@ -446,6 +478,11 @@ pub async fn build_snapshot(
 		});
 	}
 
+	let mut wal_base_keys = Vec::new();
+	for group in recovery_groups.iter().map(|g| g.group.id) {
+		wal_base_keys.extend(base_keys(db, secrets, group, &mut gaps).await?);
+	}
+
 	let snapshot = RecoverySnapshot {
 		schema_version: SCHEMA_VERSION,
 		taken_at: now.to_string(),
@@ -469,12 +506,73 @@ pub async fn build_snapshot(
 		wal_archiving_switch: WalArchivingSwitch::list_all(db)
 			.await
 			.context("list WAL archiving switch")?,
+		wal_base_keys,
 		ansible_variables,
 	};
 	Ok(Snapshot {
 		json: serde_json::to_vec(&snapshot).context("serialise snapshot")?,
 		gaps,
 	})
+}
+
+/// A group's base keys with their identities, read from each archive's Secret.
+/// An identity the store does not give up is left null and named in `gaps`: the
+/// escrow is what a restore of the archive would be opened with.
+// spec: BKJ#recovery-escrow
+async fn base_keys(
+	db: &mut database::diesel_async::AsyncPgConnection,
+	secrets: &BackupSecrets,
+	group_id: uuid::Uuid,
+	gaps: &mut Vec<String>,
+) -> Result<Vec<RecoveryBaseKey>> {
+	let keys = BaseKey::for_group(db, group_id)
+		.await
+		.context("list WAL base keys")?;
+	if keys.is_empty() {
+		return Ok(Vec::new());
+	}
+	let archives: BTreeMap<_, _> = WalArchive::list_for_group(db, group_id)
+		.await
+		.context("list WAL archives")?
+		.into_iter()
+		.map(|a| (a.id, a))
+		.collect();
+	let mut held: BTreeMap<String, Option<BTreeMap<String, SecretString>>> = BTreeMap::new();
+	let mut out = Vec::with_capacity(keys.len());
+	for key in keys {
+		let Some(archive) = archives.get(&key.archive_id) else {
+			continue;
+		};
+		if !held.contains_key(&key.secret_ref) {
+			let read = match secrets.try_read_secret_keys_partial(&key.secret_ref).await {
+				Ok(found) => found.map(|(keys, _)| keys),
+				Err(e) => {
+					warn!(secret = %key.secret_ref, "recovery-snapshot: base keys unreadable ({e}); leaving them out");
+					None
+				}
+			};
+			held.insert(key.secret_ref.clone(), read);
+		}
+		let identity = held
+			.get_mut(&key.secret_ref)
+			.and_then(Option::as_mut)
+			.and_then(|keys| keys.remove(&key.run_id.to_string()));
+		if identity.is_none() {
+			warn!(run = %key.run_id, secret = %key.secret_ref, "recovery-snapshot: base key identity not read; leaving it out");
+			gaps.push(format!("{}: {}", key.secret_ref, key.run_id));
+		}
+		out.push(RecoveryBaseKey {
+			run_id: key.run_id,
+			group_id,
+			archive_id: key.archive_id,
+			machine_id: archive.machine_id,
+			system_identifier: archive.system_identifier.clone(),
+			recipient: key.recipient,
+			minted_at: key.minted_at.to_string(),
+			identity,
+		});
+	}
+	Ok(out)
 }
 
 /// Encrypt the ciphertext and PUT it to the (versioned, object-locked) vault.

@@ -489,6 +489,7 @@ async fn inspection_raises_gaps_and_missing_segments() {
 					from: hours_ago(now, 5),
 					to: hours_ago(now, 3),
 				}),
+				oldest_replay_segment: Some(1),
 				..Default::default()
 			},
 			..Default::default()
@@ -507,6 +508,10 @@ async fn inspection_raises_gaps_and_missing_segments() {
 				"000000010000000000000009",
 				hours_ago(now, 2),
 			)],
+			analysis: Analysis {
+				oldest_replay_segment: Some(1),
+				..Default::default()
+			},
 			..Default::default()
 		};
 		WalArchiveSpan::record(&mut conn, id, &whole, now)
@@ -643,6 +648,10 @@ async fn an_inspection_before_the_report_raises_no_reconcile() {
 				"000000010000000000000008",
 				hours_ago(now, 2),
 			)],
+			analysis: Analysis {
+				oldest_replay_segment: Some(1),
+				..Default::default()
+			},
 			..Default::default()
 		};
 		WalArchiveSpan::record(&mut conn, id, &without_the_segment, hours_ago(now, 2))
@@ -663,6 +672,70 @@ async fn an_inspection_before_the_report_raises_no_reconcile() {
 			.unwrap();
 		wal_detection::sweep(&mut conn).await.unwrap();
 		assert_raised(issue(&mut conn, machine, refs::WAL_RECONCILE).await);
+	})
+	.await;
+}
+
+/// A segment before where replay from the oldest retained base backup starts,
+/// and any segment of an archive with no retained base backup, is not one the
+/// archive is expected to hold: retention deletes the first, and the cluster
+/// discards the second when it has no key to encrypt to.
+// spec: BKJ#wal-archive-signals
+#[tokio::test(flavor = "multi_thread")]
+async fn a_segment_no_retained_base_backup_replays_raises_no_reconcile() {
+	TestDb::run(|mut conn, _url| async move {
+		let group = insert_group(&mut conn).await;
+		let machine = insert_machine(&mut conn, group).await;
+		let now = now();
+		let mut report = cluster(
+			ArchiveState::Archiving,
+			"00000001000000000000000A",
+			Some("000000010000000000000009"),
+		);
+		report.last_archived_at = Some(hours_ago(now, 2));
+		observe(&mut conn, machine, group, report, hours_ago(now, 2)).await;
+		let id = archive(&mut conn, machine).await.id;
+
+		let inspected = |oldest: Option<u64>| Inventory {
+			spans: vec![span(
+				id,
+				"000000010000000000000001",
+				"000000010000000000000008",
+				hours_ago(now, 2),
+			)],
+			analysis: Analysis {
+				oldest_replay_segment: oldest,
+				..Default::default()
+			},
+			..Default::default()
+		};
+
+		// The reported segment is 9: replay from a base backup starting at 9
+		// needs it, so its absence is a contradiction.
+		WalArchiveSpan::record(&mut conn, id, &inspected(Some(9)), now)
+			.await
+			.unwrap();
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_raised(issue(&mut conn, machine, refs::WAL_RECONCILE).await);
+
+		// Replay from a base backup that starts after it does not.
+		WalArchiveSpan::record(&mut conn, id, &inspected(Some(10)), now)
+			.await
+			.unwrap();
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_cleared(issue(&mut conn, machine, refs::WAL_RECONCILE).await);
+
+		// Nor does an archive with no retained base backup.
+		WalArchiveSpan::record(&mut conn, id, &inspected(Some(9)), now)
+			.await
+			.unwrap();
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_raised(issue(&mut conn, machine, refs::WAL_RECONCILE).await);
+		WalArchiveSpan::record(&mut conn, id, &inspected(None), now)
+			.await
+			.unwrap();
+		wal_detection::sweep(&mut conn).await.unwrap();
+		assert_cleared(issue(&mut conn, machine, refs::WAL_RECONCILE).await);
 	})
 	.await;
 }

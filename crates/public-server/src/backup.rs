@@ -36,6 +36,7 @@ use commons_servers::{
 	audit::{Audit, device_actor},
 	device_auth::ServerDevice,
 	effect::EffectFailed,
+	wal_keys,
 };
 use commons_types::backup::{
 	BackupConfigStatus, BackupPurpose, BackupType, IssuancePurpose, RunOutcome,
@@ -43,6 +44,7 @@ use commons_types::backup::{
 use database::{
 	Db,
 	audit::{Action, Record, RecordKind},
+	backup::wal_keys::{BaseKey, SnapshotKey},
 	backups::BackupTypeDefault,
 	backups::{
 		BackupRequest, MachineBackupCapability, NewBackupCredentialIssuance, NewBackupRun,
@@ -74,7 +76,9 @@ pub(crate) fn instance_default_region() -> String {
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(public, silent: capabilities))
-		.routes(routes!(public, audit(BackupCredentialsIssued): credentials))
+		.routes(
+			routes!(public, audit(BackupCredentialsIssued, WalBaseKeyMinted, WalBaseKeyIssued): credentials),
+		)
 		.routes(routes!(public, audit(BackupCredentialsIssued): wal_archive_credentials))
 		.routes(routes!(public, silent: target))
 		.routes(routes!(public, silent: progress))
@@ -338,6 +342,12 @@ pub struct BackupCredentialsArgs {
 	/// another machine's in the same group. The credentials then read that
 	/// archive and nothing else. Refused for any other purpose.
 	pub archive: Option<ArchiveRef>,
+	/// For a `backup` of a base backup type: the postgres system identifier,
+	/// in decimal, of the cluster the run backs up. Canopy then mints the base
+	/// key of the run and returns its recipient in `Recipient`, which the
+	/// run's WAL is encrypted to. Needs `run_id`, and is refused for a
+	/// `restore`.
+	pub system_identifier: Option<String>,
 }
 
 /// A WAL archive, named by the machine whose archive it is and the cluster's
@@ -348,6 +358,10 @@ pub struct ArchiveRef {
 	pub machine_id: Uuid,
 	/// The cluster's postgres system identifier, in decimal.
 	pub system_identifier: String,
+	/// The snapshot of the base backup the restore replays from. Canopy then
+	/// returns the identity of that base backup's key in `Identity`, and no
+	/// other. Without it no identity is returned.
+	pub snapshot_id: Option<String>,
 }
 
 /// Short-lived AWS credentials in the AWS `credential_process` output format,
@@ -368,6 +382,16 @@ pub struct CredentialProcessOutput {
 	/// Credentials last at most one hour; request a fresh set per run.
 	#[schema(format = DateTime)]
 	pub expiration: String,
+	/// For a `backup` request that named a `system_identifier`: the age
+	/// recipient of the base key minted for the run, which the run's WAL is
+	/// encrypted to.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub recipient: Option<String>,
+	/// For a `restore` request whose `archive` named a `snapshot_id`: the age
+	/// identity of the base key of the base backup that snapshot is, which
+	/// opens the objects of that base archive.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub identity: Option<String>,
 }
 
 /// Build the read-only **restore** session policy for a bucket/prefix. ANDs
@@ -555,13 +579,23 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 /// The storage coordinates the credentials apply to (bucket, prefix, region)
 /// come from `GET /backup-target`, or `GET /wal-archive-target` for an archive.
 ///
-/// Errors: 400 when an `archive` is named for a `backup`; 409 when the server
+/// A `backup` run of a base backup type that names its `run_id` and the
+/// cluster's `system_identifier` is also handed `Recipient`, the age recipient
+/// of the base key Canopy mints for the run, which the WAL archived from the
+/// run's snapshot is encrypted to. A `restore` whose `archive` names a
+/// `snapshot_id` is handed `Identity`, the age identity of the base key of
+/// that base backup.
+///
+/// Errors: 400 when an `archive` is named for a `backup`, or a
+/// `system_identifier` without a `run_id` or for a `restore`; 409 when the server
 /// is not in a group, when the group's backup configuration is not ready, when
 /// a `backup` type is neither an enabled capability of this server nor the
 /// subject of a pending "backup now" request, when a `restore` is requested but
 /// the server's restore window is not open, or when a named archive is not held
-/// in the server's group; 412 when the device is not bound to a live server;
-/// 502 when the credential issuer is unavailable or not configured.
+/// in the server's group, when the machine has no WAL archive on record for the
+/// `system_identifier`, or when a `snapshot_id` is not a base backup of the
+/// archive named; 412 when the device is not bound to a live server; 502 when
+/// the credential issuer or the secret store is unavailable or not configured.
 #[utoipa::path(
 	post,
 	path = "/backup-credentials",
@@ -571,8 +605,8 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 	request_body = BackupCredentialsArgs,
 	responses(
 		(status = 200, body = CredentialProcessOutput),
-		(status = 400, description = "An archive named for a backup.", body = ProblemDetailsSchema),
-		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, restore window not open, or no such archive.", body = ProblemDetailsSchema),
+		(status = 400, description = "An archive named for a backup, or a system_identifier without a run_id or for a restore.", body = ProblemDetailsSchema),
+		(status = 409, description = "Application ungrouped, no ready config, backup type not enabled, restore window not open, no such archive, or a system_identifier or snapshot_id that names no base backup.", body = ProblemDetailsSchema),
 		(status = 412, description = "Device is not bound to a live machine.", body = ProblemDetailsSchema),
 		(status = 502, description = "STS issuance failed or is not configured.", body = ProblemDetailsSchema),
 	),
@@ -580,6 +614,7 @@ pub fn backup_session_policy(bucket: &str, prefix: &str) -> String {
 async fn credentials(
 	State(db): State<Db>,
 	State(sts): State<Option<aws_sdk_sts::Client>>,
+	State(secrets): State<Option<BackupSecrets>>,
 	audit: Audit,
 	device: ServerDevice,
 	Json(args): Json<BackupCredentialsArgs>,
@@ -587,12 +622,23 @@ async fn credentials(
 	let mut conn = db.get().await?;
 	audit.acting_as(device_actor(&device.0.0, None));
 
+	// spec: BAK#base-keys
+	if args.system_identifier.is_some()
+		&& (args.run_id.is_none() || args.purpose == BackupPurpose::Restore)
+	{
+		return Err(AppError::BadRequest(
+			"a system_identifier names the cluster a backup run backs up, and needs a run_id"
+				.into(),
+		));
+	}
+
 	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
 	let group_id = require_group(&machine)?;
 	let cfg = require_ready_config(&mut conn, group_id).await?;
 	// Always attach a bucket-scoped session policy so the issued creds can only
 	// reach this group's bucket — redundant for a dedicated per-bucket role
 	// (external placement), essential for the shared device role (shared).
+	let mut named_archive = None;
 	let scope = match (args.purpose, &args.archive) {
 		(BackupPurpose::Backup, Some(_)) => {
 			return Err(AppError::BadRequest(
@@ -623,6 +669,7 @@ async fn credentials(
 				archive_prefix(held.machine_id),
 				held.system_identifier
 			);
+			named_archive = Some(held);
 			Scope {
 				policy: archive_restore_session_policy(&cfg.bucket, &archive),
 				prefix: archive.clone(),
@@ -630,7 +677,41 @@ async fn credentials(
 			}
 		}
 	};
-	issue(
+
+	let recipient = match (&args.system_identifier, args.run_id) {
+		(Some(system_identifier), Some(run_id)) => Some(
+			base_key_recipient(
+				&mut conn,
+				&audit,
+				secrets.as_ref(),
+				&machine,
+				&args.r#type,
+				run_id,
+				system_identifier,
+			)
+			.await?,
+		),
+		_ => None,
+	};
+	let identity = match (
+		&named_archive,
+		args.archive.as_ref().and_then(|a| a.snapshot_id.as_deref()),
+	) {
+		(Some(held), Some(snapshot_id)) => Some(
+			base_key_identity(
+				&mut conn,
+				&audit,
+				secrets.as_ref(),
+				&machine,
+				held,
+				snapshot_id,
+			)
+			.await?,
+		),
+		_ => None,
+	};
+
+	let mut issued = issue(
 		conn,
 		sts,
 		&audit,
@@ -644,7 +725,116 @@ async fn credentials(
 			scope,
 		},
 	)
-	.await
+	.await?;
+	issued.0.recipient = recipient;
+	issued.0.identity = identity;
+	Ok(issued)
+}
+
+/// The secret store, or the refusal that it is not there.
+fn require_secrets(secrets: Option<&BackupSecrets>) -> Result<&BackupSecrets> {
+	secrets.ok_or_else(|| AppError::Upstream("secret store not configured".into()))
+}
+
+/// The recipient of the base key of a base backup run, minted the first time
+/// the run asks and the same each time after.
+// spec: BAK#base-keys
+async fn base_key_recipient(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	audit: &Audit,
+	secrets: Option<&BackupSecrets>,
+	machine: &Machine,
+	r#type: &BackupType,
+	run_id: Uuid,
+	system_identifier: &str,
+) -> Result<String> {
+	let group_id = require_group(machine)?;
+	let archive = database::backup::wal::WalArchive::find(
+		conn,
+		group_id,
+		machine.id,
+		system_identifier,
+	)
+	.await?
+	.filter(|archive| &archive.base_type == r#type)
+	.ok_or_else(|| {
+		AppError::Conflict(format!(
+			"this machine has no WAL archive on record for system identifier {system_identifier} under the type {type}",
+			type = r#type
+		))
+	})?;
+	let secrets = require_secrets(secrets)?;
+
+	let mut tx = audit.begin().await?;
+	BaseKey::lock_run(&mut tx, run_id).await?;
+	if let Some(held) = BaseKey::for_run(&mut tx, run_id).await? {
+		return if held.archive_id == archive.id {
+			Ok(held.recipient)
+		} else {
+			Err(AppError::Conflict(
+				"a base key was minted for this run for another cluster".into(),
+			))
+		};
+	}
+
+	let generated = wal_keys::generate();
+	let key = BaseKey::new(run_id, group_id, archive.id, generated.recipient);
+	let group = Record::group(&mut tx, group_id).await?;
+	// The secret store is outside Canopy's records, so the entry stands before
+	// the identity is written, and is settled by whether it took.
+	let pending = audit
+		.commit_ahead(Action::WalBaseKeyMinted {
+			group,
+			machine: Record::new(RecordKind::Machine, machine.id, machine.name.clone()),
+			run_id: run_id.to_string(),
+			system_identifier: system_identifier.to_owned(),
+		})
+		.await?;
+	if let Err(failed) = secrets.put_base_key(&key, &generated.identity).await {
+		return Err(audit.effect_failed(&pending, failed).await);
+	}
+	let key = key.store(&mut tx).await?;
+	tx.settle_done(&pending, None).await?;
+	Ok(key.recipient)
+}
+
+/// The identity of the base key of the base backup a snapshot is, for a restore
+/// to open that base archive with.
+// spec: BAK#archive-reads
+async fn base_key_identity(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	audit: &Audit,
+	secrets: Option<&BackupSecrets>,
+	machine: &Machine,
+	archive: &database::backup::wal::WalArchive,
+	snapshot_id: &str,
+) -> Result<String> {
+	let key = match BaseKey::for_snapshot(conn, archive.group_id, archive.id, snapshot_id).await? {
+		SnapshotKey::Key(key) => key,
+		SnapshotKey::NoRun => {
+			return Err(AppError::Conflict(
+				"no run of this group is recorded as having produced that snapshot".into(),
+			));
+		}
+		SnapshotKey::NotOfArchive => {
+			return Err(AppError::Conflict(
+				"that snapshot is not a base backup of the archive named".into(),
+			));
+		}
+	};
+	let secrets = require_secrets(secrets)?;
+	let group = Record::group(conn, archive.group_id).await?;
+	audit
+		.read(Action::WalBaseKeyIssued {
+			group,
+			machine: Record::new(RecordKind::Machine, machine.id, machine.name.clone()),
+			snapshot_id: snapshot_id.to_owned(),
+			archive: format!("{}/{}", archive.machine_id, archive.system_identifier),
+			run_id: key.run_id.to_string(),
+		})
+		.await?;
+	let identity = secrets.read_base_key(&key).await?;
+	Ok(commons_servers::backup_secrets::ExposeSecret::expose_secret(&identity).to_owned())
 }
 
 /// Request body for minting WAL archive credentials.
@@ -874,6 +1064,8 @@ async fn issue(
 		secret_access_key: creds.secret_access_key().to_owned(),
 		session_token: creds.session_token().to_owned(),
 		expiration: expires_at.to_string(),
+		recipient: None,
+		identity: None,
 	}))
 }
 
@@ -1051,6 +1243,7 @@ async fn wal_archive_target(
 				&ArchiveRef {
 					machine_id,
 					system_identifier,
+					snapshot_id: None,
 				},
 			)
 			.await?

@@ -1480,6 +1480,17 @@ diesel::table! {
 	}
 }
 
+diesel::table! {
+	wal_base_keys (run_id) {
+		run_id -> Uuid,
+		group_id -> Uuid,
+		archive_id -> Uuid,
+		recipient -> Text,
+		secret_ref -> Text,
+		minted_at -> Timestamptz,
+	}
+}
+
 diesel::joinable!(ansible_leases -> server_groups (server_group_id));
 diesel::joinable!(ansible_variables -> machines (machine_id));
 diesel::joinable!(ansible_variables -> server_groups (server_group_id));
@@ -1608,6 +1619,8 @@ diesel::joinable!(wal_archives -> machines (machine_id));
 diesel::joinable!(wal_archives -> server_groups (group_id));
 diesel::joinable!(wal_archiving_switch -> machines (machine_id));
 diesel::joinable!(wal_archiving_switch -> server_groups (server_group_id));
+diesel::joinable!(wal_base_keys -> server_groups (group_id));
+diesel::joinable!(wal_base_keys -> wal_archives (archive_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
 	access_list_entries,
@@ -1712,4 +1725,5 @@ diesel::allow_tables_to_appear_in_same_query!(
 	wal_archive_spans,
 	wal_archives,
 	wal_archiving_switch,
+	wal_base_keys,
 );
