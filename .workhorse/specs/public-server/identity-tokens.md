@@ -31,9 +31,11 @@ The request is a JSON object:
 | --- | --- | --- | --- |
 | `audience` | string | yes | the audience of the relying party the token is for |
 | `application_type` | string | no | the type of the application on the calling device's machine the token names (see [APP](../servers/application-types.md#type-form)) |
+| `application_key` | string | no | the key the application's check source reports it under (see [STA](statuses.md#identifying-an-application)) |
 
 Canopy MUST trim `audience` before matching it.
-Without `application_type`, the token's subject MUST be the calling device's machine.
+A request MUST carry both of `application_type` and `application_key`, or neither.
+Without them, the token's subject MUST be the calling device's machine.
 With `application_type`, the token's subject MUST be the live application of that type on the calling device's machine.
 
 Canopy MUST mint a new token, with an identifier of its own, for each request.
@@ -56,13 +58,14 @@ Canopy MUST check a request against these conditions in order, and MUST refuse i
 | order | condition | status | problem type |
 | --- | --- | --- | --- |
 | 1 | the calling device asks faster than Canopy accepts | 429 | `rate-limited` |
-| 2 | the calling device belongs to no live machine | 412 | `device-has-no-server` |
-| 3 | `audience` names no registered relying party | 404 | `identity-audience-unknown` |
-| 4 | `application_type` names no live application on the calling device's machine, or names several | 404 | `identity-subject-not-found` |
-| 5 | `application_type` is spelled as one of the [subject's labels](#subject) | 422 | `identity-subject-unrepresentable` |
-| 6 | the subject holds no grant for the relying party | 403 | `identity-token-not-granted` |
-| 7 | the subject's machine is pending or belongs to no group | 409 | `identity-subject-not-placed` |
-| 8 | Canopy cannot sign, because no issuer or signing key is configured, no configured key can sign, or the key service is unavailable | 502 | `upstream` |
+| 2 | the request carries one of `application_type` and `application_key` without the other | 400 | `bad-request` |
+| 3 | the calling device belongs to no live machine | 412 | `device-has-no-server` |
+| 4 | `audience` names no registered relying party | 404 | `identity-audience-unknown` |
+| 5 | `application_type` names no live application on the calling device's machine, or names several | 404 | `identity-subject-not-found` |
+| 6 | `application_type` is spelled as one of the [subject's labels](#subject) | 422 | `identity-subject-unrepresentable` |
+| 7 | the subject holds no grant for the relying party | 403 | `identity-token-not-granted` |
+| 8 | the subject's machine is pending or belongs to no group | 409 | `identity-subject-not-placed` |
+| 9 | Canopy cannot sign, because no issuer or signing key is configured, no configured key can sign, or the key service is unavailable | 502 | `upstream` |
 
 A refusal as not placed MUST name the placement missing.
 
