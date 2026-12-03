@@ -475,15 +475,7 @@ impl Application {
 			.filter(dsl::machine_id.eq(machine.id))
 			.filter(dsl::deleted_at.is_null());
 
-		if let Some(held) = live
-			.clone()
-			.select(Self::as_select())
-			.filter(dsl::reported_key.eq(key))
-			.first(db)
-			.await
-			.optional()
-			.map_err(AppError::from)?
-		{
+		if let Some(held) = Self::by_reported_key(db, machine.id, key).await? {
 			if &held.r#type == r#type {
 				return Ok(Some(held));
 			}
