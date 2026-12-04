@@ -73,10 +73,16 @@ async fn an_unnamed_machine_is_named_from_what_the_box_is_known_by() {
 		.await
 		.expect("strip names");
 
-		// The migration's own text, retargeted at the table `devices` became.
-		conn.batch_execute(&UP.replace("FROM devices dv", "FROM principals dv"))
-			.await
-			.expect("re-apply");
+		// The migration's own text, retargeted at where a device's tailnet name
+		// lives now: the node credential of its principal.
+		let up = UP
+			.replace("btrim(dv.tailscale_node_name)", "btrim(dv.node_name)")
+			.replace("FROM devices dv", "FROM credentials dv")
+			.replace(
+				"WHERE dv.id = m.device_id",
+				"WHERE dv.kind = 'tailnet_node' AND dv.principal_id = m.device_id",
+			);
+		conn.batch_execute(&up).await.expect("re-apply");
 
 		// A reported hostname not shaped like one is the box speaking for
 		// itself, so it falls through to the next source.

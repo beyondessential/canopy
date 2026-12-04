@@ -42,7 +42,7 @@ async fn silent() -> Result<Json<()>> {
 #[utoipa::path(post, path = "/records", responses((status = 200)))]
 async fn records(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "kept@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "kept-service").await?;
 	tx.record(lifted("one")).await?;
 	Ok(Json(()))
 }
@@ -59,14 +59,14 @@ async fn bulk(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/forgets", responses((status = 200)))]
 async fn forgets(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "forgotten@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "forgotten-service").await?;
 	Ok(Json(()))
 }
 
 #[utoipa::path(post, path = "/undeclared", responses((status = 200)))]
 async fn undeclared(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "undeclared@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "undeclared-service").await?;
 	tx.record(Action::MaintenanceDeclared {
 		window: record("w"),
 		target: vec![Record::new(RecordKind::Machine, Uuid::new_v4(), "box")],
@@ -83,7 +83,7 @@ async fn undeclared(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/errors", responses((status = 200)))]
 async fn errors(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "errored@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "errored-service").await?;
 	tx.record(lifted("errored")).await?;
 	Err(AppError::BadRequest("no".into()))
 }
@@ -94,7 +94,7 @@ async fn errors(audit: Audit) -> Result<Json<()>> {
 async fn ahead_then_errors(audit: Audit) -> Result<Json<()>> {
 	let _pending = audit.commit_ahead(lifted("ahead")).await?;
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "ahead@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "ahead-service").await?;
 	Err(AppError::BadRequest("no".into()))
 }
 
@@ -121,7 +121,7 @@ async fn ahead_undeclared(audit: Audit) -> Result<Json<()>> {
 async fn ahead_then_done(audit: Audit) -> Result<Json<()>> {
 	let pending = audit.commit_ahead(lifted("effect")).await?;
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "effect@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "effect-service").await?;
 	tx.settle_done(&pending, Some(serde_json::json!({ "access_key": "AKIA" })))
 		.await?;
 	Ok(Json(()))
@@ -133,7 +133,7 @@ async fn ahead_then_done(audit: Audit) -> Result<Json<()>> {
 async fn ahead_then_failed(audit: Audit) -> Result<Json<()>> {
 	let pending = audit.commit_ahead(lifted("refused")).await?;
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "refused@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "refused-service").await?;
 	audit.settle_failed(&pending, None).await?;
 	Err(AppError::BadRequest("refused".into()))
 }
@@ -169,7 +169,7 @@ async fn device(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/optional_none", responses((status = 200)))]
 async fn optional_none(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "optional@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "optional-service").await?;
 	Ok(Json(()))
 }
 
@@ -180,7 +180,7 @@ async fn optional_undeclared(audit: Audit) -> Result<Json<()>> {
 	Principal::create(
 		&mut tx,
 		PrincipalKind::Service,
-		"optional-undeclared@example.com",
+		"optional-undeclared-service",
 	)
 	.await?;
 	tx.record(lifted("undeclared")).await?;
@@ -281,7 +281,7 @@ async fn an_audited_route_commits_its_change_with_its_entry_naming_the_operator(
 		let server = app(database::init_to(&url), true);
 		server.post("/records").await.assert_status_ok();
 
-		assert!(has_principal(&mut conn, "kept@example.com").await);
+		assert!(has_principal(&mut conn, "kept-service").await);
 		let log = entries(&mut conn).await;
 		assert_eq!(log.len(), 1);
 		assert_eq!(log[0].action, "maintenance_lifted");
@@ -313,7 +313,7 @@ async fn an_audited_handler_that_records_nothing_fails_and_changes_nothing() {
 			.post("/forgets")
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-		assert!(!has_principal(&mut conn, "forgotten@example.com").await);
+		assert!(!has_principal(&mut conn, "forgotten-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 	})
 	.await
@@ -327,7 +327,7 @@ async fn recording_an_action_the_route_does_not_declare_fails_and_changes_nothin
 			.post("/undeclared")
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-		assert!(!has_principal(&mut conn, "undeclared@example.com").await);
+		assert!(!has_principal(&mut conn, "undeclared-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 	})
 	.await
@@ -362,7 +362,7 @@ async fn an_audited_action_that_errors_leaves_no_entry_and_no_change() {
 			.post("/errors")
 			.await
 			.assert_status(axum::http::StatusCode::BAD_REQUEST);
-		assert!(!has_principal(&mut conn, "errored@example.com").await);
+		assert!(!has_principal(&mut conn, "errored-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 	})
 	.await
@@ -378,7 +378,7 @@ async fn an_entry_committed_ahead_stands_when_the_handler_errors_and_is_hidden_u
 			.assert_status(axum::http::StatusCode::BAD_REQUEST);
 
 		assert!(
-			!has_principal(&mut conn, "ahead@example.com").await,
+			!has_principal(&mut conn, "ahead-service").await,
 			"the handler's own change rolled back"
 		);
 		assert!(
@@ -419,7 +419,7 @@ async fn settling_done_commits_with_the_work_and_adds_what_the_action_learned() 
 		let server = app(database::init_to(&url), true);
 		server.post("/ahead_then_done").await.assert_status_ok();
 
-		assert!(has_principal(&mut conn, "effect@example.com").await);
+		assert!(has_principal(&mut conn, "effect-service").await);
 		let log = entries(&mut conn).await;
 		assert_eq!(log.len(), 1);
 		assert_eq!(log[0].status, Status::Done);
@@ -441,7 +441,7 @@ async fn a_failure_settled_stands_though_the_handler_rolls_back() {
 			.await
 			.assert_status(axum::http::StatusCode::BAD_REQUEST);
 
-		assert!(!has_principal(&mut conn, "refused@example.com").await);
+		assert!(!has_principal(&mut conn, "refused-service").await);
 		let log = entries(&mut conn).await;
 		assert_eq!(log.len(), 1);
 		assert_eq!(log[0].status, Status::Failed);
@@ -521,7 +521,7 @@ async fn an_entry_that_cannot_be_written_refuses_the_action() {
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
 		assert!(
-			!has_principal(&mut conn, "kept@example.com").await,
+			!has_principal(&mut conn, "kept-service").await,
 			"the change did not stand without its entry"
 		);
 
@@ -548,7 +548,7 @@ async fn a_handler_declared_to_record_only_what_it_creates_may_record_nothing() 
 	TestDb::run(async |mut conn, url| {
 		let server = app(database::init_to(&url), true);
 		server.post("/optional_none").await.assert_status_ok();
-		assert!(has_principal(&mut conn, "optional@example.com").await);
+		assert!(has_principal(&mut conn, "optional-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 
 		// It is still held to the actions it declares.
@@ -556,7 +556,7 @@ async fn a_handler_declared_to_record_only_what_it_creates_may_record_nothing() 
 			.post("/optional_undeclared")
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-		assert!(!has_principal(&mut conn, "optional-undeclared@example.com").await);
+		assert!(!has_principal(&mut conn, "optional-undeclared-service").await);
 	})
 	.await
 }

@@ -37,7 +37,7 @@ async fn registering_mints_a_relay_and_leaves_a_draft() {
 			.json(&json!({ "device_id": relay_identity_id }))
 			.await
 			.json();
-		assert_eq!(device["device"]["role"], "relay");
+		assert_eq!(device["device"]["roles"], json!(["relay"]));
 
 		// The registry lists it as a draft, not a registered cluster.
 		let listed: Value = private

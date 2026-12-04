@@ -412,8 +412,13 @@ async fn the_pm_in_charge_is_suggested_from_the_pms_on_the_list_and_in_the_polic
 			{ "loginName": "dev@example.com", "displayName": "Not A PM", "status": "active" },
 		],
 	}));
-	run_with_directory(Some(directory), async |mut conn, private, _| {
+	run_with_directory(Some(directory), async |mut conn, private, directory| {
 		crate::access_support::give(&mut conn, "Pat@Example.com", "pm").await;
+		// Suggestions are of person principals, which the monitor loop makes for
+		// the logins the policy covers.
+		commons_servers::access::provision_people(&mut conn, &directory.unwrap())
+			.await
+			.unwrap();
 		crate::access_support::give(&mut conn, "zed@example.com", "pm").await;
 		TailscaleUser::upsert(
 			&mut conn,
@@ -462,7 +467,10 @@ async fn a_pm_grant_to_everyone_suggests_every_tailnet_member() {
 			{ "loginName": "lee@example.com", "displayName": "Lee Jones", "status": "active" },
 		],
 	}));
-	run_with_directory(Some(directory), async |_, private, _| {
+	run_with_directory(Some(directory), async |mut conn, private, directory| {
+		commons_servers::access::provision_people(&mut conn, &directory.unwrap())
+			.await
+			.unwrap();
 		let logins: Vec<Value> = pm_candidates(&private)
 			.await
 			.into_iter()

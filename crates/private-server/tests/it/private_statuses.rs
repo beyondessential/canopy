@@ -47,7 +47,8 @@ struct DeviceData {
 	id: String,
 	created_at: String,
 	updated_at: String,
-	role: String,
+	kind: String,
+	roles: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -803,9 +804,9 @@ async fn get_detail_with_device() {
 
 		let device_info = detail.device_info.unwrap();
 		assert_eq!(device_info.device.id, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-		// What Canopy presents is the machine role, whichever name the row was
-		// written under.
-		assert_eq!(device_info.device.role, "machine");
+		// A machine is presented as one, holding no role of its own.
+		assert_eq!(device_info.device.kind, "machine");
+		assert!(device_info.device.roles.is_empty());
 		assert!(device_info.latest_connection.is_some());
 
 		let connection = device_info.latest_connection.unwrap();

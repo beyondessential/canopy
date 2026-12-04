@@ -56,7 +56,7 @@ async fn seed(conn: &mut database::diesel_async::AsyncPgConnection, consumer: uu
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_is_dispatched_per_pair_on_the_central() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -90,7 +90,7 @@ async fn a_build_is_dispatched_per_pair_on_the_central() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_declaration_dispatches_no_second_build() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -177,7 +177,7 @@ async fn declare_on_the_clone_central(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_declaration_on_a_central_builds_its_environment_alone() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			declare_on_the_clone_central(&mut conn, device_id).await;
@@ -209,7 +209,7 @@ async fn a_declaration_on_a_central_builds_its_environment_alone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_declaration_on_a_central_publishes_for_its_environment_alone() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			declare_on_the_clone_central(&mut conn, device_id).await;
@@ -243,7 +243,7 @@ async fn a_declaration_on_a_central_publishes_for_its_environment_alone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_built_pair_drops_off_the_worklist() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -305,7 +305,7 @@ async fn a_built_pair_drops_off_the_worklist() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_redacting_declaration_builds_no_schema() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -341,7 +341,7 @@ async fn a_redacting_declaration_builds_no_schema() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_group_with_no_central_dispatches_nothing() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -377,7 +377,7 @@ async fn a_group_with_no_central_dispatches_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_schema_build_is_never_told_to_redact() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -419,7 +419,7 @@ async fn a_schema_build_is_never_told_to_redact() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_builder_publishes_only_for_its_own_group() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -465,7 +465,7 @@ async fn a_builder_publishes_only_for_its_own_group() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_schema_registered_against_a_range_is_refused() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -490,7 +490,7 @@ async fn a_schema_registered_against_a_range_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_schema_for_an_unknown_version_drafts_none() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -522,7 +522,7 @@ async fn a_schema_for_an_unknown_version_drafts_none() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_disabled_declaration_authorises_nothing() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -554,7 +554,7 @@ async fn a_disabled_declaration_authorises_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn restoring_for_a_group_does_not_authorise_publishing_its_schema() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -590,7 +590,7 @@ async fn restoring_for_a_group_does_not_authorise_publishing_its_schema() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_consumer_cannot_advertise_itself_into_publishing() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -648,7 +648,7 @@ async fn a_consumer_cannot_advertise_itself_into_publishing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_declaration_that_does_not_publish_is_dispatched_no_build() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -682,7 +682,7 @@ async fn a_declaration_that_does_not_publish_is_dispatched_no_build() {
 #[tokio::test(flavor = "multi_thread")]
 async fn restoring_for_a_group_does_not_authorise_settling_its_pairs() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			let replica = declaration_id(&mut conn).await;
@@ -717,7 +717,7 @@ async fn restoring_for_a_group_does_not_authorise_settling_its_pairs() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_declaration_on_a_central_settles_its_environment_alone() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			declare_on_the_clone_central(&mut conn, device_id).await;
@@ -757,7 +757,7 @@ async fn a_declaration_on_a_central_settles_its_environment_alone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_schema_over_axum_s_default_is_taken_in() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -784,7 +784,7 @@ async fn a_schema_over_axum_s_default_is_taken_in() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_builder_cannot_displace_the_group_s_installer() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -832,7 +832,7 @@ async fn a_builder_cannot_displace_the_group_s_installer() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_another_consumer_reported_cannot_be_claimed() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 
@@ -911,7 +911,7 @@ fn build_report(replica: uuid::Uuid, build: serde_json::Value) -> serde_json::Va
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_report_settles_the_pair_it_names() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			let replica = declaration_id(&mut conn).await;
@@ -953,7 +953,7 @@ async fn a_build_report_settles_the_pair_it_names() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_naming_its_schema_and_reports_settles_the_pair_with_both() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			let replica = declaration_id(&mut conn).await;
@@ -1012,7 +1012,7 @@ async fn a_build_naming_its_schema_and_reports_settles_the_pair_with_both() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_naming_another_group_s_artifact_settles_nothing() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			let replica = declaration_id(&mut conn).await;
@@ -1060,7 +1060,7 @@ async fn a_build_naming_another_group_s_artifact_settles_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_report_may_name_its_version_by_id() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			let replica = declaration_id(&mut conn).await;
@@ -1095,7 +1095,7 @@ async fn a_build_report_may_name_its_version_by_id() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_build_report_naming_no_version_is_refused() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			let replica = declaration_id(&mut conn).await;
@@ -1117,7 +1117,7 @@ async fn a_build_report_naming_no_version_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_build_report_carries_its_description() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			let replica = declaration_id(&mut conn).await;
@@ -1158,7 +1158,7 @@ async fn a_failed_build_report_carries_its_description() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_report_carrying_both_records_only_the_build() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			use diesel::{QueryableByName, sql_query, sql_types};
 			use diesel_async::RunQueryDsl;
@@ -1227,7 +1227,7 @@ async fn a_report_carrying_both_records_only_the_build() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_registered_schema_is_offered_back_byte_for_byte() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			conn.batch_execute(&format!(
@@ -1301,7 +1301,7 @@ async fn a_registered_schema_is_offered_back_byte_for_byte() {
 #[tokio::test(flavor = "multi_thread")]
 async fn reports_are_registered_but_offered_to_no_machine() {
 	commons_tests::server::run_with_device_auth(
-		"backup-restore",
+		"restore-consumer",
 		async |mut conn, cert, device_id, public, _| {
 			seed(&mut conn, device_id).await;
 			conn.batch_execute(&format!(
