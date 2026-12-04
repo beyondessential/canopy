@@ -19,7 +19,7 @@ async fn provision(private: &commons_tests::axum_test::TestServer) -> (String, S
 }
 
 fn public_key_b64() -> String {
-	// A real DER SubjectPublicKeyInfo (P-256), base64'd — add_key accepts bare
+	// A real DER SubjectPublicKeyInfo, base64'd — add_key accepts bare
 	// base64 or PEM armor.
 	let (spki, _cert) = make_certificate();
 	base64::engine::general_purpose::STANDARD.encode(spki)

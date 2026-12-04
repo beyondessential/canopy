@@ -10,7 +10,7 @@
 use std::{sync::Arc, time::Duration};
 
 use axum::{Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::get};
-use oidc::{Issuer, Jwks};
+use oidc::{Issuer, Jwks, KeyStatus};
 use serde_json::Value;
 use tokio::sync::RwLock;
 
@@ -29,8 +29,10 @@ struct Served {
 }
 
 /// The configured keys' public halves, oldest first, leaving out any that
-/// cannot be read yet. A key once read stays in the set however the key service
-/// fares afterwards, since the keyring keeps it.
+/// cannot be read yet and any that is not a P-384 key. A key once read stays in
+/// the set however the key service fares afterwards, since the keyring keeps
+/// it.
+// spec: IDP#signing-keys
 pub async fn jwks(issuer: &Issuer) -> Jwks {
 	Jwks {
 		keys: issuer
@@ -38,7 +40,10 @@ pub async fn jwks(issuer: &Issuer) -> Jwks {
 			.keys()
 			.await
 			.into_iter()
-			.filter_map(|(_, key)| Some(key?.jwk))
+			.filter_map(|(_, status)| match status {
+				KeyStatus::Read(key) => Some(key.jwk),
+				KeyStatus::Unread | KeyStatus::WrongCurve => None,
+			})
 			.collect(),
 	}
 }
@@ -127,8 +132,8 @@ mod tests {
 			"https://identity.example/.well-known/jwks.json"
 		);
 		assert_eq!(
-			discovery["id_token_signing_alg_values_supported"][0],
-			"ES256"
+			discovery["id_token_signing_alg_values_supported"],
+			serde_json::json!(["ES384"])
 		);
 
 		let jwks: Jwks = server.get("/.well-known/jwks.json").await.json();
@@ -164,6 +169,15 @@ mod tests {
 			.get("/.well-known/openid-configuration")
 			.await
 			.assert_status_ok();
+	}
+
+	#[tokio::test]
+	async fn a_key_on_another_curve_is_not_published() {
+		let issuer = Issuer {
+			issuer: "https://identity.example".into(),
+			keyring: Keyring::not_p384(&["k".into()]),
+		};
+		assert!(jwks(&issuer).await.keys.is_empty());
 	}
 
 	#[tokio::test]

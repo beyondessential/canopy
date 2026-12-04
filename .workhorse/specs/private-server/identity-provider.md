@@ -51,7 +51,7 @@ The discovery document is a JSON object:
 | `jwks_uri` | `<issuer>/.well-known/jwks.json` |
 | `response_types_supported` | `["id_token"]` |
 | `subject_types_supported` | `["public"]` |
-| `id_token_signing_alg_values_supported` | `["ES256"]` |
+| `id_token_signing_alg_values_supported` | `["ES384"]` |
 | `claims_supported` | the claims an identity token can carry (see [IDT](../public-server/identity-tokens.md#the-token)) |
 
 Canopy MUST serve the two documents from a component that serves nothing else.
@@ -61,10 +61,11 @@ That component MUST build the key set from the public halves of the configured k
 
 ## Signing keys
 
-Each signing key MUST be a P-256 key held by a key service that signs on Canopy's behalf.
+Each signing key MUST be a P-384 key held by a key service that signs on Canopy's behalf.
 A signing key's private half MUST NOT leave the key service.
 
-Canopy MUST publish in the key set every configured key whose public half it has read from the key service.
+Canopy MUST publish in the key set every configured P-384 key whose public half it has read from the key service.
+Canopy MUST NOT publish or sign with a configured key that is not a P-384 key.
 
 Canopy MUST order the configured keys by their place in the configuration, the first being the oldest.
 Canopy MUST sign with the newest configured key that has matured.
@@ -106,6 +107,7 @@ The self-alert MUST fail when no configured key can sign, and MUST say why.
 The self-alert MUST fail when relying parties cannot verify the tokens Canopy signs: when the documents cannot be fetched, name a different issuer, or omit the key that signs.
 The self-alert MUST warn when the key set differs in any other way.
 The self-alert MUST warn when a configured key has never been read from the key service.
+The self-alert MUST warn when a configured key is not a P-384 key, naming the key.
 Canopy MUST raise documents that cannot be fetched only once they have stayed so for a few minutes.
 
 The self-alert's detail MUST name the keys configured and not served, the keys served and not configured, and, by its reference, each key never read.

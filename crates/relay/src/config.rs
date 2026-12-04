@@ -171,7 +171,7 @@ mod tests {
 	#[test]
 	fn a_relay_will_not_start_without_a_usable_pin() {
 		let path = std::env::temp_dir().join("relay-key-for-pin-check.pem");
-		let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+		let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384).unwrap();
 		std::fs::write(&path, key.serialize_pem()).unwrap();
 
 		let err = Config::load(&path, "not a key", anywhere(), "canopy".into())

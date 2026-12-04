@@ -156,6 +156,15 @@ pub struct ApplicationCertificate {
 	pub revoked_by: Option<String>,
 	/// The reason given, by name.
 	pub revocation_reason: Option<String>,
+	/// When the key was retired for this name, by a certificate issued to a key
+	/// Canopy was first asked to certify later.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	#[diesel(
+		deserialize_as = jiff_diesel::NullableTimestamp,
+		serialize_as = jiff_diesel::NullableTimestamp,
+		treat_none_as_default_value = false
+	)]
+	pub retired_at: Option<Timestamp>,
 }
 
 /// Why a certificate was revoked. The names are the RFC 5280 reasons an
@@ -206,6 +215,62 @@ pub struct PausedLapse {
 	pub pause_reason: Option<String>,
 }
 
+/// The kind and size of a certified key, read from the signing request it was
+/// submitted in.
+// spec: CRT#key-replacement
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyStrength {
+	EllipticCurve {
+		bits: usize,
+	},
+	Rsa {
+		bits: usize,
+	},
+	/// A key of another kind, or one that could not be read.
+	Other,
+}
+
+/// The smallest elliptic curve, in bits, whose keys Canopy does not advise
+/// replacing.
+const MIN_STRONG_EC_BITS: usize = 384;
+
+/// The shortest RSA modulus, in bits, whose keys Canopy does not advise
+/// replacing.
+const MIN_STRONG_RSA_BITS: usize = 3072;
+
+impl KeyStrength {
+	pub fn of_csr(der: &[u8]) -> Self {
+		use x509_parser::prelude::{FromDer, X509CertificationRequest};
+
+		match X509CertificationRequest::from_der(der) {
+			Ok((_, csr)) => Self::of_spki(&csr.certification_request_info.subject_pki),
+			Err(_) => Self::Other,
+		}
+	}
+
+	fn of_spki(spki: &x509_parser::x509::SubjectPublicKeyInfo<'_>) -> Self {
+		use x509_parser::public_key::PublicKey;
+
+		match spki.parsed() {
+			Ok(PublicKey::EC(point)) => Self::EllipticCurve {
+				bits: point.key_size(),
+			},
+			Ok(PublicKey::RSA(rsa)) => Self::Rsa {
+				bits: rsa.key_size(),
+			},
+			_ => Self::Other,
+		}
+	}
+
+	pub fn is_weak(self) -> bool {
+		match self {
+			Self::EllipticCurve { bits } => bits < MIN_STRONG_EC_BITS,
+			Self::Rsa { bits } => bits < MIN_STRONG_RSA_BITS,
+			Self::Other => false,
+		}
+	}
+}
+
 /// How urgently a held certificate needs attention, judged against its own
 /// lifetime so the same reading applies to a six-day certificate and a
 /// ninety-day one.
@@ -248,6 +313,28 @@ impl ApplicationCertificate {
 		self.order_state() == OrderState::Revoked
 	}
 
+	/// Whether this key is retired for its name.
+	// spec: CRT#key-replacement
+	pub fn is_retired(&self) -> bool {
+		self.retired_at.is_some()
+	}
+
+	/// Whether Canopy advises the application to replace the certified key: a
+	/// weak key, from the earlier of half its certificate's lifetime and its
+	/// renewal point. Says nothing about whether the chain can be served, and
+	/// does not hold back Canopy's own renewal.
+	// spec: CRT#key-replacement
+	pub fn should_replace_key(&self, now: Timestamp) -> bool {
+		let (Some(issued_at), Some(lifetime)) = (self.issued_at, self.lifetime()) else {
+			return false;
+		};
+		let half_life = issued_at + lifetime / 2;
+		let from = self
+			.renew_after
+			.map_or(half_life, |renew_after| renew_after.min(half_life));
+		now >= from && KeyStrength::of_csr(&self.csr).is_weak()
+	}
+
 	/// Whether a server can still be served this chain.
 	///
 	/// Deliberately not the same question as [`Self::is_current`]. A renewal in
@@ -280,8 +367,12 @@ impl ApplicationCertificate {
 	/// judged by a ninety-day certificate's standards.
 	///
 	/// An order with nothing issued yet carries no risk of its own: whether it is
-	/// overdue is the order queue's business.
+	/// overdue is the order queue's business. Nor does a retired key's
+	/// certificate, which Canopy stopped renewing on purpose.
 	pub fn risk(&self) -> Risk {
+		if self.is_retired() {
+			return Risk::None;
+		}
 		let (Some(lifetime), Some(remaining)) = (self.lifetime(), self.remaining()) else {
 			return Risk::None;
 		};
@@ -351,7 +442,22 @@ impl ApplicationCertificate {
 			)));
 		}
 
-		if let Some(existing) = Self::for_name_and_key(db, &name, key_fingerprint).await? {
+		let existing = Self::for_name_and_key(db, &name, key_fingerprint).await?;
+
+		// A key retired for this name stays retired, whatever state its
+		// certificate is in: an application restored from a backup holding it
+		// cannot bring it back into use, and generates a fresh key on the problem
+		// type alone.
+		// spec: CRT#key-replacement
+		if existing.as_ref().is_some_and(Self::is_retired) {
+			return Err(AppError::CertificateKeyRetired(format!(
+				"key {key_fingerprint} is retired for {name}, a newer key having been certified \
+				 for it; generate a fresh key pair, submit a new signing request for {name}, and \
+				 discard the old key"
+			)));
+		}
+
+		if let Some(existing) = existing {
 			return match existing.order_state() {
 				// Held and usable, or already being worked: nothing to do.
 				OrderState::Issued if existing.is_current() => Ok(existing),
@@ -466,6 +572,7 @@ impl ApplicationCertificate {
 			.inner_join(applications::table)
 			.filter(application_certificates::state.eq(OrderState::Pending.as_str()))
 			.filter(application_certificates::next_attempt_at.le(now))
+			.filter(application_certificates::retired_at.is_null())
 			.filter(applications::deleted_at.is_null())
 			.filter(applications::name_management_paused_at.is_null())
 			.select(application_certificates::id)
@@ -485,6 +592,7 @@ impl ApplicationCertificate {
 			.filter(application_certificates::id.eq_any(candidates))
 			.filter(application_certificates::state.eq(OrderState::Pending.as_str()))
 			.filter(application_certificates::next_attempt_at.le(now))
+			.filter(application_certificates::retired_at.is_null())
 			.select(Self::as_select())
 			.order(application_certificates::next_attempt_at.asc())
 			.for_update()
@@ -494,7 +602,8 @@ impl ApplicationCertificate {
 			.map_err(AppError::from)
 	}
 
-	/// Record a certificate obtained, clearing the order.
+	/// Record a certificate obtained, clearing the order, and retire every key
+	/// for the name that Canopy was first asked to certify before this one.
 	///
 	/// `renew_after` is when the authority would like it replaced, where it says;
 	/// `None` falls back to a fraction of the certificate's own life.
@@ -507,25 +616,108 @@ impl ApplicationCertificate {
 		renew_after: Option<Timestamp>,
 	) -> Result<()> {
 		use crate::schema::application_certificates::dsl;
+		use diesel_async::AsyncConnection;
 
 		let issued_at = Timestamp::now();
 		let renew_after = renew_after.unwrap_or_else(|| default_renew_after(issued_at, not_after));
 
-		diesel::update(dsl::application_certificates.filter(dsl::id.eq(id)))
-			.set((
-				dsl::state.eq(OrderState::Issued.as_str()),
-				dsl::chain.eq(Some(chain)),
-				dsl::not_after.eq(jiff_diesel::NullableTimestamp::from(Some(not_after))),
-				dsl::issued_at.eq(jiff_diesel::NullableTimestamp::from(Some(issued_at))),
-				dsl::profile.eq(profile),
-				dsl::renew_after.eq(jiff_diesel::NullableTimestamp::from(Some(renew_after))),
+		db.transaction::<_, AppError, _>(async |conn| {
+			let issued: Self = diesel::update(dsl::application_certificates.filter(dsl::id.eq(id)))
+				.set((
+					dsl::state.eq(OrderState::Issued.as_str()),
+					dsl::chain.eq(Some(chain)),
+					dsl::not_after.eq(jiff_diesel::NullableTimestamp::from(Some(not_after))),
+					dsl::issued_at.eq(jiff_diesel::NullableTimestamp::from(Some(issued_at))),
+					dsl::profile.eq(profile),
+					dsl::renew_after.eq(jiff_diesel::NullableTimestamp::from(Some(renew_after))),
+					dsl::renewing.eq(false),
+					dsl::attempts.eq(0),
+					dsl::last_error.eq::<Option<String>>(None),
+				))
+				.returning(Self::as_select())
+				.get_result(conn)
+				.await?;
+			Self::retire_earlier_keys(conn, &issued, issued_at).await
+		})
+		.await
+	}
+
+	/// Retire every key for `issued`'s name that Canopy was first asked to
+	/// certify before it.
+	///
+	/// Only the earlier ones, so an order for an older key that happens to issue
+	/// late cannot retire the key the application moved to. A pending order
+	/// stops being worked: one already holding a chain goes back to holding it,
+	/// one that never produced anything is given up. Nothing is revoked.
+	// spec: CRT#key-replacement
+	async fn retire_earlier_keys(
+		db: &mut AsyncPgConnection,
+		issued: &Self,
+		at: Timestamp,
+	) -> Result<()> {
+		use crate::schema::application_certificates::dsl;
+
+		let earlier: Vec<Uuid> = dsl::application_certificates
+			.select(dsl::id)
+			.filter(dsl::name.eq(&issued.name))
+			.filter(dsl::id.ne(issued.id))
+			.filter(dsl::created_at.lt(jiff_diesel::Timestamp::from(issued.created_at)))
+			.filter(dsl::retired_at.is_null())
+			.load(db)
+			.await?;
+		if earlier.is_empty() {
+			return Ok(());
+		}
+
+		let pending = || {
+			dsl::application_certificates
+				.filter(dsl::id.eq_any(&earlier))
+				.filter(dsl::state.eq(OrderState::Pending.as_str()))
+		};
+		let stop = |state: OrderState| {
+			(
+				dsl::state.eq(state.as_str()),
 				dsl::renewing.eq(false),
 				dsl::attempts.eq(0),
 				dsl::last_error.eq::<Option<String>>(None),
-			))
+			)
+		};
+		diesel::update(pending().filter(dsl::chain.is_not_null()))
+			.set(stop(OrderState::Issued))
+			.execute(db)
+			.await?;
+		diesel::update(pending().filter(dsl::chain.is_null()))
+			.set(stop(OrderState::Failed))
+			.execute(db)
+			.await?;
+
+		diesel::update(dsl::application_certificates.filter(dsl::id.eq_any(&earlier)))
+			.set(dsl::retired_at.eq(jiff_diesel::NullableTimestamp::from(Some(at))))
 			.execute(db)
 			.await?;
 		Ok(())
+	}
+
+	/// The chain of another key's certificate for `order`'s name that is still
+	/// current, which a first order for a new key tells the authority it
+	/// replaces. A retired key's certificate is left out, having been replaced
+	/// already; of several, the one expiring last.
+	// spec: CRT#renewal
+	pub async fn replaced_by(db: &mut AsyncPgConnection, order: &Self) -> Result<Option<String>> {
+		use crate::schema::application_certificates::dsl;
+		let chain: Option<Option<String>> = dsl::application_certificates
+			.select(dsl::chain)
+			.filter(dsl::name.eq(&order.name))
+			.filter(dsl::id.ne(order.id))
+			.filter(dsl::retired_at.is_null())
+			.filter(dsl::state.ne(OrderState::Revoked.as_str()))
+			.filter(dsl::chain.is_not_null())
+			.filter(dsl::not_after.gt(jiff_diesel::NullableTimestamp::from(Some(Timestamp::now()))))
+			.order(dsl::not_after.desc())
+			.first(db)
+			.await
+			.optional()?;
+		Ok(chain.flatten())
 	}
 
 	/// Record a failed attempt and when to try again.
@@ -567,6 +759,8 @@ impl ApplicationCertificate {
 			application_certificates::table
 				.inner_join(applications::table)
 				.filter(application_certificates::state.eq(OrderState::Issued.as_str()))
+				// spec: CRT#key-replacement
+				.filter(application_certificates::retired_at.is_null())
 				.filter(application_certificates::renew_after.is_not_null())
 				.filter(
 					application_certificates::renew_after
@@ -620,6 +814,8 @@ impl ApplicationCertificate {
 		let held: Vec<(Self, Option<Uuid>, bool)> = application_certificates::table
 			.inner_join(applications::table)
 			.filter(application_certificates::state.eq(OrderState::Issued.as_str()))
+			// spec: CRT#key-replacement
+			.filter(application_certificates::retired_at.is_null())
 			.filter(applications::deleted_at.is_null())
 			.filter(applications::may_manage_tls.eq(true))
 			// A paused server raises nothing: Canopy was told to stop acting on
@@ -699,6 +895,9 @@ impl ApplicationCertificate {
 		let held: Vec<PausedRow> = application_certificates::table
 			.inner_join(applications::table)
 			.filter(application_certificates::state.eq(OrderState::Issued.as_str()))
+			// Not renewed, paused or not, so not something the pause is hiding.
+			// spec: CRT#key-replacement
+			.filter(application_certificates::retired_at.is_null())
 			.filter(applications::deleted_at.is_null())
 			.filter(applications::may_manage_tls.eq(true))
 			.filter(applications::name_management_paused_at.is_not_null())
@@ -778,6 +977,7 @@ impl ApplicationCertificate {
 			.filter(application_certificates::chain.is_null())
 			.filter(application_certificates::attempts.ge(min_attempts))
 			.filter(application_certificates::state.eq(OrderState::Pending.as_str()))
+			.filter(application_certificates::retired_at.is_null())
 			.filter(applications::deleted_at.is_null())
 			.filter(applications::may_manage_tls.eq(true))
 			.filter(applications::name_management_paused_at.is_null())
@@ -979,6 +1179,153 @@ mod tests {
 		assert_eq!(backoff_for(i32::MAX), MAX_BACKOFF);
 		// A zeroth attempt is treated as the first rather than as no wait.
 		assert_eq!(backoff_for(0), SignedDuration::from_secs(60));
+	}
+
+	fn der(tag: u8, content: &[u8]) -> Vec<u8> {
+		let len = content.len();
+		let mut out = vec![tag];
+		match len {
+			0..0x80 => out.push(len as u8),
+			0x80..0x100 => out.extend([0x81, len as u8]),
+			_ => out.extend([0x82, (len >> 8) as u8, len as u8]),
+		}
+		out.extend_from_slice(content);
+		out
+	}
+
+	fn strength_of(spki: &[u8]) -> KeyStrength {
+		use x509_parser::prelude::FromDer;
+		let (_, parsed) =
+			x509_parser::x509::SubjectPublicKeyInfo::from_der(spki).expect("parse spki");
+		KeyStrength::of_spki(&parsed)
+	}
+
+	fn rsa_spki(bits: usize) -> Vec<u8> {
+		const RSA_ENCRYPTION: [u8; 13] = [
+			0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00,
+		];
+		let mut modulus = vec![0x00, 0x80];
+		modulus.resize(bits / 8 + 1, 0x01);
+		let key = der(
+			0x30,
+			&[der(0x02, &modulus), der(0x02, &[0x01, 0x00, 0x01])].concat(),
+		);
+		let bits = [&[0x00][..], &key].concat();
+		der(
+			0x30,
+			&[der(0x30, &RSA_ENCRYPTION), der(0x03, &bits)].concat(),
+		)
+	}
+
+	fn ec_spki(curve: &[u8], coordinate_bytes: usize) -> Vec<u8> {
+		const EC_PUBLIC_KEY: [u8; 9] = [0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+		let algorithm = der(0x30, &[&EC_PUBLIC_KEY[..], &der(0x06, curve)].concat());
+		let mut point = vec![0x00, 0x04];
+		point.resize(2 + coordinate_bytes * 2, 0x01);
+		der(0x30, &[algorithm, der(0x03, &point)].concat())
+	}
+
+	const P256: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+	const P384: [u8; 5] = [0x2b, 0x81, 0x04, 0x00, 0x22];
+	const P521: [u8; 5] = [0x2b, 0x81, 0x04, 0x00, 0x23];
+
+	#[test]
+	fn keys_under_p384_or_rsa_3072_are_weak() {
+		assert!(strength_of(&ec_spki(&P256, 32)).is_weak());
+		assert!(strength_of(&rsa_spki(2048)).is_weak());
+
+		assert!(!strength_of(&ec_spki(&P384, 48)).is_weak());
+		assert!(!strength_of(&ec_spki(&P521, 66)).is_weak());
+		assert!(!strength_of(&rsa_spki(3072)).is_weak());
+		assert!(!strength_of(&rsa_spki(4096)).is_weak());
+	}
+
+	#[test]
+	fn an_unreadable_request_is_not_weak() {
+		assert_eq!(KeyStrength::of_csr(b"not a csr"), KeyStrength::Other);
+		assert!(!KeyStrength::Other.is_weak());
+	}
+
+	fn csr(alg: &'static rcgen::SignatureAlgorithm) -> Vec<u8> {
+		let key = rcgen::KeyPair::generate_for(alg).expect("key");
+		rcgen::CertificateParams::new(vec!["a.tamanu.app".to_string()])
+			.expect("params")
+			.serialize_request(&key)
+			.expect("csr")
+			.der()
+			.to_vec()
+	}
+
+	#[test]
+	fn the_strength_is_read_from_the_stored_request() {
+		assert_eq!(
+			KeyStrength::of_csr(&csr(&rcgen::PKCS_ECDSA_P256_SHA256)),
+			KeyStrength::EllipticCurve { bits: 256 }
+		);
+		assert_eq!(
+			KeyStrength::of_csr(&csr(&rcgen::PKCS_ECDSA_P384_SHA384)),
+			KeyStrength::EllipticCurve { bits: 384 }
+		);
+	}
+
+	/// A certificate of `csr` issued now and living ninety days, renewing at
+	/// `renew_after` days in.
+	fn issued(csr: Vec<u8>, renew_after_days: i64) -> ApplicationCertificate {
+		let now = Timestamp::now();
+		let day = SignedDuration::from_hours(24);
+		ApplicationCertificate {
+			id: Uuid::new_v4(),
+			application_id: Uuid::new_v4(),
+			name: "a.tamanu.app".into(),
+			key_fingerprint: "00".repeat(32),
+			csr,
+			state: OrderState::Issued.as_str().into(),
+			chain: Some("chain".into()),
+			not_after: Some(now + day * 90),
+			issued_at: Some(now),
+			renewing: false,
+			attempts: 0,
+			next_attempt_at: now,
+			last_error: None,
+			created_at: now,
+			updated_at: now,
+			profile: None,
+			renew_after: Some(now + day * renew_after_days as i32),
+			revoked_at: None,
+			revoked_by: None,
+			revocation_reason: None,
+			retired_at: None,
+		}
+	}
+
+	#[test]
+	fn replacement_is_advised_for_a_weak_key_from_half_its_life() {
+		let day = SignedDuration::from_hours(24);
+		let cert = issued(csr(&rcgen::PKCS_ECDSA_P256_SHA256), 60);
+		let issued_at = cert.issued_at.expect("issued");
+
+		assert!(!cert.should_replace_key(issued_at + day * 44));
+		assert!(cert.should_replace_key(issued_at + day * 45));
+		assert!(cert.should_replace_key(issued_at + day * 80));
+	}
+
+	#[test]
+	fn replacement_is_advised_from_a_renewal_point_before_half_its_life() {
+		let day = SignedDuration::from_hours(24);
+		let cert = issued(csr(&rcgen::PKCS_ECDSA_P256_SHA256), 30);
+		let issued_at = cert.issued_at.expect("issued");
+
+		assert!(!cert.should_replace_key(issued_at + day * 29));
+		assert!(cert.should_replace_key(issued_at + day * 30));
+	}
+
+	#[test]
+	fn replacement_is_never_advised_for_a_strong_key() {
+		let day = SignedDuration::from_hours(24);
+		let cert = issued(csr(&rcgen::PKCS_ECDSA_P384_SHA384), 30);
+		let issued_at = cert.issued_at.expect("issued");
+
+		assert!(!cert.should_replace_key(issued_at + day * 89));
 	}
 
 	#[test]

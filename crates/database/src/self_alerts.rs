@@ -976,12 +976,14 @@ pub enum IssuerDocuments {
 }
 
 /// The configured keys as Canopy holds them: the identifiers of those it knows,
-/// and the references of those it has never read, which therefore have no
-/// identifier to compare.
+/// the references of those it has never read, which therefore have no
+/// identifier to compare, and the references of those that are not P-384 keys,
+/// which are never served.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KeysConfigured {
 	pub known: Vec<String>,
 	pub unread: Vec<String>,
+	pub wrong_curve: Vec<String>,
 }
 
 /// What the identity provider's documents and keys were found to be.
@@ -995,6 +997,8 @@ pub struct DiscoveryFinding {
 	pub keys_not_configured: Vec<String>,
 	/// References configured that Canopy has never read.
 	pub keys_unread: Vec<String>,
+	/// References configured that are not P-384 keys.
+	pub keys_not_p384: Vec<String>,
 }
 
 /// Evaluate the identity provider's documents against its configuration and
@@ -1020,6 +1024,7 @@ pub async fn sweep_identity_discovery(
 		"keys_not_served": finding.keys_not_served,
 		"keys_not_configured": finding.keys_not_configured,
 		"keys_unread": finding.keys_unread,
+		"keys_not_p384": finding.keys_not_p384,
 	};
 	raise_with_detail(
 		conn,
@@ -1037,8 +1042,9 @@ pub async fn sweep_identity_discovery(
 }
 
 /// The finding, if there is one. A configured key Canopy has never read warns,
-/// since it can be neither compared nor served. Canopy being unable to sign
-/// fails whatever the documents say.
+/// since it can be neither compared nor served, and so does one that is not a
+/// P-384 key, since it is never served or signed with. Canopy being unable to
+/// sign fails whatever the documents say.
 pub fn identity_discovery_finding(
 	issuer: &str,
 	documents: &IssuerDocuments,
@@ -1056,13 +1062,31 @@ pub fn identity_discovery_finding(
 			None => DiscoveryFinding {
 				grade: CheckResult::Warning,
 				message: format!("Some configured keys cannot be read; {part}"),
-				keys_not_served: Vec::new(),
-				keys_not_configured: Vec::new(),
 				keys_unread: configured.unread.clone(),
+				..DiscoveryFinding::empty(CheckResult::Warning)
 			},
 			Some(found) => DiscoveryFinding {
 				message: format!("{}; {part}", found.message),
 				keys_unread: configured.unread.clone(),
+				..found
+			},
+		});
+	}
+
+	if !configured.wrong_curve.is_empty() {
+		let part = format!(
+			"configured but not a P-384 key: {}",
+			configured.wrong_curve.join(", ")
+		);
+		finding = Some(match finding {
+			None => DiscoveryFinding {
+				message: format!("Some configured keys cannot be used; {part}"),
+				keys_not_p384: configured.wrong_curve.clone(),
+				..DiscoveryFinding::empty(CheckResult::Warning)
+			},
+			Some(found) => DiscoveryFinding {
+				message: format!("{}; {part}", found.message),
+				keys_not_p384: configured.wrong_curve.clone(),
 				..found
 			},
 		});
@@ -1074,11 +1098,8 @@ pub fn identity_discovery_finding(
 	let lead = format!("Canopy cannot sign identity tokens: {}", cannot.describe());
 	Some(match finding {
 		None => DiscoveryFinding {
-			grade: CheckResult::Failed,
 			message: lead,
-			keys_not_served: Vec::new(),
-			keys_not_configured: Vec::new(),
-			keys_unread: Vec::new(),
+			..DiscoveryFinding::empty(CheckResult::Failed)
 		},
 		Some(found) => DiscoveryFinding {
 			grade: CheckResult::Failed,
@@ -1096,11 +1117,8 @@ fn documents_finding(
 ) -> Option<DiscoveryFinding> {
 	let failed = |message: String| {
 		Some(DiscoveryFinding {
-			grade: CheckResult::Failed,
 			message,
-			keys_not_served: Vec::new(),
-			keys_not_configured: Vec::new(),
-			keys_unread: Vec::new(),
+			..DiscoveryFinding::empty(CheckResult::Failed)
 		})
 	};
 	let served = match documents {
@@ -1168,7 +1186,21 @@ fn documents_finding(
 		keys_not_served: not_served,
 		keys_not_configured: not_configured,
 		keys_unread: Vec::new(),
+		keys_not_p384: Vec::new(),
 	})
+}
+
+impl DiscoveryFinding {
+	fn empty(grade: CheckResult) -> Self {
+		Self {
+			grade,
+			message: String::new(),
+			keys_not_served: Vec::new(),
+			keys_not_configured: Vec::new(),
+			keys_unread: Vec::new(),
+			keys_not_p384: Vec::new(),
+		}
+	}
 }
 
 #[cfg(test)]
@@ -1184,7 +1216,7 @@ mod identity_discovery_tests {
 	fn configured(kids: &[&str]) -> KeysConfigured {
 		KeysConfigured {
 			known: kids.iter().map(|k| k.to_string()).collect(),
-			unread: Vec::new(),
+			..Default::default()
 		}
 	}
 
@@ -1276,6 +1308,7 @@ mod identity_discovery_tests {
 			&KeysConfigured {
 				known: vec!["a".into()],
 				unread: vec!["arn:mistyped".into()],
+				wrong_curve: Vec::new(),
 			},
 			Ok("a"),
 		)
@@ -1284,6 +1317,31 @@ mod identity_discovery_tests {
 		assert_eq!(finding.keys_unread, ["arn:mistyped"]);
 		assert!(
 			finding.message.contains("arn:mistyped"),
+			"{}",
+			finding.message
+		);
+	}
+
+	#[test]
+	fn a_key_not_on_p384_warns_naming_its_reference() {
+		let finding = identity_discovery_finding(
+			"https://i",
+			&served(&["a"]),
+			&KeysConfigured {
+				known: vec!["a".into()],
+				unread: Vec::new(),
+				wrong_curve: vec!["alias/p256".into()],
+			},
+			Ok("a"),
+		)
+		.unwrap();
+		assert_eq!(finding.grade, CheckResult::Warning);
+		assert_eq!(finding.keys_not_p384, ["alias/p256"]);
+		assert!(finding.keys_unread.is_empty());
+		assert!(
+			finding
+				.message
+				.contains("configured but not a P-384 key: alias/p256"),
 			"{}",
 			finding.message
 		);

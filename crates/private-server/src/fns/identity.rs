@@ -127,6 +127,7 @@ pub async fn status(
 		.map(|key_ref| ConfiguredKey {
 			key_ref,
 			kid: IdentityKey::by_ref(&observed, key_ref).map(|row| row.kid.as_str()),
+			not_p384: false,
 		})
 		.collect();
 	let kids: Vec<String> = configured
@@ -143,7 +144,7 @@ pub async fn status(
 	let mut keys: Vec<KeyView> = configured
 		.iter()
 		.zip(states)
-		.map(|(&ConfiguredKey { key_ref, kid }, state)| {
+		.map(|(&ConfiguredKey { key_ref, kid, .. }, state)| {
 			let row = kid.and_then(|kid| observed.get(kid));
 			let used = kid
 				.and_then(|kid| usage.get(kid))

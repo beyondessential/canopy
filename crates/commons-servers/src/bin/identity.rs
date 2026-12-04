@@ -1,11 +1,11 @@
 use rcgen::{
 	CertificateParams, DistinguishedName, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
-	PKCS_ECDSA_P256_SHA256,
+	PKCS_ECDSA_P384_SHA384,
 };
 use time::OffsetDateTime;
 
 fn main() {
-	let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).expect("keygen");
+	let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384).expect("keygen");
 	let mut cert = CertificateParams::default();
 	cert.is_ca = IsCa::NoCa;
 	cert.not_before = OffsetDateTime::now_utc();

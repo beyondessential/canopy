@@ -220,9 +220,10 @@ pub struct CompleteArgs {
 	/// Base64-standard-encoded challenge nonce returned when enrollment
 	/// was started.
 	pub nonce: String,
-	/// Base64-standard-encoded ASN.1 DER ECDSA (P-256, SHA-256) signature
-	/// over the challenge transcript, proving possession of the device's
-	/// private key. The transcript is the byte concatenation of: the raw
+	/// Base64-standard-encoded ASN.1 DER ECDSA signature over the challenge
+	/// transcript by the key being enrolled, proving possession of the
+	/// device's private key: SHA-256 for a P-256 key, SHA-384 for a P-384
+	/// key. The transcript is the byte concatenation of: the raw
 	/// challenge nonce, the raw 16 bytes of the machine ID, the DER SPKI of
 	/// the device public key, and — only when channel binding was flagged
 	/// as required — the connection's TLS exported keying material.

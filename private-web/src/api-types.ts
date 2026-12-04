@@ -7638,6 +7638,11 @@ export interface components {
              *     issued, which tells a stalled renewal apart from one that never came up.
              */
             renewing: boolean;
+            /**
+             * @description When the key was retired for this name, by a certificate issued to a
+             *     newer key. A retired certificate is not renewed and carries no risk.
+             */
+            retired_at?: string | null;
             /** @description The reason given for revocation. */
             revocation_reason?: string | null;
             /** @description When an operator revoked it. */
@@ -7662,7 +7667,7 @@ export interface components {
             /**
              * @description Every certificate Canopy holds or has an order in flight for, newest
              *     first. A DNS name may appear more than once: a key rotation leaves the
-             *     previous certificate behind until it expires.
+             *     previous key's certificate behind, retired once the new key's issues.
              */
             certificates: components["schemas"]["CertificateView"][];
             /**

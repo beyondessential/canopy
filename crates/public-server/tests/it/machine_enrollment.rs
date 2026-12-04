@@ -12,13 +12,18 @@
 //! `PUBLIC_URL` set_var is safe. Do not run these under plain `cargo test`.
 
 use base64::Engine;
-use commons_tests::server::{make_signing_certificate, run, run_with_tailnet_device_auth};
+use commons_tests::server::{
+	make_signing_certificate, make_signing_certificate_on, run, run_with_tailnet_device_auth,
+};
 use database::{
 	diesel_async::AsyncPgConnection,
 	machine_enrollment_tokens::MachineEnrollmentToken,
 	machines::{Machine, NewMachine},
 };
 use jiff::SignedDuration;
+use ring::signature::{
+	ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P384_SHA384_ASN1_SIGNING, EcdsaSigningAlgorithm,
+};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -130,11 +135,21 @@ async fn run_tailnet_handshake(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn tailnet_enrollment_happy_path() {
+	tailnet_enrollment_succeeds(&ECDSA_P384_SHA384_ASN1_SIGNING).await;
+}
+
+// spec: DTR#enrolment
+#[tokio::test(flavor = "multi_thread")]
+async fn tailnet_enrollment_with_a_p256_key() {
+	tailnet_enrollment_succeeds(&ECDSA_P256_SHA256_ASN1_SIGNING).await;
+}
+
+async fn tailnet_enrollment_succeeds(alg: &'static EcdsaSigningAlgorithm) {
 	run_with_tailnet_device_auth(
 		"server",
 		async |mut conn, fwd_ip, _node, _dev, _public, private| {
 			use database::Device;
-			let (spki, _cert, key) = make_signing_certificate();
+			let (spki, _cert, key) = make_signing_certificate_on(alg);
 			let machine_id = machine(&mut conn).await;
 			let (_t, token) =
 				MachineEnrollmentToken::mint(&mut conn, machine_id, SignedDuration::from_hours(1))
@@ -316,8 +331,18 @@ async fn enrollment_rejects_key_bound_to_another_live_machine() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn enrollment_happy_path() {
+	internet_enrollment_succeeds(&ECDSA_P384_SHA384_ASN1_SIGNING).await;
+}
+
+// spec: DTR#enrolment
+#[tokio::test(flavor = "multi_thread")]
+async fn enrollment_with_a_p256_key() {
+	internet_enrollment_succeeds(&ECDSA_P256_SHA256_ASN1_SIGNING).await;
+}
+
+async fn internet_enrollment_succeeds(alg: &'static EcdsaSigningAlgorithm) {
 	run(async |mut conn, public, _private| {
-		let (spki, cert, signing_key) = make_signing_certificate();
+		let (spki, cert, signing_key) = make_signing_certificate_on(alg);
 		let machine_id = machine(&mut conn).await;
 		let (_t, token) =
 			MachineEnrollmentToken::mint(&mut conn, machine_id, SignedDuration::from_hours(1))

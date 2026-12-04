@@ -21,7 +21,7 @@ A token Canopy issues for one person to sign in to one Tamanu as that Tamanu's a
 | term | meaning |
 | --- | --- |
 | JSON Web Token | a signed set of claims, as defined by [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) |
-| ES256 | ECDSA over P-256 with SHA-256, as defined by [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) |
+| ES384 | ECDSA over P-384 with SHA-384, as defined by [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) |
 | JWE | a JSON Web Encryption object in its compact serialisation, as defined by [RFC 7516](https://www.rfc-editor.org/rfc/rfc7516), with its algorithms named as in RFC 7518 |
 | JWK thumbprint | a hash identifying a public key, as defined by [RFC 7638](https://www.rfc-editor.org/rfc/rfc7638) |
 | origin | the scheme, host and port a web address is served from, as defined by [RFC 6454](https://www.rfc-editor.org/rfc/rfc6454) |
@@ -66,7 +66,7 @@ Where sign-in is refused, or Canopy cannot sign or encrypt the token, the operat
 
 ## Signed token
 
-The token MUST be a JSON Web Token signed with ES256 by the signing key [IDP](identity-provider.md#signing-keys) chooses.
+The token MUST be a JSON Web Token signed with ES384 by the signing key [IDP](identity-provider.md#signing-keys) chooses.
 Its header MUST name the signing key as `kid`, and MUST carry `typ` `canopy-sign-in+jwt`.
 
 It carries these claims:
@@ -90,6 +90,7 @@ It carries these claims:
 
 Canopy MUST send the signed token encrypted, as a JWE to the active key the device of the Tamanu's machine most recently authenticated with over mutual TLS.
 The encryption MUST use `ECDH-ES` key agreement and `A256GCM` content encryption, with a `cty` of `JWT`.
+The ephemeral key MUST be on the curve of the key the token is encrypted to, P-256 or P-384.
 Its header MUST name the key it was encrypted to by that key's JWK thumbprint, as `kid`.
 
 > [!NOTE]
