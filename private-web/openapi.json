@@ -20206,13 +20206,13 @@
     },
     "securitySchemes": {
       "tailscale-admin": {
-        "description": "Identity header injected by the Tailscale sidecar. The login must additionally hold the admin level: on the admin list, or granted admin by the tailnet policy.",
+        "description": "Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
         "in": "header",
         "name": "Tailscale-User-Login",
         "type": "apiKey"
       },
       "tailscale-pm": {
-        "description": "Identity header injected by the Tailscale sidecar. The login must additionally hold the PM level or above: on the PM or admin list, or granted either by the tailnet policy.",
+        "description": "Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
         "in": "header",
         "name": "Tailscale-User-Login",
         "type": "apiKey"
@@ -20230,7 +20230,7 @@
       "email": "contact@bes.au",
       "name": "BES Developers"
     },
-    "description": "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth; endpoints needing a level above all additionally check the caller holds it, through the access lists or the tailnet policy.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
+    "description": "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth, and each operation names in `x-canopy-permission` the permission its caller must hold: a verb on a noun, held through a role the caller's principal holds directly or through a tailnet or machine grant.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
     "license": {
       "name": "GPL-3.0-or-later"
     },

@@ -3057,7 +3057,7 @@ export const DEV_LOGIN = "admin@localhost";
 /** Make `login` a person principal holding `role`, as an operator granting it
  * does. The login is its tailnet login credential, which is what the caller is
  * matched by. */
-export async function seedAccessListEntry(
+export async function seedPersonHolding(
 	sql: Sql,
 	role: "admin" | "pm",
 	login: string,
@@ -3079,7 +3079,7 @@ export async function seedAccessListEntry(
 }
 
 /** Remove every person principal, and with them the roles they held. */
-export async function resetAccessLists(sql: Sql): Promise<void> {
+export async function resetPeople(sql: Sql): Promise<void> {
 	await sql.query("DELETE FROM principals WHERE kind = 'person'");
 }
 

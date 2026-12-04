@@ -92,7 +92,7 @@ Each phase leaves `just check` and the targeted tests passing. The old access li
 - [x] `commons_servers::access::AccessMap::from_openapi` and the enforcing layer, mounted on the private server, the private server's `/public` mount and the public server; the `Caller` extractor.
 - [x] Test that every route in both OpenAPI documents carries a permission extension naming a catalogue noun and a verb it accepts.
 - [x] `audit::Actor::Principal { id, name, principal_kind, node, application }` for new entries (a person principal stays `Operator`, named by its login); the stored `Operator`, `Device` and `Token` actors stay readable for history. Device handlers' `audit.acting_as(device_actor(…))` takes the principal.
-- [ ] Safety mode sessions keyed by principal (`safety.rs`, `operator_sessions`).
+- [x] Safety mode sessions keyed by principal (`safety.rs`, `operator_sessions`). Decided not to change: a safety-mode session belongs to an operator, and an operator is a person principal named by its login, so keying the session by login is keying it by principal. A machine or service principal raises no mode, since only the operator API is graded. Nothing to rekey.
 
 ### Cutover, by catalogue section
 
@@ -120,21 +120,21 @@ Each item swaps the module's `TailscaleUser` / `TailscalePm` / `TailscaleAdmin` 
 - [x] Lockout guard (`private-server/src/access_guard.rs`, one comparison with the self-reduction; refuses only a change that leaves nobody where somebody could before, so an instance with no administrator can still be set up): refuse any change leaving no live principal with Write on principals and Write on roles.
 - [x] Self-reduction: one before/after comparison of the caller's effective permissions around any access change, returning a confirmation (loss list by section, and for a role or grant change the other principals losing a permission) unless the request carries the confirmation.
 - [x] Audit actions in the `actions!` catalogue for creating, deleting, suspending and resuming principals; adding, editing and revoking credentials; giving and ending direct holdings; and creating, editing, suspending, resuming and deleting roles and grants.
-- [~] Private API `fns/principals.rs` (done: principals, credentials, holdings, roles, grants, query permissions; open: provisioned enrolled keys (DPK) move off `fns/devices.rs` onto principals), `fns/roles.rs`, `fns/grants.rs` (tailnet and machine) and `fns/query_permissions.rs`, graded so widening is issues and narrowing invalidates; bearer token minted once in the response; provisioned enrolled keys (DPK) moved onto principals; `just gen-openapi`.
-- [ ] Public API: `just gen-openapi && just gen-api`, and confirm `cargo-semver-checks` passes against the published client.
+- [x] Private API `fns/principals.rs` (done: principals, credentials, holdings, roles, grants, query permissions; open: provisioned enrolled keys (DPK) move off `fns/devices.rs` onto principals), `fns/roles.rs`, `fns/grants.rs` (tailnet and machine) and `fns/query_permissions.rs`, graded so widening is issues and narrowing invalidates; bearer token minted once in the response; provisioned enrolled keys (DPK) moved onto principals; `just gen-openapi`. Provisioning stays at `devices/provision_credential`, now naming the principal it is for (a service, CI workflow or machine) and refusing any other kind; the device page offers it, as DPK asks.
+- [x] Public API: `just gen-openapi && just gen-api`, and confirm `cargo-semver-checks` passes against the published client. CI's `generated`, `semver` and `api-crate` jobs pass.
 
 ### SPA
 
-- [ ] `useIsAdmin.tsx` becomes a `usePermissions` provider over `commons.current_principal` (refreshed, kept on a failed refresh, undetermined banner while the first answer fails); a `useCan(noun, verb)` hook; swap the 36 files reading `useAccessLevel` / `useIsAdmin`.
-- [ ] Settings › Access: Principals list and principal page, Roles list and role page with the matrix, Tailnet grants, Machine grants, Query permissions, the minted-token dialog, the suspend dialog and the self-reduction confirmation, per the `h-*` mockups.
-- [ ] Audit log presents principal actors (`AuditLog.tsx`).
-- [ ] Playwright: `access-principals.spec.ts`, `access-roles.spec.ts`, `access-grants.spec.ts`, `query-permissions.spec.ts`, extending `e2e/seed.ts` for principals, credentials, roles and grants; rework `admin-gating.spec.ts` and `operators.spec.ts` to gate by permission.
+- [x] `useIsAdmin.tsx` becomes a `usePermissions` provider over `commons.current_principal` (refreshed, kept on a failed refresh, undetermined banner while the first answer fails); a `useCan(noun, verb)` hook; swap the 36 files reading `useAccessLevel` / `useIsAdmin`.
+- [x] Settings › Access: Principals list and principal page, Roles list and role page with the matrix, Tailnet grants, Machine grants, Query permissions, the minted-token dialog, the suspend dialog and the self-reduction confirmation, per the `h-*` mockups.
+- [x] Audit log presents principal actors (`AuditLog.tsx`).
+- [x] Playwright: `access-principals.spec.ts`, `access-roles.spec.ts`, `access-grants.spec.ts`, `query-permissions.spec.ts`, extending `e2e/seed.ts` for principals, credentials, roles and grants; rework `admin-gating.spec.ts` and `operators.spec.ts` to gate by permission. Written as one `access.spec.ts` over principals, roles, grants and query permissions, with `safety-modes.spec.ts` reworked onto principals; `admin-gating.spec.ts` gates by the one probe the provider answers. `operators.spec.ts` is about the people logged into boxes and has no gating to rework.
 
 ### Removal
 
-- [ ] `just migration drop_access_levels`: drop `access_list_entries`, the `access_level` type, `principals.role`, `device_keys` and `mcp_tokens`.
-- [ ] Remove `DeviceRole` (`commons-types/src/device.rs`), the device role structs, `tailscale_auth.rs`'s extractors, `database/src/access_lists.rs`, `mcp_tokens.rs`, `fns/access.rs`, `fns/mcp_tokens.rs`, `Permissions.tsx`, `McpTokens.tsx`, their routes and their tests (`access_levels.rs`, `permissions.spec.ts`, `mcp-tokens.spec.ts`), and the seed binary's role handling.
-- [ ] Update AGENTS.md's admin identity and extractor guidance to the permission model.
+- [x] `just migration drop_access_levels`: drop `access_list_entries`, the `access_level` type, `principals.role`, `device_keys` and `mcp_tokens`. Also drops the mirror triggers and the tailnet columns; its down restores the old shapes from the new tables.
+- [x] Remove `DeviceRole` (`commons-types/src/device.rs`), the device role structs, `tailscale_auth.rs`'s extractors, `database/src/access_lists.rs`, `mcp_tokens.rs`, `fns/access.rs`, `fns/mcp_tokens.rs`, `Permissions.tsx`, `McpTokens.tsx`, their routes and their tests (`access_levels.rs`, `permissions.spec.ts`, `mcp-tokens.spec.ts`), and the seed binary's role handling.
+- [x] Update AGENTS.md's admin identity and extractor guidance to the permission model.
 
 ## Explicitly rejected
 

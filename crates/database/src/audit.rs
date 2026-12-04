@@ -1015,14 +1015,17 @@ actions! {
 		detail { audience: String, grants_revoked: usize }
 	}
 
-	/// A login was put on a level's list.
+	/// A login was put on a level's list. Nothing records it now that access is
+	/// given by holdings (`RoleHoldingGiven`); it stays so the entries made
+	/// while the lists existed still read in the log.
 	// spec: ACC#principals-list
 	AccessListEntryAdded = "access_list_entry_added", "Add to access list", retention = Year {
 		records { }
 		detail { level: String, login: String }
 	}
 
-	/// A login was taken off a level's list.
+	/// A login was taken off a level's list. Kept for the entries made while the
+	/// lists existed, as for `AccessListEntryAdded`.
 	// spec: ACC#principals-list
 	AccessListEntryRemoved = "access_list_entry_removed", "Remove from access list", retention = Year {
 		records { }

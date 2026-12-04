@@ -10,7 +10,7 @@ use utoipa::{
 	info(
 		title = "canopy private-server",
 		version = "",
-		description = "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth; endpoints needing a level above all additionally check the caller holds it, through the access lists or the tailnet policy.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
+		description = "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth, and each operation names in `x-canopy-permission` the permission its caller must hold: a verb on a noun, held through a role the caller's principal holds directly or through a tailnet or machine grant.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
 		contact(name = "BES Developers", email = "contact@bes.au"),
 		license(name = "GPL-3.0-or-later"),
 	),
@@ -107,14 +107,14 @@ impl Modify for SecuritySchemes {
 			"tailscale-pm",
 			SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
 				"Tailscale-User-Login",
-				"Identity header injected by the Tailscale sidecar. The login must additionally hold the PM level or above: on the PM or admin list, or granted either by the tailnet policy.",
+				"Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
 			))),
 		);
 		components.add_security_scheme(
 			"tailscale-admin",
 			SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
 				"Tailscale-User-Login",
-				"Identity header injected by the Tailscale sidecar. The login must additionally hold the admin level: on the admin list, or granted admin by the tailnet policy.",
+				"Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
 			))),
 		);
 	}

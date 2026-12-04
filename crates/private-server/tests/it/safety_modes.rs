@@ -611,7 +611,7 @@ async fn a_session_is_kept_alive_only_by_the_login_it_belongs_to() {
 
 		// A caller with no identity at all likewise leaves it alone.
 		private
-			.post("/api/commons/current_user_level")
+			.post("/api/commons/current_principal")
 			.add_header(SESSION_HEADER, &id)
 			.json(&json!({}))
 			.await
