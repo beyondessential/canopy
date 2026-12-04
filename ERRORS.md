@@ -87,12 +87,6 @@ resolve a caller's tailnet IP to a node identity. The path to recover is
 operator-side: check the OAuth credentials and the `TAILSCALE_TAILNET`
 config, and confirm the device-list refresh loop is making progress.
 
-## Auth: tailnet node not permitted
-
-Issued when a tailnet caller's resolved node identity is missing the tag
-required by `TAILSCALE_REQUIRED_TAG`. The node is on the tailnet, but not
-one that's allowed to authenticate as a device.
-
 ## Auth: credential revoked
 
 Issued when the credential a request presents matches only credentials that

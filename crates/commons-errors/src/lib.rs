@@ -102,9 +102,6 @@ pub enum AppError {
 	#[error("tailnet directory is unavailable")]
 	AuthTailnetDirectoryUnavailable,
 
-	#[error("tailnet node lacks the required tag")]
-	AuthTailnetNodeNotPermitted,
-
 	/// The credential the request presented was revoked, and matches no live
 	/// one. Maps to 401.
 	// spec: ACC#requests
@@ -404,7 +401,6 @@ impl AppError {
 			Self::AuthFailed { .. } => StatusCode::UNAUTHORIZED,
 			Self::DeviceHasNoServer => StatusCode::PRECONDITION_FAILED,
 			Self::AuthTailnetDirectoryUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-			Self::AuthTailnetNodeNotPermitted => StatusCode::FORBIDDEN,
 			Self::AuthCredentialRevoked => StatusCode::UNAUTHORIZED,
 			Self::AuthPrincipalSuspended => StatusCode::FORBIDDEN,
 			Self::AuthPrincipalsAmbiguous(_) => StatusCode::FORBIDDEN,
@@ -491,7 +487,6 @@ impl AppError {
 						Self::DeviceHasNoServer => "device-has-no-server",
 						Self::AuthTailnetDirectoryUnavailable =>
 							"auth-tailnet-directory-unavailable",
-						Self::AuthTailnetNodeNotPermitted => "auth-tailnet-node-not-permitted",
 						Self::AuthCredentialRevoked => "auth-credential-revoked",
 						Self::AuthPrincipalSuspended => "auth-principal-suspended",
 						Self::AuthPrincipalsAmbiguous(_) => "auth-principals-ambiguous",

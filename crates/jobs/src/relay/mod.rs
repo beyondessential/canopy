@@ -10,8 +10,9 @@
 //!
 //! The device key presented in the QUIC handshake, and nothing else. Canopy
 //! terminates TLS itself here, so the handshake proves possession of the key;
-//! canopy then looks the presented `SubjectPublicKeyInfo` up in `device_keys`
-//! and requires the device to carry the relay role.
+//! canopy then looks the presented `SubjectPublicKeyInfo` up among enrolled key
+//! credentials and requires the principal to hold Write on cluster relay
+//! connection.
 //!
 //! Nothing on this path may assume "reached us, therefore trusted". A relay
 //! usually arrives over an overlay network, and that network's access control
