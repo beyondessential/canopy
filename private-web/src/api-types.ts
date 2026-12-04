@@ -14138,7 +14138,7 @@ export interface components {
             /** @description The check source whose report the value was taken from. */
             source: string;
             /** @description The value as reported. */
-            value: Record<string, never>;
+            value: unknown;
         };
         /** @description Identifies a one-off backup request for a machine. */
         RequestArgs: {

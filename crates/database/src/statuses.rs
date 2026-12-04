@@ -965,7 +965,6 @@ pub struct ReportedFact {
 	/// The field's name as the check source reports it.
 	pub field: String,
 	/// The value as reported.
-	#[schema(value_type = Object)]
 	pub value: serde_json::Value,
 }
 
