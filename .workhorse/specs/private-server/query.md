@@ -31,6 +31,3 @@ In place of an address, the overview MUST present the SQL playground as reached 
 The overview MUST link each interface to its page, or to its documentation where the Query section holds a link to it.
 The overview MUST name each kind of credential as [ACC](access/overview.md#credentials) names it.
 The overview MUST present the address of an internet-facing path only where the internet-facing address is configured.
-
-The overview MUST say that every credential belongs to a principal, whose roles decide what the principal may read and write.
-The overview MUST link to the operator's own effective permissions and to the list of principals.
