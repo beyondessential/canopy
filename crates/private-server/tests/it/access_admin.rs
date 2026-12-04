@@ -532,6 +532,23 @@ async fn the_principals_list_holds_back_the_fleet_until_it_is_asked_for() {
 		);
 		assert!(names.contains(&"ci"), "a service is shown: {names:?}");
 
+		// The fleet comes a page at a time.
+		let first: Value = private
+			.post("/api/principals/list")
+			.json(&json!({ "held_back": true, "limit": 1 }))
+			.await
+			.json();
+		assert_eq!(first["shown"].as_array().unwrap().len(), 1, "{first}");
+		let second: Value = private
+			.post("/api/principals/list")
+			.json(&json!({ "held_back": true, "limit": 1, "offset": 1 }))
+			.await
+			.json();
+		assert_ne!(
+			first["shown"][0]["principal"]["id"], second["shown"][0]["principal"]["id"],
+			"the next page is the next principals"
+		);
+
 		let back: Value = private
 			.post("/api/principals/list")
 			.json(&json!({ "held_back": true }))

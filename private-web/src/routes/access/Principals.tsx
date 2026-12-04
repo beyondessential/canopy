@@ -10,6 +10,7 @@ import {
 	DialogTitle,
 	LinearProgress,
 	MenuItem,
+	Pagination,
 	Paper,
 	Stack,
 	Table,
@@ -32,6 +33,9 @@ import NotFound from "../NotFound";
 import { HowChip, mono } from "./shared";
 
 type Row = ApiResponse<"principals", "list">["shown"][number];
+
+/// The fleet comes a page at a time, as the devices list it replaces did.
+const HELD_BACK_PAGE = 25;
 
 export const KIND_LABEL: Record<string, string> = {
 	person: "Person",
@@ -57,11 +61,12 @@ function PrincipalsPage() {
 	const [creating, setCreating] = useState(false);
 	// The fleet's machines are most of the principals, so they are read only
 	// once the operator asks for them.
+	const [heldPage, setHeldPage] = useState(0);
 	const heldBack = useApi(
 		"principals",
 		"list",
-		{ held_back: true },
-		[showRoutine],
+		{ held_back: true, limit: HELD_BACK_PAGE, offset: heldPage * HELD_BACK_PAGE },
+		[showRoutine, heldPage],
 		{ skip: !showRoutine },
 	);
 
@@ -137,6 +142,18 @@ function PrincipalsPage() {
 											.filter(Boolean)
 											.join(" and ")}
 									</Button>
+								</TableCell>
+							</TableRow>
+						)}
+						{showRoutine && machines + people > HELD_BACK_PAGE && (
+							<TableRow>
+								<TableCell colSpan={5}>
+									<Pagination
+										size="small"
+										count={Math.ceil((machines + people) / HELD_BACK_PAGE)}
+										page={heldPage + 1}
+										onChange={(_, next) => setHeldPage(next - 1)}
+									/>
 								</TableCell>
 							</TableRow>
 						)}

@@ -194,6 +194,13 @@ pub struct ListArgs {
 	/// role. Read when the operator asks to see them.
 	#[serde(default)]
 	pub held_back: bool,
+	/// How many of the held-back principals to answer with. They are the fleet,
+	/// so they come a page at a time; the shown ones are few and come whole.
+	#[serde(default)]
+	pub limit: Option<i64>,
+	/// Where to start among the held-back principals.
+	#[serde(default)]
+	pub offset: Option<i64>,
 }
 
 /// List the principals.
@@ -257,8 +264,15 @@ pub async fn list(
 		.into_iter()
 		.partition(|row| held_back(row) && !needs_attention(row, now));
 	if args.held_back {
+		let offset = args.offset.unwrap_or(0).max(0) as usize;
+		let page: Vec<PrincipalRow> = match args.limit {
+			Some(limit) if limit > 0 => {
+				back.into_iter().skip(offset).take(limit as usize).collect()
+			}
+			_ => back.into_iter().skip(offset).collect(),
+		};
 		return Ok(Json(PrincipalsList {
-			shown: back,
+			shown: page,
 			held_back_machines: 0,
 			held_back_people: 0,
 		}));

@@ -11420,6 +11420,17 @@ export interface components {
              *     role. Read when the operator asks to see them.
              */
             held_back?: boolean;
+            /**
+             * Format: int64
+             * @description How many of the held-back principals to answer with. They are the fleet,
+             *     so they come a page at a time; the shown ones are few and come whole.
+             */
+            limit?: number | null;
+            /**
+             * Format: int64
+             * @description Where to start among the held-back principals.
+             */
+            offset?: number | null;
         };
         /** @description Filters for listing the issues raised by one device. */
         ListForDeviceArgs: {

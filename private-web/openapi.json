@@ -8429,6 +8429,22 @@
           "held_back": {
             "description": "Answer with the principals the list holds back instead of the ones it\nshows: the fleet's machines, and the people holding only the default\nrole. Read when the operator asks to see them.",
             "type": "boolean"
+          },
+          "limit": {
+            "description": "How many of the held-back principals to answer with. They are the fleet,\nso they come a page at a time; the shown ones are few and come whole.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "offset": {
+            "description": "Where to start among the held-back principals.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "type": "object"
