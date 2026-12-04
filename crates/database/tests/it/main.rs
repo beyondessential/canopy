@@ -93,6 +93,7 @@ mod statuses_device_fk;
 mod tag_reserved_prefix;
 mod tailscale_users;
 mod tamanu_sign_in;
+mod token_expiry;
 mod upgrade_plan_rank_migration;
 mod upgrade_plans;
 mod version_known_issue_provenance;

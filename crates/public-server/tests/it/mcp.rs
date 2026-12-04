@@ -356,7 +356,7 @@ mod vulnerabilities {
 	async fn a_batch_records_the_valid_items_and_refuses_the_rest_in_order() {
 		commons_tests::server::run(async |mut conn, public, _private| {
 			items(&mut conn).await;
-			let (token, plaintext) = granted(&mut conn).await;
+			let (_, plaintext) = granted(&mut conn).await;
 
 			let env = call(
 				&public,

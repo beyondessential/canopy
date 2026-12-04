@@ -118,7 +118,7 @@ async fn update_server_invalid_rank() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn update_server_not_found() {
-	commons_tests::server::run(async |mut conn, _, private| {
+	commons_tests::server::run(async |_conn, _, private| {
 
 		let response = private
 			.post("/api/fleet/applications/update")

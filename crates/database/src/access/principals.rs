@@ -360,3 +360,16 @@ impl Principal {
 			.map_err(AppError::from)
 	}
 }
+
+#[cfg(test)]
+mod tests {
+	use super::is_login_shaped;
+
+	#[test]
+	fn a_login_has_one_at_with_text_either_side() {
+		assert!(is_login_shaped("pat@example.com"));
+		for bad in ["pat", "@example.com", "pat@", "a@b@c", "pat @example.com", "<pat@example.com>"] {
+			assert!(!is_login_shaped(bad), "{bad}");
+		}
+	}
+}
