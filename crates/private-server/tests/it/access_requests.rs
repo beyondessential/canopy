@@ -99,32 +99,35 @@ async fn a_configured_but_unread_tailnet_policy_refuses_rather_than_narrowing() 
 	trust_headers();
 
 	// `for_test` builds a directory whose policy no read has succeeded against.
-	run_with_directory(Some(TailnetDirectory::for_test([])), async |_, private, _| {
-		let refused = post(
-			&private,
-			"/api/fleet/machines/list",
-			Some("pat@example.com"),
-			json!({}),
-		)
-		.await;
-		assert_eq!(refused["status"], 503, "{refused}");
-		assert!(
-			problem(&refused).ends_with("auth-tailnet-directory-unavailable"),
-			"{refused}"
-		);
+	run_with_directory(
+		Some(TailnetDirectory::for_test([])),
+		async |_, private, _| {
+			let refused = post(
+				&private,
+				"/api/fleet/machines/list",
+				Some("pat@example.com"),
+				json!({}),
+			)
+			.await;
+			assert_eq!(refused["status"], 503, "{refused}");
+			assert!(
+				problem(&refused).ends_with("auth-tailnet-directory-unavailable"),
+				"{refused}"
+			);
 
-		let probe = post(
-			&private,
-			"/api/commons/current_principal",
-			Some("pat@example.com"),
-			json!({}),
-		)
-		.await;
-		assert_eq!(
-			probe["status"], refused["status"],
-			"the probe and the layer answer an unread policy alike: {probe}"
-		);
-	})
+			let probe = post(
+				&private,
+				"/api/commons/current_principal",
+				Some("pat@example.com"),
+				json!({}),
+			)
+			.await;
+			assert_eq!(
+				probe["status"], refused["status"],
+				"the probe and the layer answer an unread policy alike: {probe}"
+			);
+		},
+	)
 	.await;
 
 	// With no directory configured at all there is no policy to read, and the

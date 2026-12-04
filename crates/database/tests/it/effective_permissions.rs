@@ -400,3 +400,73 @@ async fn one_sweep_resolves_every_principal_as_resolving_each_alone_does() {
 	})
 	.await
 }
+
+/// What the lockout guard and the self-reduction confirmation compare is what a
+/// principal can use, and a suspended one, or one left with no live credential,
+/// can use nothing. The change that does either to the caller therefore takes
+/// every permission it held, so it asks first.
+// spec: ACC#guards
+#[tokio::test(flavor = "multi_thread")]
+async fn suspending_oneself_or_revoking_ones_last_credential_is_a_loss_to_the_caller() {
+	use database::access::{
+		credentials::{Credential, CredentialKind},
+		guards::{Comparison, Snapshot},
+	};
+
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		let admin = principal(&mut conn, "person", "lee@example.com").await;
+		let credential = Credential::add(
+			&mut conn,
+			&admin,
+			None,
+			"test",
+			CredentialKind::TailnetLogin {
+				login: "lee@example.com".into(),
+			},
+		)
+		.await
+		.expect("add the login credential");
+		conn.batch_execute(&format!(
+			"INSERT INTO holdings (principal_id, role_id, reason) \
+			 SELECT '{}', id, 'test' FROM roles WHERE name = 'admin'",
+			admin.id
+		))
+		.await
+		.expect("hold admin");
+
+		let caps = CapabilitiesByLogin::default();
+		let before = Snapshot::take(&mut conn, Timestamp::now(), &caps)
+			.await
+			.expect("snapshot");
+
+		Principal::suspend(&mut conn, admin.id, "test", "testing")
+			.await
+			.expect("suspend");
+		let suspended = Snapshot::take(&mut conn, Timestamp::now(), &caps)
+			.await
+			.expect("snapshot");
+		assert!(
+			!Comparison::of(&before, &suspended, Some(admin.id))
+				.caller
+				.is_empty(),
+			"suspending oneself takes what one held"
+		);
+
+		Principal::resume(&mut conn, admin.id)
+			.await
+			.expect("resume");
+		Credential::revoke(&mut conn, credential.id, "test")
+			.await
+			.expect("revoke");
+		let revoked = Snapshot::take(&mut conn, Timestamp::now(), &caps)
+			.await
+			.expect("snapshot");
+		assert!(
+			!Comparison::of(&before, &revoked, Some(admin.id))
+				.caller
+				.is_empty(),
+			"revoking the last credential takes what one held"
+		);
+	})
+	.await;
+}

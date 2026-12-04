@@ -30,7 +30,7 @@ impl Snapshot {
 		now: Timestamp,
 		capabilities: &CapabilitiesByLogin,
 	) -> Result<Self> {
-		use crate::schema::principals;
+		use crate::schema::{credentials, principals};
 		use diesel::prelude::*;
 		use diesel_async::RunQueryDsl;
 
@@ -40,10 +40,31 @@ impl Snapshot {
 			.await
 			.map_err(commons_errors::AppError::from)?;
 		let mut effective = EffectivePermissions::of_many(conn, &all, now, capabilities).await?;
+
+		// Effective permissions leave out what refuses a request before they
+		// are asked: the principal's own suspension, and holding no credential
+		// to make one with. The comparison is over what a principal can use, so
+		// a change that suspends the caller, or revokes the credential it has
+		// left, takes everything it held, which is what the self-reduction
+		// confirmation exists to ask about.
+		let with_credential: BTreeSet<Uuid> = credentials::table
+			.filter(credentials::revoked_at.is_null())
+			.select(credentials::principal_id)
+			.distinct()
+			.load(conn)
+			.await
+			.map_err(commons_errors::AppError::from)?
+			.into_iter()
+			.collect();
 		let held = all
 			.into_iter()
 			.map(|principal| {
 				let set = effective.remove(&principal.id).unwrap_or_default().set();
+				let set = if principal.is_live() && with_credential.contains(&principal.id) {
+					set
+				} else {
+					BTreeSet::new()
+				};
 				(principal.id, (principal, set))
 			})
 			.collect();
