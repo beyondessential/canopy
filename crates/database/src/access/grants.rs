@@ -316,6 +316,33 @@ impl Grant {
 	}
 
 	/// Every grant of `origin`, the default case last.
+	/// Every grant of `origins` with the live roles it gives, in one read.
+	///
+	/// What resolving a caller's permissions needs of the grants: the grant, to
+	/// match its condition, and the roles it would give. A grant giving no live
+	/// role is left out, which gives nothing either way.
+	pub async fn live_with_roles(
+		conn: &mut AsyncPgConnection,
+		origins: &[GrantOrigin],
+	) -> Result<Vec<(Self, super::roles::Role)>> {
+		use super::roles::Role;
+		use crate::schema::{grant_roles, grants, roles};
+
+		grants::table
+			.inner_join(grant_roles::table.on(grant_roles::grant_id.eq(grants::id)))
+			.inner_join(roles::table.on(roles::id.eq(grant_roles::role_id)))
+			.filter(grants::origin.eq_any(origins))
+			.filter(roles::suspended_at.is_null())
+			.order((grants::is_default, grants::created_at))
+			.select((GrantRow::as_select(), Role::as_select()))
+			.load::<(GrantRow, Role)>(conn)
+			.await
+			.map_err(AppError::from)?
+			.into_iter()
+			.map(|(row, role)| Ok((Self::from_row(row)?, role)))
+			.collect()
+	}
+
 	pub async fn list(conn: &mut AsyncPgConnection, origin: GrantOrigin) -> Result<Vec<Self>> {
 		use crate::schema::grants;
 

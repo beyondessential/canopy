@@ -273,47 +273,21 @@ impl EffectivePermissions {
 			}
 		}
 
-		let covering = Self::covering_grants(conn, principals, capabilities).await?;
-		if !covering.is_empty() {
-			let grant_ids: Vec<Uuid> = covering
-				.values()
-				.flatten()
-				.map(|grant| grant.id)
-				.collect::<BTreeSet<Uuid>>()
-				.into_iter()
-				.collect();
-			let mut given: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
-			for (grant_id, role_id) in Grant::roles_of(conn, &grant_ids).await? {
-				given.entry(grant_id).or_default().push(role_id);
-			}
-			let role_ids: Vec<Uuid> = given.values().flatten().copied().collect();
-			let live_roles: BTreeMap<Uuid, Role> = roles::table
-				.filter(roles::id.eq_any(&role_ids))
-				.filter(roles::suspended_at.is_null())
-				.select(Role::as_select())
-				.load(conn)
-				.await
-				.map_err(AppError::from)?
-				.into_iter()
-				.map(|role| (role.id, role))
-				.collect();
-			for (principal_id, grants) in covering {
-				let Some(entry) = held.get_mut(&principal_id) else {
-					continue;
-				};
-				for grant in grants {
-					for role_id in given.get(&grant.id).into_iter().flatten() {
-						if let Some(role) = live_roles.get(role_id) {
-							entry.push((
-								role.clone(),
-								HeldHow::Grant {
-									grant_id: grant.id,
-									name: grant.name.clone(),
-									origin: grant.origin,
-								},
-							));
-						}
-					}
+		let (covering, gives) = Self::covering_grants(conn, principals, capabilities).await?;
+		for (principal_id, grants) in covering {
+			let Some(entry) = held.get_mut(&principal_id) else {
+				continue;
+			};
+			for grant in grants {
+				for role in gives.get(&grant.id).into_iter().flatten() {
+					entry.push((
+						role.clone(),
+						HeldHow::Grant {
+							grant_id: grant.id,
+							name: grant.name.clone(),
+							origin: grant.origin,
+						},
+					));
 				}
 			}
 		}
@@ -350,11 +324,17 @@ impl EffectivePermissions {
 	/// The live grants covering each of `principals`, for those any covers: a
 	/// tailnet grant the person's policy values meet, or a machine grant the
 	/// live machine behind the principal meets.
+	/// Which grants cover each principal, with the roles each gives.
+	///
+	/// The grants and their roles are read once for the whole sweep; whether a
+	/// grant covers a principal is decided here, against the caller's tailnet
+	/// capability values or the live machine behind the principal, neither of
+	/// which the database can match.
 	async fn covering_grants(
 		conn: &mut AsyncPgConnection,
 		principals: &[Principal],
 		capabilities: &CapabilitiesByLogin,
-	) -> Result<BTreeMap<Uuid, Vec<Grant>>> {
+	) -> Result<(BTreeMap<Uuid, Vec<Grant>>, BTreeMap<Uuid, Vec<Role>>)> {
 		let by_kind = |wanted: PrincipalKind| {
 			principals
 				.iter()
@@ -362,13 +342,43 @@ impl EffectivePermissions {
 		};
 		let mut covering: BTreeMap<Uuid, Vec<Grant>> = BTreeMap::new();
 
-		if by_kind(PrincipalKind::Person).next().is_some() {
-			let grants = Grant::list(conn, GrantOrigin::Tailnet).await?;
+		let people = by_kind(PrincipalKind::Person).next().is_some();
+		let machine_ids: Vec<Uuid> = by_kind(PrincipalKind::Machine)
+			.map(|principal| principal.id)
+			.collect();
+		let mut origins = Vec::new();
+		if people {
+			origins.push(GrantOrigin::Tailnet);
+		}
+		if !machine_ids.is_empty() {
+			origins.push(GrantOrigin::Machine);
+		}
+		if origins.is_empty() {
+			return Ok((covering, BTreeMap::new()));
+		}
+
+		// The grants of every origin in play, and the roles each gives, in one
+		// read rather than a list per origin and a lookup per role.
+		let mut grants: Vec<Grant> = Vec::new();
+		let mut gives: BTreeMap<Uuid, Vec<Role>> = BTreeMap::new();
+		for (grant, role) in Grant::live_with_roles(conn, &origins).await? {
+			let roles = gives.entry(grant.id).or_default();
+			if roles.is_empty() {
+				grants.push(grant);
+			}
+			roles.push(role);
+		}
+
+		if people {
 			for principal in by_kind(PrincipalKind::Person) {
 				let values = capabilities.of(principal);
 				let met: Vec<Grant> = grants
 					.iter()
-					.filter(|grant| grant.is_live() && grant.condition.met_by_capabilities(&values))
+					.filter(|grant| {
+						grant.origin == GrantOrigin::Tailnet
+							&& grant.is_live()
+							&& grant.condition.met_by_capabilities(&values)
+					})
 					.cloned()
 					.collect();
 				if !met.is_empty() {
@@ -377,16 +387,16 @@ impl EffectivePermissions {
 			}
 		}
 
-		let machine_ids: Vec<Uuid> = by_kind(PrincipalKind::Machine)
-			.map(|principal| principal.id)
-			.collect();
 		if !machine_ids.is_empty() {
 			let facts = MachineFacts::of_principals(conn, &machine_ids).await?;
-			let grants = Grant::list(conn, GrantOrigin::Machine).await?;
 			for (principal_id, facts) in facts {
 				let met: Vec<Grant> = grants
 					.iter()
-					.filter(|grant| grant.is_live() && grant.condition.met_by_machine(&facts))
+					.filter(|grant| {
+						grant.origin == GrantOrigin::Machine
+							&& grant.is_live()
+							&& grant.condition.met_by_machine(&facts)
+					})
 					.cloned()
 					.collect();
 				if !met.is_empty() {
@@ -395,6 +405,6 @@ impl EffectivePermissions {
 			}
 		}
 
-		Ok(covering)
+		Ok((covering, gives))
 	}
 }
