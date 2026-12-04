@@ -8,20 +8,21 @@ These requirements apply to the Query section of the operator interface, which g
 
 ## Placement
 
-The operator interface MUST present the Query section in the sidebar after Settings, to every operator.
-The Query section MUST hold, in this order, the overview, the SQL playground, the [fleet query interface page](mcp.md#in-the-operator-interface), a link to the documentation of the private API, and a link to the documentation of the public API.
+The operator interface MUST present the Query section in the sidebar, to every operator, and SHOULD place it after Settings.
+The Query section MUST hold the overview page, the SQL playground, the [fleet query interface page](mcp.md#in-the-operator-interface), a link to the private API's documentation, and a link to the public API's documentation, which documents the device API.
+The Query section SHOULD hold them in that order.
 The operator interface MUST present the SQL playground only where Canopy is configured with a read-only database connection.
 The operator interface MUST present the link to the public API's documentation only where the [internet-facing address](../overview.md#internet-facing-address) is configured.
-The operator interface MUST open each documentation link in a new tab.
+The operator interface SHOULD open each documentation link in a new tab.
 
-## Overview
+## Overview page
 
-The Query section MUST open on its overview.
+The Query section MUST open on its overview page.
 The overview MUST present each interface through which Canopy can be queried: the private API, the SQL playground where the Query section holds it, the fleet query interface and the device API.
 For each interface, the overview MUST present what it is for, the addresses it is reached at, and the kinds of credential it authenticates by.
 In place of an address, the overview MUST present the SQL playground as reached in the operator interface, and the device API's tailnet path as reached on the tailnet.
 The overview MUST link each interface to its page, or to its documentation where the Query section holds a link to it.
-The overview MUST name each kind of credential as the access settings name it.
+The overview MUST name each kind of credential as the access section of Canopy's settings names it.
 The overview MUST present the address of an internet-facing path only where the internet-facing address is configured.
 
 The overview MUST say that every credential belongs to a principal, whose roles decide what the principal may read and write.
