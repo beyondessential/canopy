@@ -77,6 +77,15 @@ impl Key {
 			age::x25519::Recipient::from_str(tok).map(Self::Classic)
 		};
 		parsed.map_err(|e| {
+			// Every age identity (`AGE-SECRET-KEY-…`, `AGE-SECRET-KEY-PQ-…`,
+			// `AGE-PLUGIN-…`) starts so, and bech32 is case-insensitive. An identity
+			// pasted in place of its public key is never echoed, as the message
+			// reaches logs and the Recovery vault page.
+			if tok.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("age-")) {
+				return AppError::custom(
+					"a private age key is listed among the recipients; list public keys only",
+				);
+			}
 			// A post-quantum key runs to about two thousand characters, so it is
 			// named by its ends.
 			let shown = match (tok.get(..20), tok.get(tok.len().saturating_sub(20)..)) {
@@ -208,6 +217,20 @@ mod tests {
 	fn parse_rejects_garbage_and_empty() {
 		assert!(Recipients::parse("not-an-age-key").is_err());
 		assert!(Recipients::parse("   ").is_err());
+	}
+
+	#[test]
+	fn parse_never_echoes_a_private_key() {
+		use age::secrecy::ExposeSecret;
+
+		let pq = age::pq::Identity::generate().to_string();
+		for secret in [CLASSIC_SK, &CLASSIC_SK.to_lowercase(), pq.expose_secret()] {
+			let err = Recipients::parse(&format!("{CLASSIC_PK} {secret}"))
+				.unwrap_err()
+				.to_string();
+			assert!(err.contains("private age key"), "{err}");
+			assert!(!err.contains(&secret[15..35]), "{err}");
+		}
 	}
 
 	#[test]
