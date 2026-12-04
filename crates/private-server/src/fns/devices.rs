@@ -561,9 +561,22 @@ pub(crate) async fn mint_provisioned_credential(
 
 	let generated = keygen::generate_device_key()?;
 
-	// 404s if the principal doesn't exist, and refuses a kind that holds no
-	// enrolled key.
+	// 404s if the principal doesn't exist.
 	let existing = Device::get_with_info(conn, device_id).await?;
+	// A credential is provisioned for a service, a CI workflow or a machine. A
+	// fleet query agent is answered with a bearer token for the query interface
+	// and holds no key to the device API, so minting it one here would give it a
+	// way in that nothing else offers.
+	// spec: DPK#provisioning
+	if !matches!(
+		existing.device.kind,
+		PrincipalKind::Machine | PrincipalKind::Service | PrincipalKind::CiWorkflow
+	) {
+		return Err(AppError::BadRequest(format!(
+			"a {} principal is provisioned no credential",
+			existing.device.kind
+		)));
+	}
 	if deactivate_superseded {
 		Device::deactivate_keys(conn, device_id, by).await?;
 	}

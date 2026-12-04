@@ -452,6 +452,13 @@ impl Credential {
 					"only a fleet query agent holds a bearer token credential".into(),
 				));
 			}
+			// Its token reaches the query interface and nothing else, so any
+			// other credential would give it a way into the device API.
+			(_, PrincipalKind::FleetQueryAgent) => {
+				return Err(AppError::BadRequest(
+					"a fleet query agent holds no credential but its bearer token".into(),
+				));
+			}
 			(CredentialKind::TailnetTag { .. } | CredentialKind::GithubActions { .. }, _)
 				if Principal::is_bound(conn, principal.id).await? =>
 			{

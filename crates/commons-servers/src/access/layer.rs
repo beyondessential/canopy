@@ -334,6 +334,28 @@ pub async fn identify(
 	Ok(next.run(Request::from_parts(parts, body)).await)
 }
 
+/// Refuse a request to the operator surface that carries no operator identity,
+/// without matching it to a principal.
+///
+/// For what sits beside the documented API and reaches no handler of it: the
+/// API document, which names the permission every route needs, the Swagger UI
+/// over it, and the SPA. The API itself is held to a permission by [`enforce`],
+/// which reads the identity properly; this only keeps a caller that is not an
+/// operator at all, a tagged device among them, from reading the surface. It
+/// looks at the header alone, so serving the SPA stays one response and not a
+/// permission resolution per asset.
+// spec: ACC#requests
+pub async fn require_operator_identity(request: Request, next: Next) -> Result<Response> {
+	if resolve::use_dev_identity()
+		|| request
+			.headers()
+			.contains_key(resolve::TAILSCALE_USER_LOGIN)
+	{
+		return Ok(next.run(request).await);
+	}
+	Err(AppError::AuthMissingHeader(resolve::TAILSCALE_USER_LOGIN))
+}
+
 /// Match the request to a principal and leave the [`Caller`] in its extensions,
 /// without holding the request to a permission: for a mount whose handlers
 /// decide what the caller may do, as the fleet query interface's tools do.

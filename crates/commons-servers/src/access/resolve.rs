@@ -21,7 +21,7 @@ use crate::{
 	tailnet_directory::{TailnetDirectory, is_tailnet_ip},
 };
 
-const TAILSCALE_USER_LOGIN: &str = "Tailscale-User-Login";
+pub(crate) const TAILSCALE_USER_LOGIN: &str = "Tailscale-User-Login";
 const TAILSCALE_USER_NAME: &str = "Tailscale-User-Name";
 const TAILSCALE_USER_PROFILE_PIC: &str = "Tailscale-User-Profile-Pic";
 

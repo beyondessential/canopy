@@ -68,13 +68,8 @@ pub fn routes(state: crate::state::AppState) -> commons_errors::Result<axum::rou
 			commons_servers::access::enforce,
 		));
 
-	// `/public/...` accepts tagged-device callers via the dual-auth
-	// device extractor. Everything else (admin API, Swagger, SPA) is
-	// human-only — the tagged-device guard 403s those callers up front
-	// rather than relying on downstream extractors' opportunistic checks.
-	// Read-only MCP query interface for tailnet agents. Mounted inside the
-	// non-public subtree so it inherits the tagged-device guard; gated on top
-	// by "any tailnet user" (see `mcp::require_tailnet_user`).
+	// Read-only fleet query interface. The access layer matches its caller to a
+	// principal; each tool decides what that caller may read.
 	let mcp: Router<crate::state::AppState> = Router::new()
 		.fallback_service(canopy_mcp::service(state.db_read.clone(), state.db.clone()))
 		.layer(middleware::from_fn(mcp::present_caller))
@@ -99,7 +94,14 @@ pub fn routes(state: crate::state::AppState) -> commons_errors::Result<axum::rou
 		.merge(fns::moved_paths())
 		.merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", api_spec))
 		.nest("/api/mcp", mcp)
-		.fallback(spa::handler);
+		.fallback(spa::handler)
+		// The API within carries its own layer, which reads the caller's
+		// identity properly. This keeps the document naming every route's
+		// permission, the Swagger UI over it, and the SPA, to callers that are
+		// operators at all: `/public` is mounted outside it and unaffected.
+		.layer(middleware::from_fn(
+			commons_servers::access::require_operator_identity,
+		));
 
 	// Wire the backup-credential clients (STS + kube Secret store) so the nested
 	// public API can issue backup credentials and serve the repo target/password,

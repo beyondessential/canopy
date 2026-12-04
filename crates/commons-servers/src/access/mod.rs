@@ -22,7 +22,9 @@ mod resolve;
 
 pub use caller::{Caller, Matched, refusal};
 pub use github::{AUDIENCE_ENV, GithubVerifier};
-pub use layer::{AccessPath, AccessState, authenticate, enforce, identify};
+pub use layer::{
+	AccessPath, AccessState, authenticate, enforce, identify, require_operator_identity,
+};
 pub use map::{AccessMap, Binding, Need};
 pub use people::provision_people;
 pub use resolve::{Resolved, STAMP_EVERY, enrolled_key, fleet_query_token, use_dev_identity};
