@@ -867,6 +867,7 @@ diesel::table! {
 		revoked_at -> Nullable<Timestamptz>,
 		last_used_at -> Nullable<Timestamptz>,
 		grants -> Array<Nullable<Text>>,
+		tools -> Array<Nullable<Text>>,
 	}
 }
 

@@ -21,6 +21,7 @@ use crate::state::AppState;
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
 		.routes(routes!(read_only, silent: list))
+		.routes(routes!(read_only, silent: tools))
 		.routes(routes!(danger(issues), silent: mint))
 		.routes(routes!(danger(irreversible, invalidates), silent: revoke))
 }
@@ -49,6 +50,9 @@ pub struct McpTokenView {
 	/// changed: `triage` records, withdraws and edits vulnerability triage
 	/// decisions.
 	pub grants: Vec<String>,
+	/// The tools the token may list and call, chosen at minting and never
+	/// changed. Empty means every tool.
+	pub tools: Vec<String>,
 }
 
 impl From<McpToken> for McpTokenView {
@@ -62,6 +66,7 @@ impl From<McpToken> for McpTokenView {
 			revoked_at: t.revoked_at,
 			last_used_at: t.last_used_at,
 			grants: t.grants,
+			tools: t.tools,
 		}
 	}
 }
@@ -92,6 +97,26 @@ pub async fn list(
 	Ok(Json(tokens.into_iter().map(Into::into).collect()))
 }
 
+/// List the tools a token can be limited to.
+///
+/// Returns the name of every tool the MCP interface offers, sorted, for
+/// choosing a token's tools at minting.
+#[utoipa::path(
+	post,
+	path = "/tools",
+	operation_id = "mcp_tokens_tools",
+	tag = "mcp_tokens",
+	security(("tailscale-admin" = [])),
+	responses(
+		(status = 200, description = "Every tool name, sorted.", body = Vec<String>),
+		(status = 401, body = ProblemDetailsSchema),
+		(status = 403, body = ProblemDetailsSchema),
+	),
+)]
+pub async fn tools(_admin: TailscaleAdmin) -> Result<Json<Vec<String>>> {
+	Ok(Json(canopy_mcp::tool_names().to_vec()))
+}
+
 /// Request body for minting a new MCP access token.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MintArgs {
@@ -104,6 +129,11 @@ pub struct MintArgs {
 	/// grant afterwards.
 	#[serde(default)]
 	pub grants: Vec<String>,
+	/// The tools the token may list and call. Left empty, the token is
+	/// offered every tool. A grant still decides whether a write among them
+	/// is permitted.
+	#[serde(default)]
+	pub tools: Vec<String>,
 }
 
 /// The result of minting a new MCP access token: its metadata plus the
@@ -124,7 +154,7 @@ pub struct MintedToken {
 /// plaintext secret. The secret appears only in this response and cannot be
 /// retrieved again afterwards, so it must be copied out immediately. Tokens
 /// are valid for one year from minting. Returns 400 if the supplied name is
-/// empty or only whitespace.
+/// empty or only whitespace, or if a grant or tool is not one that exists.
 #[utoipa::path(
 	post,
 	path = "/mint",
@@ -162,8 +192,17 @@ pub async fn mint(
 	let mut grants = args.grants;
 	grants.sort();
 	grants.dedup();
+	let known = canopy_mcp::tool_names();
+	if let Some(unknown) = args.tools.iter().find(|tool| !known.contains(tool)) {
+		return Err(commons_errors::AppError::BadRequest(format!(
+			"unknown tool {unknown:?}"
+		)));
+	}
+	let mut tools = args.tools;
+	tools.sort();
+	tools.dedup();
 	let mut conn = state.db.get().await?;
-	let (token, secret) = McpToken::mint(&mut conn, name, &admin.login, &grants).await?;
+	let (token, secret) = McpToken::mint(&mut conn, name, &admin.login, &grants, &tools).await?;
 	Ok(Json(MintedToken {
 		token: token.into(),
 		secret,

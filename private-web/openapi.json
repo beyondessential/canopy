@@ -8939,6 +8939,13 @@
               "string",
               "null"
             ]
+          },
+          "tools": {
+            "description": "The tools the token may list and call, chosen at minting and never\nchanged. Empty means every tool.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -8947,7 +8954,8 @@
           "created_by",
           "created_at",
           "expires_at",
-          "grants"
+          "grants",
+          "tools"
         ],
         "type": "object"
       },
@@ -9443,6 +9451,13 @@
           "name": {
             "description": "Operator-chosen label, e.g. which agent will hold this token. Cannot\nbe empty or only whitespace.",
             "type": "string"
+          },
+          "tools": {
+            "description": "The tools the token may list and call. Left empty, the token is\noffered every tool. A grant still decides whether a write among them\nis permitted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -27994,7 +28009,7 @@
     },
     "/api/mcp_tokens/mint": {
       "post": {
-        "description": "Creates a new bearer token that can be used to authenticate against the\npublic MCP endpoint, and returns its metadata together with the\nplaintext secret. The secret appears only in this response and cannot be\nretrieved again afterwards, so it must be copied out immediately. Tokens\nare valid for one year from minting. Returns 400 if the supplied name is\nempty or only whitespace.",
+        "description": "Creates a new bearer token that can be used to authenticate against the\npublic MCP endpoint, and returns its metadata together with the\nplaintext secret. The secret appears only in this response and cannot be\nretrieved again afterwards, so it must be copied out immediately. Tokens\nare valid for one year from minting. Returns 400 if the supplied name is\nempty or only whitespace, or if a grant or tool is not one that exists.",
         "operationId": "mcp_tokens_mint",
         "requestBody": {
           "content": {
@@ -28122,6 +28137,56 @@
           "invalidates"
         ],
         "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/mcp_tokens/tools": {
+      "post": {
+        "description": "Returns the name of every tool the MCP interface offers, sorted, for\nchoosing a token's tools at minting.",
+        "operationId": "mcp_tokens_tools",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Every tool name, sorted."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "List the tools a token can be limited to.",
+        "tags": [
+          "mcp_tokens"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-safety-mode": "read-only"
       }
     },
     "/api/memory/amend": {

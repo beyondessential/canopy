@@ -56,7 +56,7 @@ async fn refuses_without_a_usable_token() {
 		assert_eq!(unknown.status_code().as_u16(), 401);
 
 		// Revoked token.
-		let (token, plaintext) = McpToken::mint(&mut conn, "revoked", "test@example.com", &[])
+		let (token, plaintext) = McpToken::mint(&mut conn, "revoked", "test@example.com", &[], &[])
 			.await
 			.expect("mint");
 		McpToken::revoke(&mut conn, token.id).await.expect("revoke");
@@ -78,7 +78,7 @@ async fn refuses_without_a_usable_token() {
 #[tokio::test(flavor = "multi_thread")]
 async fn minted_token_calls_tools_and_records_use() {
 	commons_tests::server::run(async |mut conn, public, _private| {
-		let (token, plaintext) = McpToken::mint(&mut conn, "claude", "test@example.com", &[])
+		let (token, plaintext) = McpToken::mint(&mut conn, "claude", "test@example.com", &[], &[])
 			.await
 			.expect("mint");
 		assert!(token.last_used_at.is_none());
@@ -104,6 +104,77 @@ async fn minted_token_calls_tools_and_records_use() {
 				.any(|t| t.id == token.id && t.last_used_at.is_some()),
 			"successful call must stamp last_used_at"
 		);
+	})
+	.await
+}
+
+async fn listed_tools(public: &axum_test::TestServer, plaintext: &str) -> Vec<String> {
+	let resp = public
+		.post("/mcp")
+		.add_header("accept", ACCEPT)
+		.add_header("mcp-protocol-version", PROTO)
+		.add_header("authorization", format!("Bearer {plaintext}"))
+		.json(&serde_json::json!({
+			"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}
+		}))
+		.await;
+	let env: serde_json::Value = serde_json::from_str(&resp.text()).expect("json body");
+	let mut names: Vec<String> = env["result"]["tools"]
+		.as_array()
+		.unwrap_or_else(|| panic!("no tools in {env}"))
+		.iter()
+		.map(|tool| tool["name"].as_str().unwrap().to_owned())
+		.collect();
+	names.sort();
+	names
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_minted_without_a_tool_list_is_offered_every_tool() {
+	commons_tests::server::run(async |mut conn, public, _private| {
+		let (_, plaintext) = McpToken::mint(&mut conn, "claude", "test@example.com", &[], &[])
+			.await
+			.expect("mint");
+		assert_eq!(
+			listed_tools(&public, &plaintext).await,
+			canopy_mcp::tool_names()
+		);
+	})
+	.await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_minted_with_a_tool_list_is_held_to_it() {
+	commons_tests::server::run(async |mut conn, public, _private| {
+		let tools = ["find_incidents".to_owned(), "fleet_summary".to_owned()];
+		let (_, plaintext) = McpToken::mint(&mut conn, "triage", "test@example.com", &[], &tools)
+			.await
+			.expect("mint");
+
+		assert_eq!(listed_tools(&public, &plaintext).await, tools);
+
+		let call = async |name: &str| -> serde_json::Value {
+			let resp = public
+				.post("/mcp")
+				.add_header("accept", ACCEPT)
+				.add_header("mcp-protocol-version", PROTO)
+				.add_header("authorization", format!("Bearer {plaintext}"))
+				.json(&serde_json::json!({
+					"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+					"params": { "name": name, "arguments": {} }
+				}))
+				.await;
+			serde_json::from_str(&resp.text()).expect("json body")
+		};
+
+		let allowed = call("fleet_summary").await;
+		assert!(allowed.get("error").is_none(), "{allowed}");
+
+		// A tool outside the list is refused exactly as one that does not exist.
+		let outside = call("find_groups").await;
+		let unknown = call("no_such_tool").await;
+		assert!(outside.get("error").is_some(), "{outside}");
+		assert_eq!(outside["error"], unknown["error"]);
 	})
 	.await
 }
@@ -313,9 +384,15 @@ mod vulnerabilities {
 	}
 
 	async fn granted(conn: &mut AsyncPgConnection) -> (McpToken, String) {
-		McpToken::mint(conn, "triager", "test@example.com", &["triage".to_owned()])
-			.await
-			.unwrap()
+		McpToken::mint(
+			conn,
+			"triager",
+			"test@example.com",
+			&["triage".to_owned()],
+			&[],
+		)
+		.await
+		.unwrap()
 	}
 
 	fn whole(id: &str, outcome: &str, reason: Option<&str>) -> Value {
@@ -449,7 +526,7 @@ mod vulnerabilities {
 	async fn a_token_without_the_triage_grant_is_refused_every_write_with_no_effect() {
 		commons_tests::server::run(async |mut conn, public, _private| {
 			items(&mut conn).await;
-			let (_, plaintext) = McpToken::mint(&mut conn, "reader", "test@example.com", &[])
+			let (_, plaintext) = McpToken::mint(&mut conn, "reader", "test@example.com", &[], &[])
 				.await
 				.unwrap();
 
