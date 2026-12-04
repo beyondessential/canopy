@@ -313,6 +313,60 @@ impl Principal {
 	/// Delete a principal an administrator created, revoking every credential it
 	/// holds and ending every holding it has. Returns how many of each.
 	// spec: ACC#principals
+	/// What still names the principal as the device it was, in the words an
+	/// operator reads, or `None` where nothing does.
+	async fn device_records(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Option<String>> {
+		use crate::schema::{
+			artifacts, backup_credential_issuances, backup_restore_checks, backup_run_progress,
+			backup_runs, kubernetes_clusters, machines, restore_replicas, versions,
+		};
+
+		macro_rules! count {
+			($table:ident, $column:ident, $what:literal) => {
+				let n: i64 = $table::table
+					.filter($table::$column.eq(id))
+					.count()
+					.get_result(conn)
+					.await
+					.map_err(AppError::from)?;
+				if n > 0 {
+					return Ok(Some(format!("{n} {}", $what)));
+				}
+			};
+		}
+
+		count!(
+			kubernetes_clusters,
+			relay_identity_id,
+			"Kubernetes clusters it relays for"
+		);
+		count!(machines, device_id, "machines bound to it");
+		count!(backup_runs, device_id, "backup runs it reported");
+		count!(
+			backup_run_progress,
+			device_id,
+			"backup run progress reports"
+		);
+		count!(
+			backup_credential_issuances,
+			device_id,
+			"backup credential issuances"
+		);
+		count!(
+			backup_restore_checks,
+			consumer_device_id,
+			"restore checks it reported"
+		);
+		count!(
+			restore_replicas,
+			consumer_device_id,
+			"restore replicas it consumes"
+		);
+		count!(versions, device_id, "versions it published");
+		count!(artifacts, device_id, "artifacts it registered");
+		Ok(None)
+	}
+
 	pub async fn delete(conn: &mut AsyncPgConnection, id: Uuid) -> Result<(Self, usize, usize)> {
 		use crate::schema::{credentials, holdings, principals};
 
@@ -324,6 +378,17 @@ impl Principal {
 			return Err(AppError::BadRequest(format!(
 				"a {} principal is not deleted: it is suspended instead",
 				principal.kind
+			)));
+		}
+		// What still points at the principal as a device decides whether it can
+		// go: the cluster that names it as its relay would be deleted with it,
+		// and a backup run or an artifact that names it refuses outright. An
+		// administrator moves these with a merge, which is what that is for.
+		// spec: ACC#principals
+		if let Some(what) = Self::device_records(conn, id).await? {
+			return Err(AppError::ConflictStated(format!(
+				"{} still has {what}; merge it into another principal first",
+				principal.name
 			)));
 		}
 		let revoked: i64 = credentials::table

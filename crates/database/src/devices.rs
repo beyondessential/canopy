@@ -428,17 +428,15 @@ impl Device {
 				return Err(AppError::DeviceMergeConflict);
 			}
 
-			// Credentials move across, the tailnet node one included: the
-			// conflict check above ruled out both holding one.
-			diesel::update(
-				credentials::table
-					.filter(credentials::principal_id.eq(source_id))
-					.filter(credentials::kind.eq_any(["enrolled_key", "tailnet_node"])),
-			)
-			.set(credentials::principal_id.eq(target_id))
-			.execute(conn)
-			.await
-			.map_err(AppError::from)?;
+			// Every credential moves across, the tailnet node one included: the
+			// conflict check above ruled out both holding one. Naming the kinds
+			// here would cascade away the ones left behind when the source goes,
+			// losing a tag or a GitHub Actions claim rather than moving it.
+			diesel::update(credentials::table.filter(credentials::principal_id.eq(source_id)))
+				.set(credentials::principal_id.eq(target_id))
+				.execute(conn)
+				.await
+				.map_err(AppError::from)?;
 
 			diesel::update(
 				device_connections::table.filter(device_connections::device_id.eq(source_id)),
