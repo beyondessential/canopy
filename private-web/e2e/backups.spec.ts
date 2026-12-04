@@ -876,11 +876,17 @@ test.describe("backups ready: stats + backup-now", () => {
 		});
 
 		await page.goto(`/fleet/groups/${group.id}/backups`);
-		// The box appears in the "Back up now" panel, but its button is greyed
-		// out because it has registered no backup types.
-		await expect(page.getByText("no-types-srv")).toBeVisible();
+		// The box appears in the Machines panel, but its button is greyed out
+		// because it has registered no backup types. Scoped to the panel because
+		// the WAL archiving panel names the machine too.
+		const panel = page
+			.getByRole("heading", { name: /^machines$/i })
+			.locator("..");
 		await expect(
-			page.getByRole("button", { name: /backup now/i }),
+			panel.getByRole("link", { name: "no-types-srv" }),
+		).toBeVisible();
+		await expect(
+			panel.getByRole("button", { name: /backup now/i }),
 		).toBeDisabled();
 	});
 
