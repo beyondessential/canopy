@@ -4,7 +4,7 @@ id: MCP
 
 # Fleet query interface
 
-These requirements apply to the fleet query interface, through which a fleet query client reads Canopy's records of the fleet and writes triage decisions, notes and incident memory, and to the access tokens that admit a fleet query client from outside the tailnet.
+These requirements apply to the fleet query interface, through which a fleet query client reads Canopy's records of the fleet and writes triage decisions, notes and incident memory, to the access tokens that admit a fleet query client from outside the tailnet, and to the interface's page in the operator interface.
 
 ## Terminology
 
@@ -282,7 +282,7 @@ Version adoption counts and the version distribution MUST count live application
 ## In the operator interface
 
 Canopy MUST offer every operator a page of the operator interface for the fleet query interface, in the [Query section](query.md).
-The page MUST present the interface's instructions, each tool with its description, its inputs and whether it writes, and each prompt with its arguments, as the operator path lists them.
+The page MUST present the interface's instructions, each tool with its description, its inputs and whether it writes, and each prompt with its arguments, as the operator path gives them.
 
 ### Calling a tool
 
