@@ -33,6 +33,7 @@
 	.nav .section.current { color: #32669a; /* secondary */ }
 	.nav .overline { font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(0, 0, 0, 0.6); padding: 8px 16px 2px 32px; }
 	.nav .sub { display: block; padding: 4px 16px 4px 32px; color: rgba(0, 0, 0, 0.87); }
+	.nav .sub .ext { width: 1em; height: 1em; vertical-align: -0.125em; }
 	.nav .sub.selected { background: rgba(56, 142, 60, 0.08); color: #388e3c; }
 	.band {
 		min-height: 48px; border: 0; border-top: 1px solid rgba(0, 0, 0, 0.12);
@@ -168,9 +169,12 @@
 		<a class="section" href="#">Maintenance</a>
 		<a class="section" href="#">Devices</a>
 		<a class="section" href="#">Bestool</a>
-		<a class="section current" href="#">MCP</a>
 		<a class="section" href="#">Settings</a>
-		<a class="section" href="#">SQL</a>
+		<a class="section current" href="#">Query</a>
+		<a class="sub" href="#">SQL</a>
+		<a class="sub selected" href="#">MCP</a>
+		<a class="sub" href="#">API <svg class="ext" viewBox="0 0 24 24" fill="currentColor"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3z"/></svg></a>
+		<a class="sub" href="#">Public API <svg class="ext" viewBox="0 0 24 24" fill="currentColor"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3z"/></svg></a>
 	</div>
 	<button class="band" id="band" type="button">Read-only</button>
 </nav>

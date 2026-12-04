@@ -281,6 +281,8 @@ Version adoption counts and the version distribution MUST count live application
 ## In the operator interface
 
 Canopy MUST offer every operator a page of the operator interface for the fleet query interface.
+The page MUST sit in a Query section of the sidebar, after Settings, beside the SQL console and links to the documentation of the private API and of the public API.
+The link to the public API's documentation MUST be offered only when the internet-facing address is configured.
 The page MUST present the interface's instructions, each tool with its description, its inputs and whether it writes, and each prompt with its arguments, as the operator path lists them.
 
 ### Calling a tool
@@ -293,4 +295,4 @@ The page MUST grade a call to a tool by the tool's grade (see [SAFE](safety-mode
 
 ### Connecting a client
 
-The page MUST present the address of the operator path and of the internet-facing path, and a client configuration for each, for copying.
+The page MUST present the address of the operator path, and of the internet-facing path when the internet-facing address is configured, and a client configuration for each, for copying.
