@@ -61,6 +61,15 @@ enum Keys {
 	Classic(Vec<age::x25519::Recipient>),
 }
 
+impl Keys {
+	fn recipients(&self) -> Vec<&dyn age::Recipient> {
+		match self {
+			Self::PostQuantum(ks) => ks.iter().map(|r| r as &dyn age::Recipient).collect(),
+			Self::Classic(ks) => ks.iter().map(|r| r as &dyn age::Recipient).collect(),
+		}
+	}
+}
+
 enum Key {
 	PostQuantum(age::pq::Recipient),
 	#[allow(deprecated)]
@@ -171,15 +180,8 @@ impl Recipients {
 	pub fn encrypt(&self, plaintext: &[u8]) -> Result<Vec<u8>> {
 		use std::io::Write;
 
-		let encryptor = match &self.keys {
-			Keys::PostQuantum(ks) => {
-				age::Encryptor::with_recipients(ks.iter().map(|r| r as &dyn age::Recipient))
-			}
-			Keys::Classic(ks) => {
-				age::Encryptor::with_recipients(ks.iter().map(|r| r as &dyn age::Recipient))
-			}
-		}
-		.map_err(|e| AppError::Upstream(format!("age encryptor: {e}")))?;
+		let encryptor = age::Encryptor::with_recipients(self.keys.recipients().into_iter())
+			.map_err(|e| AppError::Upstream(format!("age encryptor: {e}")))?;
 		let mut out = Vec::new();
 		let mut writer = encryptor
 			.wrap_output(&mut out)
