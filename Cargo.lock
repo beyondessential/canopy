@@ -1566,6 +1566,7 @@ name = "canopy-utoipa-axum"
 version = "0.3.0"
 dependencies = [
  "axum",
+ "database",
  "pastey",
  "serde",
  "tower-layer",
