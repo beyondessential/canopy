@@ -35,7 +35,7 @@ import Markdown from "../components/Markdown";
 import TimeAgo from "../components/TimeAgo";
 import VersionStatusChip from "../components/VersionStatusChip";
 import { useApi, useApiAction, useApiUpload } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { prettifyVersionRange } from "../lib/versionRange";
 import type {
@@ -55,7 +55,7 @@ export default function VersionDetail() {
 		{ version },
 		[version],
 	);
-	const admin = useIsAdmin() === true;
+	const admin = useCan("versions", "write");
 
 	if (detail.status === "loading" || detail.status === "idle") {
 		return <LinearProgress />;

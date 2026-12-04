@@ -1,16 +1,6 @@
-import {
-	Alert,
-	Box,
-	Button,
-	LinearProgress,
-	Pagination,
-	Stack,
-} from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
+import { Alert, Box, LinearProgress, Pagination, Stack } from "@mui/material";
 import { useState } from "react";
 import DeviceShorty from "../components/DeviceShorty";
-import { GradedAction } from "../components/GradedAction";
-import ProvisionCredentialDialog from "../components/ProvisionCredentialDialog";
 import { useApi } from "../api";
 import { usePageTitle } from "../hooks/usePageTitle";
 
@@ -19,7 +9,6 @@ const PAGE_SIZE = 10;
 export default function DevicesList() {
 	usePageTitle("Devices");
 	const [page, setPage] = useState(0);
-	const [createOpen, setCreateOpen] = useState(false);
 
 	const result = useApi(
 		"devices",
@@ -33,25 +22,6 @@ export default function DevicesList() {
 
 	return (
 		<Stack spacing={2}>
-			<Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-				<GradedAction
-					calls="devices/provision_credential"
-					action="Create device"
-				>
-					<Button
-						variant="contained"
-						startIcon={<AddIcon />}
-						onClick={() => setCreateOpen(true)}
-					>
-						Create device
-					</Button>
-				</GradedAction>
-				<ProvisionCredentialDialog
-					open={createOpen}
-					onClose={() => setCreateOpen(false)}
-					onProvisioned={() => result.reload()}
-				/>
-			</Box>
 			{result.status === "loading" || result.status === "idle" ? (
 				<LinearProgress />
 			) : result.status === "error" ? (

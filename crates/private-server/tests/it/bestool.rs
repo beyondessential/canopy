@@ -31,10 +31,9 @@ mod levels {
 	//! Spec: `.workhorse/specs/private-server/access-levels.md` (id `ADM`).
 
 	use commons_tests::axum_test::TestServer;
-	use database::access_lists::{AccessListEntry, ListLevel};
 	use serde_json::{Value, json};
 
-	use crate::access_levels::{run_with_policy, trust_headers};
+	use crate::access_support::{run_with_policy, trust_headers};
 
 	const ADMIN: &str = "boss@example.com";
 	const OPERATOR: &str = "stranger@example.com";
@@ -80,15 +79,13 @@ mod levels {
 		json!({ "name": "count-users", "sql": "select count(*) from users" })
 	}
 
-	// spec: ADM#the-levels
+	// spec: ACCROL#roles
 	#[tokio::test(flavor = "multi_thread")]
 	async fn an_operator_reads_snippets_but_only_an_admin_saves_or_deletes_one() {
 		trust_headers();
 
 		run_with_policy(None, async |mut conn, private, _| {
-			AccessListEntry::add(&mut conn, ListLevel::Admin, ADMIN)
-				.await
-				.unwrap();
+			crate::access_support::give(&mut conn, ADMIN, "admin").await;
 			let admin = writing(&private, ADMIN).await;
 			let operator = writing(&private, OPERATOR).await;
 
@@ -161,7 +158,7 @@ mod levels {
 		.await;
 	}
 
-	// spec: ADM#the-levels
+	// spec: ACCROL#roles
 	#[tokio::test(flavor = "multi_thread")]
 	async fn deleting_a_snippet_without_a_tailnet_identity_is_refused() {
 		trust_headers();

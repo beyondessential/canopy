@@ -16,7 +16,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleUser;
+use commons_servers::access::Caller;
 use commons_types::safety::SafetyMode;
 use database::operator_sessions::OperatorSession;
 use jiff::Timestamp;
@@ -29,9 +29,9 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: session))
-		.routes(routes!(read_only, silent: raise))
-		.routes(routes!(read_only, silent: lower))
+		.routes(routes!(read_only, silent, needs(open): session))
+		.routes(routes!(read_only, silent, needs(open): raise))
+		.routes(routes!(read_only, silent, needs(open): lower))
 }
 
 /// The state of an operator's session, as the client presents it.
@@ -100,14 +100,14 @@ async fn presented_session(
 )]
 pub async fn session(
 	State(state): State<AppState>,
-	user: TailscaleUser,
+	user: Caller,
 	headers: axum::http::HeaderMap,
 ) -> Result<Json<SessionState>> {
 	let mut conn = state.db.get().await?;
-	if let Some(session) = presented_session(&mut conn, &headers, &user.login).await? {
+	if let Some(session) = presented_session(&mut conn, &headers, &user.name()).await? {
 		return Ok(Json(SessionState::of(&session)));
 	}
-	let session = OperatorSession::create(&mut conn, &user.login).await?;
+	let session = OperatorSession::create(&mut conn, &user.name()).await?;
 	Ok(Json(SessionState::of(&session)))
 }
 
@@ -136,7 +136,7 @@ pub struct RaiseArgs {
 )]
 pub async fn raise(
 	State(state): State<AppState>,
-	user: TailscaleUser,
+	user: Caller,
 	headers: axum::http::HeaderMap,
 	Json(args): Json<RaiseArgs>,
 ) -> Result<Json<SessionState>> {
@@ -148,11 +148,11 @@ pub async fn raise(
 
 	let mut conn = state.db.get().await?;
 
-	let session = match presented_session(&mut conn, &headers, &user.login).await? {
+	let session = match presented_session(&mut conn, &headers, &user.name()).await? {
 		Some(session) => session,
-		None => OperatorSession::create(&mut conn, &user.login).await?,
+		None => OperatorSession::create(&mut conn, &user.name()).await?,
 	};
-	let raised = OperatorSession::raise(&mut conn, session.id, &user.login, args.mode)
+	let raised = OperatorSession::raise(&mut conn, session.id, &user.name(), args.mode)
 		.await?
 		.ok_or_else(|| AppError::NotFound("session".into()))?;
 	Ok(Json(SessionState::of(&raised)))
@@ -176,15 +176,15 @@ pub async fn raise(
 )]
 pub async fn lower(
 	State(state): State<AppState>,
-	user: TailscaleUser,
+	user: Caller,
 	headers: axum::http::HeaderMap,
 ) -> Result<Json<SessionState>> {
 	let mut conn = state.db.get().await?;
-	let session = match presented_session(&mut conn, &headers, &user.login).await? {
+	let session = match presented_session(&mut conn, &headers, &user.name()).await? {
 		Some(session) => session,
-		None => OperatorSession::create(&mut conn, &user.login).await?,
+		None => OperatorSession::create(&mut conn, &user.name()).await?,
 	};
-	let lowered = OperatorSession::lower(&mut conn, session.id, &user.login)
+	let lowered = OperatorSession::lower(&mut conn, session.id, &user.name())
 		.await?
 		.ok_or_else(|| AppError::NotFound("session".into()))?;
 	Ok(Json(SessionState::of(&lowered)))

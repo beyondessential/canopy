@@ -27,7 +27,7 @@ PGRO MUST NOT start without the details of its connection to Canopy.
 
 PGRO MUST reach Canopy over the tailnet, through the Tailscale sidecar in its pod.
 PGRO MUST authenticate to Canopy as the tailnet node that sidecar runs as, and MUST NOT hold any other credential to Canopy.
-That node is attached to a [device](../overview.md#device) holding the `backup-restore` role (see [DTR](../private-server/device-trust.md#authentication)).
+That node is a [device](../overview.md#device), through a tailnet node or tailnet tag credential, holding the permissions of a [restore consumer](../public-server/restore-replicas.md#authorisation) (see [DTR](../private-server/device-trust.md#authentication)).
 PGRO's configuration MUST carry the address of Canopy's tailnet endpoint and the address of the sidecar's proxy its calls travel through.
 
 While the sidecar or the tailnet is unavailable, PGRO can obtain no worklist or credentials and cannot report.

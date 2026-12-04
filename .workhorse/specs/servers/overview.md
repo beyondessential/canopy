@@ -30,7 +30,7 @@ An application on a Kubernetes cluster has no machine, and Canopy MUST NOT prese
 
 A machine MUST have at most one [device](../overview.md#device).
 A device MUST belong to at most one machine.
-A device of any role other than machine MUST NOT belong to a machine.
+A device of any kind other than a machine principal MUST NOT belong to a machine (see [ACC](../private-server/access/overview.md#principals)).
 
 ## Machine creation
 
@@ -182,5 +182,5 @@ A pending machine that has reported SHOULD appear apart from the environments, m
 
 ## Machine resolution
 
-Canopy MUST resolve the machine a device belongs to only for a request authenticated at the machine role.
-A request authenticated at any other role MUST resolve no machine.
+Canopy MUST resolve the machine a device belongs to only for a request authenticated by the device's enrolled key or tailnet node credential.
+A request authenticated by any other credential MUST resolve no machine.

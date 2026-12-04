@@ -12,7 +12,7 @@ async fn seed(conn: &mut diesel_async::AsyncPgConnection) -> (Uuid, Uuid) {
 	let issue_id = Uuid::new_v4();
 	let incident_id = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role) VALUES ('{device_id}', 'machine'); \
+		"INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text); \
 		 INSERT INTO server_groups (id, name) VALUES ('{group_id}', 'g'); \
 		 INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{machine_id}', '{group_id}', '{device_id}'); \
 		 INSERT INTO applications (id, host, type, group_id, rank, machine_id) VALUES \

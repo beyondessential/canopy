@@ -44,9 +44,7 @@ async fn an_unnamed_machine_is_named_from_what_the_box_is_known_by() {
 		let [device, other_device] = std::array::from_fn::<_, 2, _>(|_| Uuid::new_v4());
 
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_name) \
-			 VALUES ('{device}', 'machine', 'node-7.tailnet.ts.net'), \
-			 ('{other_device}', 'machine', 'node-8.tailnet.ts.net'); \
+			"INSERT INTO principals (id, kind, name) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text), ('{other_device}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{device}', 'tailnet_node', 'nodekey:' || '{device}', 'node-7.tailnet.ts.net', NULL); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{other_device}', 'tailnet_node', 'nodekey:' || '{other_device}', 'node-8.tailnet.ts.net', NULL); \
 			 INSERT INTO machines (id, name) VALUES \
 			 ('{named}', 'kept'), ('{by_hostname}', 'x'), ('{by_tailnet}', 'x'), \
 			 ('{by_application}', 'x'), ('{blank}', 'x'), ('{placeholder}', 'x'); \
@@ -75,7 +73,16 @@ async fn an_unnamed_machine_is_named_from_what_the_box_is_known_by() {
 		.await
 		.expect("strip names");
 
-		conn.batch_execute(UP).await.expect("re-apply");
+		// The migration's own text, retargeted at where a device's tailnet name
+		// lives now: the node credential of its principal.
+		let up = UP
+			.replace("btrim(dv.tailscale_node_name)", "btrim(dv.node_name)")
+			.replace("FROM devices dv", "FROM credentials dv")
+			.replace(
+				"WHERE dv.id = m.device_id",
+				"WHERE dv.kind = 'tailnet_node' AND dv.principal_id = m.device_id",
+			);
+		conn.batch_execute(&up).await.expect("re-apply");
 
 		// A reported hostname not shaped like one is the box speaking for
 		// itself, so it falls through to the next source.

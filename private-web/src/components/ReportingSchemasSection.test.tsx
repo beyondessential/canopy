@@ -2,10 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReportingSchemasSection from "./ReportingSchemasSection";
 
-// The admin probe belongs to the page this section is mounted in, so the
-// section is rendered here with the answer it would have been given.
+// What the caller may do is asked once by the page this section is mounted in,
+// so the section is rendered here with the answer it would have been given.
 const admin = vi.hoisted(() => ({ is: true as boolean | undefined }));
-vi.mock("../hooks/useIsAdmin", () => ({ useIsAdmin: () => admin.is }));
+vi.mock("../hooks/usePermissions", () => ({
+	useCan: () => admin.is === true,
+}));
 // So does the operator's safety mode. These tests are about the section, not
 // the modes, so it is rendered in danger, where every control is reachable.
 vi.mock("../hooks/useSafetyMode", () => ({

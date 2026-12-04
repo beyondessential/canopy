@@ -2,23 +2,8 @@
 
 pub mod sql_types {
 	#[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
-	#[diesel(postgres_type(name = "access_level"))]
-	pub struct AccessLevel;
-
-	#[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
 	#[diesel(postgres_type(name = "tsvector", schema = "pg_catalog"))]
 	pub struct Tsvector;
-}
-
-diesel::table! {
-	use diesel::sql_types::*;
-	use super::sql_types::AccessLevel;
-
-	access_list_entries (level, login) {
-		level -> AccessLevel,
-		login -> Text,
-		created_at -> Timestamptz,
-	}
 }
 
 diesel::table! {
@@ -212,6 +197,7 @@ diesel::table! {
 		detail -> Jsonb,
 		outcome -> Nullable<Text>,
 		settled_at -> Nullable<Timestamptz>,
+		actor_node -> Nullable<Text>,
 	}
 }
 
@@ -505,6 +491,32 @@ diesel::table! {
 }
 
 diesel::table! {
+	credentials (id) {
+		id -> Uuid,
+		principal_id -> Uuid,
+		kind -> Text,
+		name -> Nullable<Text>,
+		created_at -> Timestamptz,
+		updated_at -> Timestamptz,
+		created_by -> Nullable<Text>,
+		revoked_at -> Nullable<Timestamptz>,
+		revoked_by -> Nullable<Text>,
+		last_matched_at -> Nullable<Timestamptz>,
+		key_data -> Nullable<Bytea>,
+		node_id -> Nullable<Text>,
+		node_name -> Nullable<Text>,
+		tailnet -> Nullable<Text>,
+		tag -> Nullable<Text>,
+		login -> Nullable<Text>,
+		repository -> Nullable<Text>,
+		workflow_file -> Nullable<Text>,
+		environment -> Nullable<Text>,
+		token_digest -> Nullable<Bytea>,
+		expires_at -> Nullable<Timestamptz>,
+	}
+}
+
+diesel::table! {
 	denied_dns_names (id) {
 		id -> Uuid,
 		machine_id -> Uuid,
@@ -527,27 +539,44 @@ diesel::table! {
 }
 
 diesel::table! {
-	device_keys (id) {
-		id -> Uuid,
-		created_at -> Timestamptz,
-		updated_at -> Timestamptz,
-		device_id -> Uuid,
-		key_data -> Bytea,
-		name -> Nullable<Text>,
-		is_active -> Bool,
-		last_authenticated_at -> Nullable<Timestamptz>,
+	grant_roles (grant_id, role_id) {
+		grant_id -> Uuid,
+		role_id -> Uuid,
 	}
 }
 
 diesel::table! {
-	devices (id) {
+	grants (id) {
 		id -> Uuid,
+		origin -> Text,
+		name -> Nullable<Text>,
+		is_default -> Bool,
 		created_at -> Timestamptz,
 		updated_at -> Timestamptz,
-		role -> Text,
-		tailscale_node_id -> Nullable<Text>,
-		tailscale_node_name -> Nullable<Text>,
-		tailscale_tailnet -> Nullable<Text>,
+		suspended_at -> Nullable<Timestamptz>,
+		suspended_by -> Nullable<Text>,
+		suspended_reason -> Nullable<Text>,
+		last_used_at -> Nullable<Timestamptz>,
+		capability_key -> Nullable<Text>,
+		capability_operator -> Nullable<Text>,
+		capability_value -> Nullable<Jsonb>,
+		machine_field -> Nullable<Text>,
+		group_id -> Nullable<Uuid>,
+		rank -> Nullable<Text>,
+		flag -> Nullable<Bool>,
+	}
+}
+
+diesel::table! {
+	holdings (id) {
+		id -> Uuid,
+		principal_id -> Uuid,
+		role_id -> Uuid,
+		ends_at -> Nullable<Timestamptz>,
+		reason -> Nullable<Text>,
+		given_by -> Nullable<Text>,
+		created_at -> Timestamptz,
+		last_used_at -> Nullable<Timestamptz>,
 	}
 }
 
@@ -857,20 +886,6 @@ diesel::table! {
 }
 
 diesel::table! {
-	mcp_tokens (id) {
-		id -> Uuid,
-		name -> Text,
-		token_hash -> Bytea,
-		created_by -> Text,
-		created_at -> Timestamptz,
-		expires_at -> Timestamptz,
-		revoked_at -> Nullable<Timestamptz>,
-		last_used_at -> Nullable<Timestamptz>,
-		grants -> Array<Nullable<Text>>,
-	}
-}
-
-diesel::table! {
 	use diesel::sql_types::*;
 	use super::sql_types::Tsvector;
 
@@ -988,6 +1003,20 @@ diesel::table! {
 }
 
 diesel::table! {
+	principals (id) {
+		id -> Uuid,
+		created_at -> Timestamptz,
+		updated_at -> Timestamptz,
+		kind -> Text,
+		name -> Text,
+		suspended_at -> Nullable<Timestamptz>,
+		suspended_by -> Nullable<Text>,
+		suspended_reason -> Nullable<Text>,
+		last_matched_at -> Nullable<Timestamptz>,
+	}
+}
+
+diesel::table! {
 	recovery_vault_writes (id) {
 		id -> Uuid,
 		written_at -> Timestamptz,
@@ -1094,6 +1123,26 @@ diesel::table! {
 		redacts -> Bool,
 		publishes_schemas -> Bool,
 		migrates_on_request -> Bool,
+	}
+}
+
+diesel::table! {
+	role_permissions (role_id, noun, verb) {
+		role_id -> Uuid,
+		noun -> Text,
+		verb -> Text,
+	}
+}
+
+diesel::table! {
+	roles (id) {
+		id -> Uuid,
+		name -> Text,
+		created_at -> Timestamptz,
+		updated_at -> Timestamptz,
+		suspended_at -> Nullable<Timestamptz>,
+		suspended_by -> Nullable<Text>,
+		suspended_reason -> Nullable<Text>,
 	}
 }
 
@@ -1490,12 +1539,12 @@ diesel::joinable!(application_names -> applications (application_id));
 diesel::joinable!(application_reported_detail -> applications (application_id));
 diesel::joinable!(applications -> kubernetes_clusters (kubernetes_cluster_id));
 diesel::joinable!(applications -> machines (machine_id));
-diesel::joinable!(artifacts -> devices (device_id));
+diesel::joinable!(artifacts -> principals (device_id));
 diesel::joinable!(artifacts -> server_groups (group_id));
 diesel::joinable!(artifacts -> versions (version_id));
 diesel::joinable!(backup_archiving_schedules -> machines (machine_id));
 diesel::joinable!(backup_archiving_schedules -> server_groups (group_id));
-diesel::joinable!(backup_credential_issuances -> devices (device_id));
+diesel::joinable!(backup_credential_issuances -> principals (device_id));
 diesel::joinable!(backup_credential_issuances -> server_groups (group_id));
 diesel::joinable!(backup_maintenance_runs -> server_groups (group_id));
 diesel::joinable!(backup_repo_observed_snapshots -> server_groups (group_id));
@@ -1503,23 +1552,28 @@ diesel::joinable!(backup_repo_snapshots -> machines (machine_id));
 diesel::joinable!(backup_repo_snapshots -> server_groups (group_id));
 diesel::joinable!(backup_repo_stats -> server_groups (group_id));
 diesel::joinable!(backup_requests -> machines (machine_id));
-diesel::joinable!(backup_restore_checks -> devices (consumer_device_id));
 diesel::joinable!(backup_restore_checks -> machines (machine_id));
+diesel::joinable!(backup_restore_checks -> principals (consumer_device_id));
 diesel::joinable!(backup_restore_checks -> restore_replicas (replica_id));
 diesel::joinable!(backup_restore_checks -> server_groups (group_id));
-diesel::joinable!(backup_run_progress -> devices (device_id));
 diesel::joinable!(backup_run_progress -> machines (machine_id));
+diesel::joinable!(backup_run_progress -> principals (device_id));
 diesel::joinable!(backup_run_progress -> server_groups (group_id));
-diesel::joinable!(backup_runs -> devices (device_id));
 diesel::joinable!(backup_runs -> machines (machine_id));
+diesel::joinable!(backup_runs -> principals (device_id));
 diesel::joinable!(backup_runs -> server_groups (group_id));
 diesel::joinable!(backup_schedule_history -> machines (machine_id));
 diesel::joinable!(backup_schedule_history -> server_groups (group_id));
 diesel::joinable!(check_stability -> issues (issue_id));
 diesel::joinable!(compromised_keys -> application_certificates (certificate_id));
+diesel::joinable!(credentials -> principals (principal_id));
 diesel::joinable!(denied_dns_names -> machines (machine_id));
-diesel::joinable!(device_connections -> devices (device_id));
-diesel::joinable!(device_keys -> devices (device_id));
+diesel::joinable!(device_connections -> principals (device_id));
+diesel::joinable!(grant_roles -> grants (grant_id));
+diesel::joinable!(grant_roles -> roles (role_id));
+diesel::joinable!(grants -> server_groups (group_id));
+diesel::joinable!(holdings -> principals (principal_id));
+diesel::joinable!(holdings -> roles (role_id));
 diesel::joinable!(identity_grants -> applications (application_id));
 diesel::joinable!(identity_grants -> machines (machine_id));
 diesel::joinable!(identity_grants -> relying_parties (relying_party_id));
@@ -1532,11 +1586,11 @@ diesel::joinable!(incidents -> server_groups (server_group_id));
 diesel::joinable!(issue_note_revisions -> issue_notes (note_id));
 diesel::joinable!(issue_notes -> issues (issue_id));
 diesel::joinable!(issues -> applications (application_id));
-diesel::joinable!(issues -> devices (device_id));
 diesel::joinable!(issues -> kubernetes_clusters (kubernetes_cluster_id));
 diesel::joinable!(issues -> machines (machine_id));
+diesel::joinable!(issues -> principals (device_id));
 diesel::joinable!(issues -> server_groups (server_group_id));
-diesel::joinable!(kubernetes_clusters -> devices (relay_identity_id));
+diesel::joinable!(kubernetes_clusters -> principals (relay_identity_id));
 diesel::joinable!(machine_backup_capabilities -> machines (machine_id));
 diesel::joinable!(machine_backup_schedule -> machines (machine_id));
 diesel::joinable!(machine_enrollment_challenges -> machines (machine_id));
@@ -1546,7 +1600,7 @@ diesel::joinable!(machine_packages -> machine_package_reports (machine_id));
 diesel::joinable!(machine_reported_detail -> machines (machine_id));
 diesel::joinable!(machine_reported_timezone -> machines (machine_id));
 diesel::joinable!(machine_schedule_chain -> machines (machine_id));
-diesel::joinable!(machines -> devices (device_id));
+diesel::joinable!(machines -> principals (device_id));
 diesel::joinable!(machines -> server_groups (group_id));
 diesel::joinable!(maintenance_window_moves -> applications (application_id));
 diesel::joinable!(maintenance_window_moves -> machines (machine_id));
@@ -1576,10 +1630,11 @@ diesel::joinable!(reporting_schema_builds -> server_groups (group_id));
 diesel::joinable!(reporting_schema_builds -> versions (version_id));
 diesel::joinable!(reporting_schema_requests -> server_groups (group_id));
 diesel::joinable!(reporting_schema_requests -> versions (version_id));
-diesel::joinable!(restore_consumer_capabilities -> devices (consumer_device_id));
-diesel::joinable!(restore_replicas -> devices (consumer_device_id));
+diesel::joinable!(restore_consumer_capabilities -> principals (consumer_device_id));
 diesel::joinable!(restore_replicas -> machines (machine_id));
+diesel::joinable!(restore_replicas -> principals (consumer_device_id));
 diesel::joinable!(restore_replicas -> server_groups (group_id));
+diesel::joinable!(role_permissions -> roles (role_id));
 diesel::joinable!(scoped_check_policies -> applications (application_id));
 diesel::joinable!(scoped_check_policies -> kubernetes_clusters (kubernetes_cluster_id));
 diesel::joinable!(scoped_check_policies -> machines (machine_id));
@@ -1591,13 +1646,13 @@ diesel::joinable!(slack_outbox -> incident_notes (note_id));
 diesel::joinable!(slack_outbox -> incidents (incident_id));
 diesel::joinable!(slack_outbox -> issues (issue_id));
 diesel::joinable!(statuses -> applications (server_id));
-diesel::joinable!(statuses -> devices (device_id));
 diesel::joinable!(statuses -> machines (machine_id));
+diesel::joinable!(statuses -> principals (device_id));
 diesel::joinable!(undeclared_dns_names -> machines (machine_id));
 diesel::joinable!(upgrade_plans -> server_groups (group_id));
 diesel::joinable!(upgrade_plans -> versions (target_version_id));
 diesel::joinable!(version_known_issues -> applications (application_id));
-diesel::joinable!(versions -> devices (device_id));
+diesel::joinable!(versions -> principals (device_id));
 diesel::joinable!(vulnerability_decision_edits -> vulnerability_decisions (decision_id));
 diesel::joinable!(vulnerability_decision_entries -> vulnerability_decisions (decision_id));
 diesel::joinable!(vulnerability_decision_withdrawals -> vulnerability_decisions (decision_id));
@@ -1611,7 +1666,6 @@ diesel::joinable!(wal_archiving_switch -> machines (machine_id));
 diesel::joinable!(wal_archiving_switch -> server_groups (server_group_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
-	access_list_entries,
 	ansible_catalogue,
 	ansible_leases,
 	ansible_secret_values_held,
@@ -1641,10 +1695,12 @@ diesel::allow_tables_to_appear_in_same_query!(
 	check_stability,
 	chrome_releases,
 	compromised_keys,
+	credentials,
 	denied_dns_names,
 	device_connections,
-	device_keys,
-	devices,
+	grant_roles,
+	grants,
+	holdings,
 	identity_grants,
 	identity_keys,
 	incident_issues,
@@ -1668,7 +1724,6 @@ diesel::allow_tables_to_appear_in_same_query!(
 	machines,
 	maintenance_window_moves,
 	maintenance_windows,
-	mcp_tokens,
 	memory_entries,
 	memory_entry_revisions,
 	migration_test_requests,
@@ -1678,6 +1733,7 @@ diesel::allow_tables_to_appear_in_same_query!(
 	operator_homepages,
 	operator_sessions,
 	post_migration_timings,
+	principals,
 	recovery_vault_writes,
 	relying_parties,
 	reporting_schema_builds,
@@ -1687,6 +1743,8 @@ diesel::allow_tables_to_appear_in_same_query!(
 	repository_reads,
 	restore_consumer_capabilities,
 	restore_replicas,
+	role_permissions,
+	roles,
 	scoped_check_policies,
 	server_group_backup_config,
 	server_group_backup_schedule,

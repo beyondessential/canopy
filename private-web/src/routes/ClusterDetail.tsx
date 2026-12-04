@@ -17,7 +17,7 @@ import { HealthLegend, StatusLegend } from "../components/Legends";
 import ServerShorty from "../components/ServerShorty";
 import SilencedRefsSection from "../components/SilencedRefsSection";
 import TimeAgo from "../components/TimeAgo";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { humanSeconds } from "../lib/humanDuration";
 import type { ClusterApplication } from "../types";
@@ -29,7 +29,7 @@ import type { ClusterApplication } from "../types";
 /// spec: K8S
 export default function ClusterDetail() {
 	const { id = "" } = useParams<{ id: string }>();
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("kubernetes_clusters", "write");
 	const [refreshTick, setRefreshTick] = useState(0);
 	const bumpRefresh = () => setRefreshTick((t) => t + 1);
 	const detail = useApi("fleet/clusters", "get_detail", { cluster_id: id }, [

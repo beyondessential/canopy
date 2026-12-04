@@ -164,7 +164,7 @@ async fn a_granted_machine_is_issued_a_token_naming_itself() {
 			assert_eq!(entry.status, Status::Done);
 			assert!(matches!(
 				entry.actor,
-				Actor::Device { id, application: None, .. } if id == device_id
+				Actor::Principal { id, application: None, .. } if id == device_id
 			));
 			assert_eq!(entry.detail["jti"], claims["jti"]);
 			assert_eq!(entry.detail["kid"], identity_key().kid());
@@ -235,7 +235,7 @@ async fn an_application_token_names_the_application() {
 			let entry = &issuances(&mut conn).await[0];
 			assert!(matches!(
 				entry.actor,
-				Actor::Device { application: Some(app), .. } if app == at.application
+				Actor::Principal { application: Some(app), .. } if app == at.application
 			));
 		},
 	)
@@ -585,8 +585,9 @@ async fn a_key_canopy_does_not_hold_claims_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_without_a_machine_is_refused() {
+	// An administrator's device holds the permission and is bound to no machine.
 	commons_tests::server::run_with_device_auth(
-		"server",
+		"admin",
 		async |mut conn, cert, _device_id, public, _private| {
 			party(&mut conn, None).await;
 			let response = ask(&public, &cert, json!({ "audience": AUDIENCE })).await;
@@ -598,8 +599,9 @@ async fn a_device_without_a_machine_is_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caller_asking_too_fast_is_held_back_first() {
+	// An administrator's device holds the permission and is bound to no machine.
 	commons_tests::server::run_with_device_auth(
-		"server",
+		"admin",
 		async |_conn, cert, _device_id, public, _private| {
 			// No machine, no relying party: every request is refused, and the
 			// limit still holds them back before that refusal.
@@ -630,7 +632,7 @@ async fn without_an_issuer_nothing_is_signed() {
 				#[diesel(sql_type = sql_types::Uuid)]
 				id: Uuid,
 			}
-			sql_query("INSERT INTO devices (role) VALUES ('server') RETURNING id")
+			sql_query("INSERT INTO principals (kind, name) VALUES ('machine', 'test-' || gen_random_uuid()::text) RETURNING id")
 				.get_result::<Id>(&mut conn)
 				.await
 				.unwrap()
@@ -638,7 +640,7 @@ async fn without_an_issuer_nothing_is_signed() {
 		};
 		let (key_data, cert) = commons_tests::server::make_certificate();
 		sql_query(
-			"INSERT INTO device_keys (device_id, key_data, name, is_active) VALUES ($1, $2, 'k', true)",
+			"INSERT INTO credentials (principal_id, kind, key_data, name, revoked_at) VALUES ($1, 'enrolled_key', $2, 'k', NULL)",
 		)
 		.bind::<sql_types::Uuid, _>(device_id)
 		.bind::<sql_types::Binary, _>(key_data)
@@ -657,7 +659,7 @@ async fn without_an_issuer_nothing_is_signed() {
 			..public_server::state::AppState::from_db(db).unwrap()
 		};
 		let mut public = TestServer::new(commons_servers::router(
-			public_server::audited(public_server::routes(), state.db.clone())
+			public_server::audited(public_server::routes(), &state)
 				.0
 				.with_state(state),
 			axum_client_ip::ClientIpSource::RightmostForwarded,

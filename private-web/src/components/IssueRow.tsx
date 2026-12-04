@@ -18,7 +18,7 @@ import SnoozeIcon from "@mui/icons-material/Snooze";
 import { Fragment, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApiAction } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { humanDuration } from "../lib/humanDuration";
 import MessageView from "./MessageView";
 import NotesList, { AddNoteButton } from "./NotesList";
@@ -78,7 +78,9 @@ export default function IssueRow({
 	const [headerSnapshotOpen, setHeaderSnapshotOpen] = useState(false);
 	const snoozeActive = isSnoozeActive(issue.snoozed_until);
 	const struckThrough = !issue.active || !!issue.resolved_at;
-	const isAdmin = useIsAdmin() === true;
+	const canCheck = useCan("checks", "write");
+	// The note endpoints declare Notes, not Checks, so the controls follow them.
+	const canNote = useCan("notes", "write");
 	return (
 		<Box
 			sx={{
@@ -110,7 +112,8 @@ export default function IssueRow({
 					issue={issue}
 					snoozeActive={snoozeActive}
 					notesRefresh={notesRefresh}
-					isAdmin={isAdmin}
+					canCheck={canCheck}
+					canNote={canNote}
 					onNoteAdded={() => setNotesRefresh((t) => t + 1)}
 					onChanged={onChanged}
 				/>
@@ -334,14 +337,16 @@ function Body({
 	issue,
 	snoozeActive,
 	notesRefresh,
-	isAdmin,
+	canCheck,
+	canNote,
 	onNoteAdded,
 	onChanged,
 }: {
 	issue: IssueData;
 	snoozeActive: boolean;
 	notesRefresh: number;
-	isAdmin: boolean;
+	canCheck: boolean;
+	canNote: boolean;
 	onNoteAdded: () => void;
 	onChanged: () => void;
 }) {
@@ -349,10 +354,12 @@ function Body({
 		<Box sx={{ mt: 1 }}>
 			<IssueMeta issue={issue} />
 			<MessageView message={issue.message} />
-			{isAdmin && (
+			{(canCheck || canNote) && (
 				<IssueActions
 					issue={issue}
 					snoozeActive={snoozeActive}
+					canCheck={canCheck}
+					canNote={canNote}
 					onNoteAdded={onNoteAdded}
 					onChanged={onChanged}
 				/>
@@ -363,7 +370,7 @@ function Body({
 					parentKey="issue_id"
 					parentId={issue.id}
 					refreshKey={notesRefresh}
-					canEdit={isAdmin}
+					canEdit={canNote}
 				/>
 			</Box>
 		</Box>
@@ -373,11 +380,15 @@ function Body({
 function IssueActions({
 	issue,
 	snoozeActive,
+	canCheck,
+	canNote,
 	onNoteAdded,
 	onChanged,
 }: {
 	issue: IssueData;
 	snoozeActive: boolean;
+	canCheck: boolean;
+	canNote: boolean;
 	onNoteAdded: () => void;
 	onChanged: () => void;
 }) {
@@ -434,7 +445,7 @@ function IssueActions({
 	return (
 		<Box sx={{ mt: 1 }}>
 			<Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }} useFlexGap>
-				{issue.resolved_at ? (
+				{canCheck && (<>{issue.resolved_at ? (
 					<GradedAction
 						calls="issues/unresolve"
 						action={`Unresolve issue ${subject}`}
@@ -507,13 +518,16 @@ function IssueActions({
 						Silence ref…
 					</Button>
 				</GradedAction>
-				<AddNoteButton
-					apiModule="issues"
-					parentKey="issue_id"
-					parentId={issue.id}
-					onAdded={onNoteAdded}
-					variant="outlined"
-				/>
+				</>)}
+				{canNote && (
+					<AddNoteButton
+						apiModule="issues"
+						parentKey="issue_id"
+						parentId={issue.id}
+						onAdded={onNoteAdded}
+						variant="outlined"
+					/>
+				)}
 			</Stack>
 			{resolveOpen && (
 				<Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: "center" }}>

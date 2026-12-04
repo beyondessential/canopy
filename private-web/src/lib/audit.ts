@@ -1,6 +1,6 @@
-import type { AuditActor, AuditRecord, DeviceRole } from "../types";
+import type { AuditActor, AuditRecord } from "../types";
 
-const DEVICE_ROLE_LABEL: Record<DeviceRole, string> = {
+const DEVICE_ROLE_LABEL: Record<string, string> = {
 	machine: "Machine device",
 	relay: "Relay device",
 	"backup-restore": "Backup-restore device",
@@ -8,8 +8,19 @@ const DEVICE_ROLE_LABEL: Record<DeviceRole, string> = {
 	releaser: "Releaser device",
 };
 
+const PRINCIPAL_KIND_LABEL: Record<
+	Extract<AuditActor, { kind: "principal" }>["principal_kind"],
+	string
+> = {
+	person: "Person",
+	machine: "Machine",
+	service: "Service",
+	ci_workflow: "CI workflow",
+	fleet_query_agent: "Fleet query agent",
+};
+
 export function deviceRoleLabel(role: string): string {
-	return DEVICE_ROLE_LABEL[role as DeviceRole] ?? `${role} device`;
+	return DEVICE_ROLE_LABEL[role] ?? `${role} device`;
 }
 
 /** What a job is called to an operator: "dns_records" becomes "Dns records". */
@@ -49,6 +60,13 @@ export function actorLabel(actor: AuditActor): {
 			};
 		case "token":
 			return { name: actor.name, caption: "Access token" };
+		case "principal":
+			return {
+				name: actor.name,
+				caption: actor.node
+					? `${PRINCIPAL_KIND_LABEL[actor.principal_kind]}, from node ${actor.node}`
+					: PRINCIPAL_KIND_LABEL[actor.principal_kind],
+			};
 		case "canopy":
 			return { name: "Canopy", caption: jobLabel(actor.job) };
 	}
@@ -71,6 +89,10 @@ export function recordPath(record: AuditRecord): string | null {
 			return `/devices/${id}`;
 		case "restore_replica":
 			return "/settings/restore-consumers";
+		case "principal":
+			return `/settings/access/principals/${id}`;
+		case "role":
+			return `/settings/access/roles/${id}`;
 		default:
 			return null;
 	}

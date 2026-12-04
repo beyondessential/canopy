@@ -1,7 +1,7 @@
 use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{backup_jobs::BillingLabels, device_auth::ServerDevice};
+use commons_servers::{access::Caller, backup_jobs::BillingLabels};
 use commons_types::server::{RESERVED_TAG_PREFIX, TagMap};
 use database::{
 	Db, applications::Application, diesel_async::AsyncPgConnection, machines::Machine,
@@ -11,7 +11,7 @@ use database::{
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: get_self))
+	OpenApiRouter::new().routes(routes!(public, silent, needs(Machines: Read, bound): get_self))
 }
 
 /// Get the tags for the calling device's own machine.
@@ -61,9 +61,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
 		(status = 412, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn get_self(device: ServerDevice, State(db): State<Db>) -> Result<Json<TagMap>> {
+pub async fn get_self(caller: Caller, State(db): State<Db>) -> Result<Json<TagMap>> {
 	let mut conn = db.get().await?;
-	let machine = Machine::get_by_device_id(&mut conn, device.0.0.id)
+	let machine = Machine::get_by_device_id(&mut conn, caller.principal.id)
 		.await?
 		.ok_or(AppError::DeviceHasNoServer)?;
 	let tags = match machine.applications(&mut conn).await?.as_slice() {

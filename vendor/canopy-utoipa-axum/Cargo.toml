@@ -13,6 +13,10 @@
 #    handler reaches the administrative surface ungraded. Upstream's bare form
 #    is gone with it; its multi-handler form survives on the `public:` arm,
 #    where one path serves two methods.
+# 3. `src/lib.rs`: every `routes!` entry also declares the permission its handler
+#    needs of the caller (`needs(Noun: Verb)`, or `needs(open)`), recorded as an
+#    OpenAPI operation extension and read back by the server to enforce it. A
+#    noun the catalogue lacks, or a verb it does not accept, is a compile error.
 #
 # Keep this in sync with upstream when bumping the version.
 [package]
@@ -43,6 +47,9 @@ tower-layer = "0.3.3"
 pastey = "0.2"
 
 [dev-dependencies]
+# `needs(Noun: Verb)` names a noun of the catalogue by its variant, and the
+# macro's expansion refers to it as `::database`.
+database = { path = "../../crates/database" }
 axum = { workspace = true, features = ["json"] }
 utoipa = { workspace = true, features = ["macros"] }
 serde = { workspace = true, features = ["derive"] }

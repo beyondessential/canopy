@@ -1,6 +1,5 @@
 use base64::Engine;
 use commons_errors::{AppError, Result};
-use commons_types::device::DeviceRole;
 use diesel::QueryableByName;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
@@ -9,11 +8,23 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-#[derive(Clone, Debug, Serialize, Deserialize, Queryable, Selectable, Insertable)]
-#[diesel(table_name = crate::schema::devices)]
+use crate::access::{
+	credentials::{Credential, CredentialKind},
+	principals::{Principal, PrincipalKind},
+};
+
+/// The kinds of principal that authenticate to the device API.
+// spec: DTR#device
+const DEVICE_KINDS: [&str; 3] = ["machine", "service", "ci_workflow"];
+
+/// A principal that authenticates to the device API, with the credentials and
+/// roles that make it a device read separately (see [`DeviceWithInfo`]).
+// spec: DTR#device
+#[derive(Clone, Debug, Serialize, Deserialize, Queryable, Selectable)]
+#[diesel(table_name = crate::schema::principals)]
 #[diesel(check_for_backend(diesel::pg::Pg))]
 pub struct Device {
-	/// The ID of the device.
+	/// The ID of the device, which is its principal's.
 	pub id: Uuid,
 
 	/// The created timestamp.
@@ -24,48 +35,35 @@ pub struct Device {
 	#[diesel(deserialize_as = jiff_diesel::Timestamp, serialize_as = jiff_diesel::Timestamp)]
 	pub updated_at: Timestamp,
 
-	/// The role of the device.
-	///
-	/// This is used for permission checks.
-	#[diesel(deserialize_as = String, serialize_as = String)]
-	pub role: DeviceRole,
+	/// What kind of principal the device is: a machine's, or a service.
+	pub kind: PrincipalKind,
 
-	/// Stable Tailscale node ID (e.g. `nodekey:abc...`). Populated for
-	/// devices that authenticate over the tailnet; null for mTLS-only.
-	pub tailscale_node_id: Option<String>,
-
-	/// Tailscale-side hostname (e.g. `device-01.tailnet.ts.net`). Mirrors
-	/// the control plane for display; not load-bearing for auth.
-	pub tailscale_node_name: Option<String>,
-
-	/// Tailnet the node belongs to. Same caveat as above.
-	pub tailscale_tailnet: Option<String>,
+	/// The principal's name.
+	pub name: String,
 }
 
-/// Captures the stable Tailscale identity associated with an incoming
-/// request, used to attach a device row to a tailnet node either on
-/// auto-discovery or via an admin pre-attach.
-#[derive(Clone, Debug)]
+/// The tailnet node a device's tailnet node credential names, used to attach a
+/// device to a tailnet node either on auto-discovery or via an admin
+/// pre-attach.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TailscaleIdentity {
+	/// Stable Tailscale node ID (e.g. `nodekey:abc...`).
 	pub node_id: String,
+	/// Tailscale-side hostname (e.g. `device-01.tailnet.ts.net`). Mirrors the
+	/// control plane for display; not load-bearing for auth.
 	pub node_name: Option<String>,
+	/// Tailnet the node belongs to. Same caveat as above.
 	pub tailnet: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Queryable, Selectable, Insertable)]
-#[diesel(table_name = crate::schema::device_keys)]
-#[diesel(check_for_backend(diesel::pg::Pg))]
+/// An enrolled key credential of a device, as the device pages show it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeviceKey {
-	/// The ID of the device key.
+	/// The ID of the credential.
 	pub id: Uuid,
 
-	/// The created timestamp.
-	#[diesel(deserialize_as = jiff_diesel::Timestamp, serialize_as = jiff_diesel::Timestamp)]
+	/// When the key was added.
 	pub created_at: Timestamp,
-
-	/// The updated timestamp.
-	#[diesel(deserialize_as = jiff_diesel::Timestamp, serialize_as = jiff_diesel::Timestamp)]
-	pub updated_at: Timestamp,
 
 	/// The device this key belongs to.
 	pub device_id: Uuid,
@@ -82,183 +80,275 @@ pub struct DeviceKey {
 	/// Optional name/description for the key.
 	pub name: Option<String>,
 
-	/// Whether this key is active and can be used for authentication.
+	/// Whether this key is active: its credential is not revoked.
 	pub is_active: bool,
 
-	/// When this key last authenticated over mutual TLS, to within
-	/// [`AUTHENTICATED_STAMP_EVERY`]. Authentication over the tailnet carries
-	/// no key, and leaves it.
+	/// When the credential last matched a request, which for an enrolled key is
+	/// when it last authenticated over mutual TLS.
 	// spec: TSI#encryption
-	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp, serialize_as = jiff_diesel::NullableTimestamp)]
 	pub last_authenticated_at: Option<Timestamp>,
 }
 
-/// How stale a key's [`DeviceKey::last_authenticated_at`] may get before an
-/// authentication with it stamps it again, so the device API does not write on
-/// every request.
-pub const AUTHENTICATED_STAMP_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+#[derive(Queryable, Selectable)]
+#[diesel(table_name = crate::schema::credentials)]
+#[diesel(check_for_backend(diesel::pg::Pg))]
+struct KeyRow {
+	id: Uuid,
+	#[diesel(deserialize_as = jiff_diesel::Timestamp)]
+	created_at: Timestamp,
+	principal_id: Uuid,
+	key_data: Option<Vec<u8>>,
+	name: Option<String>,
+	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
+	revoked_at: Option<Timestamp>,
+	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
+	last_matched_at: Option<Timestamp>,
+}
 
-/// Device with its keys and latest connection info for management purposes.
+impl From<KeyRow> for DeviceKey {
+	fn from(row: KeyRow) -> Self {
+		Self {
+			id: row.id,
+			created_at: row.created_at,
+			device_id: row.principal_id,
+			key_data: row.key_data.unwrap_or_default(),
+			name: row.name,
+			is_active: row.revoked_at.is_none(),
+			last_authenticated_at: row.last_matched_at,
+		}
+	}
+}
+
+/// A new device principal. Its name is provisional, from its kind and the start
+/// of its id, until something better names it.
+#[derive(Insertable)]
+#[diesel(table_name = crate::schema::principals)]
+struct NewDevice {
+	id: Uuid,
+	kind: &'static str,
+	name: String,
+}
+
+impl NewDevice {
+	fn new(kind: PrincipalKind) -> Self {
+		let id = Uuid::new_v4();
+		Self {
+			id,
+			kind: kind.as_str(),
+			name: format!("{kind}-{}", &id.to_string()[..8]),
+		}
+	}
+}
+
+/// Device with its keys, tailnet identity, roles and latest connection info for
+/// management purposes.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeviceWithInfo {
 	pub device: Device,
 	pub keys: Vec<DeviceKey>,
+	/// The tailnet node its live tailnet node credential names.
+	pub tailnet: Option<TailscaleIdentity>,
+	/// The names of the roles it holds directly and that have not ended.
+	pub roles: Vec<String>,
 	pub latest_connection: Option<DeviceConnection>,
 }
 
+/// The live tailnet node credential of each of `ids`.
+async fn tailnet_identities(
+	db: &mut AsyncPgConnection,
+	ids: &[Uuid],
+) -> Result<HashMap<Uuid, TailscaleIdentity>> {
+	use crate::schema::credentials as c;
+
+	let rows: Vec<(Uuid, Option<String>, Option<String>, Option<String>)> = c::table
+		.filter(c::principal_id.eq_any(ids))
+		.filter(c::kind.eq("tailnet_node"))
+		.filter(c::revoked_at.is_null())
+		.select((c::principal_id, c::node_id, c::node_name, c::tailnet))
+		.load(db)
+		.await
+		.map_err(AppError::from)?;
+	Ok(rows
+		.into_iter()
+		.filter_map(|(id, node_id, node_name, tailnet)| {
+			node_id.map(|node_id| {
+				(
+					id,
+					TailscaleIdentity {
+						node_id,
+						node_name,
+						tailnet,
+					},
+				)
+			})
+		})
+		.collect())
+}
+
 impl Device {
+	/// The device that holds `key` as an active key.
 	pub async fn from_key(db: &mut AsyncPgConnection, key: &[u8]) -> Result<Option<Self>> {
-		use crate::schema::{device_keys, devices};
-
-		devices::table
-			.inner_join(device_keys::table.on(device_keys::device_id.eq(devices::id)))
-			.select(Self::as_select())
-			.filter(device_keys::key_data.eq(key))
-			.filter(device_keys::is_active.eq(true))
-			.first(db)
-			.await
-			.optional()
-			.map_err(AppError::from)
+		Self::by_key(db, key, true).await
 	}
 
-	/// Create a device with an initial key. The device is a `Application`: this is
-	/// the enrollment path, which only ever mints server devices (other roles
-	/// are provisioned through [`create_at_role`]).
-	pub async fn create(db: &mut AsyncPgConnection, key: Vec<u8>) -> Result<Self> {
-		use crate::schema::devices;
-
-		// Create the device first
-		let device: Self = diesel::insert_into(devices::table)
-			.values(devices::role.eq(DeviceRole::Machine))
-			.returning(Self::as_select())
-			.get_result(db)
-			.await
-			.map_err(AppError::from)?;
-
-		// Create the initial key for the device
-		DeviceKey::create(db, device.id, key, Some("Initial Key".to_string())).await?;
-
-		Ok(device)
-	}
-
-	/// Create a device already at `role`, with one active key named `key_name`.
-	/// Used by operator-provisioned credentials (spec DPK), where Canopy mints
-	/// the keypair server-side and names its key rather than using "Initial Key".
-	pub async fn create_at_role(
+	/// Like [`Self::from_key`] but matches revoked keys too. Used by enrollment
+	/// to rebind a returning box to its existing device row (whose key was
+	/// deactivated on the prior server's archival) rather than spawning a
+	/// duplicate identity.
+	pub async fn from_key_any_state(
 		db: &mut AsyncPgConnection,
-		key: Vec<u8>,
-		role: DeviceRole,
-		key_name: Option<String>,
-	) -> Result<Self> {
-		use crate::schema::devices;
+		key: &[u8],
+	) -> Result<Option<Self>> {
+		Self::by_key(db, key, false).await
+	}
 
-		let device: Self = diesel::insert_into(devices::table)
-			.values(devices::role.eq(role))
+	async fn by_key(db: &mut AsyncPgConnection, key: &[u8], live: bool) -> Result<Option<Self>> {
+		use crate::schema::{credentials as c, principals};
+
+		let mut query = principals::table
+			.inner_join(c::table.on(c::principal_id.eq(principals::id)))
+			.filter(c::kind.eq("enrolled_key"))
+			.filter(c::key_data.eq(key))
+			.select(Self::as_select())
+			.into_boxed();
+		if live {
+			query = query.filter(c::revoked_at.is_null());
+		}
+		query.first(db).await.optional().map_err(AppError::from)
+	}
+
+	/// Create a machine device with an initial key. This is the enrollment path,
+	/// which only ever makes machine principals.
+	// spec: DTR#enrolment
+	pub async fn create(db: &mut AsyncPgConnection, key: Vec<u8>) -> Result<Self> {
+		use crate::schema::principals;
+
+		let device: Self = diesel::insert_into(principals::table)
+			.values(NewDevice::new(PrincipalKind::Machine))
 			.returning(Self::as_select())
 			.get_result(db)
 			.await
 			.map_err(AppError::from)?;
 
-		DeviceKey::create(db, device.id, key, key_name).await?;
+		DeviceKey::create(
+			db,
+			device.id,
+			key,
+			Some("Initial Key".to_string()),
+			"enrolment",
+		)
+		.await?;
 
 		Ok(device)
 	}
 
+	/// The device whose live tailnet node credential names `node_id`.
 	pub async fn from_tailscale_node_id(
 		db: &mut AsyncPgConnection,
 		node_id: &str,
 	) -> Result<Option<Self>> {
-		use crate::schema::devices;
+		use crate::schema::{credentials as c, principals};
 
-		devices::table
+		principals::table
+			.inner_join(c::table.on(c::principal_id.eq(principals::id)))
+			.filter(c::kind.eq("tailnet_node"))
+			.filter(c::revoked_at.is_null())
+			.filter(c::node_id.eq(node_id))
 			.select(Self::as_select())
-			.filter(devices::tailscale_node_id.eq(node_id))
 			.first(db)
 			.await
 			.optional()
 			.map_err(AppError::from)
 	}
 
-	/// Insert a tailnet device at `role`, identified by its Tailscale identity
-	/// with no mTLS key yet (`device_keys` left empty). Used by the operator
-	/// attach/create flows, which trust the tailnet identity as a `Application`.
+	/// Insert a machine principal holding `identity` as a tailnet node
+	/// credential, with no enrolled key. Used by the operator attach flow, which
+	/// trusts the tailnet identity as a machine.
+	// spec: DTR#tailnet-attachment
 	pub async fn create_with_tailscale(
 		db: &mut AsyncPgConnection,
 		identity: TailscaleIdentity,
-		role: DeviceRole,
+		by: &str,
 	) -> Result<Self> {
-		use crate::schema::devices;
+		use crate::schema::principals;
 
-		diesel::insert_into(devices::table)
-			.values((
-				devices::role.eq(role),
-				devices::tailscale_node_id.eq(identity.node_id),
-				devices::tailscale_node_name.eq(identity.node_name),
-				devices::tailscale_tailnet.eq(identity.tailnet),
-			))
-			.returning(Self::as_select())
-			.get_result(db)
-			.await
-			.map_err(AppError::from)
+		db.transaction::<_, AppError, _>(async |conn| {
+			let device: Self = diesel::insert_into(principals::table)
+				.values(NewDevice::new(PrincipalKind::Machine))
+				.returning(Self::as_select())
+				.get_result(conn)
+				.await
+				.map_err(AppError::from)?;
+			Self::attach_tailscale(conn, device.id, identity, by).await?;
+			Ok(device)
+		})
+		.await
 	}
 
-	/// Pre-attach a tailnet identity to an existing device. Used by the
-	/// admin "attach Tailscale identity" workflow when the operator
-	/// knows a device is about to come online over the tailnet (or is
-	/// being moved off mTLS).
+	/// Attach a tailnet identity to an existing device, as a tailnet node
+	/// credential. Used by the admin "attach Tailscale identity" workflow when
+	/// the operator knows a device is about to come online over the tailnet (or
+	/// is being moved off mTLS).
 	///
 	/// If another device already holds this `node_id`, this returns
 	/// `DeviceTailscaleNodeAlreadyClaimed` and the operator must reach for the
-	/// merge flow.
+	/// merge flow. A device that already holds one has it replaced.
+	// spec: DTR#tailnet-attachment
 	pub async fn attach_tailscale(
 		db: &mut AsyncPgConnection,
 		device_id: Uuid,
 		identity: TailscaleIdentity,
+		by: &str,
 	) -> Result<()> {
-		use crate::schema::devices::dsl;
-
 		db.transaction::<_, AppError, _>(async |conn| {
-			let conflict: Option<Self> = dsl::devices
-				.select(Self::as_select())
-				.filter(dsl::tailscale_node_id.eq(&identity.node_id))
-				.filter(dsl::id.ne(device_id))
-				.first(conn)
-				.await
-				.optional()
-				.map_err(AppError::from)?;
-			if conflict.is_some() {
+			let conflict = Self::from_tailscale_node_id(conn, &identity.node_id).await?;
+			if conflict.is_some_and(|holder| holder.id != device_id) {
 				return Err(AppError::DeviceTailscaleNodeAlreadyClaimed);
 			}
 
-			diesel::update(dsl::devices.filter(dsl::id.eq(device_id)))
-				.set((
-					dsl::tailscale_node_id.eq(identity.node_id),
-					dsl::tailscale_node_name.eq(identity.node_name),
-					dsl::tailscale_tailnet.eq(identity.tailnet),
-				))
-				.execute(conn)
-				.await
-				.map_err(AppError::from)?;
+			Self::detach_tailscale(conn, device_id, by).await?;
+			let principal = Principal::get(conn, device_id).await?;
+			Credential::add(
+				conn,
+				&principal,
+				None,
+				by,
+				CredentialKind::TailnetNode {
+					node_id: identity.node_id,
+					node_name: identity.node_name,
+					tailnet: identity.tailnet,
+				},
+			)
+			.await?;
 			Ok(())
 		})
 		.await
 	}
 
-	/// Clear the tailnet identity from a device. The opposite of
-	/// `attach_tailscale`; leaves the device row otherwise untouched
-	/// (keys, role, server attachment all stay).
-	pub async fn detach_tailscale(db: &mut AsyncPgConnection, device_id: Uuid) -> Result<()> {
-		use crate::schema::devices::dsl;
+	/// Revoke the device's tailnet node credential. The opposite of
+	/// `attach_tailscale`; leaves the device otherwise untouched (keys, roles,
+	/// machine binding all stay).
+	// spec: DTR#revocation
+	pub async fn detach_tailscale(
+		db: &mut AsyncPgConnection,
+		device_id: Uuid,
+		by: &str,
+	) -> Result<()> {
+		use crate::schema::credentials as c;
 
-		diesel::update(dsl::devices.filter(dsl::id.eq(device_id)))
-			.set((
-				dsl::tailscale_node_id.eq(None::<String>),
-				dsl::tailscale_node_name.eq(None::<String>),
-				dsl::tailscale_tailnet.eq(None::<String>),
-			))
-			.execute(db)
-			.await
-			.map_err(AppError::from)?;
+		diesel::update(
+			c::table
+				.filter(c::principal_id.eq(device_id))
+				.filter(c::kind.eq("tailnet_node"))
+				.filter(c::revoked_at.is_null()),
+		)
+		.set((
+			c::revoked_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
+			c::revoked_by.eq(by),
+		))
+		.execute(db)
+		.await
+		.map_err(AppError::from)?;
 		Ok(())
 	}
 
@@ -268,23 +358,25 @@ impl Device {
 	///
 	/// Conflict cases (returns [`AppError::DeviceMergeConflict`]):
 	///
-	/// - Both source and target hold a tailscale identity. The
+	/// - Both source and target hold a tailnet identity. The
 	///   operator must `detach_tailscale` on one side first.
 	/// - Both source and target are bound to a machine
 	///   (`machines.device_id`). The operator must clear one
 	///   `machines.device_id` first; otherwise the unique constraint
 	///   would fail during the rewrite.
+	/// - A machine is bound to either and the target is not a machine
+	///   principal.
 	///
-	/// Target wins for `role` and for `tailscale_*` (if it already
-	/// has them). If only the source has a tailscale identity, the
-	/// merge adopts it onto the target.
+	/// The target keeps its holdings, and the source's end with it. If only the
+	/// source has a tailnet identity, the merge adopts it onto the target.
+	// spec: DTR#device-administration
 	pub async fn merge_into(
 		db: &mut AsyncPgConnection,
 		source_id: Uuid,
 		target_id: Uuid,
 	) -> Result<()> {
 		use crate::schema::{
-			artifacts, device_connections, device_keys, devices, issues, machines, statuses,
+			artifacts, credentials, device_connections, issues, machines, principals, statuses,
 			versions,
 		};
 
@@ -295,25 +387,24 @@ impl Device {
 		}
 
 		db.transaction::<_, AppError, _>(async |conn| {
-			let source: Self = devices::table
+			let target: Self = principals::table
 				.select(Self::as_select())
-				.filter(devices::id.eq(source_id))
+				.filter(principals::id.eq(target_id))
 				.first(conn)
 				.await
 				.map_err(AppError::from)?;
-			let target: Self = devices::table
-				.select(Self::as_select())
-				.filter(devices::id.eq(target_id))
-				.first(conn)
+			principals::table
+				.filter(principals::id.eq(source_id))
+				.count()
+				.get_result::<i64>(conn)
 				.await
 				.map_err(AppError::from)?;
 
-			// Conflict: both have tailscale identity.
-			if source.tailscale_node_id.is_some() && target.tailscale_node_id.is_some() {
+			let identities = tailnet_identities(conn, &[source_id, target_id]).await?;
+			if identities.contains_key(&source_id) && identities.contains_key(&target_id) {
 				return Err(AppError::DeviceMergeConflict);
 			}
 
-			// Conflict: both bound to a (possibly different) machine.
 			let source_machine_count: i64 = machines::table
 				.filter(machines::device_id.eq(source_id))
 				.count()
@@ -329,52 +420,24 @@ impl Device {
 			if source_machine_count > 0 && target_machine_count > 0 {
 				return Err(AppError::DeviceMergeConflict);
 			}
-			// The remaining device keeps its role, and a device that belongs to
-			// a machine holds the machine role.
+			// A device that belongs to a machine is a machine principal.
 			// spec: FLT#cardinality
 			if (source_machine_count > 0 || target_machine_count > 0)
-				&& target.role != DeviceRole::Machine
+				&& target.kind != PrincipalKind::Machine
 			{
 				return Err(AppError::DeviceMergeConflict);
 			}
 
-			// Adopt source's tailscale identity onto target if target
-			// has none. (We don't need to clear source first; deleting
-			// source at the end is sufficient. But the partial unique
-			// index on tailscale_node_id would fire if both rows held
-			// the same value briefly — we already ruled that out via
-			// the conflict check above.)
-			if target.tailscale_node_id.is_none() && source.tailscale_node_id.is_some() {
-				// Clear source's identity *first* so we don't transiently
-				// hold the same `tailscale_node_id` on two rows (the
-				// `devices_tailscale_node_id_key` unique constraint would
-				// fire on the target update otherwise).
-				diesel::update(devices::table.filter(devices::id.eq(source_id)))
-					.set((
-						devices::tailscale_node_id.eq(None::<String>),
-						devices::tailscale_node_name.eq(None::<String>),
-						devices::tailscale_tailnet.eq(None::<String>),
-					))
-					.execute(conn)
-					.await
-					.map_err(AppError::from)?;
-				diesel::update(devices::table.filter(devices::id.eq(target_id)))
-					.set((
-						devices::tailscale_node_id.eq(source.tailscale_node_id.as_deref()),
-						devices::tailscale_node_name.eq(source.tailscale_node_name.as_deref()),
-						devices::tailscale_tailnet.eq(source.tailscale_tailnet.as_deref()),
-					))
-					.execute(conn)
-					.await
-					.map_err(AppError::from)?;
-			}
-
-			// Re-parent simple foreign keys.
-			diesel::update(device_keys::table.filter(device_keys::device_id.eq(source_id)))
-				.set(device_keys::device_id.eq(target_id))
+			// Every credential moves across, the tailnet node one included: the
+			// conflict check above ruled out both holding one. Naming the kinds
+			// here would cascade away the ones left behind when the source goes,
+			// losing a tag or a GitHub Actions claim rather than moving it.
+			diesel::update(credentials::table.filter(credentials::principal_id.eq(source_id)))
+				.set(credentials::principal_id.eq(target_id))
 				.execute(conn)
 				.await
 				.map_err(AppError::from)?;
+
 			diesel::update(
 				device_connections::table.filter(device_connections::device_id.eq(source_id)),
 			)
@@ -412,8 +475,26 @@ impl Device {
 				.await
 				.map_err(AppError::from)?;
 
-			// Finally, delete the source device row.
-			diesel::delete(devices::table.filter(devices::id.eq(source_id)))
+			// The records that name a device without cascading from it.
+			for statement in [
+				"UPDATE backup_credential_issuances SET device_id = $2 WHERE device_id = $1",
+				"UPDATE backup_run_progress SET device_id = $2 WHERE device_id = $1",
+				"UPDATE backup_runs SET device_id = $2 WHERE device_id = $1",
+				"UPDATE backup_restore_checks SET consumer_device_id = $2 WHERE consumer_device_id = $1",
+				"UPDATE restore_replicas SET consumer_device_id = $2 WHERE consumer_device_id = $1",
+				"UPDATE kubernetes_clusters SET relay_identity_id = $2 WHERE relay_identity_id = $1",
+			] {
+				diesel::sql_query(statement)
+					.bind::<diesel::sql_types::Uuid, _>(source_id)
+					.bind::<diesel::sql_types::Uuid, _>(target_id)
+					.execute(conn)
+					.await
+					.map_err(AppError::from)?;
+			}
+
+			// Finally, delete the source principal, and with it its holdings and
+			// the credentials left on it.
+			diesel::delete(principals::table.filter(principals::id.eq(source_id)))
 				.execute(conn)
 				.await
 				.map_err(AppError::from)?;
@@ -423,40 +504,91 @@ impl Device {
 		.await
 	}
 
+	/// The devices of `ids` with their keys, tailnet identity, roles and latest
+	/// connection: every key where `all_keys`, otherwise the active ones.
+	async fn with_info(
+		db: &mut AsyncPgConnection,
+		ids: &[Uuid],
+		all_keys: bool,
+	) -> Result<Vec<DeviceWithInfo>> {
+		use crate::schema::principals;
+
+		let devices: Vec<Self> = principals::table
+			.select(Self::as_select())
+			.filter(principals::id.eq_any(ids))
+			.order(principals::created_at.desc())
+			.load(db)
+			.await
+			.map_err(AppError::from)?;
+		Self::assemble(db, devices, all_keys).await
+	}
+
+	async fn assemble(
+		db: &mut AsyncPgConnection,
+		devices: Vec<Self>,
+		all_keys: bool,
+	) -> Result<Vec<DeviceWithInfo>> {
+		use crate::schema::{holdings, roles};
+
+		let ids: Vec<Uuid> = devices.iter().map(|d| d.id).collect();
+
+		let mut keys_by_device: HashMap<Uuid, Vec<DeviceKey>> = HashMap::new();
+		for key in DeviceKey::of_devices(db, &ids, all_keys).await? {
+			keys_by_device.entry(key.device_id).or_default().push(key);
+		}
+
+		let mut tailnet = tailnet_identities(db, &ids).await?;
+
+		let held: Vec<(Uuid, String)> = holdings::table
+			.inner_join(roles::table)
+			.filter(holdings::principal_id.eq_any(&ids))
+			.filter(roles::suspended_at.is_null())
+			.filter(
+				holdings::ends_at
+					.is_null()
+					.or(holdings::ends_at.gt(Some(jiff_diesel::Timestamp::from(Timestamp::now())))),
+			)
+			.order(roles::name)
+			.select((holdings::principal_id, roles::name))
+			.load(db)
+			.await
+			.map_err(AppError::from)?;
+		let mut roles_by_device: HashMap<Uuid, Vec<String>> = HashMap::new();
+		for (id, role) in held {
+			roles_by_device.entry(id).or_default().push(role);
+		}
+
+		let mut connections_by_device: HashMap<Uuid, DeviceConnection> =
+			DeviceConnection::get_latest_from_device_ids(db, ids.iter().copied())
+				.await?
+				.into_iter()
+				.map(|connection| (connection.device_id, connection))
+				.collect();
+
+		Ok(devices
+			.into_iter()
+			.map(|device| DeviceWithInfo {
+				keys: keys_by_device.remove(&device.id).unwrap_or_default(),
+				tailnet: tailnet.remove(&device.id),
+				roles: roles_by_device.remove(&device.id).unwrap_or_default(),
+				latest_connection: connections_by_device.remove(&device.id),
+				device,
+			})
+			.collect())
+	}
+
 	/// Get a single device by ID with its keys and latest connection info.
 	pub async fn get_with_info(
 		db: &mut AsyncPgConnection,
 		device_id: Uuid,
 	) -> Result<DeviceWithInfo> {
-		use crate::schema::{device_keys, devices};
-
-		let device: Self = devices::table
-			.select(Self::as_select())
-			.filter(devices::id.eq(device_id))
-			.first(db)
-			.await
-			.map_err(AppError::from)?;
-
-		// All keys, active and inactive — the detail view shows disabled keys
+		// All keys, active and inactive: the detail view shows disabled keys
 		// (greyed, re-enableable), active first then oldest-first.
-		let keys: Vec<DeviceKey> = device_keys::table
-			.select(DeviceKey::as_select())
-			.filter(device_keys::device_id.eq(device_id))
-			.order((device_keys::is_active.desc(), device_keys::created_at.asc()))
-			.load(db)
-			.await
-			.map_err(AppError::from)?;
-
-		let latest_connections =
-			DeviceConnection::get_latest_from_device_ids(db, std::iter::once(device_id)).await?;
-
-		let latest_connection = latest_connections.into_iter().next();
-
-		Ok(DeviceWithInfo {
-			device,
-			keys,
-			latest_connection,
-		})
+		Self::with_info(db, &[device_id], true)
+			.await?
+			.into_iter()
+			.next()
+			.ok_or_else(|| AppError::from(diesel::result::Error::NotFound))
 	}
 
 	/// List all devices with their keys and latest connection info.
@@ -464,14 +596,28 @@ impl Device {
 		Self::list_trusted_with_info_paginated(db, i64::MAX, 0).await
 	}
 
-	/// All devices holding a given role, newest first. Used to list restore
-	/// consumers (`backup-restore` devices) for the operator's replica forms.
-	pub async fn list_by_role(db: &mut AsyncPgConnection, role: DeviceRole) -> Result<Vec<Self>> {
-		use crate::schema::devices;
-		devices::table
+	/// The principals that hold `role` directly, newest first. Used to list
+	/// restore consumers (principals holding `restore-consumer`) for the
+	/// operator's replica forms.
+	pub async fn list_holding(db: &mut AsyncPgConnection, role: &str) -> Result<Vec<Self>> {
+		use crate::schema::{holdings, principals, roles};
+
+		// A holding is live while its role is and its end has not passed, so a
+		// suspended role or a lapsed holding takes the principal off the list
+		// rather than offering one the access layer refuses.
+		principals::table
+			.inner_join(holdings::table.on(holdings::principal_id.eq(principals::id)))
+			.inner_join(roles::table.on(roles::id.eq(holdings::role_id)))
+			.filter(roles::name.eq(role))
+			.filter(roles::suspended_at.is_null())
+			.filter(
+				holdings::ends_at
+					.is_null()
+					.or(holdings::ends_at.gt(Some(jiff_diesel::Timestamp::from(Timestamp::now())))),
+			)
 			.select(Self::as_select())
-			.filter(devices::role.eq(role))
-			.order(devices::created_at.desc())
+			.distinct()
+			.order(principals::created_at.desc())
 			.load(db)
 			.await
 			.map_err(AppError::from)
@@ -483,136 +629,54 @@ impl Device {
 		limit: i64,
 		offset: i64,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::principals;
 
-		let trusted_devices: Vec<Self> = devices::table
+		let devices: Vec<Self> = principals::table
 			.select(Self::as_select())
-			.order(devices::created_at.desc())
+			.filter(principals::kind.eq_any(DEVICE_KINDS))
+			.order(principals::created_at.desc())
 			.limit(limit)
 			.offset(offset)
 			.load(db)
 			.await
 			.map_err(AppError::from)?;
-
-		let device_ids: Vec<Uuid> = trusted_devices.iter().map(|d| d.id).collect();
-
-		let device_keys: Vec<DeviceKey> = device_keys::table
-			.select(DeviceKey::as_select())
-			.filter(device_keys::device_id.eq_any(&device_ids))
-			.filter(device_keys::is_active.eq(true))
-			.order(device_keys::created_at.asc())
-			.load(db)
-			.await
-			.map_err(AppError::from)?;
-
-		let latest_connections =
-			DeviceConnection::get_latest_from_device_ids(db, device_ids.iter().copied()).await?;
-
-		let mut keys_by_device: HashMap<Uuid, Vec<DeviceKey>> = HashMap::new();
-		for key in device_keys {
-			keys_by_device.entry(key.device_id).or_default().push(key);
-		}
-
-		let mut connections_by_device: HashMap<Uuid, DeviceConnection> = HashMap::new();
-		for connection in latest_connections {
-			connections_by_device.insert(connection.device_id, connection);
-		}
-
-		let result = trusted_devices
-			.into_iter()
-			.map(|device| DeviceWithInfo {
-				keys: keys_by_device.remove(&device.id).unwrap_or_default(),
-				latest_connection: connections_by_device.remove(&device.id),
-				device,
-			})
-			.collect();
-
-		Ok(result)
+		Self::assemble(db, devices, false).await
 	}
 
 	/// Count all devices.
 	pub async fn count_trusted(db: &mut AsyncPgConnection) -> Result<i64> {
-		use crate::schema::devices;
+		use crate::schema::principals;
 		use diesel::dsl::count_star;
 
-		devices::table
+		principals::table
+			.filter(principals::kind.eq_any(DEVICE_KINDS))
 			.select(count_star())
 			.first(db)
 			.await
 			.map_err(AppError::from)
 	}
 
-	/// Trust a device by setting its role.
-	pub async fn trust(
-		db: &mut AsyncPgConnection,
-		device_id: Uuid,
-		new_role: DeviceRole,
-	) -> Result<()> {
-		use crate::schema::devices::dsl;
-
-		// A device that belongs to a machine is that machine's, so it holds the
-		// machine role while it does.
-		// spec: FLT#cardinality
-		if new_role != DeviceRole::Machine
-			&& crate::machines::Machine::get_by_device_id(db, device_id)
-				.await?
-				.is_some()
-		{
-			return Err(AppError::Conflict(format!(
-				"device {device_id} belongs to a machine, so it holds the machine role"
-			)));
-		}
-
-		diesel::update(dsl::devices.filter(dsl::id.eq(device_id)))
-			.set(dsl::role.eq(new_role))
-			.execute(db)
-			.await
-			.map_err(AppError::from)?;
-
-		Ok(())
-	}
-
 	/// Revoke a device's access: deactivate its keys and detach any tailnet
-	/// identity, so it can no longer authenticate by either path. The row is
-	/// kept (with its role) for history; re-granting access means provisioning
-	/// a fresh credential or re-enrolling.
-	pub async fn revoke(db: &mut AsyncPgConnection, device_id: Uuid) -> Result<()> {
+	/// identity, so it can no longer authenticate by either path. The principal
+	/// is kept, with its holdings, for history; re-granting access means
+	/// provisioning a fresh credential or re-enrolling.
+	// spec: DTR#revocation
+	pub async fn revoke(db: &mut AsyncPgConnection, device_id: Uuid, by: &str) -> Result<()> {
 		db.transaction::<_, AppError, _>(async |conn| {
-			Self::deactivate_keys(conn, device_id).await?;
-			Self::detach_tailscale(conn, device_id).await?;
+			Self::deactivate_keys(conn, device_id, by).await?;
+			Self::detach_tailscale(conn, device_id, by).await?;
 			Ok(())
 		})
 		.await
 	}
 
-	/// Like [`from_key`] but matches inactive keys too. Used by enrollment to
-	/// rebind a returning box to its existing device row (whose key was
-	/// deactivated on the prior server's archival) rather than spawning a
-	/// duplicate identity.
-	pub async fn from_key_any_state(
-		db: &mut AsyncPgConnection,
-		key: &[u8],
-	) -> Result<Option<Self>> {
-		use crate::schema::{device_keys, devices};
-
-		devices::table
-			.inner_join(device_keys::table.on(device_keys::device_id.eq(devices::id)))
-			.select(Self::as_select())
-			.filter(device_keys::key_data.eq(key))
-			.first(db)
-			.await
-			.optional()
-			.map_err(AppError::from)
-	}
-
 	/// Add (or re-activate) an mTLS key on a device that has no *other* active
 	/// key. Idempotent if the key is already active on this device. Refuses if
-	/// the device already carries a different active key — adding a second
+	/// the device already carries a different active key: adding a second
 	/// credential to an already-keyed (e.g. already-enrolled) device is an
 	/// operator action, not something an enrolling box may do.
+	// spec: DTR#enrolment
 	pub async fn add_key(db: &mut AsyncPgConnection, device_id: Uuid, key: Vec<u8>) -> Result<()> {
-		use crate::schema::device_keys::dsl;
-
 		let active: Vec<DeviceKey> = DeviceKey::find_by_device(db, device_id).await?;
 		if active.iter().any(|k| k.key_data == key) {
 			return Ok(());
@@ -625,54 +689,66 @@ impl Device {
 
 		// Re-activate a previously-deactivated copy of this exact key if present
 		// (returning box), else insert a fresh row.
-		let reactivated = diesel::update(
-			dsl::device_keys
-				.filter(dsl::device_id.eq(device_id))
-				.filter(dsl::key_data.eq(&key)),
-		)
-		.set(dsl::is_active.eq(true))
-		.execute(db)
-		.await
-		.map_err(AppError::from)?;
-		if reactivated == 0 {
-			DeviceKey::create(db, device_id, key, Some("Enrollment key".to_string())).await?;
+		let previous = DeviceKey::of_devices(db, &[device_id], true)
+			.await?
+			.into_iter()
+			.find(|k| k.key_data == key);
+		match previous {
+			Some(previous) => DeviceKey::reactivate(db, previous.id).await?,
+			None => {
+				DeviceKey::create(
+					db,
+					device_id,
+					key,
+					Some("Enrollment key".to_string()),
+					"enrolment",
+				)
+				.await?;
+			}
 		}
 		Ok(())
 	}
 
-	/// Bulk-fetch the Tailscale hostname (`tailscale_node_name`) for each given
-	/// device that has one. Used to derive a display URL for applications that have
-	/// no stored URL but are bound to a tailnet node.
+	/// Bulk-fetch the Tailscale hostname for each given device that has one.
+	/// Used to derive a display URL for applications that have no stored URL but
+	/// are bound to a tailnet node.
 	pub async fn tailscale_names_by_ids(
 		db: &mut AsyncPgConnection,
 		ids: &[Uuid],
 	) -> Result<HashMap<Uuid, String>> {
-		use crate::schema::devices::dsl;
 		if ids.is_empty() {
 			return Ok(HashMap::new());
 		}
-		let rows: Vec<(Uuid, Option<String>)> = dsl::devices
-			.select((dsl::id, dsl::tailscale_node_name))
-			.filter(dsl::id.eq_any(ids))
-			.load(db)
-			.await
-			.map_err(AppError::from)?;
-		Ok(rows
+		Ok(tailnet_identities(db, ids)
+			.await?
 			.into_iter()
-			.filter_map(|(id, name)| name.map(|n| (id, n)))
+			.filter_map(|(id, identity)| identity.node_name.map(|name| (id, name)))
 			.collect())
 	}
 
-	/// Deactivate all of a device's keys. Used on server archival so a
+	/// Deactivate all of a device's keys. Used on machine archival so a
 	/// decommissioned box's key cannot silently re-authenticate; re-enrollment
 	/// must go through the gated token + proof-of-possession flow.
-	pub async fn deactivate_keys(db: &mut AsyncPgConnection, device_id: Uuid) -> Result<()> {
-		use crate::schema::device_keys::dsl;
-		diesel::update(dsl::device_keys.filter(dsl::device_id.eq(device_id)))
-			.set(dsl::is_active.eq(false))
-			.execute(db)
-			.await
-			.map_err(AppError::from)?;
+	pub async fn deactivate_keys(
+		db: &mut AsyncPgConnection,
+		device_id: Uuid,
+		by: &str,
+	) -> Result<()> {
+		use crate::schema::credentials as c;
+
+		diesel::update(
+			c::table
+				.filter(c::principal_id.eq(device_id))
+				.filter(c::kind.eq("enrolled_key"))
+				.filter(c::revoked_at.is_null()),
+		)
+		.set((
+			c::revoked_at.eq(Some(jiff_diesel::Timestamp::from(Timestamp::now()))),
+			c::revoked_by.eq(by),
+		))
+		.execute(db)
+		.await
+		.map_err(AppError::from)?;
 		Ok(())
 	}
 
@@ -681,9 +757,8 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
 		use diesel::sql_query;
-		use diesel::sql_types::{Binary, Bool, Uuid as SqlUuid};
+		use diesel::sql_types::{Binary, Uuid as SqlUuid};
 
 		// Try different search strategies
 		let mut matching_device_ids: Vec<Uuid> = Vec::new();
@@ -697,10 +772,9 @@ impl Device {
 		// Strategy 1: Try hex decode and binary search
 		if let Ok(hex_bytes) = hex::decode(query.replace([' ', ':'], "")) {
 			let hex_matches: Vec<Uuid> = sql_query(
-				"SELECT DISTINCT device_id FROM device_keys
-				 WHERE is_active = $1 AND position($2 in key_data) > 0",
+				"SELECT DISTINCT principal_id AS device_id FROM credentials
+				 WHERE kind = 'enrolled_key' AND revoked_at IS NULL AND position($1 in key_data) > 0",
 			)
-			.bind::<Bool, _>(true)
 			.bind::<Binary, _>(&hex_bytes)
 			.load::<MatchingDevice>(db)
 			.await
@@ -766,10 +840,9 @@ impl Device {
 
 					if let Ok(decoded) = base64::prelude::BASE64_STANDARD.decode(base64_part) {
 						let pem_matches: Vec<Uuid> = sql_query(
-							"SELECT DISTINCT device_id FROM device_keys
-								 WHERE is_active = $1 AND position($2 in key_data) > 0",
+							"SELECT DISTINCT principal_id AS device_id FROM credentials
+								 WHERE kind = 'enrolled_key' AND revoked_at IS NULL AND position($1 in key_data) > 0",
 						)
-						.bind::<Bool, _>(true)
 						.bind::<Binary, _>(&decoded)
 						.load::<MatchingDevice>(db)
 						.await
@@ -791,10 +864,10 @@ impl Device {
 				.all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=')
 		{
 			let base64_matches: Vec<Uuid> = sql_query(
-				"SELECT DISTINCT device_id FROM device_keys
-				 WHERE is_active = $1 AND replace(encode(key_data, 'base64'), E'\\n', '') LIKE '%' || $2 || '%'",
+				"SELECT DISTINCT principal_id AS device_id FROM credentials
+				 WHERE kind = 'enrolled_key' AND revoked_at IS NULL
+				   AND replace(encode(key_data, 'base64'), E'\\n', '') LIKE '%' || $1 || '%'",
 			)
-			.bind::<Bool, _>(true)
 			.bind::<diesel::sql_types::Text, _>(query)
 			.load::<MatchingDevice>(db)
 			.await
@@ -808,10 +881,9 @@ impl Device {
 		// Strategy 4: Raw byte search as fallback
 		if matching_device_ids.is_empty() {
 			let raw_matches: Vec<Uuid> = sql_query(
-				"SELECT DISTINCT device_id FROM device_keys
-				 WHERE is_active = $1 AND position($2 in key_data) > 0",
+				"SELECT DISTINCT principal_id AS device_id FROM credentials
+				 WHERE kind = 'enrolled_key' AND revoked_at IS NULL AND position($1 in key_data) > 0",
 			)
-			.bind::<Bool, _>(true)
 			.bind::<Binary, _>(query.as_bytes())
 			.load::<MatchingDevice>(db)
 			.await
@@ -830,50 +902,7 @@ impl Device {
 			return Ok(vec![]);
 		}
 
-		// Get the matching devices
-		let matching_devices: Vec<Self> = devices::table
-			.select(Self::as_select())
-			.filter(devices::id.eq_any(&matching_device_ids))
-			.load(db)
-			.await
-			.map_err(AppError::from)?;
-
-		let device_ids: Vec<Uuid> = matching_devices.iter().map(|d| d.id).collect();
-
-		// Get all keys for matching devices
-		let matching_keys: Vec<DeviceKey> = device_keys::table
-			.select(DeviceKey::as_select())
-			.filter(device_keys::device_id.eq_any(&device_ids))
-			.filter(device_keys::is_active.eq(true))
-			.load(db)
-			.await
-			.map_err(AppError::from)?;
-
-		// Get latest connections
-		let latest_connections =
-			DeviceConnection::get_latest_from_device_ids(db, device_ids.iter().copied()).await?;
-
-		// Group data
-		let mut keys_by_device: HashMap<Uuid, Vec<DeviceKey>> = HashMap::new();
-		for key in matching_keys {
-			keys_by_device.entry(key.device_id).or_default().push(key);
-		}
-
-		let mut connections_by_device: HashMap<Uuid, DeviceConnection> = HashMap::new();
-		for connection in latest_connections {
-			connections_by_device.insert(connection.device_id, connection);
-		}
-
-		let result = matching_devices
-			.into_iter()
-			.map(|device| DeviceWithInfo {
-				keys: keys_by_device.remove(&device.id).unwrap_or_default(),
-				latest_connection: connections_by_device.remove(&device.id),
-				device,
-			})
-			.collect();
-
-		Ok(result)
+		Self::with_info(db, &matching_device_ids, false).await
 	}
 
 	/// Search devices by key name.
@@ -881,62 +910,17 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::credentials as c;
 
-		let device_ids: Vec<Uuid> = device_keys::table
-			.select(device_keys::device_id)
-			.filter(
-				device_keys::name
-					.is_not_null()
-					.and(device_keys::name.ilike(format!("%{}%", query))),
-			)
+		let device_ids: Vec<Uuid> = c::table
+			.select(c::principal_id)
+			.filter(c::kind.eq("enrolled_key"))
+			.filter(c::name.ilike(format!("%{}%", query)))
 			.distinct()
 			.load::<Uuid>(db)
 			.await?;
 
-		if device_ids.is_empty() {
-			return Ok(Vec::new());
-		}
-
-		// Get devices, keys, and connections
-		let devices_result: Vec<Device> = devices::table
-			.select(Device::as_select())
-			.filter(devices::id.eq_any(&device_ids))
-			.load(db)
-			.await?;
-
-		let all_keys: Vec<DeviceKey> = device_keys::table
-			.select(DeviceKey::as_select())
-			.filter(device_keys::device_id.eq_any(&device_ids))
-			.filter(device_keys::is_active.eq(true))
-			.load(db)
-			.await?;
-
-		let all_connections =
-			DeviceConnection::get_latest_from_device_ids(db, device_ids.iter().copied()).await?;
-
-		use std::collections::HashMap;
-
-		let mut keys_by_device: HashMap<Uuid, Vec<DeviceKey>> = HashMap::new();
-		for key in all_keys {
-			keys_by_device.entry(key.device_id).or_default().push(key);
-		}
-
-		let mut connections_by_device: HashMap<Uuid, DeviceConnection> = HashMap::new();
-		for conn in all_connections {
-			connections_by_device.insert(conn.device_id, conn);
-		}
-
-		let result = devices_result
-			.into_iter()
-			.map(|device| DeviceWithInfo {
-				keys: keys_by_device.remove(&device.id).unwrap_or_default(),
-				latest_connection: connections_by_device.remove(&device.id),
-				device,
-			})
-			.collect();
-
-		Ok(result)
+		Self::with_info(db, &device_ids, false).await
 	}
 
 	/// Search devices by connection IP.
@@ -944,7 +928,6 @@ impl Device {
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
 		use diesel::sql_query;
 		use diesel::sql_types::Uuid as SqlUuid;
 
@@ -970,117 +953,40 @@ impl Device {
 		.map(|r| r.device_id)
 		.collect();
 
-		if device_ids.is_empty() {
-			return Ok(Vec::new());
-		}
-
-		// Get devices, keys, and connections
-		let devices_result: Vec<Device> = devices::table
-			.select(Device::as_select())
-			.filter(devices::id.eq_any(&device_ids))
-			.load(db)
-			.await?;
-
-		let all_keys: Vec<DeviceKey> = device_keys::table
-			.select(DeviceKey::as_select())
-			.filter(device_keys::device_id.eq_any(&device_ids))
-			.filter(device_keys::is_active.eq(true))
-			.load(db)
-			.await?;
-
-		let all_connections =
-			DeviceConnection::get_latest_from_device_ids(db, device_ids.iter().copied()).await?;
-
-		use std::collections::HashMap;
-
-		let mut keys_by_device: HashMap<Uuid, Vec<DeviceKey>> = HashMap::new();
-		for key in all_keys {
-			keys_by_device.entry(key.device_id).or_default().push(key);
-		}
-
-		let mut connections_by_device: HashMap<Uuid, DeviceConnection> = HashMap::new();
-		for conn in all_connections {
-			connections_by_device.insert(conn.device_id, conn);
-		}
-
-		let result = devices_result
-			.into_iter()
-			.map(|device| DeviceWithInfo {
-				keys: keys_by_device.remove(&device.id).unwrap_or_default(),
-				latest_connection: connections_by_device.remove(&device.id),
-				device,
-			})
-			.collect();
-
-		Ok(result)
+		Self::with_info(db, &device_ids, false).await
 	}
 
-	/// Search devices by stored Tailscale identifiers: `tailscale_node_id`
-	/// (substring match) or `tailscale_node_name` (case-insensitive
-	/// substring match). The directory's IP-and-name resolution is
-	/// handled at the endpoint layer — this method only consults the
-	/// DB columns.
+	/// Search devices by the tailnet node their live credential names: its id
+	/// (substring match), its name or its tailnet (case-insensitive substring
+	/// match). The directory's IP-and-name resolution is handled at the endpoint
+	/// layer; this method only consults the stored credentials.
 	pub async fn search_by_tailscale_fields(
 		db: &mut AsyncPgConnection,
 		query: &str,
 	) -> Result<Vec<DeviceWithInfo>> {
-		use crate::schema::{device_keys, devices};
+		use crate::schema::credentials as c;
 
 		let needle = format!("%{query}%");
-		let device_ids: Vec<Uuid> = devices::table
-			.select(devices::id)
+		let device_ids: Vec<Uuid> = c::table
+			.select(c::principal_id)
+			.filter(c::kind.eq("tailnet_node"))
+			.filter(c::revoked_at.is_null())
 			.filter(
-				devices::tailscale_node_id
+				c::node_id
 					.ilike(needle.clone())
-					.or(devices::tailscale_node_name.ilike(needle.clone()))
-					.or(devices::tailscale_tailnet.ilike(needle)),
+					.or(c::node_name.ilike(needle.clone()))
+					.or(c::tailnet.ilike(needle)),
 			)
 			.load::<Uuid>(db)
 			.await?;
 
-		if device_ids.is_empty() {
-			return Ok(Vec::new());
-		}
-
-		let devices_result: Vec<Self> = devices::table
-			.select(Self::as_select())
-			.filter(devices::id.eq_any(&device_ids))
-			.load(db)
-			.await?;
-
-		let all_keys: Vec<DeviceKey> = device_keys::table
-			.select(DeviceKey::as_select())
-			.filter(device_keys::device_id.eq_any(&device_ids))
-			.filter(device_keys::is_active.eq(true))
-			.load(db)
-			.await?;
-
-		let all_connections =
-			DeviceConnection::get_latest_from_device_ids(db, device_ids.iter().copied()).await?;
-
-		let mut keys_by_device: HashMap<Uuid, Vec<DeviceKey>> = HashMap::new();
-		for key in all_keys {
-			keys_by_device.entry(key.device_id).or_default().push(key);
-		}
-		let mut connections_by_device: HashMap<Uuid, DeviceConnection> = HashMap::new();
-		for conn in all_connections {
-			connections_by_device.insert(conn.device_id, conn);
-		}
-
-		Ok(devices_result
-			.into_iter()
-			.map(|device| DeviceWithInfo {
-				keys: keys_by_device.remove(&device.id).unwrap_or_default(),
-				latest_connection: connections_by_device.remove(&device.id),
-				device,
-			})
-			.collect())
+		Self::with_info(db, &device_ids, false).await
 	}
 
-	/// Look up a single device by its exact `tailscale_node_id`,
-	/// returning the full `DeviceWithInfo`. Used by the search
-	/// endpoint when the user pastes a Tailscale IP/name that the
-	/// directory resolves to a known node id.
+	/// Look up a single device by the exact node id of its tailnet node
+	/// credential, returning the full `DeviceWithInfo`. Used by the search
+	/// endpoint when the user pastes a Tailscale IP/name that the directory
+	/// resolves to a known node id.
 	pub async fn get_with_info_by_node_id(
 		db: &mut AsyncPgConnection,
 		node_id: &str,
@@ -1092,10 +998,10 @@ impl Device {
 	}
 
 	/// Every `(device, machine_id, node_id)` triple for devices that have a
-	/// Tailscale node id and are bound to a machine. Drives the key-expiry
+	/// tailnet node credential and are bound to a machine. Drives the key-expiry
 	/// sweep: the tailnet carries plenty of nodes that aren't canopy-managed
 	/// boxes (operator laptops, other infra, …), and the sweep deliberately
-	/// ignores those — it's scoped to the headless devices canopy actually
+	/// ignores those; it's scoped to the headless devices canopy actually
 	/// runs.
 	///
 	/// The machine is the subject: a node's key expiring is a fact about the
@@ -1104,66 +1010,83 @@ impl Device {
 	pub async fn list_tailnet_bound_machines(
 		db: &mut AsyncPgConnection,
 	) -> Result<Vec<(Self, Uuid, String)>> {
-		use crate::schema::{devices, machines};
+		use crate::schema::{credentials as c, machines, principals};
 
-		let rows: Vec<(Self, Uuid, String)> = devices::table
-			.inner_join(machines::table.on(machines::device_id.eq(devices::id.nullable())))
-			.filter(devices::tailscale_node_id.is_not_null())
+		let rows: Vec<(Self, Uuid, Option<String>)> = principals::table
+			.inner_join(machines::table.on(machines::device_id.eq(principals::id.nullable())))
+			.inner_join(c::table.on(c::principal_id.eq(principals::id)))
+			.filter(c::kind.eq("tailnet_node"))
+			.filter(c::revoked_at.is_null())
 			.filter(machines::deleted_at.is_null())
-			.select((
-				Self::as_select(),
-				machines::id,
-				devices::tailscale_node_id.assume_not_null(),
-			))
+			.select((Self::as_select(), machines::id, c::node_id))
 			.load(db)
 			.await?;
-		Ok(rows)
+		Ok(rows
+			.into_iter()
+			.filter_map(|(device, machine, node)| node.map(|node| (device, machine, node)))
+			.collect())
 	}
 }
 
 impl DeviceKey {
+	/// Add an enrolled key to a device. `by` is who added it.
 	pub async fn create(
 		db: &mut AsyncPgConnection,
 		device_id: Uuid,
 		key: Vec<u8>,
 		name: Option<String>,
+		by: &str,
 	) -> Result<Self> {
-		use crate::schema::device_keys::dsl;
+		let principal = Principal::get(db, device_id).await?;
+		let credential = Credential::add(
+			db,
+			&principal,
+			name.as_deref(),
+			by,
+			CredentialKind::EnrolledKey { key_data: key },
+		)
+		.await?;
+		Self::get(db, credential.id).await
+	}
 
-		diesel::insert_into(dsl::device_keys)
-			.values(&(
-				dsl::device_id.eq(device_id),
-				dsl::key_data.eq(key),
-				dsl::name.eq(name),
-				dsl::is_active.eq(true),
-			))
-			.returning(Self::as_select())
-			.get_result(db)
+	pub async fn get(db: &mut AsyncPgConnection, id: Uuid) -> Result<Self> {
+		use crate::schema::credentials as c;
+
+		c::table
+			.filter(c::id.eq(id))
+			.filter(c::kind.eq("enrolled_key"))
+			.select(KeyRow::as_select())
+			.first(db)
 			.await
+			.map(Self::from)
 			.map_err(AppError::from)
 	}
 
-	/// Note that the active key `key` authenticated over mutual TLS just now,
-	/// unless it was noted within [`AUTHENTICATED_STAMP_EVERY`].
-	// spec: TSI#encryption
-	pub async fn mark_authenticated(db: &mut AsyncPgConnection, key: &[u8]) -> Result<()> {
-		use crate::schema::device_keys::dsl;
+	/// The enrolled keys of `device_ids`, active first then oldest first: every
+	/// key where `all`, otherwise the active ones.
+	async fn of_devices(
+		db: &mut AsyncPgConnection,
+		device_ids: &[Uuid],
+		all: bool,
+	) -> Result<Vec<Self>> {
+		use crate::schema::credentials as c;
 
-		diesel::update(
-			dsl::device_keys
-				.filter(dsl::key_data.eq(key))
-				.filter(dsl::is_active.eq(true))
-				.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!(
-					"(last_authenticated_at IS NULL \
-					   OR last_authenticated_at < now() - interval '{} seconds')",
-					AUTHENTICATED_STAMP_EVERY.as_secs()
-				))),
-		)
-		.set(dsl::last_authenticated_at.eq(diesel::dsl::now))
-		.execute(db)
-		.await
-		.map_err(AppError::from)?;
-		Ok(())
+		let mut query = c::table
+			.filter(c::principal_id.eq_any(device_ids))
+			.filter(c::kind.eq("enrolled_key"))
+			.order((c::revoked_at.is_not_null(), c::created_at.asc()))
+			.select(KeyRow::as_select())
+			.into_boxed();
+		if !all {
+			query = query.filter(c::revoked_at.is_null());
+		}
+		Ok(query
+			.load(db)
+			.await
+			.map_err(AppError::from)?
+			.into_iter()
+			.map(Self::from)
+			.collect())
 	}
 
 	/// The active key of `device` that most recently authenticated over mutual
@@ -1184,61 +1107,46 @@ impl DeviceKey {
 		db: &mut AsyncPgConnection,
 		device_ids: &[Uuid],
 	) -> Result<std::collections::HashMap<Uuid, Self>> {
-		use crate::schema::device_keys::dsl;
+		use crate::schema::credentials as c;
 
 		if device_ids.is_empty() {
 			return Ok(Default::default());
 		}
-		let keys: Vec<Self> = dsl::device_keys
-			.select(Self::as_select())
-			.filter(dsl::device_id.eq_any(device_ids))
-			.filter(dsl::is_active.eq(true))
-			.filter(dsl::last_authenticated_at.is_not_null())
-			.distinct_on(dsl::device_id)
-			.order((dsl::device_id, dsl::last_authenticated_at.desc(), dsl::id))
+		let rows: Vec<KeyRow> = c::table
+			.filter(c::principal_id.eq_any(device_ids))
+			.filter(c::kind.eq("enrolled_key"))
+			.filter(c::revoked_at.is_null())
+			.filter(c::last_matched_at.is_not_null())
+			.distinct_on(c::principal_id)
+			.order((c::principal_id, c::last_matched_at.desc(), c::id))
+			.select(KeyRow::as_select())
 			.load(db)
 			.await
 			.map_err(AppError::from)?;
-		Ok(keys.into_iter().map(|key| (key.device_id, key)).collect())
+		Ok(rows
+			.into_iter()
+			.map(Self::from)
+			.map(|key| (key.device_id, key))
+			.collect())
 	}
 
+	/// The active keys of a device, oldest first.
 	pub async fn find_by_device(db: &mut AsyncPgConnection, device_id: Uuid) -> Result<Vec<Self>> {
-		use crate::schema::device_keys::dsl;
-
-		dsl::device_keys
-			.select(Self::as_select())
-			.filter(dsl::device_id.eq(device_id))
-			.filter(dsl::is_active.eq(true))
-			.order(dsl::created_at.asc())
-			.load(db)
-			.await
-			.map_err(AppError::from)
+		Self::of_devices(db, &[device_id], false).await
 	}
 
-	pub async fn deactivate(db: &mut AsyncPgConnection, key_id: Uuid) -> Result<()> {
-		use crate::schema::device_keys::dsl;
-
-		diesel::update(dsl::device_keys.filter(dsl::id.eq(key_id)))
-			.set(dsl::is_active.eq(false))
-			.execute(db)
-			.await
-			.map_err(AppError::from)?;
-
+	/// Deactivate a key: revoke its credential.
+	pub async fn deactivate(db: &mut AsyncPgConnection, key_id: Uuid, by: &str) -> Result<()> {
+		Credential::revoke(db, key_id, by).await?;
 		Ok(())
 	}
 
-	/// Re-enable a previously deactivated key. The inverse of [`deactivate`];
+	/// Re-enable a previously deactivated key. The inverse of [`Self::deactivate`];
 	/// used by the operator's per-key controls to undo a disable (e.g. during a
 	/// botched rotation).
+	// spec: DTR#device-administration
 	pub async fn reactivate(db: &mut AsyncPgConnection, key_id: Uuid) -> Result<()> {
-		use crate::schema::device_keys::dsl;
-
-		diesel::update(dsl::device_keys.filter(dsl::id.eq(key_id)))
-			.set(dsl::is_active.eq(true))
-			.execute(db)
-			.await
-			.map_err(AppError::from)?;
-
+		Credential::reinstate(db, key_id).await?;
 		Ok(())
 	}
 
@@ -1247,14 +1155,7 @@ impl DeviceKey {
 		key_id: Uuid,
 		name: Option<String>,
 	) -> Result<()> {
-		use crate::schema::device_keys::dsl;
-
-		diesel::update(dsl::device_keys.filter(dsl::id.eq(key_id)))
-			.set(dsl::name.eq(name))
-			.execute(db)
-			.await
-			.map_err(AppError::from)?;
-
+		Credential::rename(db, key_id, name.as_deref()).await?;
 		Ok(())
 	}
 }

@@ -26,7 +26,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { ApiError, useApi, useApiAction } from "../api";
 import { GradedAction } from "../components/GradedAction";
 import TimeAgo from "../components/TimeAgo";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import type { IngestMode, ReachabilityMode, SourceData } from "../types";
 
@@ -50,7 +50,7 @@ const INGEST_CONSEQUENCE: Record<IngestMode, string> = {
 
 export default function SourcesSettings() {
 	usePageTitle("Sources");
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("checks", "write");
 	const sources = useApi("healthchecks", "sources");
 	const rows = sources.status === "ok" ? sources.data : [];
 

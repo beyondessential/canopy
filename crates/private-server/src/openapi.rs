@@ -10,13 +10,13 @@ use utoipa::{
 	info(
 		title = "canopy private-server",
 		version = "",
-		description = "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth; endpoints needing a level above all additionally check the caller holds it, through the access lists or the tailnet policy.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
+		description = "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth, and each operation names in `x-canopy-permission` the permission its caller must hold: a verb on a noun, held through a role the caller's principal holds directly or through a tailnet or machine grant.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
 		contact(name = "BES Developers", email = "contact@bes.au"),
 		license(name = "GPL-3.0-or-later"),
 	),
 	modifiers(&SecuritySchemes, &RequestCompression, &DangerReasons),
 	tags(
-		(name = "access", description = "Who holds the access levels above all: the levels' lists, and what the tailnet policy grants each."),
+		(name = "access", description = "Principals, their credentials and holdings, roles, tailnet and machine grants, and who may do what."),
 		(name = "audit", description = "The audit log of administrative actions."),
 		(name = "backups", description = "Group backup-repo onboarding, scheduling, and stats."),
 		(name = "bestool", description = "Bestool SQL snippet library."),
@@ -36,7 +36,6 @@ use utoipa::{
 		(name = "machines", description = "The hosts applications run on: their group, location, and monitoring."),
 		(name = "maintenance", description = "Windows declaring that a server or a group is being worked on."),
 		(name = "memory", description = "Incident memory: what past incidents taught, for the next investigation."),
-		(name = "mcp_tokens", description = "Bearer tokens for the public MCP mount."),
 		(name = "upgrade_plans", description = "Where each group is going: the version it intends to move to, and when."),
 		(name = "migration_tests", description = "Where each server stands against the version it would take next."),
 		(name = "reporting_schemas", description = "Which of a group's versions have a reporting schema built for them."),
@@ -108,14 +107,14 @@ impl Modify for SecuritySchemes {
 			"tailscale-pm",
 			SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
 				"Tailscale-User-Login",
-				"Identity header injected by the Tailscale sidecar. The login must additionally hold the PM level or above: on the PM or admin list, or granted either by the tailnet policy.",
+				"Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
 			))),
 		);
 		components.add_security_scheme(
 			"tailscale-admin",
 			SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
 				"Tailscale-User-Login",
-				"Identity header injected by the Tailscale sidecar. The login must additionally hold the admin level: on the admin list, or granted admin by the tailnet policy.",
+				"Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
 			))),
 		);
 	}

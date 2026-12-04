@@ -10,10 +10,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{
 	Uuid,
 	backup::{
@@ -41,11 +38,13 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: view))
-		.routes(routes!(danger(unprotects), audit(WalArchivingSet): set_switch))
-		.routes(routes!(read_only, silent: schedules))
-		.routes(routes!(write, silent: set_schedule))
-		.routes(routes!(write, silent: clear_schedule))
+		.routes(routes!(read_only, silent, needs(Backups: Read): view))
+		.routes(
+			routes!(danger(unprotects), audit(WalArchivingSet), needs(Backups: Write): set_switch),
+		)
+		.routes(routes!(read_only, silent, needs(Backups: Read): schedules))
+		.routes(routes!(write, silent, needs(Backups: Write): set_schedule))
+		.routes(routes!(write, silent, needs(Backups: Write): clear_schedule))
 }
 
 /// Which layer an operator is addressing: the fleet default, a group, or a
@@ -238,7 +237,6 @@ fn machine_archiving(
 )]
 pub async fn view(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ViewArgs>,
 ) -> Result<Json<WalArchivingView>> {
 	let mut conn = state.db.get().await?;
@@ -335,7 +333,7 @@ pub struct SetSwitchArgs {
 )]
 pub async fn set_switch(
 	audit: Audit,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SetSwitchArgs>,
 ) -> Result<Json<()>> {
 	let layer = args.layer.switch()?;
@@ -349,7 +347,7 @@ pub async fn set_switch(
 	}
 	match args.enabled {
 		Some(enabled) => {
-			WalArchivingSwitch::set(&mut conn, layer, enabled, Some(&admin.login)).await?;
+			WalArchivingSwitch::set(&mut conn, layer, enabled, Some(&admin.name())).await?;
 		}
 		None => {
 			WalArchivingSwitch::clear(&mut conn, layer).await?;
@@ -421,7 +419,6 @@ pub struct ArchivingScheduleView {
 )]
 pub async fn schedules(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ViewArgs>,
 ) -> Result<Json<Vec<ArchivingScheduleView>>> {
 	let mut conn = state.db.get().await?;
@@ -533,7 +530,7 @@ pub struct SetArchivingScheduleArgs {
 )]
 pub async fn set_schedule(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SetArchivingScheduleArgs>,
 ) -> Result<Json<()>> {
 	let key = args.layer.key()?;
@@ -543,7 +540,7 @@ pub async fn set_schedule(
 		key,
 		&args.r#type,
 		&args.schedule,
-		Some(&admin.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(()))
@@ -575,11 +572,11 @@ pub struct ClearArchivingScheduleArgs {
 )]
 pub async fn clear_schedule(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ClearArchivingScheduleArgs>,
 ) -> Result<Json<()>> {
 	let key = args.layer.key()?;
 	let mut conn = state.db.get().await?;
-	schedules::clear_archiving_schedule(&mut conn, key, &args.r#type, Some(&admin.login)).await?;
+	schedules::clear_archiving_schedule(&mut conn, key, &args.r#type, Some(&admin.name())).await?;
 	Ok(Json(()))
 }

@@ -82,7 +82,7 @@ async fn a_push_records_each_application_and_check_it_creates_and_nothing_after(
 			for arrival in &arrivals {
 				assert!(matches!(
 					&arrival.actor,
-					Actor::Device { id, .. } if *id == device_id
+					Actor::Principal { id, .. } if *id == device_id
 				));
 				assert!(arrival.records.iter().any(|record| record.name == "box"));
 			}

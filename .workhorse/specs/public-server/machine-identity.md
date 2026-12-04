@@ -8,7 +8,7 @@ These requirements apply to the device API endpoints by which a machine agent re
 
 ## Query
 
-Canopy MUST serve `GET /machines/self` to a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST serve `GET /machines/self` to a [device](../private-server/device-trust.md#device) holding Read on machines (see [ACCROL](../private-server/access/roles.md#the-catalogue)), authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
 Canopy MUST resolve the calling device, and the machine it belongs to (see [FLT](../servers/overview.md#cardinality)), from the request's authentication, and MUST NOT read either from an identifier the caller sends.
 
 The response is a JSON object:

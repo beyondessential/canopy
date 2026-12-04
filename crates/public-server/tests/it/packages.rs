@@ -69,7 +69,7 @@ async fn a_report_is_kept_and_audited_once_however_often_it_is_repeated() {
 
 			let first = entries(&mut conn).await;
 			assert_eq!(first.len(), 1);
-			assert!(matches!(&first[0].actor, Actor::Device { id, .. } if *id == device_id));
+			assert!(matches!(&first[0].actor, Actor::Principal { id, .. } if *id == device_id));
 			assert_eq!(first[0].detail["package_count"], 2);
 
 			send(report("3.0.13")).await;

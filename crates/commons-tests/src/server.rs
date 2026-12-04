@@ -199,6 +199,7 @@ where
 			tera: public_server::state::AppState::init_tera().unwrap(),
 			server_versions_secret: Some("test-secret".to_string()),
 			tailnet_directory: None,
+			github_actions: None,
 			rate_limiter: Default::default(),
 			sts: None,
 			kube: None,
@@ -209,7 +210,7 @@ where
 			identity: Some(identity_issuer()),
 		};
 		let public_router = router(
-			public_server::audited(public_server::routes(), public_state.db.clone())
+			public_server::audited(public_server::routes(), &public_state)
 				.0
 				.with_state(public_state.clone())
 				.merge(public_server::calendar::routes(public_state.clone()))
@@ -241,6 +242,37 @@ where
 	.await
 }
 
+/// Make a device principal for a test. `"machine"` (or `"server"`) is a machine
+/// principal, which holds what the machine grants give once bound; any other
+/// name is a service principal holding the role of that name.
+pub async fn insert_device(conn: &mut AsyncPgConnection, role: &str) -> Uuid {
+	let machine = matches!(role, "machine" | "server");
+	let device: Device = sql_query(
+		r#"
+			INSERT INTO principals (kind, name)
+			VALUES ($1, 'test-' || gen_random_uuid()::text)
+			RETURNING id
+		"#,
+	)
+	.bind::<sql_types::Text, _>(if machine { "machine" } else { "service" })
+	.get_result(conn)
+	.await
+	.expect("insert device");
+	if !machine {
+		let held = sql_query(
+			"INSERT INTO holdings (principal_id, role_id, reason) \
+			 SELECT $1, id, 'test' FROM roles WHERE name = $2",
+		)
+		.bind::<sql_types::Uuid, _>(device.id)
+		.bind::<sql_types::Text, _>(role)
+		.execute(conn)
+		.await
+		.expect("give the device its role");
+		assert_eq!(held, 1, "no role is called {role}");
+	}
+	device.id
+}
+
 #[allow(dead_code)] // when imported into a test that only uses run()
 pub async fn run_with_device_auth<F, T, Fut>(role: &'static str, test: F) -> T
 where
@@ -250,23 +282,12 @@ where
 	run(async |mut conn, mut public, private| {
 		let (key_data, cert) = make_certificate();
 
-		let device_row: Device = sql_query(
-			r#"
-				INSERT INTO devices (role)
-				VALUES ($1)
-				RETURNING id
-			"#,
-		)
-		.bind::<sql_types::Text, _>(role)
-		.get_result(&mut conn)
-		.await
-		.expect("insert device");
-		let device_id = device_row.id;
+		let device_id = insert_device(&mut conn, role).await;
 
 		sql_query(
 			r#"
-				INSERT INTO device_keys (device_id, key_data, name, is_active)
-				VALUES ($1, $2, 'Test Key', true)
+				INSERT INTO credentials (principal_id, kind, name, key_data)
+				VALUES ($1, 'enrolled_key', 'Test Key', $2)
 			"#,
 		)
 		.bind::<sql_types::Uuid, _>(device_id)
@@ -296,23 +317,12 @@ where
 	run_on(cert_header, async |mut conn, mut public, private| {
 		let (key_data, cert) = make_certificate();
 
-		let device_row: Device = sql_query(
-			r#"
-				INSERT INTO devices (role)
-				VALUES ($1)
-				RETURNING id
-			"#,
-		)
-		.bind::<sql_types::Text, _>(role)
-		.get_result(&mut conn)
-		.await
-		.expect("insert device");
-		let device_id = device_row.id;
+		let device_id = insert_device(&mut conn, role).await;
 
 		sql_query(
 			r#"
-				INSERT INTO device_keys (device_id, key_data, name, is_active)
-				VALUES ($1, $2, 'Test Key', true)
+				INSERT INTO credentials (principal_id, kind, name, key_data)
+				VALUES ($1, 'enrolled_key', 'Test Key', $2)
 			"#,
 		)
 		.bind::<sql_types::Uuid, _>(device_id)
@@ -351,19 +361,18 @@ where
 	let node_id = "nodekey:canopytest42".to_string();
 
 	TestDb::run(async |mut conn, url| {
-		let device_row: Device = sql_query(
+		let device_id = insert_device(&mut conn, role).await;
+		sql_query(
 			r#"
-				INSERT INTO devices (role, tailscale_node_id, tailscale_node_name, tailscale_tailnet)
-				VALUES ($1, $2, 'canopy-test-server', 'test-tailnet')
-				RETURNING id
+				INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet)
+				VALUES ($1, 'tailnet_node', $2, 'canopy-test-server', 'test-tailnet')
 			"#,
 		)
-		.bind::<sql_types::Text, _>(role)
+		.bind::<sql_types::Uuid, _>(device_id)
 		.bind::<sql_types::Text, _>(&node_id)
-		.get_result(&mut conn)
+		.execute(&mut conn)
 		.await
-		.expect("insert tailnet device");
-		let device_id = device_row.id;
+		.expect("insert tailnet node credential");
 
 		let directory = TailnetDirectory::for_test([(
 			tailnet_ip,
@@ -386,6 +395,7 @@ where
 			tera: public_server::state::AppState::init_tera().unwrap(),
 			server_versions_secret: Some("test-secret".to_string()),
 			tailnet_directory: None,
+			github_actions: None,
 			rate_limiter: Default::default(),
 			sts: None,
 			kube: None,
@@ -396,7 +406,7 @@ where
 			identity: Some(identity_issuer()),
 		};
 		let public_router = router(
-			public_server::audited(public_server::routes(), public_state.db.clone())
+			public_server::audited(public_server::routes(), &public_state)
 				.0
 				.with_state(public_state.clone())
 				.merge(public_server::calendar::routes(public_state.clone()))

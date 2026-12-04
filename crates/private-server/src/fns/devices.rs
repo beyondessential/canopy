@@ -4,11 +4,14 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
+use commons_servers::access::Caller;
 use commons_servers::audit::Audit;
 use commons_servers::device_auth::keygen;
 use commons_servers::tailnet_directory::DirectoryEntry;
-use commons_servers::tailscale_auth::TailscaleAdmin;
-use commons_types::{Uuid, device::DeviceRole};
+use commons_types::Uuid;
+use database::access::credentials::{Credential, CredentialKind};
+use database::access::principals::Principal;
+use database::access::principals::PrincipalKind;
 use database::applications::Application;
 use database::audit::{Action, Record, RecordKind};
 use database::devices::{Device, DeviceConnection, DeviceKey, DeviceWithInfo, TailscaleIdentity};
@@ -16,6 +19,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::access_guard::AccessGuard;
 use crate::fns::Page;
 use crate::fns::applications::{
 	ServerInfo, decorate_with_status, fill_display_hosts, server_to_info,
@@ -96,10 +100,12 @@ pub struct DeviceData {
 	pub created_at: Timestamp,
 	/// When the device record was last changed.
 	pub updated_at: Timestamp,
-	/// The device's current role, which determines what it's trusted to
-	/// do (act as a monitored server, publish releases, administer the
-	/// fleet, or perform backup restores).
-	pub role: DeviceRole,
+	/// What kind of principal the device is: a machine's, or a service.
+	pub kind: PrincipalKind,
+	/// The names of the roles the device holds directly, which decide what it
+	/// is trusted to do. A machine's access also comes through the machine
+	/// grants.
+	pub roles: Vec<String>,
 	/// The Tailscale node this device is attached to, if any. The live
 	/// address and display name for this node, when available, are
 	/// included separately in the response's tailnet snapshot.
@@ -158,10 +164,11 @@ impl DeviceInfo {
 				id: d.device.id,
 				created_at: d.device.created_at,
 				updated_at: d.device.updated_at,
-				role: d.device.role,
-				tailscale_node_id: d.device.tailscale_node_id,
-				tailscale_node_name: d.device.tailscale_node_name,
-				tailscale_tailnet: d.device.tailscale_tailnet,
+				kind: d.device.kind,
+				roles: d.roles,
+				tailscale_node_id: d.tailnet.as_ref().map(|t| t.node_id.clone()),
+				tailscale_node_name: d.tailnet.as_ref().and_then(|t| t.node_name.clone()),
+				tailscale_tailnet: d.tailnet.and_then(|t| t.tailnet),
 			},
 			keys: d.keys.into_iter().map(DeviceKeyInfo::from).collect(),
 			latest_connection: d.latest_connection.map(DeviceConnectionData::from),
@@ -217,23 +224,22 @@ fn format_key_as_pem(key_data: &[u8]) -> String {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: get_device_by_id))
-		.routes(routes!(read_only, silent: get_servers_for_device))
-		.routes(routes!(read_only, silent: connection_history))
-		.routes(routes!(read_only, silent: connection_count))
-		.routes(routes!(read_only, silent: list_trusted))
-		.routes(routes!(danger(invalidates), silent: disable_all_keys))
-		.routes(routes!(danger(issues, invalidates), silent: update_role))
-		.routes(routes!(danger(issues), audit(DeviceCredentialProvisioned): provision_credential))
-		.routes(routes!(danger(issues), audit(DeviceKeyAdded): add_key))
-		.routes(routes!(danger(invalidates), silent: deactivate_key))
-		.routes(routes!(danger(issues), silent: reactivate_key))
-		.routes(routes!(read_only, silent: search))
-		.routes(routes!(write, silent: update_key_name))
-		.routes(routes!(danger(issues), silent: attach_tailscale))
-		.routes(routes!(danger(invalidates), silent: detach_tailscale))
-		.routes(routes!(danger(irreversible), silent: merge_into))
-		.routes(routes!(read_only, silent: resolve_tailnet_identifier))
+		.routes(routes!(read_only, silent, needs(Principals: Read): get_device_by_id))
+		.routes(routes!(read_only, silent, needs(Principals: Read): get_servers_for_device))
+		.routes(routes!(read_only, silent, needs(Principals: Read): connection_history))
+		.routes(routes!(read_only, silent, needs(Principals: Read): connection_count))
+		.routes(routes!(read_only, silent, needs(Principals: Read): list_trusted))
+		.routes(routes!(danger(invalidates), audit(CredentialRevoked), needs(Principals: Write): disable_all_keys))
+		.routes(routes!(danger(issues), audit(DeviceCredentialProvisioned), needs(Principals: Write): provision_credential))
+		.routes(routes!(danger(issues), audit(CredentialAdded), needs(Principals: Write): add_key))
+		.routes(routes!(danger(invalidates), audit(CredentialRevoked), needs(Principals: Write): deactivate_key))
+		.routes(routes!(danger(issues), audit(CredentialEdited), needs(Principals: Write): reactivate_key))
+		.routes(routes!(read_only, silent, needs(Principals: Read): search))
+		.routes(routes!(write, audit(CredentialEdited), needs(Principals: Write): update_key_name))
+		.routes(routes!(danger(issues), audit(CredentialAdded), needs(Principals: Write): attach_tailscale))
+		.routes(routes!(danger(invalidates), audit(CredentialRevoked), needs(Principals: Write): detach_tailscale))
+		.routes(routes!(danger(irreversible), audit(PrincipalDeleted), needs(Principals: Write): merge_into))
+		.routes(routes!(read_only, silent, needs(Principals: Read): resolve_tailnet_identifier))
 }
 
 /// Identifies a single device by id.
@@ -241,6 +247,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
 pub struct DeviceIdArgs {
 	/// The device to operate on.
 	pub device_id: Uuid,
+	/// Whether the caller has confirmed losing a permission by this change.
+	#[serde(default)]
+	pub confirmed: bool,
 }
 
 /// Look up a single device by id.
@@ -261,7 +270,6 @@ pub struct DeviceIdArgs {
 )]
 pub async fn get_device_by_id(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	let mut conn = state.db.get().await?;
@@ -297,7 +305,6 @@ pub struct PaginationArgs {
 )]
 pub async fn get_servers_for_device(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<Vec<ServerInfo>>> {
 	let mut conn = state.db.get().await?;
@@ -347,7 +354,6 @@ pub struct ConnectionHistoryArgs {
 )]
 pub async fn connection_history(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ConnectionHistoryArgs>,
 ) -> Result<Json<Vec<DeviceConnectionData>>> {
 	let mut conn = state.db.get().await?;
@@ -383,7 +389,6 @@ pub async fn connection_history(
 )]
 pub async fn connection_count(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<u64>> {
 	let mut conn = state.db.get().await?;
@@ -395,20 +400,11 @@ pub async fn connection_count(
 	))
 }
 
-/// Identifies a device and the role to trust it at.
-#[derive(Deserialize, ToSchema)]
-pub struct TrustArgs {
-	/// The device to update.
-	pub device_id: Uuid,
-	/// The role to assign to the device.
-	pub role: DeviceRole,
-}
-
 /// List registered devices, paginated.
 ///
 /// Returns a page of the device registry, newest first, plus the total
 /// count for rendering a pager. Every registered device is included,
-/// whatever its role.
+/// whatever its kind.
 #[utoipa::path(
 	post,
 	path = "/list_trusted",
@@ -421,7 +417,6 @@ pub struct TrustArgs {
 )]
 pub async fn list_trusted(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<PaginationArgs>,
 ) -> Result<Json<Page<DeviceInfo>>> {
 	let mut conn = state.db.get().await?;
@@ -460,48 +455,36 @@ pub async fn list_trusted(
 )]
 pub async fn disable_all_keys(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	caller: Caller,
+	audit: Audit,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
-	Device::deactivate_keys(&mut conn, args.device_id).await?;
-	Ok(Json(()))
-}
-
-/// Change the role a device is trusted at.
-///
-/// Immediately changes what the device is permitted to do system-wide.
-#[utoipa::path(
-	post,
-	path = "/update_role",
-	tag = "devices",
-	security(("tailscale-admin" = [])),
-	request_body = TrustArgs,
-	responses(
-		(status = 200),
-		(status = 400, body = ProblemDetailsSchema),
-	),
-)]
-pub async fn update_role(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
-	Json(args): Json<TrustArgs>,
-) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
-	Device::trust(&mut conn, args.device_id, args.role).await?;
+	let mut conn = audit.begin().await?;
+	// spec: ACC#guards
+	let guard = AccessGuard::begin(&mut conn, state.tailnet_directory.as_ref(), &caller).await?;
+	let live: Vec<Uuid> = Credential::list_for(&mut conn, args.device_id)
+		.await?
+		.into_iter()
+		.filter(|credential| {
+			credential.is_live() && matches!(credential.kind, CredentialKind::EnrolledKey { .. })
+		})
+		.map(|credential| credential.id)
+		.collect();
+	Device::deactivate_keys(&mut conn, args.device_id, caller.name()).await?;
+	guard.finish(&mut conn, args.confirmed).await?;
+	// One entry per key, as revoking each on its own page records.
+	for id in live {
+		record_credential(&mut conn, id, Revoked).await?;
+	}
 	Ok(Json(()))
 }
 
 /// Request to mint a new device credential.
 #[derive(Deserialize, ToSchema)]
 pub struct ProvisionArgs {
-	/// Role to trust the device at.
-	pub role: DeviceRole,
-	/// Attach the new credential to this existing device instead of
-	/// creating a new one. When omitted, a new device is created at
-	/// `role`.
-	#[serde(default)]
-	pub device_id: Option<Uuid>,
+	/// The principal to provision the credential for: a machine, service or CI
+	/// workflow principal.
+	pub device_id: Uuid,
 	/// Display name for the new key. Defaults to "Provisioned key".
 	#[serde(default)]
 	pub key_name: Option<String>,
@@ -530,12 +513,11 @@ pub struct ProvisionedCredential {
 
 /// Generate a new device credential and return the private key once.
 ///
-/// Generates a keypair, registers its public key as an active key on a new
-/// or existing device at the chosen role, and returns the private key
-/// encrypted under a freshly-generated passphrase. Canopy keeps only the
-/// public key — the private key is never stored or logged after this
-/// response. Returns 404 if `device_id` is given but doesn't match an
-/// existing device.
+/// Generates a keypair, registers its public key as an active key of the
+/// principal, and returns the private key encrypted under a
+/// freshly-generated passphrase. Canopy keeps only the public key — the
+/// private key is never stored or logged after this response. Returns 404 if
+/// `device_id` doesn't match an existing principal.
 #[utoipa::path(
 	post,
 	path = "/provision_credential",
@@ -548,8 +530,8 @@ pub struct ProvisionedCredential {
 	),
 )]
 pub async fn provision_credential(
+	caller: Caller,
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ProvisionArgs>,
 ) -> Result<Json<ProvisionedCredential>> {
 	let mut conn = audit.begin().await?;
@@ -558,11 +540,16 @@ pub async fn provision_credential(
 		.filter(|n| !n.trim().is_empty())
 		.unwrap_or_else(|| "Provisioned key".to_string());
 	let credential =
-		mint_provisioned_credential(&mut conn, args.role, args.device_id, &key_name, false).await?;
+		mint_provisioned_credential(&mut conn, args.device_id, &key_name, false, caller.name())
+			.await?;
+	let kind = Device::get_with_info(&mut conn, args.device_id)
+		.await?
+		.device
+		.kind;
 	conn.record(Action::DeviceCredentialProvisioned {
 		device: Record::device(credential.device_id),
 		key: Record::new(RecordKind::Credential, credential.key_id, key_name),
-		role: args.role.to_string(),
+		kind: kind.to_string(),
 	})
 	.await?;
 	Ok(Json(credential))
@@ -571,22 +558,22 @@ pub async fn provision_credential(
 /// Mint a device credential and return the private key once, the shared core of
 /// [`provision_credential`] and cluster registration.
 ///
-/// With `device_id` set, the credential is attached to that existing device
-/// (created via [`DeviceKey::create`], which inserts a second active key rather
-/// than refusing one); with it unset, a new device is created at `role`. Canopy
-/// keeps only the public key — the private key is encrypted under a fresh
+/// The credential is attached to the existing principal `device_id` (created via
+/// [`DeviceKey::create`], which adds a key rather than refusing a second one).
+/// Canopy keeps only the public key — the private key is encrypted under a fresh
 /// passphrase and never stored or logged after this returns.
 ///
 /// `deactivate_superseded` retires the device's existing keys before minting the
 /// new one, for re-issuing a credential that was lost before it reached its
 /// destination: the superseded key was never deployed, so retiring it costs
 /// nothing and keeps a device from accumulating active keys.
+// spec: DPK#provisioning
 pub(crate) async fn mint_provisioned_credential(
 	conn: &mut database::diesel_async::AsyncPgConnection,
-	role: DeviceRole,
-	device_id: Option<Uuid>,
+	device_id: Uuid,
 	key_name: &str,
 	deactivate_superseded: bool,
+	by: &str,
 ) -> Result<ProvisionedCredential> {
 	use algae_cli::{
 		passphrases::{Passphrase, SecretString},
@@ -596,37 +583,33 @@ pub(crate) async fn mint_provisioned_credential(
 
 	let generated = keygen::generate_device_key()?;
 
-	let (device_id, key) = match device_id {
-		Some(device_id) => {
-			// 404s if the device doesn't exist.
-			let existing = Device::get_with_info(conn, device_id).await?;
-			if deactivate_superseded {
-				Device::deactivate_keys(conn, device_id).await?;
-			}
-			let key = DeviceKey::create(
-				conn,
-				device_id,
-				generated.spki_der,
-				Some(key_name.to_string()),
-			)
-			.await?;
-			if existing.device.role != role {
-				Device::trust(conn, device_id, role).await?;
-			}
-			(device_id, key)
-		}
-		None => {
-			let device =
-				Device::create_at_role(conn, generated.spki_der, role, Some(key_name.to_string()))
-					.await?;
-			let key = DeviceKey::find_by_device(conn, device.id)
-				.await?
-				.into_iter()
-				.next()
-				.ok_or_else(|| AppError::custom("provisioned device has no key"))?;
-			(device.id, key)
-		}
-	};
+	// 404s if the principal doesn't exist.
+	let existing = Device::get_with_info(conn, device_id).await?;
+	// A credential is provisioned for a service, a CI workflow or a machine. A
+	// fleet query agent is answered with a bearer token for the query interface
+	// and holds no key to the device API, so minting it one here would give it a
+	// way in that nothing else offers.
+	// spec: DPK#provisioning
+	if !matches!(
+		existing.device.kind,
+		PrincipalKind::Machine | PrincipalKind::Service | PrincipalKind::CiWorkflow
+	) {
+		return Err(AppError::BadRequest(format!(
+			"a {} principal is provisioned no credential",
+			existing.device.kind
+		)));
+	}
+	if deactivate_superseded {
+		Device::deactivate_keys(conn, device_id, by).await?;
+	}
+	let key = DeviceKey::create(
+		conn,
+		device_id,
+		generated.spki_der,
+		Some(key_name.to_string()),
+		by,
+	)
+	.await?;
 
 	// Encrypt the private PEM with a fresh passphrase (age/scrypt), the same
 	// primitives bestool's `crypto reveal` reads. The ciphertext is base64'd
@@ -643,7 +626,11 @@ pub(crate) async fn mint_provisioned_credential(
 	.map_err(|e| AppError::custom(format!("encrypting device key: {e}")))?;
 	let key_age_base64 = base64::engine::general_purpose::STANDARD.encode(&encrypted);
 
-	let filename = format!("canopy-{}-{}.pem.age", role, &generated.fingerprint[..12]);
+	let filename = format!(
+		"canopy-{}-{}.pem.age",
+		existing.device.kind,
+		&generated.fingerprint[..12]
+	);
 
 	Ok(ProvisionedCredential {
 		device_id,
@@ -653,6 +640,62 @@ pub(crate) async fn mint_provisioned_credential(
 		key_age_base64,
 		passphrase,
 	})
+}
+
+/// Which credential action a device page's change records, so a credential
+/// reads the same in the log whichever page changed it.
+// spec: AUD#actors
+#[derive(Clone, Copy)]
+enum CredentialChange {
+	Added,
+	Edited,
+	Revoked,
+}
+use CredentialChange::{Added, Edited, Revoked};
+
+/// Record `change` against the credential, naming the principal holding it.
+async fn record_credential(
+	conn: &mut commons_servers::audit::AuditTx<'_>,
+	credential_id: Uuid,
+	change: CredentialChange,
+) -> Result<()> {
+	let credential = Credential::get(conn, credential_id).await?;
+	let principal = Record::device(credential.principal_id);
+	let record = crate::fns::principals::credential_record(&credential);
+	let kind = credential.kind.name().to_owned();
+	let action = match change {
+		Added => Action::CredentialAdded {
+			principal,
+			credential: record,
+			kind,
+		},
+		Edited => Action::CredentialEdited {
+			principal,
+			credential: record,
+			kind,
+		},
+		Revoked => Action::CredentialRevoked {
+			principal,
+			credential: record,
+			kind,
+		},
+	};
+	conn.record(action).await?;
+	Ok(())
+}
+
+/// The live tailnet node credential of a device, if it holds one.
+async fn live_tailnet_node(
+	conn: &mut commons_servers::audit::AuditTx<'_>,
+	device_id: Uuid,
+) -> Result<Option<Uuid>> {
+	Ok(Credential::list_for(conn, device_id)
+		.await?
+		.into_iter()
+		.find(|credential| {
+			credential.is_live() && matches!(credential.kind, CredentialKind::TailnetNode { .. })
+		})
+		.map(|credential| credential.id))
 }
 
 /// Request to register an existing public key on a device.
@@ -687,9 +730,9 @@ pub struct AddKeyArgs {
 	),
 )]
 pub async fn add_key(
+	caller: Caller,
 	State(state): State<AppState>,
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AddKeyArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	use base64::Engine as _;
@@ -714,12 +757,15 @@ pub async fn add_key(
 	let mut conn = audit.begin().await?;
 	// 404s if the device doesn't exist.
 	Device::get_with_info(&mut conn, args.device_id).await?;
-	DeviceKey::create(&mut conn, args.device_id, der, Some(name.clone())).await?;
-	conn.record(Action::DeviceKeyAdded {
-		device: Record::device(args.device_id),
-		key_name: Some(name),
-	})
+	let key = DeviceKey::create(
+		&mut conn,
+		args.device_id,
+		der,
+		Some(name.clone()),
+		caller.name(),
+	)
 	.await?;
+	record_credential(&mut conn, key.id, Added).await?;
 
 	let info = Device::get_with_info(&mut conn, args.device_id).await?;
 	Ok(Json(DeviceInfo::from_db(info, &state).await))
@@ -730,6 +776,9 @@ pub async fn add_key(
 pub struct KeyIdArgs {
 	/// The key to operate on.
 	pub key_id: Uuid,
+	/// Whether the caller has confirmed losing a permission by this change.
+	#[serde(default)]
+	pub confirmed: bool,
 }
 
 /// Disable a single key so it can no longer authenticate.
@@ -747,11 +796,18 @@ pub struct KeyIdArgs {
 )]
 pub async fn deactivate_key(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	caller: Caller,
+	audit: Audit,
 	Json(args): Json<KeyIdArgs>,
 ) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
-	DeviceKey::deactivate(&mut conn, args.key_id).await?;
+	let mut conn = audit.begin().await?;
+	// Revoking the key of the only principal that can edit principals and roles
+	// locks everyone out as surely as revoking it from its own page does.
+	// spec: ACC#guards
+	let guard = AccessGuard::begin(&mut conn, state.tailnet_directory.as_ref(), &caller).await?;
+	DeviceKey::deactivate(&mut conn, args.key_id, caller.name()).await?;
+	guard.finish(&mut conn, args.confirmed).await?;
+	record_credential(&mut conn, args.key_id, Revoked).await?;
 	Ok(Json(()))
 }
 
@@ -766,13 +822,10 @@ pub async fn deactivate_key(
 	request_body = KeyIdArgs,
 	responses((status = 200)),
 )]
-pub async fn reactivate_key(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
-	Json(args): Json<KeyIdArgs>,
-) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
+pub async fn reactivate_key(audit: Audit, Json(args): Json<KeyIdArgs>) -> Result<Json<()>> {
+	let mut conn = audit.begin().await?;
 	DeviceKey::reactivate(&mut conn, args.key_id).await?;
+	record_credential(&mut conn, args.key_id, Edited).await?;
 	Ok(Json(()))
 }
 
@@ -803,7 +856,6 @@ pub struct DeviceSearchArgs {
 )]
 pub async fn search(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceSearchArgs>,
 ) -> Result<Json<Vec<DeviceInfo>>> {
 	if args.query.trim().is_empty() {
@@ -877,12 +929,12 @@ pub struct UpdateKeyNameArgs {
 	),
 )]
 pub async fn update_key_name(
-	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	audit: Audit,
 	Json(args): Json<UpdateKeyNameArgs>,
 ) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
 	DeviceKey::update_name(&mut conn, args.key_id, args.name).await?;
+	record_credential(&mut conn, args.key_id, Edited).await?;
 	Ok(Json(()))
 }
 
@@ -918,8 +970,9 @@ pub struct AttachTailscaleArgs {
 	),
 )]
 pub async fn attach_tailscale(
+	caller: Caller,
+	audit: Audit,
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AttachTailscaleArgs>,
 ) -> Result<Json<DeviceInfo>> {
 	let directory = state
@@ -932,7 +985,7 @@ pub async fn attach_tailscale(
 		.map_err(|_| AppError::AuthTailnetDirectoryUnavailable)?
 		.ok_or_else(|| AppError::NotFound("no tailnet device matches that identifier".into()))?;
 
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
 	Device::attach_tailscale(
 		&mut conn,
 		args.device_id,
@@ -941,8 +994,12 @@ pub async fn attach_tailscale(
 			node_name: Some(entry.node_name.clone()),
 			tailnet: Some(entry.tailnet.clone()),
 		},
+		caller.name(),
 	)
 	.await?;
+	if let Some(id) = live_tailnet_node(&mut conn, args.device_id).await? {
+		record_credential(&mut conn, id, Added).await?;
+	}
 
 	let device_with_info = Device::get_with_info(&mut conn, args.device_id).await?;
 	let info = DeviceInfo::from_db(device_with_info, &state).await;
@@ -965,12 +1022,17 @@ pub async fn attach_tailscale(
 	),
 )]
 pub async fn detach_tailscale(
+	caller: Caller,
+	audit: Audit,
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<DeviceInfo>> {
-	let mut conn = state.db.get().await?;
-	Device::detach_tailscale(&mut conn, args.device_id).await?;
+	let mut conn = audit.begin().await?;
+	let node = live_tailnet_node(&mut conn, args.device_id).await?;
+	Device::detach_tailscale(&mut conn, args.device_id, caller.name()).await?;
+	if let Some(id) = node {
+		record_credential(&mut conn, id, Revoked).await?;
+	}
 	let device_with_info = Device::get_with_info(&mut conn, args.device_id).await?;
 	let info = DeviceInfo::from_db(device_with_info, &state).await;
 	Ok(Json(info))
@@ -987,6 +1049,9 @@ pub struct MergeIntoArgs {
 	/// device that already owns the server attachment and connection
 	/// history.
 	pub target_id: Uuid,
+	/// Whether the caller has confirmed losing a permission by this change.
+	#[serde(default)]
+	pub confirmed: bool,
 }
 
 /// Merge one device record into another.
@@ -1012,11 +1077,25 @@ pub struct MergeIntoArgs {
 )]
 pub async fn merge_into(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
+	caller: Caller,
+	audit: Audit,
 	Json(args): Json<MergeIntoArgs>,
 ) -> Result<Json<DeviceInfo>> {
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
+	// The source principal goes, and its holdings with it. spec: ACC#guards
+	let guard = AccessGuard::begin(&mut conn, state.tailnet_directory.as_ref(), &caller).await?;
+	let source = Principal::get(&mut conn, args.source_id).await?;
 	Device::merge_into(&mut conn, args.source_id, args.target_id).await?;
+	guard.finish(&mut conn, args.confirmed).await?;
+	// The merge moves what the source held onto the target and removes it, so
+	// the record is of the principal that went.
+	conn.record(Action::PrincipalDeleted {
+		principal: Record::device(source.id),
+		kind: source.kind.to_string(),
+		credentials_revoked: 0,
+		holdings_ended: 0,
+	})
+	.await?;
 	let device_with_info = Device::get_with_info(&mut conn, args.target_id).await?;
 	let info = DeviceInfo::from_db(device_with_info, &state).await;
 	Ok(Json(info))
@@ -1055,7 +1134,6 @@ pub struct ResolveTailnetIdentifierResponse {
 )]
 pub async fn resolve_tailnet_identifier(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ResolveTailnetIdentifierArgs>,
 ) -> Result<Json<ResolveTailnetIdentifierResponse>> {
 	let directory = state

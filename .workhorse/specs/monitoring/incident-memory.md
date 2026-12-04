@@ -68,7 +68,7 @@ The audit entry MUST name the memory entry and the revision it concerns, and MUS
 Canopy MUST offer memory entries to every [operator](../overview.md#operator) to read in the operator interface.
 Canopy MUST NOT record, amend, retire or restore a memory entry through the operator interface other than at an [administrator](../overview.md#administrator)'s request.
 Through the fleet query interface, Canopy MUST offer memory entries to every caller to read.
-Through the fleet query interface, Canopy MUST NOT record, amend, retire or restore a memory entry other than at the request of an administrator, or of a fleet query access token holding the notes grant (see [MCP](../private-server/mcp.md#access-tokens)).
+Through the fleet query interface, Canopy MUST NOT record, amend, retire or restore a memory entry other than at the request of a caller holding Write on incident memory (see [ACCROL](../private-server/access/roles.md#the-catalogue)).
 A caller that may write memory entries MUST be able to amend, retire and restore any memory entry, whoever recorded it.
 
 > [!NOTE]

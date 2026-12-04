@@ -47,10 +47,8 @@ async fn tamanu_keyed(
 	let (pkcs8, spki) = device_key(alg);
 	let reported_key = reported_key.map_or("NULL".to_owned(), |k| format!("'{k}'"));
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role, tailscale_node_name) \
-		   VALUES ('{device}', 'machine', 'box.tail.ts.net'); \
-		 INSERT INTO device_keys (device_id, key_data, is_active, last_authenticated_at) \
-		   VALUES ('{device}', '\\x{}', true, now()); \
+		"INSERT INTO principals (id, kind, name) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{device}', 'tailnet_node', 'nodekey:' || '{device}', 'box.tail.ts.net', NULL); \
+		 INSERT INTO credentials (principal_id, kind, key_data, last_matched_at, revoked_at) VALUES ('{device}', 'enrolled_key', '\\x{}', now(), NULL); \
 		 INSERT INTO machines (id, name, device_id) VALUES ('{id}', 'box', '{device}'); \
 		 INSERT INTO applications (id, name, host, type, machine_id, reported_key) \
 		   VALUES ('{id}', 'Hospital', '{url}', 'tamanu-facility', '{id}', {reported_key})",
@@ -225,7 +223,7 @@ async fn sign_in_is_refused_where_no_token_can_be_made() {
 		let unkeyed = tamanu(&mut conn, "https://unkeyed.example.org", None).await;
 		let quiet = tamanu(&mut conn, "https://quiet.example.org", Some("k")).await;
 		conn.batch_execute(&format!(
-			"UPDATE device_keys SET last_authenticated_at = NULL WHERE device_id = '{}'",
+			"UPDATE credentials SET last_matched_at = NULL WHERE principal_id = '{}'",
 			quiet.device
 		))
 		.await
@@ -345,8 +343,8 @@ async fn a_tamanu_at_its_limit_is_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caller_below_the_pm_level_is_refused() {
-	crate::access_levels::trust_headers();
-	crate::access_levels::run_with_policy(None, async |mut conn, private, _| {
+	crate::access_support::trust_headers();
+	crate::access_support::run_with_policy(None, async |mut conn, private, _| {
 		let t = tamanu(&mut conn, "https://hospital.example.org", Some("k")).await;
 		private
 			.post("/api/tamanu_sign_in/issue")

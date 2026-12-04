@@ -14,7 +14,7 @@ import { useApi, useApiAction } from "../api";
 import { GradedAction } from "../components/GradedAction";
 import { healthcheckSettingsPath } from "../types";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 function chipColor(result: string | null): "error" | "warning" | "info" | "default" {
 	switch (result) {
 		case "failed":
@@ -133,7 +133,7 @@ function NamedKeys({ detail }: { detail: unknown }) {
 export default function SelfAlerts() {
 	usePageTitle("Canopy alerts");
 	const list = useApi("self_alerts", "list");
-	const isAdmin = useIsAdmin();
+	const isAdmin = useCan("canopy_settings", "write");
 	// useApiAction (not bare callApi) so the resolve broadcasts
 	// canopy-data-changed and the app-level banner refetches immediately.
 	const resolveAction = useApiAction("self_alerts", "resolve");

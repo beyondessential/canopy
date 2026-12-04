@@ -10,8 +10,9 @@
 //!
 //! The device key presented in the QUIC handshake, and nothing else. Canopy
 //! terminates TLS itself here, so the handshake proves possession of the key;
-//! canopy then looks the presented `SubjectPublicKeyInfo` up in `device_keys`
-//! and requires the device to carry the relay role.
+//! canopy then looks the presented `SubjectPublicKeyInfo` up among enrolled key
+//! credentials and requires the principal to hold Write on cluster relay
+//! connection.
 //!
 //! Nothing on this path may assume "reached us, therefore trusted". A relay
 //! usually arrives over an overlay network, and that network's access control
@@ -28,8 +29,15 @@
 use std::{net::SocketAddr, time::Duration};
 
 use commons_errors::Result;
-use commons_types::{Uuid, device::DeviceRole};
-use database::{Db, KubernetesCluster, devices::Device};
+use commons_servers::access::enrolled_key;
+use commons_types::Uuid;
+use database::{
+	Db, KubernetesCluster,
+	access::{
+		catalogue::{Noun, Verb},
+		effective::EffectivePermissions,
+	},
+};
 use jiff::Timestamp;
 use relay_protocol::{
 	Filing, FilingTarget, Hello, Request, Response,
@@ -52,11 +60,11 @@ enum Rejected {
 	#[error("the peer presented no usable certificate: {0}")]
 	NoIdentity(String),
 
-	#[error("no active device key matches the presented key {0}")]
-	UnknownKey(String),
+	#[error("no principal holds the presented key {0} as a live credential: {1}")]
+	UnknownKey(String, String),
 
-	#[error("device {device_id} carries the {role} role, not relay")]
-	NotARelay { device_id: Uuid, role: DeviceRole },
+	#[error("principal {principal_id} does not hold Write on the cluster relay connection")]
+	NotARelay { principal_id: Uuid },
 
 	#[error("the connection settled on no protocol canopy speaks: {0}")]
 	NoProtocol(String),
@@ -175,7 +183,7 @@ pub async fn listen(db: Db, registry: Registry, endpoint: quinn::Endpoint) {
 ///
 /// The same SPKI lookup the HTTP mTLS path performs, against the same column,
 /// so one store answers for both paths and a revoked key stops working
-/// everywhere at once (`Device::from_key` matches only active keys).
+/// everywhere at once.
 async fn authenticate(
 	db: &Db,
 	connection: &quinn::Connection,
@@ -192,19 +200,26 @@ async fn authenticate(
 		.get()
 		.await
 		.map_err(|e| Rejected::NoIdentity(format!("no database connection: {e}")))?;
-	let device = Device::from_key(&mut conn, &spki)
+	let resolved = enrolled_key(&mut conn, &spki)
 		.await
-		.map_err(|e| Rejected::NoIdentity(format!("looking up the presented key: {e}")))?
-		.ok_or_else(|| Rejected::UnknownKey(transport::hex(&spki)))?;
+		.map_err(|e| Rejected::UnknownKey(transport::hex(&spki), e.to_string()))?;
+	let permissions = EffectivePermissions::of(
+		&mut conn,
+		&resolved.principal,
+		Timestamp::now(),
+		&Default::default(),
+	)
+	.await
+	.map_err(|e| Rejected::NoIdentity(format!("reading the principal's permissions: {e}")))?;
 
-	if device.role != DeviceRole::Relay {
+	// spec: ACC#requests
+	if !permissions.holds(Noun::ClusterRelayConnection, Verb::Write) {
 		return Err(Rejected::NotARelay {
-			device_id: device.id,
-			role: device.role,
+			principal_id: resolved.principal.id,
 		});
 	}
 
-	Ok(device.id)
+	Ok(resolved.principal.id)
 }
 
 /// Hold an authenticated connection: record what the relay is running, then

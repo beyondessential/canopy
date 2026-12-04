@@ -9,7 +9,7 @@
 use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::device_auth::ServerDevice;
+use commons_servers::access::Caller;
 use commons_types::Uuid;
 use commons_types::server::app_type::ApplicationType;
 use database::machines::Machine;
@@ -19,7 +19,8 @@ use utoipa::ToSchema;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: self_identity))
+	OpenApiRouter::new()
+		.routes(routes!(public, silent, needs(Machines: Read, bound): self_identity))
 }
 
 /// The calling identity, the box it is enrolled as, and what runs on that box.
@@ -73,11 +74,11 @@ pub struct MachineSelfResponse {
 	),
 )]
 pub async fn self_identity(
-	device: ServerDevice,
+	caller: Caller,
 	State(state): State<AppState>,
 ) -> Result<Json<MachineSelfResponse>> {
 	let mut conn = state.db.get().await?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 	let machine = Machine::get_by_device_id(&mut conn, device_id)
 		.await?
 		.ok_or(AppError::DeviceHasNoServer)?;

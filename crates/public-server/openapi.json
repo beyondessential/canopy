@@ -2436,7 +2436,8 @@
         "tags": [
           "applications"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read:bound"
       }
     },
     "/artifacts/groups/{group}/{rank}/{version}/{artifact_type}/{platform}": {
@@ -2565,7 +2566,8 @@
         ],
         "x-canopy-audit": [
           "artifact_registered"
-        ]
+        ],
+        "x-canopy-permission": "open"
       }
     },
     "/artifacts/{version}/{artifact_type}/{platform}": {
@@ -2678,7 +2680,8 @@
         ],
         "x-canopy-audit": [
           "artifact_registered"
-        ]
+        ],
+        "x-canopy-permission": "artifacts:write:unbound"
       }
     },
     "/backup-capabilities": {
@@ -2729,7 +2732,8 @@
         "tags": [
           "backup"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "backup_runs:write:bound"
       }
     },
     "/backup-credentials": {
@@ -2808,7 +2812,8 @@
         ],
         "x-canopy-audit": [
           "backup_credentials_issued"
-        ]
+        ],
+        "x-canopy-permission": "backup_runs:write:bound"
       }
     },
     "/backup-progress": {
@@ -2869,7 +2874,8 @@
         "tags": [
           "backup"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "backup_runs:write:bound"
       }
     },
     "/backup-report": {
@@ -2920,7 +2926,8 @@
         "tags": [
           "backup"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "backup_runs:write:bound"
       }
     },
     "/backup-target": {
@@ -2977,7 +2984,8 @@
         "tags": [
           "backup"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "backup_runs:write:bound"
       }
     },
     "/bestool/snippets": {
@@ -3015,7 +3023,8 @@
         "tags": [
           "bestool"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "anonymous"
       }
     },
     "/certificates/request": {
@@ -3093,7 +3102,8 @@
         "tags": [
           "certificates"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:write:bound"
       }
     },
     "/identity-tokens": {
@@ -3212,7 +3222,8 @@
         ],
         "x-canopy-audit": [
           "identity_token_issued"
-        ]
+        ],
+        "x-canopy-permission": "identity_tokens:write"
       }
     },
     "/machine-packages": {
@@ -3256,7 +3267,8 @@
         "x-canopy-audit": [
           "machine_packages_reported"
         ],
-        "x-canopy-audit-optional": true
+        "x-canopy-audit-optional": true,
+        "x-canopy-permission": "vulnerability_reports:write:bound"
       }
     },
     "/machines/self": {
@@ -3301,7 +3313,8 @@
         "tags": [
           "machines"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read:bound"
       }
     },
     "/names/entitlements": {
@@ -3338,7 +3351,8 @@
         "tags": [
           "names"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:write:bound"
       }
     },
     "/names/register": {
@@ -3405,7 +3419,8 @@
         "tags": [
           "names"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:write:bound"
       }
     },
     "/restore-capabilities": {
@@ -3436,7 +3451,8 @@
         "tags": [
           "restore"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "restore_replica_work:write:unbound"
       }
     },
     "/restore-credentials": {
@@ -3505,7 +3521,8 @@
         ],
         "x-canopy-audit": [
           "restore_credentials_issued"
-        ]
+        ],
+        "x-canopy-permission": "restore_replica_work:write:unbound"
       }
     },
     "/restore-verification": {
@@ -3556,7 +3573,8 @@
         "tags": [
           "restore"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "restore_health_reports:write:unbound"
       }
     },
     "/restore-worklist": {
@@ -3586,7 +3604,8 @@
         "tags": [
           "restore"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "restore_replica_work:write:unbound"
       }
     },
     "/servers": {
@@ -3621,7 +3640,8 @@
         "tags": [
           "applications"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "anonymous"
       }
     },
     "/servers/register/begin": {
@@ -3662,7 +3682,8 @@
         "tags": [
           "applications"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "anonymous"
       }
     },
     "/servers/register/complete": {
@@ -3705,7 +3726,8 @@
         ],
         "x-canopy-audit": [
           "machine_enrolled"
-        ]
+        ],
+        "x-canopy-permission": "anonymous"
       }
     },
     "/servers/self": {
@@ -3759,7 +3781,8 @@
         "tags": [
           "applications"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read:bound"
       }
     },
     "/status/{server_id}": {
@@ -3839,7 +3862,8 @@
           "application_arrived",
           "check_registered"
         ],
-        "x-canopy-audit-optional": true
+        "x-canopy-audit-optional": true,
+        "x-canopy-permission": "status_reports:write"
       }
     },
     "/status/{server_id}/check-severities": {
@@ -3911,7 +3935,8 @@
         "tags": [
           "statuses"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "status_reports:write"
       }
     },
     "/tags": {
@@ -3956,7 +3981,8 @@
         "tags": [
           "tags"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read:bound"
       }
     },
     "/versions": {
@@ -3982,7 +4008,8 @@
         "tags": [
           "versions"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "open"
       }
     },
     "/versions/update-for/{version}": {
@@ -4028,7 +4055,8 @@
         "tags": [
           "versions"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "open"
       }
     },
     "/versions/{version}": {
@@ -4088,7 +4116,8 @@
         ],
         "x-canopy-audit": [
           "version_removed"
-        ]
+        ],
+        "x-canopy-permission": "versions:write:unbound"
       },
       "post": {
         "description": "Requires a device certificate with the releaser role (or admin). The\npath parameter is the exact version being published (e.g. `2.10.5`);\nthe request body is the changelog for that version, as up to 1 MiB of\nmarkdown text.\n\nIf the version already exists in the draft state — for example\nbecause an artifact was registered against it before its changelog\nwas written — the draft is published in place, with this changelog\nreplacing whatever it had before. Otherwise a new version is created\ndirectly in the published state. Publishing a version that already\nexists and is not a draft (already published, or yanked) fails.\n\nReturns the resulting version record.",
@@ -4163,7 +4192,8 @@
         ],
         "x-canopy-audit": [
           "version_published"
-        ]
+        ],
+        "x-canopy-permission": "versions:write:unbound"
       }
     },
     "/versions/{version}/artifacts": {
@@ -4217,7 +4247,8 @@
         "tags": [
           "versions"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "open"
       }
     },
     "/wal-archive-credentials": {
@@ -4286,7 +4317,8 @@
         ],
         "x-canopy-audit": [
           "backup_credentials_issued"
-        ]
+        ],
+        "x-canopy-permission": "backup_runs:write:bound"
       }
     },
     "/wal-archive-target": {
@@ -4364,7 +4396,8 @@
         "tags": [
           "backup"
         ],
-        "x-canopy-audit": []
+        "x-canopy-audit": [],
+        "x-canopy-permission": "backup_runs:write:bound"
       }
     }
   },

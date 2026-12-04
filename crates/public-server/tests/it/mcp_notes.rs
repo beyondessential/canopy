@@ -3,9 +3,10 @@
 //! limited to what agents wrote, and audited without the text.
 
 use axum_test::TestServer;
+use commons_tests::access::fleet_query_agent;
 use database::{
+	access::principals::Principal,
 	audit::{self, Actor, Filter},
-	mcp_tokens::McpToken,
 	memory::{self, NewEntry},
 	notes::{AuthorKind, IncidentNote, IssueNote},
 	notes_log::Author,
@@ -41,10 +42,9 @@ fn refused(envelope: &Value) -> bool {
 	envelope.get("error").is_some() || envelope["result"]["isError"] == json!(true)
 }
 
-async fn noting(conn: &mut AsyncPgConnection) -> (McpToken, String) {
-	McpToken::mint(conn, "scribe", "test@example.com", &["notes".to_owned()])
-		.await
-		.unwrap()
+async fn noting(conn: &mut AsyncPgConnection) -> (Principal, String) {
+	let agent = fleet_query_agent(conn, "scribe", &["notes"]).await;
+	(agent.principal, agent.secret)
 }
 
 async fn logged(conn: &mut AsyncPgConnection, action: &str) -> Vec<audit::Entry> {
@@ -76,7 +76,7 @@ async fn seed(conn: &mut AsyncPgConnection) -> Seeded {
 	};
 	let device = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role) VALUES ('{device}', 'machine'); \
+		"INSERT INTO principals (id, kind, name) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text); \
 		 INSERT INTO server_groups (id, name) VALUES ('{g}', 'Pacific'); \
 		 INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{m}', '{g}', '{device}'); \
 		 INSERT INTO applications (id, host, type, group_id, rank, machine_id) VALUES \
@@ -99,9 +99,7 @@ async fn seed(conn: &mut AsyncPgConnection) -> Seeded {
 async fn a_token_without_the_notes_grant_is_refused_every_write_with_no_effect() {
 	commons_tests::server::run(async |mut conn, public, _private| {
 		let s = seed(&mut conn).await;
-		let (_, token) = McpToken::mint(&mut conn, "reader", "test@example.com", &[])
-			.await
-			.unwrap();
+		let token = fleet_query_agent(&mut conn, "reader", &[]).await.secret;
 		let note = IncidentNote::add(&mut conn, s.incident, "bot", AuthorKind::Agent, "x")
 			.await
 			.unwrap();
@@ -301,9 +299,9 @@ async fn an_agent_adds_edits_and_deletes_its_own_notes_but_not_an_operators() {
 			let entries = logged(&mut conn, action).await;
 			assert!(!entries.is_empty(), "{action}");
 			assert!(
-				entries
-					.iter()
-					.all(|e| matches!(&e.actor, Actor::Token { id, .. } if *id == token.id)),
+				entries.iter().all(
+					|e| matches!(&e.actor, Actor::Principal { name, .. } if *name == token.name)
+				),
 				"{action} is the token's"
 			);
 			let rendered = serde_json::to_string(&entries[0].detail).unwrap();

@@ -371,8 +371,9 @@ async fn push_rejects_device_not_bound_to_server() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn endpoint_404s_for_unknown_server() {
+	// An administrator's device is bound to no machine, so it may ask after any.
 	commons_tests::server::run_with_device_auth(
-		"server",
+		"admin",
 		async |_conn, cert, _device_id, public, _| {
 			let response = public
 				.get(&format!("/status/{}/check-severities", Uuid::new_v4()))

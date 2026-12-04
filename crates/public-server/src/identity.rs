@@ -12,8 +12,8 @@ use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{
-	audit::{Audit, device_actor},
-	device_auth::ServerDevice,
+	access::Caller,
+	audit::Audit,
 	identity_signing::{Signer, issued_now},
 };
 use commons_types::server::app_type::ApplicationType;
@@ -39,7 +39,8 @@ const RATE_LIMIT: u32 = 60;
 const RATE_WINDOW: Duration = Duration::from_secs(60);
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, audit(IdentityTokenIssued): issue))
+	OpenApiRouter::new()
+		.routes(routes!(public, audit(IdentityTokenIssued), needs(IdentityTokens: Write): issue))
 }
 
 /// What a machine asks for.
@@ -116,15 +117,13 @@ struct Claims<'a> {
 pub async fn issue(
 	State(state): State<AppState>,
 	audit: Audit,
-	device: ServerDevice,
+	caller: Caller,
 	Json(args): Json<IdentityTokenArgs>,
 ) -> Result<Json<IdentityTokenResponse>> {
-	let device = &device.0.0;
-
 	// 1. Ahead of everything, so a client stuck in a loop is held back whatever
 	// it asks for.
 	if !state.rate_limiter.check(
-		&format!("identity-token:{}", device.id),
+		&format!("identity-token:{}", caller.principal.id),
 		RATE_LIMIT,
 		RATE_WINDOW,
 	) {
@@ -150,7 +149,7 @@ pub async fn issue(
 	let mut conn = state.db.get().await?;
 
 	// 3.
-	let machine = Machine::get_by_device_id(&mut conn, device.id)
+	let machine = Machine::get_by_device_id(&mut conn, caller.principal.id)
 		.await?
 		.filter(|m| m.deleted_at.is_none())
 		.ok_or(AppError::DeviceHasNoServer)?;
@@ -175,7 +174,7 @@ pub async fn issue(
 			"the application type {wanted} is spelled as one of the subject's labels"
 		)));
 	}
-	audit.acting_as(device_actor(device, application.as_ref().map(|a| a.id)));
+	audit.acting_as(caller.actor_for(application.as_ref().map(|a| a.id)));
 	let (subject, subject_record) = match &application {
 		Some(application) => (
 			GrantSubject::Application(application.id),

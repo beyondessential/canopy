@@ -13,6 +13,7 @@ mod calendar;
 mod check_severities;
 mod device_key_auth;
 mod error_scenarios;
+mod github_actions;
 mod health;
 mod identity;
 mod index;

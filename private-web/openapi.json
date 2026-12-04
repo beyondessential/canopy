@@ -1,36 +1,6 @@
 {
   "components": {
     "schemas": {
-      "AccessLevel": {
-        "description": "A level on the operator surface. The levels are a ladder: each includes\neverything the levels below it may do, so they order from all up to admin.",
-        "enum": [
-          "all",
-          "pm",
-          "admin"
-        ],
-        "type": "string"
-      },
-      "AccessOverview": {
-        "description": "Who holds the levels above all, and how.",
-        "properties": {
-          "levels": {
-            "description": "Admin then PM, each with its list and what the policy grants it.",
-            "items": {
-              "$ref": "#/components/schemas/LevelHolders"
-            },
-            "type": "array"
-          },
-          "policy": {
-            "$ref": "#/components/schemas/PolicyStatus",
-            "description": "The tailnet policy Canopy reads levels from."
-          }
-        },
-        "required": [
-          "levels",
-          "policy"
-        ],
-        "type": "object"
-      },
       "Actor": {
         "description": "Who took an action.",
         "oneOf": [
@@ -92,7 +62,7 @@
                 ]
               },
               "role": {
-                "$ref": "#/components/schemas/DeviceRole"
+                "type": "string"
               }
             },
             "required": [
@@ -127,6 +97,47 @@
             "type": "object"
           },
           {
+            "description": "A principal other than a person, by its name and kind, with the tailnet\nnode that made the request where a tailnet tag credential matched it, and\nthe application it acted for where it acted for one.",
+            "properties": {
+              "application": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "principal"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "node": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "principal_kind": {
+                "$ref": "#/components/schemas/PrincipalKind"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "principal_kind",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "description": "Canopy itself, by the job that acted.",
             "properties": {
               "job": {
@@ -146,6 +157,32 @@
             "type": "object"
           }
         ]
+      },
+      "AddCredentialArgs": {
+        "description": "A credential to add.",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/CredentialSpec",
+            "description": "The credential to add, by kind."
+          },
+          "name": {
+            "description": "What the credential is called.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "principal_id": {
+            "description": "The principal.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "principal_id",
+          "credential"
+        ],
+        "type": "object"
       },
       "AddKeyArgs": {
         "description": "Request to register an existing public key on a device.",
@@ -215,6 +252,26 @@
         "required": [
           "name",
           "audience"
+        ],
+        "type": "object"
+      },
+      "AddedCredential": {
+        "description": "A credential added, and its secret where Canopy minted one.",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/Credential",
+            "description": "The credential added."
+          },
+          "secret": {
+            "description": "A minted bearer token's secret, presented only in this response.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "credential"
         ],
         "type": "object"
       },
@@ -794,6 +851,36 @@
         ],
         "type": "object"
       },
+      "Answer": {
+        "description": "The answer.",
+        "properties": {
+          "holders": {
+            "description": "The live principals other than machines.",
+            "items": {
+              "$ref": "#/components/schemas/Holder"
+            },
+            "type": "array"
+          },
+          "machines": {
+            "description": "How many live machine principals hold it.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "suspended": {
+            "description": "The suspended principals that would otherwise hold it.",
+            "items": {
+              "$ref": "#/components/schemas/Holder"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "holders",
+          "suspended",
+          "machines"
+        ],
+        "type": "object"
+      },
       "Application": {
         "description": "A single application in the fleet: the unit that reports status, files\nissues, and is monitored for reachability. An application runs on a\nmachine and may belong to a server group. The identity that reports for\nit belongs to the machine, not to the application.",
         "properties": {
@@ -1247,6 +1334,24 @@
         },
         "required": [
           "artifact_id"
+        ],
+        "type": "object"
+      },
+      "AskArgs": {
+        "description": "The question: who can `verb` `noun`?",
+        "properties": {
+          "noun": {
+            "$ref": "#/components/schemas/Noun",
+            "description": "The noun asked about."
+          },
+          "verb": {
+            "$ref": "#/components/schemas/Verb",
+            "description": "The verb asked about."
+          }
+        },
+        "required": [
+          "noun",
+          "verb"
         ],
         "type": "object"
       },
@@ -2002,6 +2107,14 @@
           "version_id"
         ],
         "type": "object"
+      },
+      "CapabilityOperator": {
+        "description": "How a tailnet condition compares a key of the Canopy capability value.",
+        "enum": [
+          "equals",
+          "contains"
+        ],
+        "type": "string"
       },
       "Caps": {
         "description": "What Canopy does for an application of a given type.\n\nReachability, health checks and backups are deliberately absent: checks are\ngraded by the source that reports them, and backup types are advertised per\nmachine by the agent, so both already work for any type.",
@@ -3257,6 +3370,72 @@
         ],
         "type": "object"
       },
+      "ConditionView": {
+        "description": "A grant's condition as the API carries it.",
+        "oneOf": [
+          {
+            "description": "None: the default case, covering every principal of its kind.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "default"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A key of the Canopy capability value that equals, or contains, a value.",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "tailnet"
+                ],
+                "type": "string"
+              },
+              "operator": {
+                "$ref": "#/components/schemas/CapabilityOperator"
+              },
+              "value": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "key",
+              "operator",
+              "value",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A field of a machine that equals a value.",
+            "properties": {
+              "condition": {
+                "$ref": "#/components/schemas/MachineCondition"
+              },
+              "kind": {
+                "enum": [
+                  "machine"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "condition",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "ConferringSource": {
         "description": "A source of a grant conferring a level, as the policy writes it, with who\nit covers.",
         "properties": {
@@ -3455,6 +3634,24 @@
         ],
         "type": "object"
       },
+      "CreateArgs": {
+        "description": "A principal to make.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PrincipalKind",
+            "description": "A service, a CI workflow or a fleet query agent."
+          },
+          "name": {
+            "description": "The name of the principal, unique among principals ignoring case.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
       "CreateArtifactArgs": {
         "description": "A new artifact to register against a version, at a location Canopy records.\n\nAn artifact whose bytes Canopy holds is registered through\n`upload_artifact` instead, since the bytes are the body there.",
         "properties": {
@@ -3543,6 +3740,59 @@
         ],
         "type": "object"
       },
+      "CreateGrantArgs": {
+        "description": "A grant to make.",
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/ConditionView",
+            "description": "The condition a principal meets to be covered."
+          },
+          "name": {
+            "description": "The name of the grant, unique among the grants of its kind ignoring case.",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/GrantOrigin",
+            "description": "Whom the grant gives roles to: people by the tailnet policy, or machines by their fields."
+          },
+          "role_ids": {
+            "description": "The roles the grant gives.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "origin",
+          "name",
+          "condition",
+          "role_ids"
+        ],
+        "type": "object"
+      },
+      "CreateRoleArgs": {
+        "description": "A role to make.",
+        "properties": {
+          "name": {
+            "description": "The name of the role, unique among roles ignoring case.",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "The permissions the role holds.",
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "permissions"
+        ],
+        "type": "object"
+      },
       "CreateSharedBackupConfigArgs": {
         "description": "Request to onboard a group onto Canopy's shared-account backups. Canopy\nfills in the bucket name and IAM roles automatically.",
         "properties": {
@@ -3561,6 +3811,365 @@
         },
         "required": [
           "server_group_id"
+        ],
+        "type": "object"
+      },
+      "Credential": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CredentialKind",
+            "description": "The kind of principal."
+          },
+          {
+            "properties": {
+              "created_at": {
+                "description": "When the credential was added.",
+                "type": "string"
+              },
+              "created_by": {
+                "description": "Who added it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "The credential's identifier.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "last_matched_at": {
+                "description": "When it last matched a request.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "What the credential is called, such as an enrolled key's name.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "principal_id": {
+                "description": "The principal that holds the credential.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "revoked_at": {
+                "description": "When the credential was revoked, which refuses every request presented\nwith it from then on.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revoked_by": {
+                "description": "Who revoked it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "principal_id",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "One way of authenticating, held by one principal."
+      },
+      "CredentialKind": {
+        "description": "The kind of credential, and the identifying fields of that kind.",
+        "oneOf": [
+          {
+            "description": "One public key, in PublicKeyInfo form.",
+            "properties": {
+              "key_data": {
+                "items": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "enrolled_key"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "key_data",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One tailnet node.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet_node"
+                ],
+                "type": "string"
+              },
+              "node_id": {
+                "type": "string"
+              },
+              "node_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tailnet": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "node_id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every tailnet node carrying one tag.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet_tag"
+                ],
+                "type": "string"
+              },
+              "tag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One person's tailnet login.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet_login"
+                ],
+                "type": "string"
+              },
+              "login": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "login",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Runs of one workflow file of one repository, in one deployment\nenvironment where it names one.",
+            "properties": {
+              "environment": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "github_actions"
+                ],
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "workflow_file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repository",
+              "workflow_file",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A secret Canopy minted, held as its digest.",
+            "properties": {
+              "expires_at": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "bearer_token"
+                ],
+                "type": "string"
+              },
+              "token_digest": {
+                "items": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "token_digest",
+              "expires_at",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CredentialSpec": {
+        "description": "A credential to add, by kind.",
+        "oneOf": [
+          {
+            "description": "One public key, in PublicKeyInfo form, as base64.",
+            "properties": {
+              "key_data": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "enrolled_key"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "key_data",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One tailnet node.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet_node"
+                ],
+                "type": "string"
+              },
+              "node_id": {
+                "type": "string"
+              },
+              "node_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tailnet": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "node_id",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Every tailnet node carrying one tag.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "tailnet_tag"
+                ],
+                "type": "string"
+              },
+              "tag": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Runs of one workflow file of one repository, in one environment where it\nnames one.",
+            "properties": {
+              "environment": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "github_actions"
+                ],
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "workflow_file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repository",
+              "workflow_file",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A bearer token, minted for a fleet query agent.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bearer_token"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "CurrentPrincipal": {
+        "description": "The principal a request was matched to, and what it may do.",
+        "properties": {
+          "effective": {
+            "$ref": "#/components/schemas/EffectivePermissions",
+            "description": "What the principal may do, and the role each permission comes through."
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Principal",
+            "description": "The principal the request was matched to."
+          }
+        },
+        "required": [
+          "principal",
+          "effective"
         ],
         "type": "object"
       },
@@ -3639,6 +4248,42 @@
         "required": [
           "source",
           "check_name"
+        ],
+        "type": "object"
+      },
+      "DeleteGrantArgs": {
+        "description": "A grant to delete.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The grant to delete.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "DeleteRoleArgs": {
+        "description": "A role to delete.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The role to delete.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -3749,9 +4394,16 @@
             "format": "uuid",
             "type": "string"
           },
-          "role": {
-            "$ref": "#/components/schemas/DeviceRole",
-            "description": "The device's current role, which determines what it's trusted to\ndo (act as a monitored server, publish releases, administer the\nfleet, or perform backup restores)."
+          "kind": {
+            "$ref": "#/components/schemas/PrincipalKind",
+            "description": "What kind of principal the device is: a machine's, or a service."
+          },
+          "roles": {
+            "description": "The names of the roles the device holds directly, which decide what it\nis trusted to do. A machine's access also comes through the machine\ngrants.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "tailscale_node_id": {
             "description": "The Tailscale node this device is attached to, if any. The live\naddress and display name for this node, when available, are\nincluded separately in the response's tailnet snapshot.",
@@ -3784,13 +4436,18 @@
           "id",
           "created_at",
           "updated_at",
-          "role"
+          "kind",
+          "roles"
         ],
         "type": "object"
       },
       "DeviceIdArgs": {
         "description": "Identifies a single device by id.",
         "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by this change.",
+            "type": "boolean"
+          },
           "device_id": {
             "description": "The device to operate on.",
             "format": "uuid",
@@ -3888,17 +4545,6 @@
         ],
         "type": "object"
       },
-      "DeviceRole": {
-        "description": "The role a device is trusted with, which determines what it may do.",
-        "enum": [
-          "admin",
-          "releaser",
-          "machine",
-          "backup-restore",
-          "relay"
-        ],
-        "type": "string"
-      },
       "DeviceSearchArgs": {
         "description": "Free-text search query for devices.",
         "properties": {
@@ -3909,6 +4555,24 @@
         },
         "required": [
           "query"
+        ],
+        "type": "object"
+      },
+      "DirectHolding": {
+        "description": "A direct holding with the role it gives.",
+        "properties": {
+          "holding": {
+            "$ref": "#/components/schemas/Holding",
+            "description": "The holding."
+          },
+          "role_name": {
+            "description": "The role's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "holding",
+          "role_name"
         ],
         "type": "object"
       },
@@ -4097,6 +4761,27 @@
         ],
         "type": "object"
       },
+      "EditCredentialArgs": {
+        "description": "A credential to rename.",
+        "properties": {
+          "id": {
+            "description": "The credential to rename.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "What to call the credential, or `null` to clear it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "EditRelyingPartyArgs": {
         "description": "A relying party's new name and token lifetime.",
         "properties": {
@@ -4119,6 +4804,22 @@
           "id",
           "name",
           "token_lifetime_minutes"
+        ],
+        "type": "object"
+      },
+      "EffectivePermissions": {
+        "description": "The union of the permissions of every live role a principal holds through a\nlive holding.",
+        "properties": {
+          "roles": {
+            "description": "The live roles held, and how each is held.",
+            "items": {
+              "$ref": "#/components/schemas/HeldRole"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles"
         ],
         "type": "object"
       },
@@ -4194,6 +4895,28 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "EmptyArgs": {
+        "description": "No arguments.",
+        "type": "object"
+      },
+      "EndHoldingArgs": {
+        "description": "A direct holding to end.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "holding_id": {
+            "description": "The holding to end.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "holding_id"
         ],
         "type": "object"
       },
@@ -4758,6 +5481,44 @@
         ],
         "type": "object"
       },
+      "GiveRoleArgs": {
+        "description": "A role to give a principal directly.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by it: giving a\nrole can narrow access, since it replaces the end date of a holding the\nprincipal already has.",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "description": "When the holding ends, if it does.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "principal_id": {
+            "description": "The principal to give it to.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the role is given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role_id": {
+            "description": "The role to give.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "principal_id",
+          "role_id"
+        ],
+        "type": "object"
+      },
       "GrantAvailabilityView": {
         "description": "Where a group stands with respect to granting its applications name management.",
         "properties": {
@@ -4776,6 +5537,50 @@
         "required": [
           "state",
           "group_domains"
+        ],
+        "type": "object"
+      },
+      "GrantIdArgs": {
+        "description": "Which grant.",
+        "properties": {
+          "id": {
+            "description": "The grant.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "GrantOrigin": {
+        "description": "Whom a grant gives roles to.",
+        "enum": [
+          "tailnet",
+          "machine"
+        ],
+        "type": "string"
+      },
+      "GrantSources": {
+        "description": "The sources the policy writes for the policy grants a tailnet grant covers.",
+        "properties": {
+          "grant_id": {
+            "description": "The tailnet grant.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The sources the policy writes for the policy grants the grant covers.",
+            "items": {
+              "$ref": "#/components/schemas/ConferringSource"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "grant_id",
+          "sources"
         ],
         "type": "object"
       },
@@ -4825,6 +5630,93 @@
             "type": "object"
           }
         ]
+      },
+      "GrantView": {
+        "description": "A grant as the pages present it.",
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/ConditionView",
+            "description": "The condition a principal meets to be covered."
+          },
+          "holders": {
+            "description": "How many principals hold roles through it.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "The grant's identifier.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "is_default": {
+            "description": "Whether this is the default case of its kind.",
+            "type": "boolean"
+          },
+          "last_used_at": {
+            "description": "When a request last used the grant.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "`None` for the default case.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/GrantOrigin",
+            "description": "Whom the grant gives roles to."
+          },
+          "role_ids": {
+            "description": "The roles the grant gives.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "role_names": {
+            "description": "The names of the roles the grant gives.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suspended_at": {
+            "description": "When it was suspended, if it is.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_by": {
+            "description": "Who suspended it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_reason": {
+            "description": "Why it was suspended.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "origin",
+          "is_default",
+          "condition",
+          "role_ids",
+          "role_names",
+          "holders"
+        ],
+        "type": "object"
       },
       "GroupDetail": {
         "description": "A server group together with its member applications and billing labels.",
@@ -5308,6 +6200,74 @@
         ],
         "type": "object"
       },
+      "HeldHow": {
+        "description": "How a principal holds a role.",
+        "oneOf": [
+          {
+            "description": "Given to the principal by name.",
+            "properties": {
+              "ends_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "holding_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "how": {
+                "enum": [
+                  "direct"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "holding_id",
+              "how"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Given by a grant the principal meets.",
+            "properties": {
+              "grant_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "how": {
+                "enum": [
+                  "grant"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "`None` for a default case.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "origin": {
+                "$ref": "#/components/schemas/GrantOrigin"
+              }
+            },
+            "required": [
+              "grant_id",
+              "origin",
+              "how"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "HeldInPlace": {
         "description": "What keeps a window over the target it covers.",
         "oneOf": [
@@ -5355,6 +6315,67 @@
             "type": "object"
           }
         ]
+      },
+      "HeldRole": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HeldHow"
+          },
+          {
+            "properties": {
+              "permissions": {
+                "description": "The permissions the role holds, with the Read a Write implies.",
+                "items": {
+                  "$ref": "#/components/schemas/Permission"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "role_id": {
+                "description": "The role.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "role_name": {
+                "description": "The role's name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role_id",
+              "role_name",
+              "permissions"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "One live role a principal holds, and how."
+      },
+      "HeldSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HeldHow"
+          },
+          {
+            "properties": {
+              "role_id": {
+                "description": "The role.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "role_name": {
+                "description": "The role's name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role_id",
+              "role_name"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "How a role is held, as the principals list presents it."
       },
       "HistoryArgs": {
         "description": "Pagination parameters for browsing the shared query history.",
@@ -5481,6 +6502,111 @@
         "required": [
           "id",
           "expected_end"
+        ],
+        "type": "object"
+      },
+      "Holder": {
+        "description": "A principal that holds the permission.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PrincipalKind",
+            "description": "What the principal is."
+          },
+          "last_matched_at": {
+            "description": "When a request last matched the principal.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The principal's name.",
+            "type": "string"
+          },
+          "principal_id": {
+            "description": "The principal.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "suspended_reason": {
+            "description": "Why the principal is suspended, where it is.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ways": {
+            "description": "The roles it comes through, and how each is held.",
+            "items": {
+              "$ref": "#/components/schemas/Way"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "principal_id",
+          "name",
+          "kind",
+          "ways"
+        ],
+        "type": "object"
+      },
+      "Holding": {
+        "description": "One principal's direct holding of one role.",
+        "properties": {
+          "created_at": {
+            "description": "When the role was given.",
+            "type": "string"
+          },
+          "ends_at": {
+            "description": "When the holding ends, if it does.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "given_by": {
+            "description": "Who gave it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The holding's identifier.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "last_used_at": {
+            "description": "When a request last used it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "principal_id": {
+            "description": "The principal that holds the role.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the role was given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role_id": {
+            "description": "The role held.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "principal_id",
+          "role_id",
+          "created_at"
         ],
         "type": "object"
       },
@@ -6823,6 +7949,10 @@
       "KeyIdArgs": {
         "description": "Identifies a single device key by id.",
         "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by this change.",
+            "type": "boolean"
+          },
           "key_id": {
             "description": "The key to operate on.",
             "format": "uuid",
@@ -7099,40 +8229,6 @@
         ],
         "type": "object"
       },
-      "LevelHolders": {
-        "description": "The two sources of one level.",
-        "properties": {
-          "granted_to": {
-            "description": "The sources of the policy's grants conferring the level, as the policy\nwrites them, with who each covers. Empty where the policy has not been\nread.",
-            "items": {
-              "$ref": "#/components/schemas/ConferringSource"
-            },
-            "type": "array"
-          },
-          "key": {
-            "description": "The key a Canopy capability value sets true to confer the level.",
-            "type": "string"
-          },
-          "level": {
-            "$ref": "#/components/schemas/ListLevel",
-            "description": "The level."
-          },
-          "list": {
-            "description": "The logins on the level's list, alphabetically.",
-            "items": {
-              "$ref": "#/components/schemas/ListedLogin"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "level",
-          "key",
-          "list",
-          "granted_to"
-        ],
-        "type": "object"
-      },
       "LiftArgs": {
         "description": "The window to lift.",
         "properties": {
@@ -7327,22 +8423,30 @@
         },
         "type": "object"
       },
-      "ListEntryArgs": {
-        "description": "A login on a level's list.",
+      "ListArgs": {
+        "description": "Which principals to list.",
         "properties": {
-          "level": {
-            "$ref": "#/components/schemas/ListLevel",
-            "description": "The level whose list this is."
+          "held_back": {
+            "description": "Answer with the principals the list holds back instead of the ones it\nshows: the fleet's machines, and the people holding only the default\nrole. Read when the operator asks to see them.",
+            "type": "boolean"
           },
-          "login": {
-            "description": "The tailnet login, in any case.",
-            "type": "string"
+          "limit": {
+            "description": "How many of the held-back principals to answer with. They are the fleet,\nso they come a page at a time; the shown ones are few and come whole.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "offset": {
+            "description": "Where to start among the held-back principals.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
-        "required": [
-          "level",
-          "login"
-        ],
         "type": "object"
       },
       "ListForDeviceArgs": {
@@ -7400,33 +8504,6 @@
         },
         "required": [
           "server_group_id"
-        ],
-        "type": "object"
-      },
-      "ListLevel": {
-        "description": "A level that has a list, which is every level above all.",
-        "enum": [
-          "pm",
-          "admin"
-        ],
-        "type": "string"
-      },
-      "ListedLogin": {
-        "description": "A login on a list.",
-        "properties": {
-          "added_at": {
-            "description": "When it was put on the list.",
-            "format": "date-time",
-            "type": "string"
-          },
-          "login": {
-            "description": "The login, lowercased.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "login",
-          "added_at"
         ],
         "type": "object"
       },
@@ -7873,6 +8950,92 @@
           "schedule"
         ],
         "type": "object"
+      },
+      "MachineCondition": {
+        "description": "What a machine condition tests.",
+        "oneOf": [
+          {
+            "description": "The machine is in this group.",
+            "properties": {
+              "field": {
+                "enum": [
+                  "group"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "The machine is in this group.",
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The machine carries this rank.",
+            "properties": {
+              "field": {
+                "enum": [
+                  "rank"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/components/schemas/ServerRank",
+                "description": "The machine carries this rank."
+              }
+            },
+            "required": [
+              "value",
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The machine is, or is not, cloud-hosted.",
+            "properties": {
+              "field": {
+                "enum": [
+                  "cloud"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "The machine is, or is not, cloud-hosted.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "value",
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The machine is, or is not, managed by Ansible.",
+            "properties": {
+              "field": {
+                "enum": [
+                  "managed_by_ansible"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "The machine is, or is not, managed by Ansible.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "value",
+              "field"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "MachineCreateArgs": {
         "description": "What an operator supplies when adding a machine.\n\nThe group and the rank are the fields that matter to get right up front:\nwhich group a box belongs to and which environment it serves are the things\nthe box has no way of knowing.",
@@ -8891,65 +10054,41 @@
         },
         "type": "object"
       },
-      "McpTokenView": {
-        "description": "Metadata about an MCP access token. Never includes the secret value\nitself — that's only ever returned once, at minting time.",
-        "properties": {
-          "created_at": {
-            "description": "When the token was minted.",
-            "format": "date-time",
-            "type": "string"
+      "Member": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HeldHow"
           },
-          "created_by": {
-            "description": "The login of the admin who minted this token.",
-            "type": "string"
-          },
-          "expires_at": {
-            "description": "When the token stops being accepted. Tokens are valid for one year\nfrom minting; there is no way to request a different lifetime.",
-            "format": "date-time",
-            "type": "string"
-          },
-          "grants": {
-            "description": "What the token may do beyond reading, chosen at minting and never\nchanged: `triage` records, withdraws and edits vulnerability triage\ndecisions.",
-            "items": {
-              "type": "string"
+          {
+            "properties": {
+              "kind": {
+                "$ref": "#/components/schemas/PrincipalKind",
+                "description": "What the principal is."
+              },
+              "name": {
+                "description": "The principal's name.",
+                "type": "string"
+              },
+              "principal_id": {
+                "description": "The principal.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "suspended": {
+                "description": "Whether the principal is suspended.",
+                "type": "boolean"
+              }
             },
-            "type": "array"
-          },
-          "id": {
-            "description": "Unique identifier of the token.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "last_used_at": {
-            "description": "When the token was last used to authenticate, or `null` if it has\nnever been used. May lag the true last use by up to a minute.",
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "name": {
-            "description": "Operator-chosen label for what the token is used for.",
-            "type": "string"
-          },
-          "revoked_at": {
-            "description": "When the token was revoked, or `null` if it has not been revoked.",
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
+            "required": [
+              "principal_id",
+              "name",
+              "kind",
+              "suspended"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "id",
-          "name",
-          "created_by",
-          "created_at",
-          "expires_at",
-          "grants"
         ],
-        "type": "object"
+        "description": "A principal holding a role, and how."
       },
       "MemoryAmendArgs": {
         "description": "An amendment, against the revision the caller read.",
@@ -9331,6 +10470,10 @@
       "MergeIntoArgs": {
         "description": "Request to merge two device records into one.",
         "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by this change.",
+            "type": "boolean"
+          },
           "source_id": {
             "description": "The device to merge away — usually the automatically-discovered,\ntailnet-only device that doesn't yet have its own certificate\nkey. This device is removed once the merge completes.",
             "format": "uuid",
@@ -9427,44 +10570,6 @@
           "last_created_at",
           "versions",
           "ready"
-        ],
-        "type": "object"
-      },
-      "MintArgs": {
-        "description": "Request body for minting a new MCP access token.",
-        "properties": {
-          "grants": {
-            "description": "What the token may do beyond reading: `triage` to record, withdraw and\nedit vulnerability triage decisions, and `notes` to write notes and\nincident memory. A token minted with none only reads, and cannot gain a\ngrant afterwards.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "name": {
-            "description": "Operator-chosen label, e.g. which agent will hold this token. Cannot\nbe empty or only whitespace.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "MintedToken": {
-        "description": "The result of minting a new MCP access token: its metadata plus the\none-time secret value. This is the only response that will ever include\nthe secret.",
-        "properties": {
-          "secret": {
-            "description": "The bearer token itself. Shown once; never retrievable again.",
-            "type": "string"
-          },
-          "token": {
-            "$ref": "#/components/schemas/McpTokenView",
-            "description": "Metadata about the newly minted token."
-          }
-        },
-        "required": [
-          "token",
-          "secret"
         ],
         "type": "object"
       },
@@ -9586,6 +10691,24 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "NarrowingArgs": {
+        "description": "A change that narrows access, with whether the caller has confirmed losing\nwhat it takes from them.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The principal or credential the change acts on.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
         "type": "object"
       },
       "NewEntry": {
@@ -9748,6 +10871,88 @@
         ],
         "type": "object"
       },
+      "Noun": {
+        "description": "A thing a permission applies to.",
+        "enum": [
+          "groups",
+          "projects",
+          "machines",
+          "applications",
+          "status",
+          "status_reports",
+          "checks",
+          "maintenance_windows",
+          "upgrade_plans",
+          "ansible_variables",
+          "secret_ansible_values",
+          "ansible_runs",
+          "tamanu_sign_in_tokens",
+          "kubernetes_clusters",
+          "cluster_relay_connection",
+          "domains",
+          "dns_names",
+          "tls_certificates",
+          "backups",
+          "backup_runs",
+          "restore_replicas",
+          "restore_replica_work",
+          "restore_health_reports",
+          "reporting_schemas",
+          "escrow",
+          "versions",
+          "artifacts",
+          "incidents",
+          "notes",
+          "incident_memory",
+          "vulnerabilities",
+          "vulnerability_reports",
+          "vulnerability_triage_decisions",
+          "principals",
+          "roles",
+          "grants",
+          "relying_parties",
+          "identity_tokens",
+          "audit_log",
+          "canopy_settings"
+        ],
+        "type": "string"
+      },
+      "NounInfo": {
+        "description": "A noun of the catalogue, as the role matrix presents it.",
+        "properties": {
+          "label": {
+            "description": "What the noun is called.",
+            "type": "string"
+          },
+          "noun": {
+            "$ref": "#/components/schemas/Noun",
+            "description": "The noun."
+          },
+          "section": {
+            "$ref": "#/components/schemas/Section",
+            "description": "The section of the catalogue it is in."
+          },
+          "section_label": {
+            "description": "What the section is called.",
+            "type": "string"
+          },
+          "verbs": {
+            "description": "The verbs the noun accepts.",
+            "items": {
+              "$ref": "#/components/schemas/Verb"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "noun",
+          "label",
+          "section",
+          "section_label",
+          "verbs"
+        ],
+        "type": "object"
+      },
       "OpenWindow": {
         "description": "An open window with the target it covers, named so a fleet-wide view\nreads without a lookup per row.",
         "properties": {
@@ -9808,6 +11013,19 @@
           "from_host_key"
         ],
         "type": "string"
+      },
+      "OriginArgs": {
+        "description": "Which kind of grant.",
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/GrantOrigin",
+            "description": "Which kind of grant."
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "type": "object"
       },
       "OsvAffected": {
         "description": "A package an advisory affects, with the versions and ranges affected.",
@@ -10592,6 +11810,24 @@
         ],
         "type": "object"
       },
+      "Permission": {
+        "description": "A verb on a noun that accepts it.",
+        "properties": {
+          "noun": {
+            "$ref": "#/components/schemas/Noun",
+            "description": "The noun the permission is on."
+          },
+          "verb": {
+            "$ref": "#/components/schemas/Verb",
+            "description": "The verb it allows."
+          }
+        },
+        "required": [
+          "noun",
+          "verb"
+        ],
+        "type": "object"
+      },
       "PlanOutcome": {
         "description": "How a plan stands: still where the environment is going, or the way it\nclosed.",
         "enum": [
@@ -10800,37 +12036,6 @@
         ],
         "type": "object"
       },
-      "PolicyStatus": {
-        "description": "Whether and when Canopy read the tailnet policy.",
-        "properties": {
-          "capability": {
-            "description": "The capability whose values confer levels.",
-            "type": "string"
-          },
-          "configured": {
-            "description": "Whether Canopy is configured to read the policy. Where it is not, the\nlists alone confer levels.",
-            "type": "boolean"
-          },
-          "read_at": {
-            "description": "When the policy was last read successfully; null where it is not\nconfigured or no read has succeeded yet.",
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "service_tag": {
-            "description": "The tag a grant's destinations must include to confer a level.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "configured",
-          "capability",
-          "service_tag"
-        ],
-        "type": "object"
-      },
       "PostMigrationTiming": {
         "description": "One step of the work an application does after its migrations, such as\nrebuilding derived data, in the order it ran.",
         "properties": {
@@ -10915,6 +12120,196 @@
         "required": [
           "zone",
           "firings"
+        ],
+        "type": "object"
+      },
+      "Principal": {
+        "description": "One identity known to Canopy: the actor the audit log names.",
+        "properties": {
+          "created_at": {
+            "description": "When the principal was made.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The principal's identifier.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PrincipalKind",
+            "description": "What the principal is."
+          },
+          "last_matched_at": {
+            "description": "When a request last matched the principal.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Unique among principals, ignoring case.",
+            "type": "string"
+          },
+          "suspended_at": {
+            "description": "When it was suspended, if it is.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_by": {
+            "description": "Who suspended it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_reason": {
+            "description": "Why it was suspended.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "updated_at",
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PrincipalDetail": {
+        "description": "A principal's page.",
+        "properties": {
+          "credentials": {
+            "description": "Its credentials, live and revoked.",
+            "items": {
+              "$ref": "#/components/schemas/Credential"
+            },
+            "type": "array"
+          },
+          "direct": {
+            "description": "The roles it holds directly.",
+            "items": {
+              "$ref": "#/components/schemas/DirectHolding"
+            },
+            "type": "array"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/EffectivePermissions",
+            "description": "What it may do, and the role each permission comes through."
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Principal",
+            "description": "The principal."
+          }
+        },
+        "required": [
+          "principal",
+          "credentials",
+          "direct",
+          "effective"
+        ],
+        "type": "object"
+      },
+      "PrincipalIdArgs": {
+        "description": "Which principal.",
+        "properties": {
+          "id": {
+            "description": "The principal.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "PrincipalKind": {
+        "description": "What a principal is, which decides the credentials it may hold.",
+        "enum": [
+          "person",
+          "machine",
+          "service",
+          "ci_workflow",
+          "fleet_query_agent"
+        ],
+        "type": "string"
+      },
+      "PrincipalRow": {
+        "description": "One principal as the list presents it.",
+        "properties": {
+          "credential_kinds": {
+            "description": "The kinds of credential it holds live.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "has_revoked_credential": {
+            "description": "Whether any credential of it is revoked.",
+            "type": "boolean"
+          },
+          "holding_ends_at": {
+            "description": "The soonest end of a direct holding, if one ends.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "principal": {
+            "$ref": "#/components/schemas/Principal",
+            "description": "The principal."
+          },
+          "roles": {
+            "description": "The live roles it holds, and how.",
+            "items": {
+              "$ref": "#/components/schemas/HeldSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "principal",
+          "credential_kinds",
+          "has_revoked_credential",
+          "roles"
+        ],
+        "type": "object"
+      },
+      "PrincipalsList": {
+        "description": "The principals list: those it shows, and how many it holds back.",
+        "properties": {
+          "held_back_machines": {
+            "description": "How many machine principals are held back.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "held_back_people": {
+            "description": "How many people holding only the default role are held back.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shown": {
+            "description": "The principals to show, those needing attention first.",
+            "items": {
+              "$ref": "#/components/schemas/PrincipalRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "shown",
+          "held_back_machines",
+          "held_back_people"
         ],
         "type": "object"
       },
@@ -11164,12 +12559,9 @@
         "description": "Request to mint a new device credential.",
         "properties": {
           "device_id": {
-            "description": "Attach the new credential to this existing device instead of\ncreating a new one. When omitted, a new device is created at\n`role`.",
+            "description": "The principal to provision the credential for: a machine, service or CI\nworkflow principal.",
             "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "key_name": {
             "description": "Display name for the new key. Defaults to \"Provisioned key\".",
@@ -11177,14 +12569,10 @@
               "string",
               "null"
             ]
-          },
-          "role": {
-            "$ref": "#/components/schemas/DeviceRole",
-            "description": "Role to trust the device at."
           }
         },
         "required": [
-          "role"
+          "device_id"
         ],
         "type": "object"
       },
@@ -11532,7 +12920,10 @@
           "issue",
           "incident",
           "note",
-          "memory_entry"
+          "memory_entry",
+          "principal",
+          "role",
+          "grant"
         ],
         "type": "string"
       },
@@ -12778,17 +14169,129 @@
         ],
         "type": "string"
       },
-      "RevokeArgs": {
-        "description": "Request body for revoking an MCP access token.",
+      "Role": {
+        "description": "A named set of permissions, held by principals.",
+        "properties": {
+          "created_at": {
+            "description": "When the role was made.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The role's identifier.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "Unique among roles, ignoring case.",
+            "type": "string"
+          },
+          "suspended_at": {
+            "description": "When it was suspended, if it is.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_by": {
+            "description": "Who suspended it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_reason": {
+            "description": "Why it was suspended.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When the role last changed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "RoleDetail": {
+        "description": "A role's page.",
+        "properties": {
+          "members": {
+            "description": "The principals that hold the role, and how.",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "type": "array"
+          },
+          "permissions": {
+            "description": "The permissions the role holds.",
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role."
+          }
+        },
+        "required": [
+          "role",
+          "permissions",
+          "members"
+        ],
+        "type": "object"
+      },
+      "RoleIdArgs": {
+        "description": "Which role.",
         "properties": {
           "id": {
-            "description": "The id of the token to revoke.",
+            "description": "The role.",
             "format": "uuid",
             "type": "string"
           }
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "RoleRow": {
+        "description": "A role as the list presents it.",
+        "properties": {
+          "direct": {
+            "description": "How many principals hold it directly.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "permissions": {
+            "description": "The permissions the role holds.",
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role."
+          },
+          "through_grants": {
+            "description": "How many principals hold it through a grant.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "permissions",
+          "direct",
+          "through_grants"
         ],
         "type": "object"
       },
@@ -13435,6 +14938,18 @@
           "secret"
         ],
         "type": "object"
+      },
+      "Section": {
+        "description": "A group of nouns, as the catalogue and the operator interface present them.",
+        "enum": [
+          "fleet",
+          "names_and_certificates",
+          "backups_and_restores",
+          "releases",
+          "monitoring",
+          "access"
+        ],
+        "type": "string"
       },
       "SelfAlertView": {
         "description": "A self-alert: a problem with canopy's own operation, such as an\nexpiring credential or a failed notification delivery — distinct from\nissues raised against monitored applications.",
@@ -15682,6 +17197,75 @@
         ],
         "type": "object"
       },
+      "SuspendArgs": {
+        "description": "A principal to suspend.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The principal to suspend.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it is suspended.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SuspendGrantArgs": {
+        "description": "A grant to suspend.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The grant to suspend.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it is suspended.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SuspendRoleArgs": {
+        "description": "A role to suspend.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The role to suspend.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it is suspended.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "type": "object"
+      },
       "SwitchSetting": {
         "description": "One layer's setting of the switch, and who set it when.",
         "properties": {
@@ -15764,6 +17348,52 @@
           "addresses",
           "tags",
           "online"
+        ],
+        "type": "object"
+      },
+      "TailnetPolicyView": {
+        "description": "What the tailnet policy gives on Canopy, for the tailnet grants page.",
+        "properties": {
+          "capability": {
+            "description": "The capability the policy grants Canopy values under.",
+            "type": "string"
+          },
+          "configured": {
+            "description": "Whether Canopy is configured to read the policy.",
+            "type": "boolean"
+          },
+          "destination": {
+            "description": "The destination those policy grants name.",
+            "type": "string"
+          },
+          "read_at": {
+            "description": "When the policy was last read, if it has been.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sources": {
+            "description": "For each tailnet grant, the sources of the policy grants it covers.",
+            "items": {
+              "$ref": "#/components/schemas/GrantSources"
+            },
+            "type": "array"
+          },
+          "uncovered": {
+            "description": "The keys and values the policy gives that meet no grant's condition,\nleaving out `home` and `priority`.",
+            "items": {
+              "$ref": "#/components/schemas/UncoveredValue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "capability",
+          "destination",
+          "configured",
+          "sources",
+          "uncovered"
         ],
         "type": "object"
       },
@@ -16024,25 +17654,6 @@
         ],
         "type": "object"
       },
-      "TrustArgs": {
-        "description": "Identifies a device and the role to trust it at.",
-        "properties": {
-          "device_id": {
-            "description": "The device to update.",
-            "format": "uuid",
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/DeviceRole",
-            "description": "The role to assign to the device."
-          }
-        },
-        "required": [
-          "device_id",
-          "role"
-        ],
-        "type": "object"
-      },
       "TypeDefaultView": {
         "description": "Canopy-wide default schedule and retention for a backup type.",
         "properties": {
@@ -16079,6 +17690,32 @@
           "default_schedule",
           "auto_enable",
           "allow_below_floor"
+        ],
+        "type": "object"
+      },
+      "UncoveredValue": {
+        "description": "A value the tailnet policy gives that no tailnet grant's condition meets.",
+        "properties": {
+          "key": {
+            "description": "The key of the Canopy capability value.",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The sources of the policy grant that gives it.",
+            "items": {
+              "$ref": "#/components/schemas/ConferringSource"
+            },
+            "type": "array"
+          },
+          "value": {
+            "description": "The value the key holds.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "sources"
         ],
         "type": "object"
       },
@@ -16264,6 +17901,51 @@
         ],
         "type": "object"
       },
+      "UpdateGrantArgs": {
+        "description": "A grant's new name, condition and roles. A default case takes its roles\nalone.",
+        "properties": {
+          "condition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConditionView",
+                "description": "The grant's new condition; omitted for a default case."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The grant to edit.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "The grant's new name; omitted for a default case.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role_ids": {
+            "description": "The roles the grant gives.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "role_ids"
+        ],
+        "type": "object"
+      },
       "UpdateKeyNameArgs": {
         "description": "Request to rename (or clear the name of) a device key.",
         "properties": {
@@ -16301,6 +17983,37 @@
         "required": [
           "server_group_id",
           "details"
+        ],
+        "type": "object"
+      },
+      "UpdateRoleArgs": {
+        "description": "A role's new name and permissions.",
+        "properties": {
+          "confirmed": {
+            "description": "Whether the caller confirms losing the permissions the change takes from them.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The role to edit.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "The role's new name.",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "The permissions the role holds.",
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "permissions"
         ],
         "type": "object"
       },
@@ -16551,6 +18264,14 @@
           "server_group_id"
         ],
         "type": "object"
+      },
+      "Verb": {
+        "description": "What a permission may do to a noun.\n\nWrite implies Read, on a noun that accepts Read: see [`Permission::implied`].",
+        "enum": [
+          "read",
+          "write"
+        ],
+        "type": "string"
       },
       "Verdict": {
         "description": "Where a (server, version) pair stands.",
@@ -18461,6 +20182,32 @@
         ],
         "type": "object"
       },
+      "Way": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HeldHow"
+          },
+          {
+            "properties": {
+              "role_id": {
+                "description": "The role.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "role_name": {
+                "description": "The role's name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role_id",
+              "role_name"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "One way a principal holds the permission."
+      },
       "WithdrawArgs": {
         "description": "Request body for withdrawing a plan.",
         "properties": {
@@ -18529,13 +20276,13 @@
     },
     "securitySchemes": {
       "tailscale-admin": {
-        "description": "Identity header injected by the Tailscale sidecar. The login must additionally hold the admin level: on the admin list, or granted admin by the tailnet policy.",
+        "description": "Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
         "in": "header",
         "name": "Tailscale-User-Login",
         "type": "apiKey"
       },
       "tailscale-pm": {
-        "description": "Identity header injected by the Tailscale sidecar. The login must additionally hold the PM level or above: on the PM or admin list, or granted either by the tailnet policy.",
+        "description": "Identity header injected by the Tailscale sidecar. The login's principal must additionally hold the permission the operation names in `x-canopy-permission`.",
         "in": "header",
         "name": "Tailscale-User-Login",
         "type": "apiKey"
@@ -18553,7 +20300,7 @@
       "email": "contact@bes.au",
       "name": "BES Developers"
     },
-    "description": "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth; endpoints needing a level above all additionally check the caller holds it, through the access lists or the tailnet policy.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
+    "description": "Admin/operator API for the canopy fleet manager. Requests are gated behind Tailscale auth, and each operation names in `x-canopy-permission` the permission its caller must hold: a verb on a noun, held through a role the caller's principal holds directly or through a tailnet or machine grant.\n\nRequest bodies may be sent compressed, and this is recommended for large payloads: the server transparently decodes `Content-Encoding: gzip`, `br`, `deflate`, or `zstd`. The accepted encodings are also listed structurally in the `x-request-compression` extension.",
     "license": {
       "name": "GPL-3.0-or-later"
     },
@@ -18562,171 +20309,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/access/add": {
-      "post": {
-        "description": "Has no effect where the login is already on it, whatever its case.",
-        "operationId": "access_add",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ListEntryArgs"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "On the list."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "tailscale-admin": []
-          }
-        ],
-        "summary": "Put a login on a level's list.",
-        "tags": [
-          "access"
-        ],
-        "x-canopy-audit": [
-          "access_list_entry_added"
-        ],
-        "x-canopy-danger-reasons": [
-          "issues"
-        ],
-        "x-canopy-safety-mode": "danger"
-      }
-    },
-    "/api/access/list": {
-      "post": {
-        "description": "Returns admin then PM, each with the logins on its list and the sources the\ntailnet policy grants it to as the policy writes them, with who each\ncovers; and whether and when Canopy last read the policy.",
-        "operationId": "access_list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccessOverview"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "tailscale-admin": []
-          }
-        ],
-        "summary": "The lists, and what the tailnet policy grants each level.",
-        "tags": [
-          "access"
-        ],
-        "x-canopy-audit": [],
-        "x-canopy-safety-mode": "read-only"
-      }
-    },
-    "/api/access/remove": {
-      "post": {
-        "description": "Has no effect where the login is not on it, whatever its case.",
-        "operationId": "access_remove",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ListEntryArgs"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Off the list."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "tailscale-admin": []
-          }
-        ],
-        "summary": "Take a login off a level's list.",
-        "tags": [
-          "access"
-        ],
-        "x-canopy-audit": [
-          "access_list_entry_removed"
-        ],
-        "x-canopy-danger-reasons": [
-          "invalidates"
-        ],
-        "x-canopy-safety-mode": "danger"
-      }
-    },
     "/api/ansible/extend_lease": {
       "post": {
         "description": "Only the holder can extend, and only while the lease is unreleased: one that\nhas been released is gone, and taking a fresh one goes through the same\nrefusals a first one does.",
@@ -18784,6 +20366,7 @@
         "x-canopy-audit": [
           "inventory_lease_extended"
         ],
+        "x-canopy-permission": "ansible_runs:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -18856,6 +20439,7 @@
           "ansible_run_started",
           "maintenance_declared"
         ],
+        "x-canopy-permission": "ansible_runs:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -18937,6 +20521,7 @@
           "ansible_inventory_imported",
           "notes_changed"
         ],
+        "x-canopy-permission": "ansible_variables:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19005,6 +20590,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_variables:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19063,6 +20649,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_runs:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19124,6 +20711,7 @@
         "x-canopy-audit": [
           "inventory_lease_released"
         ],
+        "x-canopy-permission": "ansible_runs:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19182,6 +20770,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_runs:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19240,6 +20829,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_runs:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19311,6 +20901,7 @@
           "inventory_lease_taken",
           "inventory_lease_taken_over"
         ],
+        "x-canopy-permission": "ansible_runs:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19346,6 +20937,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_variables:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19397,6 +20989,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_variables:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19448,6 +21041,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_variables:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19519,6 +21113,7 @@
         "x-canopy-audit": [
           "inventory_variable_removed"
         ],
+        "x-canopy-permission": "ansible_variables:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19570,6 +21165,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_variables:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19650,6 +21246,7 @@
         "x-canopy-audit": [
           "inventory_variable_set"
         ],
+        "x-canopy-permission": "ansible_variables:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19701,6 +21298,7 @@
           "ansible"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "ansible_variables:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19771,6 +21369,7 @@
         "x-canopy-audit": [
           "inventory_variable_set"
         ],
+        "x-canopy-permission": "ansible_variables:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19816,6 +21415,7 @@
           "audit"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "audit_log:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19866,6 +21466,7 @@
           "audit"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "audit_log:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -19913,6 +21514,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19960,6 +21562,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -19990,6 +21593,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20031,6 +21635,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -20070,6 +21675,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20120,6 +21726,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -20167,6 +21774,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20232,6 +21840,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20288,6 +21897,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20353,6 +21963,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20396,6 +22007,7 @@
           "irreversible",
           "invalidates"
         ],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -20429,6 +22041,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -20483,6 +22096,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -20524,6 +22138,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -20563,12 +22178,13 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
     "/api/backups/probe": {
       "post": {
-        "description": "Assumes the maintenance role and reports what's there: empty, an existing\nbackup repository, other (non-backup) content, or inaccessible — plus\nwhether Canopy already has a configuration for this bucket and prefix.\nRead-only; it never creates or modifies anything.",
+        "description": "Assumes the maintenance role and reports what's there: empty, an existing\nbackup repository, other (non-backup) content, or inaccessible — plus\nwhether Canopy already has a configuration for this bucket and prefix.\nIt never creates or modifies anything in Canopy, but it drives Canopy's own\ncloud identity against a bucket and role ARNs the caller names, so it needs\nWrite on backups as the rest of the setup wizard does: reading backups does\nnot cover asking what else Canopy's identity can reach.",
         "operationId": "backups_probe",
         "requestBody": {
           "content": {
@@ -20601,6 +22217,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -20646,6 +22263,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "escrow:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20682,6 +22300,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "escrow:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -20738,6 +22357,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "escrow:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20794,6 +22414,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -20836,6 +22457,7 @@
         "x-canopy-danger-reasons": [
           "fleet"
         ],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -20883,6 +22505,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -20924,6 +22547,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -20974,6 +22598,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21012,6 +22637,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21056,6 +22682,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -21104,6 +22731,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21160,6 +22788,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21216,6 +22845,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21255,6 +22885,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21302,6 +22933,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21341,6 +22973,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21388,6 +23021,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21466,6 +23100,7 @@
           "issues",
           "unprotects"
         ],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -21525,6 +23160,7 @@
           "bestool"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21569,6 +23205,7 @@
           "bestool"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21620,6 +23257,7 @@
           "bestool"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21662,6 +23300,7 @@
           "bestool"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21727,6 +23366,7 @@
           "bestool"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21755,6 +23395,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21812,6 +23453,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21869,6 +23511,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -21910,6 +23553,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -21957,6 +23601,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22004,6 +23649,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22043,6 +23689,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -22082,6 +23729,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -22145,6 +23793,7 @@
           "fleet",
           "invalidates"
         ],
+        "x-canopy-permission": "tls_certificates:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -22194,6 +23843,7 @@
           "certificates"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "tls_certificates:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -22230,13 +23880,14 @@
           "commons"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
-    "/api/commons/current_user_level": {
+    "/api/commons/current_principal": {
       "post": {
-        "description": "Reports the level the caller holds on the operator surface: `admin`, `pm`,\nor `all` for a caller holding nothing higher, and `null` for a caller\nbearing no tailnet identity at all. This endpoint intentionally requires no\nlevel of its own, since it exists so a client can decide which controls to\noffer before doing anything else.\n\nA failure that isn't an authorisation outcome (a database blip while\nreading the access lists, say) is reported as an error, not as a lower\nlevel, because a caller cannot tell a wrongly-low answer from a real one.",
-        "operationId": "current_user_level",
+        "description": "Reports the principal the request was matched to and the permissions it holds\nas they stand, each with the role it comes through and how that role is held.\nA caller bearing no tailnet identity at all is answered `null`. This endpoint\nintentionally requires no permission of its own, since it exists so a client\ncan decide which controls to offer before doing anything else.\n\nA failure that isn't an authorisation outcome (a database blip, or a\ntailnet policy that cannot be read) is reported as an error, not as narrower\npermissions, because a caller cannot tell a wrongly-narrow answer from a real\none.",
+        "operationId": "current_principal",
         "responses": {
           "200": {
             "content": {
@@ -22244,7 +23895,7 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/AccessLevel"
+                      "$ref": "#/components/schemas/CurrentPrincipal"
                     },
                     {
                       "type": "null"
@@ -22253,7 +23904,7 @@
                 }
               }
             },
-            "description": "The caller's level, or `null` when no tailnet identity is present."
+            "description": "The caller's principal and effective permissions, or `null` when no identity is present."
           },
           "500": {
             "content": {
@@ -22263,14 +23914,15 @@
                 }
               }
             },
-            "description": "The caller's level could not be determined. Distinct from any answer: retry rather than treating the caller as holding a lower level."
+            "description": "The caller's permissions could not be determined. Distinct from any answer: retry rather than treating the caller as holding fewer permissions."
           }
         },
-        "summary": "The caller's access level.",
+        "summary": "The caller's principal and effective permissions.",
         "tags": [
           "commons"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22307,6 +23959,7 @@
           "commons"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22343,6 +23996,7 @@
           "commons"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22379,6 +24033,7 @@
           "commons"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22435,11 +24090,12 @@
           "devices"
         ],
         "x-canopy-audit": [
-          "device_key_added"
+          "credential_added"
         ],
         "x-canopy-danger-reasons": [
           "issues"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -22507,10 +24163,13 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_added"
+        ],
         "x-canopy-danger-reasons": [
           "issues"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -22551,6 +24210,7 @@
           "devices"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22592,6 +24252,7 @@
           "devices"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22621,10 +24282,13 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_revoked"
+        ],
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -22671,10 +24335,13 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_revoked"
+        ],
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -22704,10 +24371,13 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_revoked"
+        ],
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -22755,6 +24425,7 @@
           "devices"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22796,12 +24467,13 @@
           "devices"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
     "/api/devices/list_trusted": {
       "post": {
-        "description": "Returns a page of the device registry, newest first, plus the total\ncount for rendering a pager. Every registered device is included,\nwhatever its role.",
+        "description": "Returns a page of the device registry, newest first, plus the total\ncount for rendering a pager. Every registered device is included,\nwhatever its kind.",
         "operationId": "list_trusted",
         "requestBody": {
           "content": {
@@ -22834,6 +24506,7 @@
           "devices"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -22890,16 +24563,19 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "principal_deleted"
+        ],
         "x-canopy-danger-reasons": [
           "irreversible"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
     "/api/devices/provision_credential": {
       "post": {
-        "description": "Generates a keypair, registers its public key as an active key on a new\nor existing device at the chosen role, and returns the private key\nencrypted under a freshly-generated passphrase. Canopy keeps only the\npublic key — the private key is never stored or logged after this\nresponse. Returns 404 if `device_id` is given but doesn't match an\nexisting device.",
+        "description": "Generates a keypair, registers its public key as an active key of the\nprincipal, and returns the private key encrypted under a\nfreshly-generated passphrase. Canopy keeps only the public key — the\nprivate key is never stored or logged after this response. Returns 404 if\n`device_id` doesn't match an existing principal.",
         "operationId": "provision_credential",
         "requestBody": {
           "content": {
@@ -22946,6 +24622,7 @@
         "x-canopy-danger-reasons": [
           "issues"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -22975,10 +24652,13 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_edited"
+        ],
         "x-canopy-danger-reasons": [
           "issues"
         ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -23027,6 +24707,7 @@
           "devices"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23068,6 +24749,7 @@
           "devices"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23097,51 +24779,11 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_edited"
+        ],
+        "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "write"
-      }
-    },
-    "/api/devices/update_role": {
-      "post": {
-        "description": "Immediately changes what the device is permitted to do system-wide.",
-        "operationId": "update_role",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TrustArgs"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {},
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "tailscale-admin": []
-          }
-        ],
-        "summary": "Change the role a device is trusted at.",
-        "tags": [
-          "devices"
-        ],
-        "x-canopy-audit": [],
-        "x-canopy-danger-reasons": [
-          "issues",
-          "invalidates"
-        ],
-        "x-canopy-safety-mode": "danger"
       }
     },
     "/api/dns_names/declare": {
@@ -23198,6 +24840,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -23255,6 +24898,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -23296,6 +24940,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23343,6 +24988,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23390,6 +25036,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23429,6 +25076,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -23471,6 +25119,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "dns_names:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -23510,6 +25159,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -23549,6 +25199,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -23590,6 +25241,7 @@
           "dns_names"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "dns_names:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23647,6 +25299,7 @@
           "domains"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "domains:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -23688,6 +25341,7 @@
           "domains"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "domains:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23726,6 +25380,7 @@
           "domains"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "domains:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23768,6 +25423,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "domains:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -23796,6 +25452,7 @@
           "domains"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "domains:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23835,6 +25492,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -23877,6 +25535,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23919,6 +25578,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -23961,6 +25621,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24000,6 +25661,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24033,6 +25695,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24083,6 +25746,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24122,6 +25786,7 @@
           "applications"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "applications:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24164,6 +25829,7 @@
           "notes_changed"
         ],
         "x-canopy-audit-optional": true,
+        "x-canopy-permission": "applications:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24211,6 +25877,7 @@
           "clusters"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "kubernetes_clusters:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24267,6 +25934,7 @@
           "clusters"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "kubernetes_clusters:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24317,6 +25985,7 @@
           "notes_changed"
         ],
         "x-canopy-audit-optional": true,
+        "x-canopy-permission": "groups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24356,6 +26025,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24403,6 +26073,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24442,6 +26113,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24481,6 +26153,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24531,12 +26204,13 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
     "/api/fleet/groups/pm_candidates": {
       "post": {
-        "description": "The people who hold the PM level, through the PM list or a `pm` grant in the\ntailnet policy, each once by login ignoring case, in order of display name.\nAn administrator is among them only where also on the PM list or granted\n`pm`. Each is named as the tailnet knows them, else as Canopy last saw them,\nelse by their login. Without a tailnet API configured, or before the policy\nhas been read, the PM list alone gives them.",
+        "description": "Requires Write on projects: the roster is the people the editing form is\noffered to, so it is read by those offered the form and not by everyone.\n\nThe people who hold the PM level, through the PM list or a `pm` grant in the\ntailnet policy, each once by login ignoring case, in order of display name.\nAn administrator is among them only where also on the PM list or granted\n`pm`. Each is named as the tailnet knows them, else as Canopy last saw them,\nelse by their login. Without a tailnet API configured, or before the policy\nhas been read, the PM list alone gives them.",
         "operationId": "server_groups_pm_candidates",
         "responses": {
           "200": {
@@ -24562,6 +26236,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "projects:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24593,6 +26268,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "projects:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24632,6 +26308,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24673,6 +26350,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24712,6 +26390,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "groups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -24771,6 +26450,7 @@
           "notes_changed"
         ],
         "x-canopy-audit-optional": true,
+        "x-canopy-permission": "groups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24829,6 +26509,7 @@
         "x-canopy-audit": [
           "group_project_details_changed"
         ],
+        "x-canopy-permission": "projects:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -24888,6 +26569,7 @@
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
+        "x-canopy-permission": "machines:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -24961,6 +26643,7 @@
         "x-canopy-danger-reasons": [
           "issues"
         ],
+        "x-canopy-permission": "machines:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -25021,6 +26704,7 @@
           "notes_changed"
         ],
         "x-canopy-audit-optional": true,
+        "x-canopy-permission": "machines:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -25068,6 +26752,7 @@
           "machines"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25124,6 +26809,7 @@
           "machines"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25180,6 +26866,7 @@
           "machines"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25220,6 +26907,7 @@
           "machines"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25260,6 +26948,7 @@
           "machines"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25310,6 +26999,7 @@
         "x-canopy-danger-reasons": [
           "issues"
         ],
+        "x-canopy-permission": "machines:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -25360,6 +27050,7 @@
           "machines"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "machines:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25425,6 +27116,7 @@
           "machines"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "machines:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -25467,6 +27159,7 @@
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
+        "x-canopy-permission": "machines:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -25535,7 +27228,374 @@
           "notes_changed"
         ],
         "x-canopy-audit-optional": true,
+        "x-canopy-permission": "machines:write",
         "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/grants/create": {
+      "post": {
+        "description": "Requires Write on grants. Responds 409 if another grant of its kind has the\nname, ignoring case.",
+        "operationId": "grants_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGrantArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Create a grant.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "grant_created"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues"
+        ],
+        "x-canopy-permission": "grants:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/grants/delete": {
+      "post": {
+        "description": "Requires Write on grants.",
+        "operationId": "grants_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteGrantArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "default": null
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Delete a grant. A default case cannot be deleted.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "grant_deleted"
+        ],
+        "x-canopy-danger-reasons": [
+          "irreversible",
+          "invalidates"
+        ],
+        "x-canopy-permission": "grants:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/grants/list": {
+      "post": {
+        "description": "Requires Read on grants.",
+        "operationId": "grants_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OriginArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GrantView"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "List the grants of one kind, the default case last.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "grants:read",
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/grants/resume": {
+      "post": {
+        "description": "Requires Write on grants.",
+        "operationId": "grants_resume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantIdArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "default": null
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Resume a suspended grant.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "grant_resumed"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues"
+        ],
+        "x-canopy-permission": "grants:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/grants/suspend": {
+      "post": {
+        "description": "Requires Write on grants.",
+        "operationId": "grants_suspend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendGrantArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "default": null
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Suspend a grant, ending every holding through it from the next request.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "grant_suspended"
+        ],
+        "x-canopy-danger-reasons": [
+          "invalidates"
+        ],
+        "x-canopy-permission": "grants:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/grants/tailnet_policy": {
+      "post": {
+        "description": "Requires Read on grants.",
+        "operationId": "grants_tailnet_policy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TailnetPolicyView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "What the tailnet policy gives on Canopy, against the tailnet grants.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "grants:read",
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/grants/update": {
+      "post": {
+        "description": "Requires Write on grants. Responds 409 where it would leave nobody able to\nedit principals and roles, or take a permission from the caller who has not\nconfirmed losing it.",
+        "operationId": "grants_update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGrantArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Edit a grant.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "grant_edited"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues",
+          "invalidates"
+        ],
+        "x-canopy-permission": "grants:write",
+        "x-canopy-safety-mode": "danger"
       }
     },
     "/api/healthchecks/decommission": {
@@ -25588,6 +27648,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -25638,6 +27699,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25695,6 +27757,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25757,6 +27820,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -25816,6 +27880,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -25866,6 +27931,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25916,6 +27982,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -25973,6 +28040,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26030,6 +28098,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26096,6 +28165,7 @@
           "healthchecks"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26127,6 +28197,7 @@
           "homepage"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26164,6 +28235,7 @@
           "homepage"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26215,6 +28287,7 @@
           "homepage"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26274,6 +28347,7 @@
         "x-canopy-audit": [
           "relying_party_registered"
         ],
+        "x-canopy-permission": "relying_parties:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26332,6 +28406,7 @@
         "x-canopy-audit": [
           "relying_party_edited"
         ],
+        "x-canopy-permission": "relying_parties:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26379,6 +28454,7 @@
           "identity"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "relying_parties:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26410,6 +28486,7 @@
           "identity"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "relying_parties:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26455,6 +28532,7 @@
         "x-canopy-danger-reasons": [
           "irreversible"
         ],
+        "x-canopy-permission": "relying_parties:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -26497,6 +28575,7 @@
           "identity_granted",
           "identity_grant_revoked"
         ],
+        "x-canopy-permission": "relying_parties:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26525,6 +28604,7 @@
           "identity"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "relying_parties:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26574,6 +28654,7 @@
         "x-canopy-audit": [
           "incident_note_added"
         ],
+        "x-canopy-permission": "notes:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26606,6 +28687,7 @@
         "x-canopy-audit": [
           "note_deleted"
         ],
+        "x-canopy-permission": "notes:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26653,6 +28735,7 @@
           "incidents"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incidents:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26694,6 +28777,7 @@
           "incidents"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incidents:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26735,6 +28819,7 @@
           "incidents"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incidents:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26776,6 +28861,7 @@
           "incidents"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incidents:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26817,6 +28903,7 @@
           "incidents"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "notes:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26855,6 +28942,7 @@
           "incidents"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incidents:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26893,6 +28981,7 @@
           "incidents"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incidents:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26942,6 +29031,7 @@
         "x-canopy-audit": [
           "issue_note_added"
         ],
+        "x-canopy-permission": "notes:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -26974,6 +29064,7 @@
         "x-canopy-audit": [
           "note_deleted"
         ],
+        "x-canopy-permission": "notes:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27015,6 +29106,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -27056,6 +29148,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -27097,6 +29190,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -27138,6 +29232,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "notes:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -27176,6 +29271,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27214,6 +29310,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27261,6 +29358,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27299,6 +29397,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27337,6 +29436,7 @@
           "issues"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27384,6 +29484,7 @@
           "kubernetes_clusters"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "kubernetes_clusters:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27412,6 +29513,7 @@
           "kubernetes_clusters"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "kubernetes_clusters:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -27464,6 +29566,7 @@
         "x-canopy-danger-reasons": [
           "issues"
         ],
+        "x-canopy-permission": "kubernetes_clusters:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -27517,6 +29620,7 @@
           "issues",
           "invalidates"
         ],
+        "x-canopy-permission": "kubernetes_clusters:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -27568,6 +29672,7 @@
           "irreversible",
           "invalidates"
         ],
+        "x-canopy-permission": "kubernetes_clusters:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -27636,6 +29741,7 @@
         "x-canopy-audit": [
           "maintenance_amended"
         ],
+        "x-canopy-permission": "maintenance_windows:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27686,6 +29792,7 @@
           "maintenance_declared",
           "maintenance_amended"
         ],
+        "x-canopy-permission": "maintenance_windows:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27736,6 +29843,7 @@
           "maintenance"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "maintenance_windows:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -27804,6 +29912,7 @@
         "x-canopy-audit": [
           "maintenance_amended"
         ],
+        "x-canopy-permission": "maintenance_windows:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27853,6 +29962,7 @@
         "x-canopy-audit": [
           "maintenance_lifted"
         ],
+        "x-canopy-permission": "maintenance_windows:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -27892,6 +30002,7 @@
           "maintenance"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "maintenance_windows:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -27939,189 +30050,8 @@
           "maintenance"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "maintenance_windows:read",
         "x-canopy-safety-mode": "read-only"
-      }
-    },
-    "/api/mcp_tokens/list": {
-      "post": {
-        "description": "Returns every access token that has ever been minted, newest first,\nincluding ones that have since been revoked — this is the full history\nview. Token secrets are never included, only metadata about each token.",
-        "operationId": "mcp_tokens_list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/McpTokenView"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "All MCP access tokens, newest first, revoked included."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "tailscale-admin": []
-          }
-        ],
-        "summary": "List MCP access tokens.",
-        "tags": [
-          "mcp_tokens"
-        ],
-        "x-canopy-audit": [],
-        "x-canopy-safety-mode": "read-only"
-      }
-    },
-    "/api/mcp_tokens/mint": {
-      "post": {
-        "description": "Creates a new bearer token that can be used to authenticate against the\npublic MCP endpoint, and returns its metadata together with the\nplaintext secret. The secret appears only in this response and cannot be\nretrieved again afterwards, so it must be copied out immediately. Tokens\nare valid for one year from minting. Returns 400 if the supplied name is\nempty or only whitespace.",
-        "operationId": "mcp_tokens_mint",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MintArgs"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MintedToken"
-                }
-              }
-            },
-            "description": "Freshly minted token; the secret in this response is shown once."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "tailscale-admin": []
-          }
-        ],
-        "summary": "Mint a new MCP access token.",
-        "tags": [
-          "mcp_tokens"
-        ],
-        "x-canopy-audit": [],
-        "x-canopy-danger-reasons": [
-          "issues"
-        ],
-        "x-canopy-safety-mode": "danger"
-      }
-    },
-    "/api/mcp_tokens/revoke": {
-      "post": {
-        "description": "Immediately invalidates the token with the given id so it can no longer\nauthenticate. Revoking an already-revoked token succeeds without doing\nanything further. Returns 404 if no token with that id exists.",
-        "operationId": "mcp_tokens_revoke",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RevokeArgs"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Token revoked (idempotent)."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "tailscale-admin": []
-          }
-        ],
-        "summary": "Revoke an MCP access token.",
-        "tags": [
-          "mcp_tokens"
-        ],
-        "x-canopy-audit": [],
-        "x-canopy-danger-reasons": [
-          "irreversible",
-          "invalidates"
-        ],
-        "x-canopy-safety-mode": "danger"
       }
     },
     "/api/memory/amend": {
@@ -28188,6 +30118,7 @@
         "x-canopy-audit": [
           "memory_entry_amended"
         ],
+        "x-canopy-permission": "incident_memory:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -28235,6 +30166,7 @@
           "memory"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incident_memory:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -28282,6 +30214,7 @@
           "memory"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "incident_memory:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -28331,6 +30264,7 @@
         "x-canopy-audit": [
           "memory_entry_recorded"
         ],
+        "x-canopy-permission": "incident_memory:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -28389,6 +30323,7 @@
         "x-canopy-audit": [
           "memory_entry_restored"
         ],
+        "x-canopy-permission": "incident_memory:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -28456,6 +30391,7 @@
         "x-canopy-audit": [
           "memory_entry_retired"
         ],
+        "x-canopy-permission": "incident_memory:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -28516,6 +30452,7 @@
           "migration_tests"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "restore_replicas:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -28575,7 +30512,606 @@
           "migration_tests"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "restore_replicas:write",
         "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/principals/add_credential": {
+      "post": {
+        "description": "Requires Write on principals. Responds 400 where the principal's kind may not\nhold the credential, and 409 where another principal holds an identical live\none. A bearer token's secret is in this response alone.",
+        "operationId": "principals_add_credential",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCredentialArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Add a credential to a principal.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "credential_added"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/principals/create": {
+      "post": {
+        "description": "Requires Write on principals. Responds 409 if another principal has the\nname, ignoring case.",
+        "operationId": "principals_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Principal"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Create a principal of a kind an administrator creates.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "principal_created"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/principals/delete": {
+      "post": {
+        "description": "Requires Write on principals. Responds 409 where it would leave nobody able\nto edit principals and roles, or take a permission from the caller who has\nnot confirmed losing it.",
+        "operationId": "principals_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NarrowingArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "default": null
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Delete a principal an administrator created, revoking its credentials and\nending its holdings.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "principal_deleted"
+        ],
+        "x-canopy-danger-reasons": [
+          "irreversible",
+          "invalidates"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/principals/edit_credential": {
+      "post": {
+        "description": "Requires Write on principals.",
+        "operationId": "principals_edit_credential",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditCredentialArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credential"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Rename a credential.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "credential_edited"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/principals/end_holding": {
+      "post": {
+        "description": "Requires Write on principals.",
+        "operationId": "principals_end_holding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndHoldingArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "default": null
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "End a direct holding of a role.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "role_holding_ended"
+        ],
+        "x-canopy-danger-reasons": [
+          "invalidates"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/principals/get": {
+      "post": {
+        "description": "Requires Read on principals.",
+        "operationId": "principals_get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrincipalIdArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrincipalDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "One principal, with its credentials, holdings and effective permissions.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/principals/give_role": {
+      "post": {
+        "description": "Requires Write on principals. Giving a role already held directly replaces its\nend date and reason.",
+        "operationId": "principals_give_role",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GiveRoleArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Holding"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Give a principal a role directly.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "role_holding_given"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/principals/list": {
+      "post": {
+        "description": "Answers the principals the list shows, those needing attention first, and\nhow many it holds back; or, with `held_back`, those it holds back. The\nfleet's machines are most of the principals, so the list an operator opens\ndoes not carry them.\n\nRequires Read on principals.",
+        "operationId": "principals_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrincipalsList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "List the principals.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/principals/resume": {
+      "post": {
+        "description": "Requires Write on principals.",
+        "operationId": "principals_resume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrincipalIdArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Principal"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Resume a suspended principal.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "principal_resumed"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/principals/revoke_credential": {
+      "post": {
+        "description": "Requires Write on principals. The credential stays on its principal, marked\nrevoked.",
+        "operationId": "principals_revoke_credential",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NarrowingArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credential"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Revoke a credential, refusing the next request presented with it.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "credential_revoked"
+        ],
+        "x-canopy-danger-reasons": [
+          "invalidates"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/principals/suspend": {
+      "post": {
+        "description": "Requires Write on principals. Neither its credentials nor its holdings\nchange.",
+        "operationId": "principals_suspend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Principal"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Suspend a principal, refusing every request it makes from the next.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "principal_suspended"
+        ],
+        "x-canopy-danger-reasons": [
+          "invalidates"
+        ],
+        "x-canopy-permission": "principals:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/query_permissions/ask": {
+      "post": {
+        "description": "Requires Read on principals. Machine principals are counted, not listed.",
+        "operationId": "query_permissions_ask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "Who holds a permission.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "principals:read",
+        "x-canopy-safety-mode": "read-only"
       }
     },
     "/api/reporting_schemas/build": {
@@ -28632,6 +31168,7 @@
           "reporting_schemas"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "reporting_schemas:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -28692,6 +31229,7 @@
           "reporting_schemas"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "reporting_schemas:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -28733,6 +31271,7 @@
           "restore_replicas"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "restore_replicas:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -28764,6 +31303,7 @@
           "restore_replicas"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "restore_replicas:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -28814,6 +31354,7 @@
         "x-canopy-audit": [
           "restore_replica_declared"
         ],
+        "x-canopy-permission": "restore_replicas:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -28858,6 +31399,7 @@
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
+        "x-canopy-permission": "restore_replicas:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -28899,6 +31441,7 @@
           "restore_replicas"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "restore_replicas:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -28958,7 +31501,404 @@
         "x-canopy-audit": [
           "restore_replica_updated"
         ],
+        "x-canopy-permission": "restore_replicas:write",
         "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/roles/catalogue": {
+      "post": {
+        "description": "Requires Read on roles.",
+        "operationId": "roles_catalogue",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NounInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "The catalogue of nouns a permission is a verb on, in order.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "roles:read",
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/roles/create": {
+      "post": {
+        "description": "Requires Write on roles. Responds 409 if another role has the name, ignoring\ncase.",
+        "operationId": "roles_create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoleArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Create a role.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "role_created"
+        ],
+        "x-canopy-permission": "roles:write",
+        "x-canopy-safety-mode": "write"
+      }
+    },
+    "/api/roles/delete": {
+      "post": {
+        "description": "Requires Write on roles.",
+        "operationId": "roles_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRoleArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "default": null
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Delete a role, ending every holding of it and removing it from every grant\nthat gives it.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "role_deleted"
+        ],
+        "x-canopy-danger-reasons": [
+          "irreversible",
+          "invalidates"
+        ],
+        "x-canopy-permission": "roles:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/roles/get": {
+      "post": {
+        "description": "Requires Read on roles.",
+        "operationId": "roles_get",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleIdArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "One role, with its permissions and its members.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "roles:read",
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/roles/list": {
+      "post": {
+        "description": "Requires Read on roles.",
+        "operationId": "roles_list",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoleRow"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-user": []
+          }
+        ],
+        "summary": "List the roles.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [],
+        "x-canopy-permission": "roles:read",
+        "x-canopy-safety-mode": "read-only"
+      }
+    },
+    "/api/roles/resume": {
+      "post": {
+        "description": "Requires Write on roles.",
+        "operationId": "roles_resume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleIdArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Resume a suspended role.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "role_resumed"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues"
+        ],
+        "x-canopy-permission": "roles:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/roles/suspend": {
+      "post": {
+        "description": "Requires Write on roles.",
+        "operationId": "roles_suspend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendRoleArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Suspend a role, withholding its permissions from every member.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "role_suspended"
+        ],
+        "x-canopy-danger-reasons": [
+          "invalidates"
+        ],
+        "x-canopy-permission": "roles:write",
+        "x-canopy-safety-mode": "danger"
+      }
+    },
+    "/api/roles/update": {
+      "post": {
+        "description": "Requires Write on roles. Responds 409 where it would leave nobody able to\nedit principals and roles, or take a permission from the caller who has not\nconfirmed losing it.",
+        "operationId": "roles_update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRoleArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Role"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsSchema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "tailscale-admin": []
+          }
+        ],
+        "summary": "Edit a role's name and permissions.",
+        "tags": [
+          "access"
+        ],
+        "x-canopy-audit": [
+          "role_edited"
+        ],
+        "x-canopy-danger-reasons": [
+          "issues",
+          "invalidates"
+        ],
+        "x-canopy-permission": "roles:write",
+        "x-canopy-safety-mode": "danger"
       }
     },
     "/api/safety/lower": {
@@ -29005,6 +31945,7 @@
           "safety"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29062,6 +32003,7 @@
           "safety"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29109,6 +32051,7 @@
           "safety"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "open",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29150,6 +32093,7 @@
           "self_alerts"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29191,6 +32135,7 @@
           "self_alerts"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29250,6 +32195,7 @@
           "self_alerts"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -29291,6 +32237,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29332,6 +32279,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29373,6 +32321,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29414,6 +32363,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29455,6 +32405,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29505,6 +32456,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -29555,6 +32507,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -29605,6 +32558,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -29655,6 +32609,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -29696,6 +32651,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -29726,6 +32682,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -29767,6 +32724,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -29797,6 +32755,7 @@
           "silenced_refs"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "checks:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -29846,6 +32805,7 @@
         "x-canopy-audit": [
           "sql_query_run"
         ],
+        "x-canopy-permission": "canopy_settings:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29887,6 +32847,7 @@
           "sql"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29929,6 +32890,7 @@
           "sql"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29953,6 +32915,7 @@
           "sql"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "canopy_settings:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -29996,6 +32959,7 @@
           "statuses"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30034,6 +32998,7 @@
           "statuses"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30085,6 +33050,7 @@
           "statuses"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30122,6 +33088,7 @@
           "statuses"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30176,6 +33143,7 @@
           "statuses"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30208,6 +33176,7 @@
           "statuses"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "status:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30284,6 +33253,7 @@
         "x-canopy-audit": [
           "tamanu_sign_in_issued"
         ],
+        "x-canopy-permission": "tamanu_sign_in_tokens:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30353,6 +33323,7 @@
         "x-canopy-audit": [
           "upgrade_plan_amended"
         ],
+        "x-canopy-permission": "upgrade_plans:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -30403,6 +33374,7 @@
           "upgrade_plans"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "upgrade_plans:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30463,6 +33435,7 @@
           "upgrade_plans"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "upgrade_plans:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30513,6 +33486,7 @@
           "upgrade_plans"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "upgrade_plans:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30582,6 +33556,7 @@
         "x-canopy-audit": [
           "upgrade_plan_recorded"
         ],
+        "x-canopy-permission": "upgrade_plans:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -30642,6 +33617,7 @@
           "upgrade_plans"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "upgrade_plans:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30694,6 +33670,7 @@
         "x-canopy-audit": [
           "upgrade_plan_withdrawn"
         ],
+        "x-canopy-permission": "upgrade_plans:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -30741,6 +33718,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -30788,6 +33766,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "artifacts:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -30821,6 +33800,7 @@
         "x-canopy-danger-reasons": [
           "irreversible"
         ],
+        "x-canopy-permission": "artifacts:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -30876,6 +33856,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "artifacts:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30911,6 +33892,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -30961,6 +33943,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31003,6 +33986,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31053,6 +34037,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31109,6 +34094,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31139,6 +34125,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "artifacts:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31169,6 +34156,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31208,6 +34196,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "versions:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31335,6 +34324,7 @@
           "versions"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "artifacts:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31380,6 +34370,7 @@
           "vulnerabilities"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "vulnerabilities:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31456,6 +34447,7 @@
         "x-canopy-audit": [
           "vulnerability_decided"
         ],
+        "x-canopy-permission": "vulnerability_triage_decisions:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31532,6 +34524,7 @@
         "x-canopy-audit": [
           "vulnerability_decision_edited"
         ],
+        "x-canopy-permission": "vulnerability_triage_decisions:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31588,6 +34581,7 @@
           "vulnerabilities"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "vulnerabilities:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31644,6 +34638,7 @@
           "vulnerabilities"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "vulnerabilities:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31698,6 +34693,7 @@
           "vulnerabilities"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "vulnerabilities:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31765,6 +34761,7 @@
         "x-canopy-audit": [
           "vulnerability_source_rescanned"
         ],
+        "x-canopy-permission": "vulnerabilities:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31813,6 +34810,7 @@
           "vulnerabilities"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "vulnerabilities:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -31889,6 +34887,7 @@
         "x-canopy-audit": [
           "vulnerability_decision_withdrawn"
         ],
+        "x-canopy-permission": "vulnerability_triage_decisions:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31928,6 +34927,7 @@
           "wal_archiving"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -31969,6 +34969,7 @@
           "wal_archiving"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -32008,6 +35009,7 @@
           "wal_archiving"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "write"
       }
     },
@@ -32061,6 +35063,7 @@
         "x-canopy-danger-reasons": [
           "unprotects"
         ],
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "danger"
       }
     },
@@ -32099,13 +35102,14 @@
           "wal_archiving"
         ],
         "x-canopy-audit": [],
+        "x-canopy-permission": "backups:read",
         "x-canopy-safety-mode": "read-only"
       }
     }
   },
   "tags": [
     {
-      "description": "Who holds the access levels above all: the levels' lists, and what the tailnet policy grants each.",
+      "description": "Principals, their credentials and holdings, roles, tailnet and machine grants, and who may do what.",
       "name": "access"
     },
     {
@@ -32183,10 +35187,6 @@
     {
       "description": "Incident memory: what past incidents taught, for the next investigation.",
       "name": "memory"
-    },
-    {
-      "description": "Bearer tokens for the public MCP mount.",
-      "name": "mcp_tokens"
     },
     {
       "description": "Where each group is going: the version it intends to move to, and when.",

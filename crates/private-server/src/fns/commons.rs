@@ -2,9 +2,8 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleLevel;
+use commons_servers::access::Caller;
 use commons_types::server::app_type::{ApplicationType, Caps};
-use database::access_lists::AccessLevel;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -12,11 +11,11 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: public_url))
-		.routes(routes!(read_only, silent: server_versions_url))
-		.routes(routes!(read_only, silent: calendar_url))
-		.routes(routes!(read_only, silent: current_user_level))
-		.routes(routes!(read_only, silent: products))
+		.routes(routes!(read_only, silent, needs(open): public_url))
+		.routes(routes!(read_only, silent, needs(open): server_versions_url))
+		.routes(routes!(read_only, silent, needs(open): calendar_url))
+		.routes(routes!(read_only, silent, needs(open): current_principal))
+		.routes(routes!(read_only, silent, needs(open): products))
 }
 
 /// One product canopy monitors, with what canopy does for its applications and the
@@ -142,30 +141,55 @@ pub async fn calendar_url() -> Result<Json<Option<String>>> {
 	Ok(Json(url))
 }
 
-/// The caller's access level.
+/// The caller's principal and effective permissions.
 ///
-/// Reports the level the caller holds on the operator surface: `admin`, `pm`,
-/// or `all` for a caller holding nothing higher, and `null` for a caller
-/// bearing no tailnet identity at all. This endpoint intentionally requires no
-/// level of its own, since it exists so a client can decide which controls to
-/// offer before doing anything else.
+/// Reports the principal the request was matched to and the permissions it holds
+/// as they stand, each with the role it comes through and how that role is held.
+/// A caller bearing no tailnet identity at all is answered `null`. This endpoint
+/// intentionally requires no permission of its own, since it exists so a client
+/// can decide which controls to offer before doing anything else.
 ///
-/// A failure that isn't an authorisation outcome (a database blip while
-/// reading the access lists, say) is reported as an error, not as a lower
-/// level, because a caller cannot tell a wrongly-low answer from a real one.
+/// A failure that isn't an authorisation outcome (a database blip, or a
+/// tailnet policy that cannot be read) is reported as an error, not as narrower
+/// permissions, because a caller cannot tell a wrongly-narrow answer from a real
+/// one.
 // No `security` block: the handler intentionally accepts unauthenticated
 // callers and reports `null`. Marking it user-gated would make Swagger UI
 // demand auth before letting you call it, defeating the point of the probe.
-// spec: ADM#reporting-a-level-to-a-caller
+// spec: ACC#reporting-permissions-to-a-caller
 #[utoipa::path(
 	post,
-	path = "/current_user_level",
+	path = "/current_principal",
 	tag = "commons",
 	responses(
-		(status = 200, description = "The caller's level, or `null` when no tailnet identity is present.", body = Option<AccessLevel>, content_type = "application/json"),
-		(status = 500, description = "The caller's level could not be determined. Distinct from any answer: retry rather than treating the caller as holding a lower level.", body = ProblemDetailsSchema),
+		(status = 200, description = "The caller's principal and effective permissions, or `null` when no identity is present.", body = Option<CurrentPrincipal>, content_type = "application/json"),
+		(status = 500, description = "The caller's permissions could not be determined. Distinct from any answer: retry rather than treating the caller as holding fewer permissions.", body = ProblemDetailsSchema),
 	),
 )]
-pub async fn current_user_level(caller: Option<TailscaleLevel>) -> Json<Option<AccessLevel>> {
-	Json(caller.map(|TailscaleLevel(_, level)| level))
+pub async fn current_principal(
+	State(state): State<AppState>,
+	caller: Option<Caller>,
+) -> Result<Json<Option<CurrentPrincipal>>> {
+	let Some(caller) = caller else {
+		return Ok(Json(None));
+	};
+	if let (Some(directory), Some(login)) = (&state.tailnet_directory, caller.login())
+		&& !caller.matched_dev()
+		&& directory.capabilities_by_policy(login).await.is_none()
+	{
+		return Err(commons_errors::AppError::AuthTailnetDirectoryUnavailable);
+	}
+	Ok(Json(Some(CurrentPrincipal {
+		principal: caller.principal.clone(),
+		effective: (*caller.permissions).clone(),
+	})))
+}
+
+/// The principal a request was matched to, and what it may do.
+#[derive(Serialize, ToSchema)]
+pub struct CurrentPrincipal {
+	/// The principal the request was matched to.
+	pub principal: database::access::principals::Principal,
+	/// What the principal may do, and the role each permission comes through.
+	pub effective: database::access::effective::EffectivePermissions,
 }

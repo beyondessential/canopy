@@ -140,7 +140,7 @@ pub async fn targets(
 	conn: &mut AsyncPgConnection,
 	applications: &[Uuid],
 ) -> Result<HashMap<Uuid, Target>> {
-	use crate::schema::{applications, devices, machines};
+	use crate::schema::{applications, machines, principals};
 
 	if applications.is_empty() {
 		return Ok(HashMap::new());
@@ -159,9 +159,8 @@ pub async fn targets(
 		Uuid,
 		String,
 		Uuid,
-		Option<String>,
 	)> = applications::table
-		.inner_join(machines::table.inner_join(devices::table))
+		.inner_join(machines::table.inner_join(principals::table))
 		.select((
 			applications::id,
 			applications::type_,
@@ -170,8 +169,7 @@ pub async fn targets(
 			applications::reported_key,
 			machines::id,
 			machines::name,
-			devices::id,
-			devices::tailscale_node_name,
+			principals::id,
 		))
 		.filter(applications::id.eq_any(applications))
 		.filter(applications::deleted_at.is_null())
@@ -183,23 +181,15 @@ pub async fn targets(
 
 	let device_ids: Vec<Uuid> = rows.iter().map(|row| row.7).collect();
 	let keys = DeviceKey::last_authenticated_of(conn, &device_ids).await?;
+	let node_names = crate::devices::Device::tailscale_names_by_ids(conn, &device_ids).await?;
 	let ids: Vec<Uuid> = rows.iter().map(|row| row.0).collect();
 	let declared = ReportedDetail::declaring(conn, &ids, CAPABILITY).await?;
 
 	Ok(rows
 		.into_iter()
 		.filter_map(
-			|(
-				id,
-				r#type,
-				name,
-				url,
-				reported_key,
-				machine_id,
-				machine_name,
-				device_id,
-				tailnet,
-			)| {
+			|(id, r#type, name, url, reported_key, machine_id, machine_name, device_id)| {
+				let tailnet = node_names.get(&device_id);
 				let parsed: ApplicationType = r#type.parse().ok()?;
 				Some((
 					id,
@@ -211,7 +201,7 @@ pub async fn targets(
 						machine_id,
 						machine_name,
 						public_origin: url.as_ref().and_then(|url| https_origin(&url.0)),
-						tailnet_origin: tailnet.as_deref().and_then(tailnet_origin),
+						tailnet_origin: tailnet.map(String::as_str).and_then(tailnet_origin),
 						// Keys are per device; a device bound to two machines'
 						// applications serves each from the same key.
 						key: keys.get(&device_id).cloned(),

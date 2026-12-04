@@ -574,6 +574,7 @@ pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> Tes
 		tera: public_server::state::AppState::init_tera().unwrap(),
 		server_versions_secret: Some("test-secret".to_string()),
 		tailnet_directory: None,
+		github_actions: None,
 		rate_limiter: Default::default(),
 		sts: Some(sts),
 		kube: None,
@@ -582,7 +583,7 @@ pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> Tes
 		identity: None,
 	};
 	let app = router(
-		public_server::audited(public_server::routes(), state.db.clone())
+		public_server::audited(public_server::routes(), &state)
 			.0
 			.with_state(state),
 		ClientIpSource::RightmostForwarded,
@@ -595,26 +596,17 @@ pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> Tes
 
 pub(crate) async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uuid, String) {
 	let (key_data, cert) = commons_tests::server::make_certificate();
-	#[derive(diesel::QueryableByName)]
-	struct Row {
-		#[diesel(sql_type = sql_types::Uuid)]
-		id: Uuid,
-	}
-	let row: Row = sql_query("INSERT INTO devices (role) VALUES ($1) RETURNING id")
-		.bind::<sql_types::Text, _>(role)
-		.get_result(conn)
-		.await
-		.expect("insert device");
+	let device_id = commons_tests::server::insert_device(conn, role).await;
 	sql_query(
-		"INSERT INTO device_keys (device_id, key_data, name, is_active) \
-		 VALUES ($1, $2, 'Test Key', true)",
+		"INSERT INTO credentials (principal_id, kind, name, key_data) \
+		 VALUES ($1, 'enrolled_key', 'Test Key', $2)",
 	)
-	.bind::<sql_types::Uuid, _>(row.id)
+	.bind::<sql_types::Uuid, _>(device_id)
 	.bind::<sql_types::Binary, _>(key_data)
 	.execute(conn)
 	.await
 	.expect("insert device key");
-	(row.id, cert)
+	(device_id, cert)
 }
 
 pub(crate) fn assume_role_rule(policy_expectation: Option<&'static str>) -> aws_smithy_mocks::Rule {
@@ -699,8 +691,9 @@ async fn credentials_backup_happy_path_200_and_audit() {
 		assert_eq!(entry.status, database::audit::Status::Done);
 		assert!(matches!(
 			&entry.actor,
-			database::audit::Actor::Device { id, role, .. }
-				if *id == device_id && *role == commons_types::device::DeviceRole::Machine
+			database::audit::Actor::Principal { id, principal_kind, .. }
+				if *id == device_id
+					&& *principal_kind == database::access::principals::PrincipalKind::Machine
 		));
 		assert_eq!(entry.detail["access_key_id"], "AKIATESTKEY");
 		assert_eq!(entry.detail["purpose"], "backup");

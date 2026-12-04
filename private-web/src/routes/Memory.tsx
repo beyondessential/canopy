@@ -23,7 +23,7 @@ import { GradedAction } from "../components/GradedAction";
 import { NoteText } from "../components/Markdown";
 import TimeAgo from "../components/TimeAgo";
 import { useDebounced } from "../hooks/useDebounced";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import {
 	MEMORY_BODY_LIMIT,
@@ -60,7 +60,7 @@ function linkTarget(link: MemoryLink): string {
 
 export default function Memory() {
 	usePageTitle("Incident memory");
-	const admin = useIsAdmin() === true;
+	const admin = useCan("incident_memory", "write");
 	const [params, setParams] = useSearchParams();
 	const [tick, setTick] = useState(0);
 	const reload = () => setTick((t) => t + 1);

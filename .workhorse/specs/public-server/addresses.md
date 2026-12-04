@@ -11,7 +11,7 @@ Canopy MUST accept a registration for a DNS name whatever the state of the appli
 
 ## Registering
 
-Canopy MUST serve `POST /names/register` to a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, authenticated, checked and refused as [DNS](dns-names.md#identity-and-authorisation) defines for the addresses kind.
+Canopy MUST serve `POST /names/register` to a [device](../private-server/device-trust.md#device), authenticated, checked and refused as [DNS](dns-names.md#identity-and-authorisation) defines for the addresses kind.
 
 The request is a JSON object:
 

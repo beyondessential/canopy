@@ -121,8 +121,7 @@ async fn a_plan_nothing_will_test_says_so() {
 				('cccccccc-0000-0000-0000-0000000000a1', 'https://kamaka.example', 'tamanu-central', 'production', 'cccccccc-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-0000000000a1');
 			INSERT INTO application_reported_detail (application_id, source, extra, version) VALUES
 				('cccccccc-0000-0000-0000-0000000000a1', 'test', '{}'::jsonb, '2.60.0');
-			INSERT INTO devices (id, role) VALUES
-				('cccccccc-0000-0000-0000-0000000000d0', 'backup-restore');
+			INSERT INTO principals (id, kind, name) VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT 'cccccccc-0000-0000-0000-0000000000d0', id, 'test' FROM roles WHERE name = 'restore-consumer';
 			INSERT INTO restore_consumer_capabilities
 				(consumer_device_id, intent, semantics)
 			 VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'analytics',
@@ -236,8 +235,7 @@ async fn an_attempt_in_flight_shows_beside_the_verdict() {
 				('cccccccc-0000-0000-0000-0000000000a1', 'https://kamaka.example', 'tamanu-central', 'production', 'cccccccc-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-0000000000a1');
 			INSERT INTO application_reported_detail (application_id, source, extra, version) VALUES
 				('cccccccc-0000-0000-0000-0000000000a1', 'test', '{}'::jsonb, '2.60.0');
-			INSERT INTO devices (id, role) VALUES
-				('cccccccc-0000-0000-0000-0000000000d0', 'backup-restore');
+			INSERT INTO principals (id, kind, name) VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT 'cccccccc-0000-0000-0000-0000000000d0', id, 'test' FROM roles WHERE name = 'restore-consumer';
 			INSERT INTO restore_consumer_capabilities
 				(consumer_device_id, intent, semantics)
 			 VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'upgrade', '[\"migrate\"]');
@@ -309,9 +307,7 @@ async fn a_member_servers_own_restore_is_not_an_attempt() {
 				('cccccccc-0000-0000-0000-0000000000a1', 'https://kamaka.example', 'tamanu-central', 'production', 'cccccccc-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-0000000000a1');
 			INSERT INTO application_reported_detail (application_id, source, extra, version) VALUES
 				('cccccccc-0000-0000-0000-0000000000a1', 'test', '{}'::jsonb, '2.60.0');
-			INSERT INTO devices (id, role) VALUES
-				('cccccccc-0000-0000-0000-0000000000d0', 'backup-restore'),
-				('cccccccc-0000-0000-0000-0000000000d1', 'server');
+			INSERT INTO principals (id, kind, name) VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'service', 'test-' || gen_random_uuid()::text), ('cccccccc-0000-0000-0000-0000000000d1', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT 'cccccccc-0000-0000-0000-0000000000d0', id, 'test' FROM roles WHERE name = 'restore-consumer';
 			INSERT INTO machines (name, id, group_id, device_id) VALUES
 				('box', 'cccccccc-0000-0000-0000-0000000000a0',
 				 'cccccccc-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-0000000000d1');
@@ -851,8 +847,7 @@ async fn an_ask_shows_on_the_row_until_a_verdict_answers_it() {
 				('cccccccc-0000-0000-0000-0000000000a1', 'https://kamaka.example', 'tamanu-central', 'production', 'cccccccc-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-0000000000a1');
 			INSERT INTO application_reported_detail (application_id, source, extra, version) VALUES
 				('cccccccc-0000-0000-0000-0000000000a1', 'test', '{}'::jsonb, '2.60.0');
-			INSERT INTO devices (id, role) VALUES
-				('cccccccc-0000-0000-0000-0000000000d0', 'backup-restore');
+			INSERT INTO principals (id, kind, name) VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT 'cccccccc-0000-0000-0000-0000000000d0', id, 'test' FROM roles WHERE name = 'restore-consumer';
 			INSERT INTO restore_consumer_capabilities
 				(consumer_device_id, intent, semantics)
 			 VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'upgrade', '[\"migrate\"]');
@@ -1015,8 +1010,7 @@ async fn a_schema_build_alone_does_not_test_the_plan() {
 				('cccccccc-0000-0000-0000-0000000000a1', 'https://kamaka.example', 'tamanu-central', 'production', 'cccccccc-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-0000000000a1');
 			INSERT INTO application_reported_detail (application_id, source, extra, version) VALUES
 				('cccccccc-0000-0000-0000-0000000000a1', 'test', '{}'::jsonb, '2.60.0');
-			INSERT INTO devices (id, role) VALUES
-				('cccccccc-0000-0000-0000-0000000000d0', 'backup-restore');
+			INSERT INTO principals (id, kind, name) VALUES ('cccccccc-0000-0000-0000-0000000000d0', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT 'cccccccc-0000-0000-0000-0000000000d0', id, 'test' FROM roles WHERE name = 'restore-consumer';
 			INSERT INTO upgrade_plans (group_id, rank, target_version_id) VALUES
 				('cccccccc-0000-0000-0000-000000000001', 'production',
 				 'cccccccc-0000-0000-0000-0000000000f1');",
@@ -1054,12 +1048,12 @@ async fn a_schema_build_alone_does_not_test_the_plan() {
 }
 
 /// Every operator reads the fleet's plans; only an administrator changes them.
-// spec: ADM#the-levels
+// spec: ACCROL#roles
 #[tokio::test(flavor = "multi_thread")]
 async fn every_operator_reads_the_plans() {
-	crate::access_levels::trust_headers();
+	crate::access_support::trust_headers();
 
-	crate::access_levels::run_with_policy(None, async |_conn, private, _| {
+	crate::access_support::run_with_policy(None, async |_conn, private, _| {
 		for path in ["/api/upgrade_plans/fleet", "/api/upgrade_plans/history"] {
 			private
 				.post(path)

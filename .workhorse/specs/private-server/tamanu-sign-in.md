@@ -28,7 +28,7 @@ A token Canopy issues for one person to sign in to one Tamanu as that Tamanu's a
 
 > [!NOTE]
 > A Tamanu administrator can act as any of its users, so a sign-in is administrative access whichever account it lands on.
-> Sign-in is kept to the PM level and above, and Canopy records every sign-in token it issues, for that reason.
+> Sign-in needs a permission of its own, and Canopy records every sign-in token it issues, for that reason.
 
 ## Sign-in offer
 
@@ -45,7 +45,7 @@ The operator interface MUST offer sign-in on an address where, and only where, a
 The operator interface MAY offer sign-in where every condition but the declaration holds, in a browser set for testing.
 Canopy MUST NOT refuse to issue a token for want of the declaration.
 
-Canopy MUST NOT issue a sign-in token to a caller below the PM level (see [ADM](access-levels.md#the-levels)).
+Canopy MUST NOT issue a sign-in token to a caller not holding Write on Tamanu sign-in tokens (see [ACCROL](access/roles.md#the-catalogue)).
 Signing in is graded as [SAFE](safety-modes.md#handler-grades) defines.
 
 ## Signing in

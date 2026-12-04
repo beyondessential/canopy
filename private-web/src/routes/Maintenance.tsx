@@ -20,7 +20,7 @@ import KindChip from "../components/KindChip";
 import ServerRankChip from "../components/ServerRankChip";
 import WindowEnd from "../components/WindowEnd";
 import TimeAgo from "../components/TimeAgo";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { targetOfWindow } from "../types";
 import type { MaintenanceWindow, ServerRank } from "../types";
@@ -103,7 +103,7 @@ function TargetKind({
 // spec: MNT#presentation
 export default function Maintenance() {
 	usePageTitle("Maintenance");
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("maintenance_windows", "write");
 	const list = useApi("maintenance", "list_open");
 	const lift = useApiAction("maintenance", "lift");
 

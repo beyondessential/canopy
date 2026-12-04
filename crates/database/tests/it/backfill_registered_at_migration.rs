@@ -14,16 +14,18 @@ const MIGRATION_UP_HISTORICAL: &str =
 
 /// The migration's own text, retargeted at the schema as it stands now.
 ///
-/// This replays historical SQL against a schema that has moved on twice.
-/// `servers` has been renamed to `applications`, and the device has moved off
+/// This replays historical SQL against a schema that has moved on three times.
+/// `servers` has been renamed to `applications`, the device has moved off
 /// the application onto the machine it runs on, so `s.device_id` becomes a
-/// lookup through `s.machine_id`. Editing the migration itself is not an
-/// option — it has already run everywhere — so both are applied to the text
+/// lookup through `s.machine_id`, and `devices` has been renamed to
+/// `principals`. Editing the migration itself is not an
+/// option — it has already run everywhere — so all three are applied to the text
 /// here instead. `statuses.server_id` is left alone: that column keeps its
 /// name.
 fn migration_up() -> String {
 	MIGRATION_UP_HISTORICAL
 		.replace("UPDATE servers s", "UPDATE applications s")
+		.replace("FROM devices d", "FROM principals d")
 		.replace(
 			"s.device_id",
 			"(SELECT m.device_id FROM machines m WHERE m.id = s.machine_id)",
@@ -90,8 +92,7 @@ async fn migration_backfills_enrolled_servers_only() {
 		let already_set = Uuid::new_v4();
 
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role) VALUES \
-				('{device_a}', 'server'), ('{device_c}', 'server'), ('{device_e}', 'server'); \
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_a}', 'machine', 'test-' || gen_random_uuid()::text), ('{device_c}', 'machine', 'test-' || gen_random_uuid()::text), ('{device_e}', 'machine', 'test-' || gen_random_uuid()::text); \
 			 INSERT INTO machines (name, id, device_id) VALUES \
 				('box', '{with_statuses}', '{device_a}'), ('box', '{device_gone}', NULL), \
 				('box', '{device_only}', '{device_c}'), ('box', '{unenrolled}', NULL), \

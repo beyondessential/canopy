@@ -18,7 +18,7 @@ A kind of thing done, named in Canopy's catalogue of actions.
 
 ### Actor
 
-The operator, device, fleet query access token or Canopy job that took an action.
+The principal or Canopy job that took an action.
 
 ### Audited handler
 
@@ -84,9 +84,7 @@ A routine action is one taken at high volume that a reader of the audit log does
 
 Every entry MUST name its actor, which is one of:
 
-- an operator, by their tailnet login;
-- a device, by its role (see [DTR](../private-server/device-trust.md)), and by the application it acted for where it acted for one;
-- a fleet query access token, by the token (see [MCP](../private-server/mcp.md));
+- a [principal](../private-server/access/overview.md#principal), by its name and kind, with the tailnet node that made the request where a tailnet tag credential matched it, and the application it acted for where it acted for one;
 - Canopy itself, by the job that acted.
 
 Canopy MUST record a device's enrolment as an action whose actor is the device the enrolment creates.
@@ -145,14 +143,14 @@ Canopy MUST NOT remove an entry from its database until the entry's retention ha
 
 ## Reading the log
 
-Reading the audit log in the operator interface MUST require the admin access level.
+Reading the audit log MUST require Read on the audit log (see [ACCROL](../private-server/access/roles.md#the-catalogue)).
 
 The log page MUST list the entries of the last ninety days from Canopy's database alone, and SHOULD list them newest first.
 The log page MUST offer filters by actor, by action, by time within those ninety days, and by the records acted on.
 The log page MUST list important actions only, unless the reader asks for routine actions too.
 Where the reader filters by a routine action, the log page MUST list that action.
 
-The fleet query interface MUST offer the last ninety days of the audit log to every fleet query client it serves, on the same terms for routine actions (see [MCP](../private-server/mcp.md#audit-log)).
+The fleet query interface MUST offer the last ninety days of the audit log to every fleet query client whose principal holds Read on the audit log, on the same terms for routine actions (see [MCP](../private-server/mcp.md#audit-log)).
 
 ## Self-alerts
 

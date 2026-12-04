@@ -1,3 +1,4 @@
+pub mod access_guard;
 pub mod backup_probe;
 pub mod fns;
 pub mod mcp;
@@ -34,7 +35,6 @@ pub fn routes(state: crate::state::AppState) -> commons_errors::Result<axum::rou
 	let audit = commons_servers::audit::AuditState {
 		db: state.db.clone(),
 		map: std::sync::Arc::new(commons_servers::audit::AuditMap::from_openapi(&api_spec)),
-		actor: commons_servers::audit::ActorSource::Operator,
 		mount: "",
 	};
 	tracing::debug!(
@@ -42,6 +42,18 @@ pub fn routes(state: crate::state::AppState) -> commons_errors::Result<axum::rou
 		audited = audit.map.audited(),
 		"audit declarations loaded"
 	);
+	// Outside both, every request is matched to a principal and held to the
+	// permission its route declares (see the ACC spec), so the layers within it
+	// name the principal the request acts as.
+	let access = commons_servers::access::AccessState {
+		db: state.db.clone(),
+		map: std::sync::Arc::new(commons_servers::access::AccessMap::from_openapi(&api_spec)),
+		path: commons_servers::access::AccessPath::Operator,
+		directory: state.tailnet_directory.clone(),
+		cert_header: state.client_cert_header,
+		github: None,
+		mount: "",
+	};
 	let api_router = api_router
 		.layer(middleware::from_fn_with_state(
 			audit,
@@ -50,34 +62,52 @@ pub fn routes(state: crate::state::AppState) -> commons_errors::Result<axum::rou
 		.layer(middleware::from_fn_with_state(
 			safety,
 			crate::safety::enforce,
+		))
+		.layer(middleware::from_fn_with_state(
+			access,
+			commons_servers::access::enforce,
 		));
 
-	// `/public/...` accepts tagged-device callers via the dual-auth
-	// device extractor. Everything else (admin API, Swagger, SPA) is
-	// human-only — the tagged-device guard 403s those callers up front
-	// rather than relying on downstream extractors' opportunistic checks.
-	// Read-only MCP query interface for tailnet agents. Mounted inside the
-	// non-public subtree so it inherits the tagged-device guard; gated on top
-	// by "any tailnet user" (see `mcp::require_tailnet_user`).
+	// Read-only fleet query interface. The access layer matches its caller to a
+	// principal; each tool decides what that caller may read.
 	let mcp: Router<crate::state::AppState> = Router::new()
 		.fallback_service(canopy_mcp::service(state.db_read.clone(), state.db.clone()))
+		.layer(middleware::from_fn(mcp::present_caller))
 		.layer(middleware::from_fn_with_state(
-			state.clone(),
-			mcp::require_tailnet_user,
+			commons_servers::access::AccessState {
+				db: state.db.clone(),
+				map: Default::default(),
+				path: commons_servers::access::AccessPath::Operator,
+				directory: state.tailnet_directory.clone(),
+				cert_header: state.client_cert_header,
+				github: None,
+				mount: "",
+			},
+			commons_servers::access::authenticate,
+		));
+
+	// Beside the API, not within it: a redirect reaches no handler and so
+	// carries no safety mode, and the API's own layer refuses what it cannot
+	// grade. They carry the `/api` prefix themselves.
+	//
+	// Nothing here is a route of the documented API, so nothing declares a
+	// permission and the access layer never sees it: the document naming every
+	// route's permission, the Swagger UI over it, and the SPA are kept to
+	// callers that are operators at all. The API is gated by its own layer,
+	// which reads the identity properly and answers a caller that has none
+	// where the route allows it, so this must not cover it.
+	let beside_api = Router::new()
+		.merge(fns::moved_paths())
+		.merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", api_spec))
+		.fallback(spa::handler)
+		.layer(middleware::from_fn(
+			commons_servers::access::require_operator_identity,
 		));
 
 	let non_public = Router::new()
 		.merge(api_router)
-		// Beside the API, not within it: a redirect reaches no handler and so
-		// carries no safety mode, and the layer above refuses what it cannot
-		// grade. They carry the `/api` prefix themselves.
-		.merge(fns::moved_paths())
-		.merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", api_spec))
-		.nest("/api/mcp", mcp)
-		.fallback(spa::handler)
-		.layer(middleware::from_fn(
-			commons_servers::tailnet_guard::reject_tagged_devices,
-		));
+		.merge(beside_api)
+		.nest("/api/mcp", mcp);
 
 	// Wire the backup-credential clients (STS + kube Secret store) so the nested
 	// public API can issue backup credentials and serve the repo target/password,
@@ -91,7 +121,7 @@ pub fn routes(state: crate::state::AppState) -> commons_errors::Result<axum::rou
 		state.identity.issuer().cloned(),
 	)?;
 	let (public_router, _) =
-		public_server::audited_under(public_server::routes(), public_state.db.clone(), "/public");
+		public_server::audited_under(public_server::routes(), &public_state, "/public");
 
 	Ok(Router::new()
 		.nest("/public", public_router.with_state(public_state))

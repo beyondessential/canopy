@@ -109,7 +109,7 @@ A schema MUST be registered for the exact version, and MUST NOT be registered fo
 > A schema follows from the migrations its version applies, so one built against a patch is not the schema another patch of the same minor describes.
 
 Canopy MUST authorise a schema builder to register artifacts for an environment only while an enabled declaration covering that environment carries the publishing mark.
-A schema builder is the one [device](../overview.md#device), other than a device holding the releaser role, that Canopy accepts an artifact registration from (see [ART](../platform/artifacts.md#registration)).
+A schema builder is the one [device](../overview.md#device), other than a principal holding Write on artifacts, that Canopy accepts an artifact registration from (see [ART](../platform/artifacts.md#registration)).
 The publishing mark MUST be the whole of that authorisation.
 The semantics a restore consumer advertises MUST NOT authorise it to register an artifact.
 

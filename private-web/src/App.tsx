@@ -12,7 +12,7 @@ import MenuIcon from "@mui/icons-material/Menu";
 import { useState } from "react";
 import { NavLink, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useApi } from "./api";
-import AdminProbeBanner from "./components/AdminProbeBanner";
+import PermissionsBanner from "./components/PermissionsBanner";
 import {
 	AppSidebar,
 	Brand,
@@ -20,12 +20,16 @@ import {
 	firstPage,
 	navSections,
 } from "./components/AppSidebar";
-import { AdminProvider, useAdminStatus } from "./hooks/useIsAdmin";
+import { PermissionsProvider, usePermissionsStatus } from "./hooks/usePermissions";
 import { SafetyModeProvider } from "./hooks/useSafetyMode";
 import { SafetyModeControl } from "./components/SafetyModeControl";
 import { ApplicationTypesProvider } from "./hooks/useApplicationTypes";
 import { useReloadInterval } from "./hooks/useReloadInterval";
-import Permissions from "./routes/Permissions";
+import { GrantsPage } from "./routes/access/Grants";
+import PrincipalDetail from "./routes/access/PrincipalDetail";
+import Principals from "./routes/access/Principals";
+import QueryPermissions from "./routes/access/QueryPermissions";
+import { RoleDetail, RolesList } from "./routes/access/Roles";
 import NotFound from "./routes/NotFound";
 import Projects from "./routes/Projects";
 import { HomepageProvider } from "./hooks/useHomepage";
@@ -38,7 +42,6 @@ import CertificateAuthority from "./routes/CertificateAuthority";
 import DnsZones from "./routes/DnsZones";
 import AuditLog from "./routes/AuditLog";
 import IdentityProvider from "./routes/IdentityProvider";
-import McpTokens from "./routes/McpTokens";
 import KubernetesClusters from "./routes/KubernetesClusters";
 import RestoreConsumers from "./routes/RestoreConsumers";
 import SelfAlerts from "./routes/SelfAlerts";
@@ -89,12 +92,12 @@ import VulnerabilitySources from "./routes/VulnerabilitySources";
 ///
 /// Replaces rather than pushes, so the back button goes where the operator came
 /// from instead of bouncing off the redirect.
-/** Settings lands on the first of its pages the caller is shown, once their
+/** Settings lands on the first of its pages the caller is shown, once what
  * level is known. */
 function SettingsIndex() {
-	const { resolved, isAdmin } = useAdminStatus();
+	const { resolved, can } = usePermissionsStatus();
 	if (!resolved) return null;
-	return <Navigate to={firstPage("/settings", isAdmin === true)} replace />;
+	return <Navigate to={firstPage("/settings", can)} replace />;
 }
 
 function Moved({ to }: { to: (id: string) => string }) {
@@ -151,7 +154,7 @@ export default function App() {
 	};
 
 	return (
-		<AdminProvider>
+		<PermissionsProvider>
 		<SafetyModeProvider>
 		<HomepageProvider>
 		<HomeFollowUp />
@@ -235,7 +238,7 @@ export default function App() {
 					</Toolbar>
 				</AppBar>
 			)}
-			<AdminProbeBanner />
+			<PermissionsBanner />
 			<SelfAlertsBanner reloadTick={reloadTick} />
 			<Container component="main" maxWidth="lg" sx={{ py: 3 }}>
 				<Routes>
@@ -384,10 +387,28 @@ export default function App() {
 					/>
 					<Route path="/settings">
 						<Route index element={<SettingsIndex />} />
-						<Route path="permissions" element={<Permissions />} />
+						<Route path="access">
+							<Route path="principals" element={<Principals />} />
+							<Route path="principals/:id" element={<PrincipalDetail />} />
+							<Route path="roles" element={<RolesList />} />
+							<Route path="roles/:id" element={<RoleDetail />} />
+							<Route
+								path="tailnet-grants"
+								element={<GrantsPage origin="tailnet" />}
+							/>
+							<Route
+								path="machine-grants"
+								element={<GrantsPage origin="machine" />}
+							/>
+							<Route path="query" element={<QueryPermissions />} />
+						</Route>
+						<Route
+							path="permissions"
+							element={<Navigate to="/settings/access/principals" replace />}
+						/>
 						<Route
 							path="admins"
-							element={<Navigate to="/settings/permissions" replace />}
+							element={<Navigate to="/settings/access/principals" replace />}
 						/>
 						<Route path="backup-defaults" element={<BackupDefaults />} />
 						<Route path="recovery" element={<RecoveryVault />} />
@@ -406,7 +427,10 @@ export default function App() {
 						/>
 						<Route path="restore-consumers" element={<RestoreConsumers />} />
 						<Route path="clusters" element={<KubernetesClusters />} />
-						<Route path="mcp-tokens" element={<McpTokens />} />
+						<Route
+							path="mcp-tokens"
+							element={<Navigate to="/settings/access/principals" replace />}
+						/>
 						<Route path="audit-log" element={<AuditLog />} />
 						<Route
 							path="certificate-authority"
@@ -440,6 +464,6 @@ export default function App() {
 		</ApplicationTypesProvider>
 		</HomepageProvider>
 		</SafetyModeProvider>
-		</AdminProvider>
+		</PermissionsProvider>
 	);
 }

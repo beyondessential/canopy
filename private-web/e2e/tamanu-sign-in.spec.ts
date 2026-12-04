@@ -14,6 +14,7 @@ import {
 	seedServerGroup,
 } from "./seed";
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 
 const DEV_MODE_KEY = "canopy:dev:tamanu-sign-in";
 
@@ -55,9 +56,7 @@ async function seedFacility(
 }
 
 /** Answer the level probe, so a test can browse below the PM level. */
-function asLevel(page: Page, level: "admin" | "pm" | "all") {
-	return page.route("**/api/commons/current_user_level", (route) => route.fulfill({ json: level }));
-}
+
 
 const signIn = (page: Page, group: string) =>
 	page.getByRole("table", { name: `${group} Tamanu` }).getByRole("button", { name: "Sign in" });

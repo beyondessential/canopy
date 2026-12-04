@@ -17,7 +17,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
 import { GradedAction } from "./GradedAction";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import TimeAgo from "./TimeAgo";
 
 /// The domains this group controls, on the group detail page. A claim covers
@@ -26,7 +26,7 @@ import TimeAgo from "./TimeAgo";
 /// See `database::server_domains` for the matching backend.
 // spec: DOM
 export default function GroupDomainsSection({ groupId }: { groupId: string }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("domains", "write");
 	const [tick, setTick] = useState(0);
 	const reload = () => setTick((t) => t + 1);
 

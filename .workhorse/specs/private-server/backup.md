@@ -27,7 +27,7 @@ The schedule a machine's backups of a [base backup](../public-server/backup.md#b
 ## Access
 
 Canopy MUST offer the reads this spec describes to any operator.
-Canopy MUST require the admin access level for every change this spec describes (see [ADM](access-levels.md)).
+Canopy MUST require Write on backups for every change this spec describes (see [ACCROL](access/roles.md#the-catalogue)).
 
 ## Per-group configuration
 

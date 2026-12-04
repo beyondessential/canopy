@@ -12,7 +12,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleUser;
+use commons_servers::access::Caller;
 use database::operator_homepages::OperatorHomepage;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -21,9 +21,9 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(read_only, silent: set))
-		.routes(routes!(read_only, silent: clear))
+		.routes(routes!(read_only, silent, needs(open): get))
+		.routes(routes!(read_only, silent, needs(open): set))
+		.routes(routes!(read_only, silent, needs(open): clear))
 }
 
 /// The caller's homepage: the page they chose, and their default.
@@ -53,11 +53,11 @@ pub struct Homepage {
 	),
 )]
 // spec: HOME#root-page
-pub async fn get(State(state): State<AppState>, user: TailscaleUser) -> Result<Json<Homepage>> {
+pub async fn get(State(state): State<AppState>, user: Caller) -> Result<Json<Homepage>> {
 	let mut conn = state.db.get().await?;
-	let chosen = OperatorHomepage::get(&mut conn, &user.login).await?;
+	let chosen = OperatorHomepage::get(&mut conn, &user.name()).await?;
 	let default = match &state.tailnet_directory {
-		Some(directory) => directory.default_home_by_policy(&user.login).await,
+		Some(directory) => directory.default_home_by_policy(&user.name()).await,
 		None => None,
 	};
 	Ok(Json(Homepage { chosen, default }))
@@ -93,11 +93,11 @@ pub struct SetHomepageArgs {
 // spec: HOME#choosing-a-homepage
 pub async fn set(
 	State(state): State<AppState>,
-	user: TailscaleUser,
+	user: Caller,
 	Json(args): Json<SetHomepageArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	OperatorHomepage::set(&mut conn, &user.login, &args.path).await?;
+	OperatorHomepage::set(&mut conn, &user.name(), &args.path).await?;
 	Ok(Json(()))
 }
 
@@ -116,8 +116,8 @@ pub async fn set(
 	),
 )]
 // spec: HOME#choosing-a-homepage
-pub async fn clear(State(state): State<AppState>, user: TailscaleUser) -> Result<Json<()>> {
+pub async fn clear(State(state): State<AppState>, user: Caller) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	OperatorHomepage::clear(&mut conn, &user.login).await?;
+	OperatorHomepage::clear(&mut conn, &user.name()).await?;
 	Ok(Json(()))
 }

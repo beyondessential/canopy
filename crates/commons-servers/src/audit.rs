@@ -43,7 +43,7 @@ use diesel_async::{
 };
 use serde_json::Value;
 
-use crate::{effect::EffectFailed, tailscale_auth::TailscaleUser};
+use crate::{access::Caller, effect::EffectFailed};
 
 /// The actions each handler declares, keyed by the method and routed path the
 /// request matched. A handler that is silent declares none.
@@ -107,7 +107,8 @@ impl AuditMap {
 	/// The actions a request matching this method and path declares: empty for
 	/// a silent handler, `None` where the handler declares nothing.
 	pub fn declared(&self, method: &Method, path: &str) -> Option<&Declared> {
-		self.0.get(&(method.clone(), path.to_owned()))
+		self.0
+			.get(&(crate::routing::declaring_method(method), path.to_owned()))
 	}
 
 	/// Whether any method on this path declares something.
@@ -142,33 +143,11 @@ impl AuditMap {
 	}
 }
 
-/// Where the actor of an audited request comes from.
-#[derive(Clone, Copy, Debug)]
-pub enum ActorSource {
-	/// An operator, by the tailnet identity the request carries.
-	Operator,
-	/// Whoever the handler authenticates, which it names with
-	/// [`Audit::acting_as`].
-	Handler,
-}
-
-/// A device as an actor, and the application it acted for where it acted for
-/// one.
-pub fn device_actor(device: &database::Device, application: Option<uuid::Uuid>) -> Actor {
-	Actor::Device {
-		id: device.id,
-		name: None,
-		role: device.role,
-		application,
-	}
-}
-
 /// What [`enforce`] needs to decide a request.
 #[derive(Clone)]
 pub struct AuditState {
 	pub db: Db,
 	pub map: Arc<AuditMap>,
-	pub actor: ActorSource,
 	/// Where the routes are mounted beneath, where the declarations are of the
 	/// routes without it: a nested router's matched path carries the mount.
 	pub mount: &'static str,
@@ -519,13 +498,11 @@ pub async fn enforce(
 	let declared = declared.clone();
 
 	let (mut parts, body) = request.into_parts();
-	let actor = match state.actor {
-		ActorSource::Operator => {
-			let user = TailscaleUser::from_request_parts(&mut parts, &()).await?;
-			Some(Actor::operator(user.login, Some(user.name)))
-		}
-		ActorSource::Handler => None,
-	};
+	// The access layer, outside this one, has matched the request to a principal.
+	let actor = parts
+		.extensions
+		.get::<Arc<Caller>>()
+		.map(|caller| caller.actor());
 	let session = Arc::new(AuditSession::new(state.db.clone(), declared, actor));
 	parts.extensions.insert(session.clone());
 

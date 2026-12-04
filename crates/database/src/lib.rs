@@ -9,7 +9,7 @@ use diesel_async::{
 use jiff::SignedDuration;
 use tokio::time::{Instant, timeout};
 
-pub mod access_lists;
+pub mod access;
 pub mod ansible_catalogue;
 pub mod ansible_leases;
 pub mod ansible_variables;
@@ -37,7 +37,6 @@ pub mod machine_enrollment_challenges;
 pub mod machine_enrollment_tokens;
 pub mod machines;
 pub mod maintenance_windows;
-pub mod mcp_tokens;
 pub mod memory;
 pub mod migration_tests;
 pub mod notes;

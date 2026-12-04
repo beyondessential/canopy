@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
+use commons_servers::access::Caller;
 use commons_types::server::rank::ServerRank;
 use database::reporting_schemas::{Pair, ReportingSchemaRequest};
 use serde::Deserialize;
@@ -13,8 +13,8 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(write, silent: build))
+		.routes(routes!(read_only, silent, needs(ReportingSchemas: Read): for_group))
+		.routes(routes!(write, silent, needs(ReportingSchemas: Write): build))
 }
 
 /// Request body for reading a group's pairs.
@@ -46,7 +46,6 @@ pub struct PairsForGroupArgs {
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<PairsForGroupArgs>,
 ) -> Result<Json<Vec<Pair>>> {
 	let mut conn = state.db_read.get().await?;
@@ -88,11 +87,11 @@ pub struct BuildPairArgs {
 )]
 pub async fn build(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<BuildPairArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	let TailscaleAdmin(TailscaleUser { login, .. }) = admin;
+	let login = admin.name().to_owned();
 
 	// An ask against a pair the group does not have is one nothing dispatches
 	// and nothing clears, so it would stand against the group for good.

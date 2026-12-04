@@ -67,7 +67,8 @@ Issued when the provided certificate is well-formed but does not match any known
 
 ## Auth: insufficient permissions
 
-Issued when the authenticated device is valid but lacks the necessary role.
+Issued when the authenticated principal is valid but its effective permissions
+do not hold the permission the request needs.
 
 ## Auth: failed
 
@@ -86,18 +87,34 @@ resolve a caller's tailnet IP to a node identity. The path to recover is
 operator-side: check the OAuth credentials and the `TAILSCALE_TAILNET`
 config, and confirm the device-list refresh loop is making progress.
 
-## Auth: tailnet node not permitted
+## Auth: credential revoked
 
-Issued when a tailnet caller's resolved node identity is missing the tag
-required by `TAILSCALE_REQUIRED_TAG`. The node is on the tailnet, but not
-one that's allowed to authenticate as a device.
+Issued when the credential a request presents matches only credentials that
+have been revoked.
 
-## Tagged device not allowed
+## Auth: principal suspended
 
-Issued when a tagged-device caller (no `Tailscale-User-Login` header,
-source IP in the Tailscale CGNAT or ULA ranges) hits any private-server
-route outside `/public/...`. Those routes are for human admins and
-internal callers only.
+Issued when the request is from a principal that is suspended, whatever it
+presents and whatever roles it holds.
+
+## Auth: principals ambiguous
+
+Issued when the credentials a request presents match more than one principal.
+The response names each principal matched.
+
+## Auth: GitHub token refused
+
+Issued when a GitHub Actions identity token is presented and refused: it is
+malformed, signed by a key GitHub does not publish, expired, or issued for
+another audience, or no credential names the repository, workflow file and
+environment it claims.
+
+## Access reduction unconfirmed
+
+Issued when a change to access would take a permission from the principal making
+it, and the request did not confirm it. The detail is a JSON object naming each
+permission the caller would lose and the other principals that would lose one;
+repeat the request with the confirmation to apply it.
 
 ## Ingest denied
 

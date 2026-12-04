@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 import { resetAuditLog, seedAuditEntry } from "./seed";
 import { sidebarLink } from "./nav";
 
@@ -310,9 +311,7 @@ test.describe("audit log page", () => {
 
 	test("a non-administrator has no tab and no entries", async ({ page, sql }) => {
 		await seedAuditEntry(sql, { action: "maintenance_declared", minutesAgo: 3 });
-		await page.route("**/api/commons/current_user_level", (route) =>
-			route.fulfill({ json: "all" }),
-		);
+		await asLevel(page, "all");
 		let asked = false;
 		await page.route("**/api/audit/**", async (route) => {
 			asked = true;

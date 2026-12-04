@@ -4,7 +4,7 @@ id: DPK
 
 # Operator-provisioned device credentials
 
-These requirements apply to the device credentials Canopy mints at an administrator's request for a device and role the administrator chooses: the device and role a credential is provisioned for, the single delivery of its private key, and the key material Canopy keeps.
+These requirements apply to the enrolled key credentials Canopy mints at an administrator's request for a principal the administrator chooses: the principal a credential is provisioned for, the single delivery of its private key, and the key material Canopy keeps.
 
 ## Borrowed terms
 
@@ -17,16 +17,14 @@ These requirements apply to the device credentials Canopy mints at an administra
 ## Provisioning
 
 Canopy MUST NOT provision a credential other than at an administrator's request.
-Canopy MUST offer to provision a credential for a new [device](device-trust.md#device) and for an existing device, in either case at a role the administrator chooses.
-Canopy MUST offer every role (see [DTR](device-trust.md#roles)).
+Canopy MUST offer to provision a credential for a [principal](access/overview.md#principal) of the service or CI workflow kind, and for a machine principal.
 
-On provisioning, Canopy MUST generate a new elliptic-curve P-384 keypair and MUST record its public key as an active key of the device.
+On provisioning, Canopy MUST generate a new elliptic-curve P-384 keypair and MUST record its public key as an [active key](device-trust.md#active-key) of the principal.
 Canopy MUST hold the public key as the subject public key info that mutual TLS authentication matches (see [DTR](device-trust.md#authentication)).
-Provisioning MUST set the device to the chosen role.
 Canopy MUST accept the credential for authentication from the moment it is provisioned, with no further step.
 
-Provisioning a credential for an existing device MUST NOT deactivate any key the device already holds.
-Canopy MUST offer an administrator the naming and the deactivation of each key of a device.
+Provisioning a credential MUST NOT deactivate any key the principal already holds.
+Canopy MUST offer an administrator the naming and the deactivation of each key of a principal.
 
 ## Delivery of the private key
 
@@ -41,7 +39,7 @@ The word list MUST NOT hold a word containing a hyphen.
 > The encrypted file can be attacked offline for as long as anyone keeps it, so its strength is the passphrase's alone: four words from a list that size carry about 51 bits.
 > A word containing a hyphen would make the boundaries between words ambiguous to the operator typing the passphrase in.
 
-The response MUST also carry the device's identifier and a fingerprint of the public key.
+The response MUST also carry the principal's identifier and a fingerprint of the public key.
 
 ## Non-retention of the private key
 

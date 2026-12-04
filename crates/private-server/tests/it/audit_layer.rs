@@ -9,11 +9,14 @@ use std::sync::Arc;
 use axum::{Json, middleware};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, Result};
-use commons_servers::audit::{ActorSource, Audit, AuditMap, AuditState, enforce};
+use commons_servers::{
+	access::{AccessMap, AccessPath, AccessState},
+	audit::{Audit, AuditMap, AuditState, enforce},
+};
 use commons_tests::{axum_test::TestServer, db::TestDb};
 use database::{
 	Db,
-	access_lists::{AccessListEntry, ListLevel},
+	access::principals::{Principal, PrincipalKind},
 	audit::{self, Action, Actor, Filter, Record, RecordKind, Status},
 };
 use uuid::Uuid;
@@ -39,7 +42,7 @@ async fn silent() -> Result<Json<()>> {
 #[utoipa::path(post, path = "/records", responses((status = 200)))]
 async fn records(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "kept@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "kept-service").await?;
 	tx.record(lifted("one")).await?;
 	Ok(Json(()))
 }
@@ -56,14 +59,14 @@ async fn bulk(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/forgets", responses((status = 200)))]
 async fn forgets(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "forgotten@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "forgotten-service").await?;
 	Ok(Json(()))
 }
 
 #[utoipa::path(post, path = "/undeclared", responses((status = 200)))]
 async fn undeclared(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "undeclared@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "undeclared-service").await?;
 	tx.record(Action::MaintenanceDeclared {
 		window: record("w"),
 		target: vec![Record::new(RecordKind::Machine, Uuid::new_v4(), "box")],
@@ -80,7 +83,7 @@ async fn undeclared(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/errors", responses((status = 200)))]
 async fn errors(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "errored@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "errored-service").await?;
 	tx.record(lifted("errored")).await?;
 	Err(AppError::BadRequest("no".into()))
 }
@@ -91,7 +94,7 @@ async fn errors(audit: Audit) -> Result<Json<()>> {
 async fn ahead_then_errors(audit: Audit) -> Result<Json<()>> {
 	let _pending = audit.commit_ahead(lifted("ahead")).await?;
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "ahead@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "ahead-service").await?;
 	Err(AppError::BadRequest("no".into()))
 }
 
@@ -118,7 +121,7 @@ async fn ahead_undeclared(audit: Audit) -> Result<Json<()>> {
 async fn ahead_then_done(audit: Audit) -> Result<Json<()>> {
 	let pending = audit.commit_ahead(lifted("effect")).await?;
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "effect@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "effect-service").await?;
 	tx.settle_done(&pending, Some(serde_json::json!({ "access_key": "AKIA" })))
 		.await?;
 	Ok(Json(()))
@@ -130,7 +133,7 @@ async fn ahead_then_done(audit: Audit) -> Result<Json<()>> {
 async fn ahead_then_failed(audit: Audit) -> Result<Json<()>> {
 	let pending = audit.commit_ahead(lifted("refused")).await?;
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "refused@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "refused-service").await?;
 	audit.settle_failed(&pending, None).await?;
 	Err(AppError::BadRequest("refused".into()))
 }
@@ -154,7 +157,7 @@ async fn device(audit: Audit) -> Result<Json<()>> {
 	audit.acting_as(Actor::Device {
 		id,
 		name: None,
-		role: commons_types::device::DeviceRole::Machine,
+		role: "machine".into(),
 		application: None,
 	});
 	let mut tx = audit.begin().await?;
@@ -166,7 +169,7 @@ async fn device(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/optional_none", responses((status = 200)))]
 async fn optional_none(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "optional@example.com").await?;
+	Principal::create(&mut tx, PrincipalKind::Service, "optional-service").await?;
 	Ok(Json(()))
 }
 
@@ -174,7 +177,12 @@ async fn optional_none(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/optional_undeclared", responses((status = 200)))]
 async fn optional_undeclared(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	AccessListEntry::add(&mut tx, ListLevel::Admin, "optional-undeclared@example.com").await?;
+	Principal::create(
+		&mut tx,
+		PrincipalKind::Service,
+		"optional-undeclared-service",
+	)
+	.await?;
 	tx.record(lifted("undeclared")).await?;
 	Ok(Json(()))
 }
@@ -195,33 +203,54 @@ async fn unchanged_but_records(audit: Audit) -> Result<Json<()>> {
 	Ok(Json(()))
 }
 
-fn app(db: Db, actor: ActorSource) -> TestServer {
+/// The server, with the access layer outside the audit layer as it is on the real
+/// surfaces, so a request has the principal the audit layer names as its actor;
+/// or, with `authenticated` false, with none, as an unauthenticated route has.
+fn app(db: Db, authenticated: bool) -> TestServer {
 	let (router, spec) = OpenApiRouter::new()
-		.routes(routes!(write, silent: silent))
-		.routes(routes!(write, audit(MaintenanceLifted): records))
-		.routes(routes!(write, audit(MaintenanceLifted): bulk))
-		.routes(routes!(write, audit(MaintenanceLifted): forgets))
-		.routes(routes!(write, audit(MaintenanceLifted): undeclared))
-		.routes(routes!(write, audit(MaintenanceLifted): errors))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_then_errors))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_undeclared))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_then_done))
-		.routes(routes!(write, audit(MaintenanceLifted): ahead_then_failed))
-		.routes(routes!(write, audit(MaintenanceLifted): read))
-		.routes(routes!(write, audit(MaintenanceLifted): read_errors))
-		.routes(routes!(write, audit(MaintenanceLifted): device))
-		.routes(routes!(write, audit(MaintenanceLifted): unchanged))
-		.routes(routes!(write, audit(MaintenanceLifted): unchanged_but_records))
-		.routes(routes!(write, audit_optional(MaintenanceDeclared): optional_none))
-		.routes(routes!(write, audit_optional(MaintenanceDeclared): optional_undeclared))
+		.routes(routes!(write, silent, needs(open): silent))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): records))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): bulk))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): forgets))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): undeclared))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): errors))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_then_errors))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_undeclared))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_then_done))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): ahead_then_failed))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): read))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): read_errors))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): device))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): unchanged))
+		.routes(routes!(write, audit(MaintenanceLifted), needs(open): unchanged_but_records))
+		.routes(routes!(write, audit_optional(MaintenanceDeclared), needs(open): optional_none))
+		.routes(
+			routes!(write, audit_optional(MaintenanceDeclared), needs(open): optional_undeclared),
+		)
 		.split_for_parts();
+	let access = AccessState {
+		db: db.clone(),
+		map: Arc::new(AccessMap::from_openapi(&spec)),
+		path: AccessPath::Operator,
+		directory: None,
+		cert_header: Default::default(),
+		github: None,
+		mount: "",
+	};
 	let state = AuditState {
 		db,
 		map: Arc::new(AuditMap::from_openapi(&spec)),
-		actor,
 		mount: "",
 	};
-	TestServer::new(router.layer(middleware::from_fn_with_state(state, enforce)))
+	let router = router.layer(middleware::from_fn_with_state(state, enforce));
+	TestServer::new(if authenticated {
+		router.layer(middleware::from_fn_with_state(
+			access,
+			commons_servers::access::enforce,
+		))
+	} else {
+		router
+	})
 }
 
 async fn entries(conn: &mut database::diesel_async::AsyncPgConnection) -> Vec<audit::Entry> {
@@ -239,7 +268,7 @@ async fn entries(conn: &mut database::diesel_async::AsyncPgConnection) -> Vec<au
 #[tokio::test(flavor = "multi_thread")]
 async fn a_silent_route_records_nothing_and_its_change_stands() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/silent").await.assert_status_ok();
 		assert!(entries(&mut conn).await.is_empty());
 	})
@@ -249,10 +278,10 @@ async fn a_silent_route_records_nothing_and_its_change_stands() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_route_commits_its_change_with_its_entry_naming_the_operator() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/records").await.assert_status_ok();
 
-		assert!(is_admin(&mut conn, "kept@example.com").await);
+		assert!(has_principal(&mut conn, "kept-service").await);
 		let log = entries(&mut conn).await;
 		assert_eq!(log.len(), 1);
 		assert_eq!(log[0].action, "maintenance_lifted");
@@ -269,7 +298,7 @@ async fn an_audited_route_commits_its_change_with_its_entry_naming_the_operator(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bulk_change_records_an_entry_for_each_action() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/bulk").await.assert_status_ok();
 		assert_eq!(entries(&mut conn).await.len(), 3);
 	})
@@ -279,12 +308,12 @@ async fn a_bulk_change_records_an_entry_for_each_action() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_handler_that_records_nothing_fails_and_changes_nothing() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/forgets")
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-		assert!(!is_admin(&mut conn, "forgotten@example.com").await);
+		assert!(!has_principal(&mut conn, "forgotten-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 	})
 	.await
@@ -293,12 +322,12 @@ async fn an_audited_handler_that_records_nothing_fails_and_changes_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn recording_an_action_the_route_does_not_declare_fails_and_changes_nothing() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/undeclared")
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-		assert!(!is_admin(&mut conn, "undeclared@example.com").await);
+		assert!(!has_principal(&mut conn, "undeclared-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 	})
 	.await
@@ -307,7 +336,7 @@ async fn recording_an_action_the_route_does_not_declare_fails_and_changes_nothin
 #[tokio::test(flavor = "multi_thread")]
 async fn an_undeclared_action_is_refused_before_it_is_committed_ahead() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/ahead_undeclared")
 			.await
@@ -328,12 +357,12 @@ async fn an_undeclared_action_is_refused_before_it_is_committed_ahead() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_action_that_errors_leaves_no_entry_and_no_change() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/errors")
 			.await
 			.assert_status(axum::http::StatusCode::BAD_REQUEST);
-		assert!(!is_admin(&mut conn, "errored@example.com").await);
+		assert!(!has_principal(&mut conn, "errored-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 	})
 	.await
@@ -342,14 +371,14 @@ async fn an_audited_action_that_errors_leaves_no_entry_and_no_change() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_entry_committed_ahead_stands_when_the_handler_errors_and_is_hidden_until_it_lapses() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/ahead_then_errors")
 			.await
 			.assert_status(axum::http::StatusCode::BAD_REQUEST);
 
 		assert!(
-			!is_admin(&mut conn, "ahead@example.com").await,
+			!has_principal(&mut conn, "ahead-service").await,
 			"the handler's own change rolled back"
 		);
 		assert!(
@@ -387,10 +416,10 @@ async fn diesel_async_run(conn: &mut database::diesel_async::AsyncPgConnection, 
 #[tokio::test(flavor = "multi_thread")]
 async fn settling_done_commits_with_the_work_and_adds_what_the_action_learned() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/ahead_then_done").await.assert_status_ok();
 
-		assert!(is_admin(&mut conn, "effect@example.com").await);
+		assert!(has_principal(&mut conn, "effect-service").await);
 		let log = entries(&mut conn).await;
 		assert_eq!(log.len(), 1);
 		assert_eq!(log[0].status, Status::Done);
@@ -406,13 +435,13 @@ async fn settling_done_commits_with_the_work_and_adds_what_the_action_learned() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failure_settled_stands_though_the_handler_rolls_back() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/ahead_then_failed")
 			.await
 			.assert_status(axum::http::StatusCode::BAD_REQUEST);
 
-		assert!(!is_admin(&mut conn, "refused@example.com").await);
+		assert!(!has_principal(&mut conn, "refused-service").await);
 		let log = entries(&mut conn).await;
 		assert_eq!(log.len(), 1);
 		assert_eq!(log[0].status, Status::Failed);
@@ -423,7 +452,7 @@ async fn a_failure_settled_stands_though_the_handler_rolls_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_audited_read_is_recorded_before_it_reads_and_settled_by_its_outcome() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/read").await.assert_status_ok();
 		server
 			.post("/read_errors")
@@ -446,14 +475,14 @@ async fn an_audited_read_is_recorded_before_it_reads_and_settled_by_its_outcome(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_handler_names_its_own_actor() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Handler);
+		let server = app(database::init_to(&url), false);
 		server.post("/device").await.assert_status_ok();
 
 		let log = entries(&mut conn).await;
 		assert_eq!(log.len(), 1);
 		assert!(matches!(
 			&log[0].actor,
-			Actor::Device { role, .. } if *role == commons_types::device::DeviceRole::Machine
+			Actor::Device { role, .. } if role == "machine"
 		));
 	})
 	.await
@@ -462,7 +491,7 @@ async fn a_device_handler_names_its_own_actor() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_handler_that_never_names_an_actor_cannot_record() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Handler);
+		let server = app(database::init_to(&url), false);
 		server
 			.post("/records")
 			.await
@@ -486,13 +515,13 @@ async fn an_entry_that_cannot_be_written_refuses_the_action() {
 		)
 		.await;
 
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server
 			.post("/records")
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
 		assert!(
-			!is_admin(&mut conn, "kept@example.com").await,
+			!has_principal(&mut conn, "kept-service").await,
 			"the change did not stand without its entry"
 		);
 
@@ -517,9 +546,9 @@ async fn an_entry_that_cannot_be_written_refuses_the_action() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_declared_to_record_only_what_it_creates_may_record_nothing() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/optional_none").await.assert_status_ok();
-		assert!(is_admin(&mut conn, "optional@example.com").await);
+		assert!(has_principal(&mut conn, "optional-service").await);
 		assert!(entries(&mut conn).await.is_empty());
 
 		// It is still held to the actions it declares.
@@ -527,7 +556,7 @@ async fn a_handler_declared_to_record_only_what_it_creates_may_record_nothing() 
 			.post("/optional_undeclared")
 			.await
 			.assert_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-		assert!(!is_admin(&mut conn, "optional-undeclared@example.com").await);
+		assert!(!has_principal(&mut conn, "optional-undeclared-service").await);
 	})
 	.await
 }
@@ -535,7 +564,7 @@ async fn a_handler_declared_to_record_only_what_it_creates_may_record_nothing() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_can_declare_that_it_changed_nothing_but_not_while_recording() {
 	TestDb::run(async |mut conn, url| {
-		let server = app(database::init_to(&url), ActorSource::Operator);
+		let server = app(database::init_to(&url), true);
 		server.post("/unchanged").await.assert_status_ok();
 		assert!(entries(&mut conn).await.is_empty());
 
@@ -548,7 +577,10 @@ async fn a_handler_can_declare_that_it_changed_nothing_but_not_while_recording()
 	.await
 }
 
-/// Whether a login is on the admin list, which is what the routes here write.
-async fn is_admin(conn: &mut database::diesel_async::AsyncPgConnection, login: &str) -> bool {
-	AccessListEntry::highest_for(conn, login).await.unwrap() == Some(ListLevel::Admin)
+/// Whether a principal of the name exists, which is what the routes here write.
+async fn has_principal(conn: &mut database::diesel_async::AsyncPgConnection, login: &str) -> bool {
+	Principal::find_by_name(conn, login)
+		.await
+		.unwrap()
+		.is_some()
 }

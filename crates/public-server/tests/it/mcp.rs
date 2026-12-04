@@ -3,7 +3,8 @@
 //! the same opaque 401 with a `WWW-Authenticate: Bearer` challenge; a minted
 //! token calls tools; hammering failures trips the per-IP rate limit.
 
-use database::mcp_tokens::McpToken;
+use commons_tests::access::{fleet_query_agent, fleet_query_agent_holding};
+use database::access::{credentials::Credential, principals::Principal};
 
 /// Clients must accept both JSON and SSE on the POST leg.
 const ACCEPT: &str = "application/json, text/event-stream";
@@ -56,10 +57,11 @@ async fn refuses_without_a_usable_token() {
 		assert_eq!(unknown.status_code().as_u16(), 401);
 
 		// Revoked token.
-		let (token, plaintext) = McpToken::mint(&mut conn, "revoked", "test@example.com", &[])
+		let agent = fleet_query_agent(&mut conn, "revoked", &[]).await;
+		let plaintext = agent.secret;
+		Credential::revoke(&mut conn, agent.credential.id, "test")
 			.await
-			.expect("mint");
-		McpToken::revoke(&mut conn, token.id).await.expect("revoke");
+			.expect("revoke");
 		let revoked = public
 			.post("/mcp")
 			.add_header("accept", ACCEPT)
@@ -78,10 +80,9 @@ async fn refuses_without_a_usable_token() {
 #[tokio::test(flavor = "multi_thread")]
 async fn minted_token_calls_tools_and_records_use() {
 	commons_tests::server::run(async |mut conn, public, _private| {
-		let (token, plaintext) = McpToken::mint(&mut conn, "claude", "test@example.com", &[])
-			.await
-			.expect("mint");
-		assert!(token.last_used_at.is_none());
+		let agent = fleet_query_agent(&mut conn, "claude", &[]).await;
+		let plaintext = agent.secret.clone();
+		assert!(agent.credential.last_matched_at.is_none());
 
 		let resp = public
 			.post("/mcp")
@@ -97,12 +98,15 @@ async fn minted_token_calls_tools_and_records_use() {
 		assert_ne!(result.get("isError").and_then(|v| v.as_bool()), Some(true));
 		assert!(result["structuredContent"]["total_servers"].is_u64());
 
-		let listed = McpToken::list(&mut conn).await.expect("list");
+		// The token's credential notes that it matched the request.
+		let matched = Credential::list_for(&mut conn, agent.principal.id)
+			.await
+			.expect("credentials");
 		assert!(
-			listed
+			matched
 				.iter()
-				.any(|t| t.id == token.id && t.last_used_at.is_some()),
-			"successful call must stamp last_used_at"
+				.any(|c| c.id == agent.credential.id && c.last_matched_at.is_some()),
+			"successful call must note the credential matched"
 		);
 	})
 	.await
@@ -154,7 +158,7 @@ async fn oauth_discovery_is_404() {
 
 /// The budget is documented as bounding "the DB lookups a token-guesser can
 /// burn", but it was only consulted inside `refuse` — after
-/// `McpToken::find_active` had already taken a pool connection and run its
+/// the token lookup had already taken a pool connection and run its
 /// query. So an over-budget IP still cost a lookup per guess.
 ///
 /// Proved by making the lookup impossible: with the table gone, any code
@@ -185,7 +189,7 @@ async fn an_over_budget_ip_is_refused_without_a_database_lookup() {
 		}
 		assert!(spent, "failed attempts never rate limited");
 
-		diesel_async::SimpleAsyncConnection::batch_execute(&mut conn, "DROP TABLE mcp_tokens")
+		diesel_async::SimpleAsyncConnection::batch_execute(&mut conn, "DROP TABLE credentials")
 			.await
 			.expect("drop the token table");
 
@@ -194,6 +198,84 @@ async fn an_over_budget_ip_is_refused_without_a_database_lookup() {
 			429,
 			"an over-budget IP must be refused before the lookup, not after it",
 		);
+	})
+	.await
+}
+
+/// An agent an administrator scoped narrowly reads only what its roles let it:
+/// the gate in front of the mount matches a principal without holding the
+/// request to a permission, so each tool asks for Read on the nouns it reads.
+// spec: MCP#reads-and-writes
+#[tokio::test(flavor = "multi_thread")]
+async fn a_narrowly_scoped_agent_is_refused_the_tools_it_holds_no_read_for() {
+	commons_tests::server::run(async |mut conn, public, _private| {
+		// `triage` alone: Write on vulnerability triage decisions, and so Read
+		// on that noun, and nothing else.
+		let narrow = fleet_query_agent_holding(&mut conn, "triager", &["triage"])
+			.await
+			.secret;
+		// The same agent plus `everyone`, which is Read on the fleet's nouns.
+		let broad = fleet_query_agent(&mut conn, "assistant", &["triage"])
+			.await
+			.secret;
+
+		let call = async |token: &str, tool: &str| -> serde_json::Value {
+			let resp = public
+				.post("/mcp")
+				.add_header("accept", ACCEPT)
+				.add_header("mcp-protocol-version", PROTO)
+				.add_header("authorization", format!("Bearer {token}"))
+				.json(&serde_json::json!({
+					"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+					"params": { "name": tool, "arguments": {} }
+				}))
+				.await;
+			assert_eq!(resp.status_code().as_u16(), 200, "{tool}: {}", resp.text());
+			serde_json::from_str(&resp.text()).expect("json body")
+		};
+
+		for (tool, noun) in [
+			("fleet_summary", "Applications"),
+			("find_servers", "Applications"),
+			("find_machines", "Machines"),
+			("find_groups", "Groups"),
+			("list_versions", "Versions"),
+			("find_incidents", "Incidents"),
+			("find_issues", "Status"),
+			("find_memory", "Incident memory"),
+			("list_backup_runs", "Backups"),
+			("find_restore_replicas", "Restore replicas"),
+			("list_upgrade_plans", "Upgrade plans"),
+			("find_backup_problems", "Backups"),
+			("find_audit_entries", "Audit log"),
+		] {
+			let env = call(&narrow, tool).await;
+			let message = env["error"]["message"].as_str().unwrap_or_default();
+			assert!(
+				message.contains(noun),
+				"{tool} must be refused, naming Read on {noun}: {env}"
+			);
+
+			let env = call(&broad, tool).await;
+			// The audit log is outside `everyone`, so the broad agent is
+			// refused it too; every other tool answers.
+			if tool != "find_audit_entries" {
+				assert!(env.get("error").is_none(), "{tool} rpc error: {env}");
+				assert_ne!(
+					env["result"].get("isError").and_then(|v| v.as_bool()),
+					Some(true),
+					"{tool} returned a tool error: {env}"
+				);
+			} else {
+				assert!(
+					env["error"]["message"]
+						.as_str()
+						.unwrap_or_default()
+						.contains("Audit log"),
+					"{tool} is outside everyone and must still be refused: {env}"
+				);
+			}
+		}
 	})
 	.await
 }
@@ -312,10 +394,9 @@ mod vulnerabilities {
 		.await
 	}
 
-	async fn granted(conn: &mut AsyncPgConnection) -> (McpToken, String) {
-		McpToken::mint(conn, "triager", "test@example.com", &["triage".to_owned()])
-			.await
-			.unwrap()
+	async fn granted(conn: &mut AsyncPgConnection) -> (Principal, String) {
+		let agent = fleet_query_agent(conn, "triager", &["triage"]).await;
+		(agent.principal, agent.secret)
 	}
 
 	fn whole(id: &str, outcome: &str, reason: Option<&str>) -> Value {
@@ -353,7 +434,7 @@ mod vulnerabilities {
 	async fn a_batch_records_the_valid_items_and_refuses_the_rest_in_order() {
 		commons_tests::server::run(async |mut conn, public, _private| {
 			items(&mut conn).await;
-			let (token, plaintext) = granted(&mut conn).await;
+			let (_, plaintext) = granted(&mut conn).await;
 
 			let env = call(
 				&public,
@@ -403,7 +484,7 @@ mod vulnerabilities {
 
 			let decision = &results[0]["decision"];
 			assert_eq!(decision["via"], "mcp");
-			assert_eq!(decision["actor"]["kind"], "token");
+			assert_eq!(decision["actor"]["kind"], "principal");
 			assert_eq!(decision["actor"]["name"], "triager");
 
 			assert_eq!(
@@ -416,7 +497,7 @@ mod vulnerabilities {
 			let log = logged(&mut conn, "vulnerability_decided").await;
 			assert_eq!(log.len(), 2, "only the recorded items are audited");
 			assert!(log.iter().all(|entry| {
-				matches!(&entry.actor, Actor::Token { id, name } if *id == token.id && name == "triager")
+				matches!(&entry.actor, Actor::Principal { name, .. } if name == "triager")
 					&& entry.detail["via"] == "mcp"
 			}));
 		})
@@ -449,9 +530,7 @@ mod vulnerabilities {
 	async fn a_token_without_the_triage_grant_is_refused_every_write_with_no_effect() {
 		commons_tests::server::run(async |mut conn, public, _private| {
 			items(&mut conn).await;
-			let (_, plaintext) = McpToken::mint(&mut conn, "reader", "test@example.com", &[])
-				.await
-				.unwrap();
+			let plaintext = fleet_query_agent(&mut conn, "reader", &[]).await.secret;
 
 			for (tool, arguments) in [
 				(
@@ -516,7 +595,7 @@ mod vulnerabilities {
 			assert_eq!(edit["via"], "mcp");
 			let log = logged(&mut conn, "vulnerability_decision_edited").await;
 			assert_eq!(log.len(), 1);
-			assert!(matches!(&log[0].actor, Actor::Token { id, .. } if *id == token.id));
+			assert!(matches!(&log[0].actor, Actor::Principal { name, .. } if *name == token.name));
 
 			let unchanged = call(
 				&public,

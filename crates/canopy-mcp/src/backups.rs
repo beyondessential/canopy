@@ -13,7 +13,7 @@ use database::{
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -154,6 +154,7 @@ impl CanopyMcp {
 	)]
 	async fn list_backup_runs(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ListBackupRunsArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -233,6 +234,7 @@ impl CanopyMcp {
 	)]
 	async fn list_maintenance_runs(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ListMaintenanceRunsArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -300,6 +302,7 @@ impl CanopyMcp {
 	)]
 	async fn get_backup_defaults(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(_): Parameters<EmptyArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;

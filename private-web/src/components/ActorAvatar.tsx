@@ -30,6 +30,7 @@ export default function ActorAvatar({
 					<DnsIcon sx={{ fontSize: size * 0.62 }} />
 				</Avatar>
 			);
+		case "principal":
 		case "token":
 			return (
 				<Avatar sx={sx}>

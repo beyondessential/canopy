@@ -13,11 +13,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
-use commons_types::device::DeviceRole;
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{
 	Uuid,
 	backup::{
@@ -44,12 +40,12 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(read_only, silent: consumers))
-		.routes(routes!(read_only, silent: checks))
-		.routes(routes!(write, audit(RestoreReplicaDeclared): create))
-		.routes(routes!(write, audit(RestoreReplicaUpdated): update))
-		.routes(routes!(danger(invalidates), audit(RestoreReplicaDeleted): delete))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): for_group))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): consumers))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): checks))
+		.routes(routes!(write, audit(RestoreReplicaDeclared), needs(RestoreReplicas: Write): create))
+		.routes(routes!(write, audit(RestoreReplicaUpdated), needs(RestoreReplicas: Write): update))
+		.routes(routes!(danger(invalidates), audit(RestoreReplicaDeleted), needs(RestoreReplicas: Write): delete))
 }
 
 // ── Wire types ──────────────────────────────────────────────────────────────
@@ -428,6 +424,9 @@ async fn redaction_gaps_for(
 	Ok(gaps)
 }
 
+/// The role a restore consumer holds.
+const RESTORE_CONSUMER_ROLE: &str = "restore-consumer";
+
 /// Build views from declarations, resolving consumer display names and the
 /// per-consumer capabilities so `gap` can be computed and stored `duration`/
 /// `bytes` parameter values can be shown as human-unit strings.
@@ -438,12 +437,13 @@ async fn to_views(
 	let consumer_ids: HashSet<Uuid> = replicas.iter().map(|r| r.consumer_device_id).collect();
 
 	// Consumer display names come from the set of restore-consumer devices.
-	let names: HashMap<Uuid, Option<String>> =
-		Device::list_by_role(conn, DeviceRole::BackupRestore)
-			.await?
-			.into_iter()
-			.map(|d| (d.id, d.tailscale_node_name))
-			.collect();
+	let consumers = Device::list_holding(conn, RESTORE_CONSUMER_ROLE).await?;
+	let ids: Vec<Uuid> = consumers.iter().map(|d| d.id).collect();
+	let mut node_names = Device::tailscale_names_by_ids(conn, &ids).await?;
+	let names: HashMap<Uuid, Option<String>> = consumers
+		.into_iter()
+		.map(|d| (d.id, node_names.remove(&d.id)))
+		.collect();
 
 	let mut caps: HashMap<Uuid, Vec<IntentDescriptor>> = HashMap::new();
 	for id in consumer_ids {
@@ -534,7 +534,6 @@ async fn to_views(
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<RestoreReplicasGroupArgs>,
 ) -> Result<Json<Vec<RestoreReplicaView>>> {
 	let mut conn = state.db_read.get().await?;
@@ -558,12 +557,11 @@ pub async fn for_group(
 	security(("tailscale-user" = [])),
 	responses((status = 200, body = Vec<RestoreConsumerView>)),
 )]
-pub async fn consumers(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<RestoreConsumerView>>> {
+pub async fn consumers(State(state): State<AppState>) -> Result<Json<Vec<RestoreConsumerView>>> {
 	let mut conn = state.db_read.get().await?;
-	let devices = Device::list_by_role(&mut conn, DeviceRole::BackupRestore).await?;
+	let devices = Device::list_holding(&mut conn, RESTORE_CONSUMER_ROLE).await?;
+	let ids: Vec<Uuid> = devices.iter().map(|d| d.id).collect();
+	let mut node_names = Device::tailscale_names_by_ids(&mut conn, &ids).await?;
 	let mut out = Vec::with_capacity(devices.len());
 	for d in devices {
 		let intents = RestoreConsumerCapability::list_for_consumer(&mut conn, d.id)
@@ -578,7 +576,7 @@ pub async fn consumers(
 			.collect();
 		out.push(RestoreConsumerView {
 			device_id: d.id,
-			name: d.tailscale_node_name,
+			name: node_names.remove(&d.id),
 			intents,
 		});
 	}
@@ -682,7 +680,6 @@ pub struct RestoreActivity {
 )]
 pub async fn checks(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<RestoreReplicasGroupArgs>,
 ) -> Result<Json<Vec<RestoreActivity>>> {
 	let mut conn = state.db_read.get().await?;
@@ -839,7 +836,7 @@ pub async fn checks(
 )]
 pub async fn create(
 	audit: Audit,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RestoreReplicasCreateArgs>,
 ) -> Result<Json<RestoreReplicaView>> {
 	let mut conn = audit.begin().await?;
@@ -868,7 +865,7 @@ pub async fn create(
 			redacts: args.redacts,
 			publishes_schemas: args.publishes_schemas,
 			migrates_on_request: args.migrates_on_request,
-			created_by: Some(admin.login),
+			created_by: Some(admin.name().to_owned()),
 		},
 	)
 	.await?;
@@ -923,7 +920,6 @@ pub async fn create(
 )]
 pub async fn update(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<RestoreReplicasUpdateArgs>,
 ) -> Result<Json<RestoreReplicaView>> {
 	let mut conn = audit.begin().await?;
@@ -992,11 +988,7 @@ pub async fn update(
 	request_body = IdArgs,
 	responses((status = 200), (status = 404, body = ProblemDetailsSchema)),
 )]
-pub async fn delete(
-	audit: Audit,
-	_admin: TailscaleAdmin,
-	Json(args): Json<IdArgs>,
-) -> Result<Json<()>> {
+pub async fn delete(audit: Audit, Json(args): Json<IdArgs>) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
 	let replica = RestoreReplica::get(&mut conn, args.id).await?;
 	let (replica_record, group, _, consumer) = replica_records(&mut conn, &replica).await?;

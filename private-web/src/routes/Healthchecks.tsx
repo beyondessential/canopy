@@ -24,7 +24,7 @@ import { ApiError, useApi, useApiAction } from "../api";
 import CheckResultChip from "../components/CheckResultChip";
 import { GradedAction } from "../components/GradedAction";
 import TimeAgo from "../components/TimeAgo";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import {
 	CEILINGS,
@@ -46,7 +46,7 @@ function isGoneQuiet(row: CheckPolicyData): boolean {
 
 export default function Healthchecks() {
 	usePageTitle("Healthchecks");
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("checks", "write");
 	const list = useApi("healthchecks", "list");
 	const [onlyPending, setOnlyPending] = useState(false);
 	const [onlyGoneQuiet, setOnlyGoneQuiet] = useState(false);

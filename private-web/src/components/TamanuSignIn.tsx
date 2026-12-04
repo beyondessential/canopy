@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 
 import { ApiError, callApi } from "../api";
 import type { SignInOffer } from "../types";
-import { useAccessLevel } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import ActionButton from "./ActionButton";
 
 /// Set to `1` in a browser's local storage to offer sign-in where everything
@@ -21,15 +21,15 @@ function devMode(): boolean {
 	}
 }
 
-/// Whether sign-in is shown for `offer`: to a caller at the PM level or above,
+/// Whether sign-in is shown for `offer`: to a caller holding Write on Tamanu
+/// sign-in tokens,
 /// where a source declares the Tamanu accepts tokens, or anywhere a token can
 /// be issued in a browser set for testing. The projects view and an
 /// application's page are read by every level, but only a PM can be issued a
 /// token, so below that the control is left out rather than refused on click.
-/// spec: ADM, TSI#sign-in-offer
+/// spec: ACC#reporting-permissions-to-a-caller, TSI#sign-in-offer
 export function useShownOffer(): (offer: SignInOffer | null | undefined) => boolean {
-	const level = useAccessLevel();
-	const atLevel = level === "pm" || level === "admin";
+	const atLevel = useCan("tamanu_sign_in_tokens", "write");
 	return (offer) => atLevel && !!offer && (offer.declared || devMode());
 }
 

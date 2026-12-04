@@ -1,5 +1,6 @@
 //! The internet-facing mount of the MCP query interface, gated by
-//! bearer tokens ([`database::mcp_tokens::McpToken`]).
+//! fleet query access tokens, which are bearer token credentials of a fleet
+//! query agent.
 //!
 //! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`).
 //!
@@ -18,7 +19,11 @@ use axum::{
 };
 use axum_client_ip::ClientIp;
 use commons_errors::AppError;
-use database::mcp_tokens::McpToken;
+use commons_servers::access::{Matched, STAMP_EVERY, fleet_query_token};
+use database::{
+	access::{credentials::Credential, effective::EffectivePermissions, principals::Principal},
+	audit::Actor,
+};
 use std::time::Duration;
 
 use crate::state::AppState;
@@ -78,33 +83,51 @@ async fn require_bearer_token(
 				.then_some(token.trim())
 		});
 
-	let token = match presented {
-		None => {
-			tracing::warn!(target: "mcp_auth", %ip, "mcp request without bearer token");
-			return refuse(&state, ip);
-		}
-		Some(plaintext) => {
-			let mut conn = state.db.get().await?;
-			match McpToken::find_active(&mut conn, plaintext).await? {
-				None => {
-					tracing::warn!(target: "mcp_auth", %ip, "mcp request with unusable bearer token");
-					return refuse(&state, ip);
-				}
-				Some(token) => token,
-			}
-		}
+	let Some(plaintext) = presented else {
+		tracing::warn!(target: "mcp_auth", %ip, "mcp request without bearer token");
+		return refuse(&state, ip);
 	};
 
-	tracing::info!(token = %token.name, %ip, "mcp request");
-	{
-		let mut conn = state.db.get().await?;
-		McpToken::touch_last_used(&mut conn, token.id).await?;
+	// The token is matched to its fleet query agent, which a revoked, expired or
+	// unknown one, and a suspended agent, all fail alike and opaquely.
+	// spec: MCP#access
+	let mut conn = state.db.get().await?;
+	let now = jiff::Timestamp::now();
+	let resolved = match fleet_query_token(&mut conn, plaintext, now).await {
+		Ok(resolved) => resolved,
+		Err(
+			AppError::AuthTokenNotValid
+			| AppError::AuthCredentialRevoked
+			| AppError::AuthPrincipalSuspended
+			| AppError::AuthPrincipalsAmbiguous(_),
+		) => {
+			tracing::warn!(target: "mcp_auth", %ip, "mcp request with unusable bearer token");
+			return refuse(&state, ip);
+		}
+		Err(err) => return Err(err),
+	};
+	let permissions =
+		EffectivePermissions::of(&mut conn, &resolved.principal, now, &Default::default()).await?;
+	if let Matched::Credential { credential_id } = resolved.matched {
+		Credential::stamp_matched(&mut conn, credential_id, now, STAMP_EVERY).await?;
 	}
-	req.extensions_mut().insert(canopy_mcp::Caller::Token {
-		id: token.id,
-		name: token.name,
-		grants: token.grants,
-	});
+	Principal::stamp_matched(&mut conn, resolved.principal.id, now, STAMP_EVERY).await?;
+	commons_servers::access::note_permissions_used(&mut conn, &permissions, now).await;
+	drop(conn);
+
+	tracing::info!(agent = %resolved.principal.name, %ip, "mcp request");
+	req.extensions_mut().insert(canopy_mcp::Caller::new(
+		resolved.principal.name.clone(),
+		Actor::Principal {
+			id: resolved.principal.id,
+			name: resolved.principal.name,
+			principal_kind: resolved.principal.kind,
+			node: None,
+			application: None,
+		},
+		false,
+		std::sync::Arc::new(permissions),
+	));
 
 	Ok(next.run(req).await)
 }

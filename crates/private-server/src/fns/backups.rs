@@ -14,10 +14,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{
 	Uuid,
 	backup::{
@@ -61,40 +58,42 @@ const RECENT_LIMIT: i64 = 20;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(write, silent: create))
-		.routes(routes!(write, silent: create_shared))
-		.routes(routes!(danger(issues, unprotects), silent: upsert))
-		.routes(routes!(read_only, silent: probe))
-		.routes(routes!(write, silent: update))
-		.routes(routes!(write, silent: set_schedule))
-		.routes(routes!(write, silent: clear_schedule))
-		.routes(routes!(write, silent: set_retention))
-		.routes(routes!(danger(unprotects), silent: clear_retention))
-		.routes(routes!(write, silent: set_machine_schedule))
-		.routes(routes!(write, silent: clear_machine_schedule))
-		.routes(routes!(read_only, silent: schedule_history))
-		.routes(routes!(read_only, silent: schedule_preview))
-		.routes(routes!(read_only, silent: group_schedules))
-		.routes(routes!(read_only, silent: type_defaults))
-		.routes(routes!(write, silent: set_type_default))
-		.routes(routes!(write, silent: create_repo))
-		.routes(routes!(danger(fleet), silent: request_now))
-		.routes(routes!(write, silent: cancel_request))
-		.routes(routes!(read_only, silent: restore_window))
-		.routes(routes!(write, silent: allow_restore))
-		.routes(routes!(danger(unprotects), silent: disallow_restore))
-		.routes(routes!(write, silent: request_maintenance))
-		.routes(routes!(write, silent: cancel_maintenance))
-		.routes(routes!(read_only, silent: stats))
-		.routes(routes!(read_only, silent: run_progress))
-		.routes(routes!(read_only, silent: capabilities))
-		.routes(routes!(danger(unprotects), audit(BackupCapabilitySet): set_capability))
-		.routes(routes!(danger(irreversible, invalidates), silent: delete))
-		.routes(routes!(read_only, silent: recovery_status))
-		.routes(routes!(write, silent: recovery_challenge))
-		.routes(routes!(write, silent: recovery_verify))
+		.routes(routes!(read_only, silent, needs(Backups: Read): get))
+		.routes(routes!(read_only, silent, needs(Backups: Read): list))
+		.routes(routes!(write, silent, needs(Backups: Write): create))
+		.routes(routes!(write, silent, needs(Backups: Write): create_shared))
+		.routes(routes!(danger(issues, unprotects), silent, needs(Backups: Write): upsert))
+		.routes(routes!(read_only, silent, needs(Backups: Write): probe))
+		.routes(routes!(write, silent, needs(Backups: Write): update))
+		.routes(routes!(write, silent, needs(Backups: Write): set_schedule))
+		.routes(routes!(write, silent, needs(Backups: Write): clear_schedule))
+		.routes(routes!(write, silent, needs(Backups: Write): set_retention))
+		.routes(routes!(danger(unprotects), silent, needs(Backups: Write): clear_retention))
+		.routes(routes!(write, silent, needs(Backups: Write): set_machine_schedule))
+		.routes(routes!(write, silent, needs(Backups: Write): clear_machine_schedule))
+		.routes(routes!(read_only, silent, needs(Backups: Read): schedule_history))
+		.routes(routes!(read_only, silent, needs(Backups: Read): schedule_preview))
+		.routes(routes!(read_only, silent, needs(Backups: Read): group_schedules))
+		.routes(routes!(read_only, silent, needs(Backups: Read): type_defaults))
+		.routes(routes!(write, silent, needs(Backups: Write): set_type_default))
+		.routes(routes!(write, silent, needs(Backups: Write): create_repo))
+		.routes(routes!(danger(fleet), silent, needs(Backups: Write): request_now))
+		.routes(routes!(write, silent, needs(Backups: Write): cancel_request))
+		.routes(routes!(read_only, silent, needs(Backups: Read): restore_window))
+		.routes(routes!(write, silent, needs(Backups: Write): allow_restore))
+		.routes(routes!(danger(unprotects), silent, needs(Backups: Write): disallow_restore))
+		.routes(routes!(write, silent, needs(Backups: Write): request_maintenance))
+		.routes(routes!(write, silent, needs(Backups: Write): cancel_maintenance))
+		.routes(routes!(read_only, silent, needs(Backups: Read): stats))
+		.routes(routes!(read_only, silent, needs(Backups: Read): run_progress))
+		.routes(routes!(read_only, silent, needs(Backups: Read): capabilities))
+		.routes(
+			routes!(danger(unprotects), audit(BackupCapabilitySet), needs(Backups: Write): set_capability),
+		)
+		.routes(routes!(danger(irreversible, invalidates), silent, needs(Backups: Write): delete))
+		.routes(routes!(read_only, silent, needs(Escrow: Read): recovery_status))
+		.routes(routes!(write, silent, needs(Escrow: Write): recovery_challenge))
+		.routes(routes!(write, silent, needs(Escrow: Write): recovery_verify))
 }
 
 // ── Wire types ──────────────────────────────────────────────────────────────
@@ -1015,7 +1014,6 @@ pub struct SetCapabilityArgs {
 )]
 pub async fn get(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<Option<BackupConfigView>>> {
 	let mut conn = state.db.get().await?;
@@ -1044,7 +1042,6 @@ pub async fn get(
 )]
 pub async fn list(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<Vec<BackupConfigSummary>>> {
 	let mut conn = state.db.get().await?;
@@ -1087,7 +1084,6 @@ pub async fn list(
 )]
 pub async fn create(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<CreateBackupConfigArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -1232,7 +1228,6 @@ pub struct CreateSharedBackupConfigArgs {
 )]
 pub async fn create_shared(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<CreateSharedBackupConfigArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -1311,7 +1306,6 @@ pub async fn create_shared(
 )]
 pub async fn upsert(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<UpsertBackupConfigArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	use crate::backup_probe::ProbeState;
@@ -1491,7 +1485,10 @@ pub struct ProbeResponse {
 /// Assumes the maintenance role and reports what's there: empty, an existing
 /// backup repository, other (non-backup) content, or inaccessible — plus
 /// whether Canopy already has a configuration for this bucket and prefix.
-/// Read-only; it never creates or modifies anything.
+/// It never creates or modifies anything in Canopy, but it drives Canopy's own
+/// cloud identity against a bucket and role ARNs the caller names, so it needs
+/// Write on backups as the rest of the setup wizard does: reading backups does
+/// not cover asking what else Canopy's identity can reach.
 #[utoipa::path(
 	post,
 	path = "/probe",
@@ -1503,7 +1500,6 @@ pub struct ProbeResponse {
 )]
 pub async fn probe(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ProbeArgs>,
 ) -> Result<Json<ProbeResponse>> {
 	let result = state
@@ -1552,7 +1548,6 @@ pub async fn probe(
 )]
 pub async fn update(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<UpdateBackupConfigArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -1588,7 +1583,7 @@ pub async fn update(
 )]
 pub async fn set_schedule(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SetScheduleArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -1598,7 +1593,7 @@ pub async fn set_schedule(
 		args.server_group_id,
 		&args.r#type,
 		&args.schedule,
-		Some(&admin.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	let config = require_config(&mut conn, args.server_group_id).await?;
@@ -1625,7 +1620,6 @@ pub async fn set_schedule(
 )]
 pub async fn set_retention(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SetRetentionArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -1687,7 +1681,7 @@ pub struct ClearScheduleArgs {
 )]
 pub async fn clear_schedule(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ClearScheduleArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -1696,7 +1690,7 @@ pub async fn clear_schedule(
 		&mut conn,
 		args.server_group_id,
 		&args.r#type,
-		Some(&admin.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	let config = require_config(&mut conn, args.server_group_id).await?;
@@ -1723,7 +1717,6 @@ pub async fn clear_schedule(
 )]
 pub async fn clear_retention(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ClearScheduleArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -1754,7 +1747,7 @@ pub async fn clear_retention(
 )]
 pub async fn set_machine_schedule(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SetMachineScheduleArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -1764,7 +1757,7 @@ pub async fn set_machine_schedule(
 		args.machine_id,
 		&args.r#type,
 		&args.schedule,
-		Some(&admin.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(()))
@@ -1785,13 +1778,18 @@ pub async fn set_machine_schedule(
 )]
 pub async fn clear_machine_schedule(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ClearMachineScheduleArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
 	Machine::get_by_id(&mut conn, args.machine_id).await?;
-	schedules::clear_machine_schedule(&mut conn, args.machine_id, &args.r#type, Some(&admin.login))
-		.await?;
+	schedules::clear_machine_schedule(
+		&mut conn,
+		args.machine_id,
+		&args.r#type,
+		Some(&admin.name()),
+	)
+	.await?;
 	Ok(Json(()))
 }
 
@@ -1845,7 +1843,6 @@ pub struct ScheduleChangeView {
 )]
 pub async fn schedule_history(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ScheduleHistoryArgs>,
 ) -> Result<Json<Vec<ScheduleChangeView>>> {
 	let key = match (args.layer, args.group_id, args.machine_id) {
@@ -1934,7 +1931,6 @@ pub struct SchedulePreview {
 )]
 pub async fn schedule_preview(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<SchedulePreviewArgs>,
 ) -> Result<Json<SchedulePreview>> {
 	if let Err(refusal) = args.schedule.validate() {
@@ -2066,7 +2062,6 @@ pub struct GroupTypeScheduleView {
 )]
 pub async fn group_schedules(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<Vec<GroupTypeScheduleView>>> {
 	let mut conn = state.db.get().await?;
@@ -2146,7 +2141,6 @@ pub struct TypeDefaultView {
 )]
 pub async fn type_defaults(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<Vec<TypeDefaultView>>> {
 	let mut conn = state.db.get().await?;
@@ -2202,7 +2196,7 @@ pub struct SetTypeDefaultArgs {
 )]
 pub async fn set_type_default(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SetTypeDefaultArgs>,
 ) -> Result<Json<()>> {
 	if !args.allow_below_floor {
@@ -2221,7 +2215,7 @@ pub async fn set_type_default(
 			auto_enable: args.auto_enable,
 			allow_below_floor: args.allow_below_floor,
 		},
-		Some(&admin.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(()))
@@ -2249,7 +2243,6 @@ pub async fn set_type_default(
 )]
 pub async fn create_repo(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -2279,11 +2272,17 @@ pub async fn create_repo(
 )]
 pub async fn request_now(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RequestArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
-	BackupRequest::enqueue(&mut conn, args.machine_id, &args.r#type, Some(&admin.login)).await?;
+	BackupRequest::enqueue(
+		&mut conn,
+		args.machine_id,
+		&args.r#type,
+		Some(&admin.name()),
+	)
+	.await?;
 	Ok(Json(()))
 }
 
@@ -2302,7 +2301,6 @@ pub async fn request_now(
 )]
 pub async fn cancel_request(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<RequestArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -2328,7 +2326,6 @@ pub async fn cancel_request(
 )]
 pub async fn restore_window(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineArgs>,
 ) -> Result<Json<RestoreWindowView>> {
 	let mut conn = state.db.get().await?;
@@ -2358,15 +2355,15 @@ pub async fn restore_window(
 )]
 pub async fn allow_restore(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MachineArgs>,
 ) -> Result<Json<RestoreWindowView>> {
 	let mut conn = state.db.get().await?;
 	let allowed_until =
-		Machine::allow_restore(&mut conn, args.machine_id, Some(&admin.login)).await?;
+		Machine::allow_restore(&mut conn, args.machine_id, Some(&admin.name())).await?;
 	Ok(Json(RestoreWindowView {
 		allowed_until: Some(allowed_until),
-		allowed_by: Some(admin.login),
+		allowed_by: Some(admin.name().to_owned()),
 	}))
 }
 
@@ -2387,7 +2384,6 @@ pub async fn allow_restore(
 )]
 pub async fn disallow_restore(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -2416,7 +2412,7 @@ pub async fn disallow_restore(
 )]
 pub async fn request_maintenance(
 	State(state): State<AppState>,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -2429,7 +2425,7 @@ pub async fn request_maintenance(
 	let config = ServerGroupBackupConfig::request_full_maintenance(
 		&mut conn,
 		args.server_group_id,
-		Some(&admin.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(BackupConfigView::build(&mut conn, config).await?))
@@ -2454,7 +2450,6 @@ pub async fn request_maintenance(
 )]
 pub async fn cancel_maintenance(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<BackupConfigView>> {
 	let mut conn = state.db.get().await?;
@@ -2483,7 +2478,6 @@ pub async fn cancel_maintenance(
 )]
 pub async fn stats(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<BackupStatsView>> {
 	let mut conn = state.db.get().await?;
@@ -2742,7 +2736,6 @@ pub struct RunProgressPoint {
 )]
 pub async fn run_progress(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<RunProgressArgs>,
 ) -> Result<Json<Vec<RunProgressPoint>>> {
 	let mut conn = state.db.get().await?;
@@ -2783,7 +2776,6 @@ pub async fn run_progress(
 )]
 pub async fn capabilities(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MachineArgs>,
 ) -> Result<Json<Vec<MachineBackupCapabilityView>>> {
 	let mut conn = state.db.get().await?;
@@ -2865,11 +2857,7 @@ pub async fn capabilities(
 	request_body = SetCapabilityArgs,
 	responses((status = 200), (status = 404, body = ProblemDetailsSchema)),
 )]
-pub async fn set_capability(
-	audit: Audit,
-	_admin: TailscaleAdmin,
-	Json(args): Json<SetCapabilityArgs>,
-) -> Result<Json<()>> {
+pub async fn set_capability(audit: Audit, Json(args): Json<SetCapabilityArgs>) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
 	let current =
 		MachineBackupCapability::get_for_update(&mut conn, args.machine_id, &args.r#type).await?;
@@ -2923,7 +2911,6 @@ fn repo_password_ref(group_id: Uuid) -> String {
 )]
 pub async fn delete(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<BackupsGroupArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -3052,7 +3039,6 @@ fn recovery_due(
 )]
 pub async fn recovery_status(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<RecoveryStatusResponse>> {
 	let recipients = state
@@ -3096,7 +3082,6 @@ pub async fn recovery_status(
 )]
 pub async fn recovery_challenge(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<RecoveryChallengeResponse>> {
 	use base64::prelude::*;
@@ -3140,7 +3125,6 @@ pub async fn recovery_challenge(
 )]
 pub async fn recovery_verify(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<RecoveryVerifyArgs>,
 ) -> Result<Json<RecoveryVerifyResponse>> {
 	let recipients = state.recovery_recipients.as_ref().ok_or_else(|| {

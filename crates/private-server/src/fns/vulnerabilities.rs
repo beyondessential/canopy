@@ -7,12 +7,9 @@
 use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use database::{
-	audit::{Action, Actor, Record, RecordKind},
+	audit::{Action, Record, RecordKind},
 	packages::MachinePackageReport,
 	vulnerabilities::{
 		Decision, Edit, Entry, Facets, ItemDetail, ItemSummary, ListQuery, NewDecision, Source,
@@ -27,15 +24,15 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: count))
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(read_only, silent: machine_packages))
-		.routes(routes!(read_only, silent: sources))
-		.routes(routes!(write, audit(VulnerabilitySourceRescanned): rescan))
-		.routes(routes!(write, audit(VulnerabilityDecided): decide))
-		.routes(routes!(write, audit(VulnerabilityDecisionWithdrawn): withdraw))
-		.routes(routes!(write, audit(VulnerabilityDecisionEdited): edit))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): list))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): count))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): get))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): machine_packages))
+		.routes(routes!(read_only, silent, needs(Vulnerabilities: Read): sources))
+		.routes(routes!(write, audit(VulnerabilitySourceRescanned), needs(Vulnerabilities: Write): rescan))
+		.routes(routes!(write, audit(VulnerabilityDecided), needs(VulnerabilityTriageDecisions: Write): decide))
+		.routes(routes!(write, audit(VulnerabilityDecisionWithdrawn), needs(VulnerabilityTriageDecisions: Write): withdraw))
+		.routes(routes!(write, audit(VulnerabilityDecisionEdited), needs(VulnerabilityTriageDecisions: Write): edit))
 }
 
 /// Where the items come from.
@@ -54,10 +51,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 		(status = 401, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn sources(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<SourceState>>> {
+pub async fn sources(State(state): State<AppState>) -> Result<Json<Vec<SourceState>>> {
 	let mut conn = state.db.get().await?;
 	Ok(Json(database::vulnerabilities::list(&mut conn).await?))
 }
@@ -87,11 +81,7 @@ pub struct VulnerabilityRescanArgs {
 		(status = 403, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn rescan(
-	audit: Audit,
-	TailscaleAdmin(_admin): TailscaleAdmin,
-	Json(args): Json<VulnerabilityRescanArgs>,
-) -> Result<Json<()>> {
+pub async fn rescan(audit: Audit, Json(args): Json<VulnerabilityRescanArgs>) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
 	database::vulnerabilities::rescan(&mut conn, &args.source).await?;
 	let name = args.source.as_str();
@@ -137,7 +127,6 @@ pub struct VulnerabilityListResponse {
 )]
 pub async fn list(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(query): Json<ListQuery>,
 ) -> Result<Json<VulnerabilityListResponse>> {
 	let mut conn = state.db.get().await?;
@@ -177,10 +166,7 @@ pub struct VulnerabilityCount {
 		(status = 401, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn count(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<VulnerabilityCount>> {
+pub async fn count(State(state): State<AppState>) -> Result<Json<VulnerabilityCount>> {
 	let mut conn = state.db.get().await?;
 	Ok(Json(VulnerabilityCount {
 		needs_triage: ItemSummary::needs_triage_count(&mut conn).await?,
@@ -215,7 +201,6 @@ pub struct VulnerabilityItemArgs {
 )]
 pub async fn get(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<VulnerabilityItemArgs>,
 ) -> Result<Json<ItemDetail>> {
 	let mut conn = state.db.get().await?;
@@ -259,7 +244,7 @@ pub struct VulnerabilityDecideArgs {
 )]
 pub async fn decide(
 	audit: Audit,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<VulnerabilityDecideArgs>,
 ) -> Result<Json<Decision>> {
 	let mut conn = audit.begin().await?;
@@ -269,7 +254,7 @@ pub async fn decide(
 			vulnerability_id: args.id.clone(),
 			source: args.source,
 			entries: args.entries,
-			actor: Actor::operator(admin.login, Some(admin.name)),
+			actor: admin.actor(),
 			via: Via::Ui,
 		},
 	)
@@ -309,7 +294,7 @@ pub struct VulnerabilityWithdrawArgs {
 )]
 pub async fn withdraw(
 	audit: Audit,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<VulnerabilityWithdrawArgs>,
 ) -> Result<Json<Withdrawal>> {
 	let mut conn = audit.begin().await?;
@@ -318,7 +303,7 @@ pub async fn withdraw(
 		&args.id,
 		&args.source,
 		&args.reason,
-		Actor::operator(admin.login, Some(admin.name)),
+		admin.actor(),
 		Via::Ui,
 		None,
 	)
@@ -363,7 +348,7 @@ pub struct VulnerabilityEditArgs {
 )]
 pub async fn edit(
 	audit: Audit,
-	TailscaleAdmin(admin): TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<VulnerabilityEditArgs>,
 ) -> Result<Json<Edit>> {
 	let mut conn = audit.begin().await?;
@@ -374,7 +359,7 @@ pub async fn edit(
 		args.workspace_package.as_deref(),
 		args.reason.as_deref(),
 		args.issue_url.as_deref(),
-		Actor::operator(admin.login, Some(admin.name)),
+		admin.actor(),
 		Via::Ui,
 	)
 	.await?;
@@ -407,7 +392,6 @@ pub struct VulnerabilityMachineArgs {
 )]
 pub async fn machine_packages(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<VulnerabilityMachineArgs>,
 ) -> Result<Json<Option<MachinePackageReport>>> {
 	let mut conn = state.db.get().await?;

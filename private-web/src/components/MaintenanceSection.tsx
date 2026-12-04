@@ -12,7 +12,7 @@ import BuildIcon from "@mui/icons-material/Build";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi, useApiAction } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { heldByLabel, maintenanceTarget, targetOfWindow } from "../types";
 import type {
 	MaintenanceScope,
@@ -75,7 +75,7 @@ export default function MaintenanceSection({
 	 * the others it covers. */
 	machineNames?: Record<string, string>;
 }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("maintenance_windows", "write");
 	const [tick, setTick] = useState(0);
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [amending, setAmending] = useState<MaintenanceWindow | null>(null);

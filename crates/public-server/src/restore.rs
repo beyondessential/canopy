@@ -17,11 +17,8 @@ use aws_sdk_sts::operation::RequestId as _;
 use axum::{Json, extract::State, http::StatusCode};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::device_auth::BackupRestoreDevice;
-use commons_servers::{
-	audit::{Audit, device_actor},
-	effect::EffectFailed,
-};
+use commons_servers::access::Caller;
+use commons_servers::{audit::Audit, effect::EffectFailed};
 use commons_types::backup::{
 	BackupType, IntentDescriptor, ParamValues, RedactionOutcome, RestoreIntent, RunOutcome,
 	redaction_params, resolve_params, semantics,
@@ -56,10 +53,10 @@ use crate::{
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: capabilities))
-		.routes(routes!(public, silent: worklist))
-		.routes(routes!(public, audit(RestoreCredentialsIssued): credentials))
-		.routes(routes!(public, silent: verification))
+		.routes(routes!(public, silent, needs(RestoreReplicaWork: Write, unbound): capabilities))
+		.routes(routes!(public, silent, needs(RestoreReplicaWork: Write, unbound): worklist))
+		.routes(routes!(public, audit(RestoreCredentialsIssued), needs(RestoreReplicaWork: Write, unbound): credentials))
+		.routes(routes!(public, silent, needs(RestoreHealthReports: Write, unbound): verification))
 }
 
 // ---------------------------------------------------------------------------
@@ -94,11 +91,11 @@ pub struct RestoreCapabilitiesArgs {
 )]
 async fn capabilities(
 	State(db): State<Db>,
-	device: BackupRestoreDevice,
+	caller: Caller,
 	Json(args): Json<RestoreCapabilitiesArgs>,
 ) -> Result<StatusCode> {
 	let mut conn = db.get().await?;
-	let consumer_device_id = device.0.0.id;
+	let consumer_device_id = caller.principal.id;
 	RestoreConsumerCapability::register(&mut conn, consumer_device_id, &args.intents).await?;
 	Ok(StatusCode::NO_CONTENT)
 }
@@ -307,12 +304,9 @@ async fn resolve_schema_group(
 	security(("backup-restore-device" = [])),
 	responses((status = 200, body = Vec<WorklistEntry>)),
 )]
-async fn worklist(
-	State(db): State<Db>,
-	device: BackupRestoreDevice,
-) -> Result<Json<Vec<WorklistEntry>>> {
+async fn worklist(State(db): State<Db>, caller: Caller) -> Result<Json<Vec<WorklistEntry>>> {
 	let mut conn = db.get().await?;
-	let consumer_device_id = device.0.0.id;
+	let consumer_device_id = caller.principal.id;
 
 	// Only intents the consumer currently advertises are dispatched; a
 	// declaration on an unadvertised intent is a gap, surfaced to operators,
@@ -706,12 +700,12 @@ async fn credentials(
 	State(sts): State<Option<aws_sdk_sts::Client>>,
 	State(kube): State<Option<BackupSecrets>>,
 	audit: Audit,
-	device: BackupRestoreDevice,
+	caller: Caller,
 	Json(args): Json<RestoreCredentialsArgs>,
 ) -> Result<Json<RestoreCredentials>> {
 	let mut conn = db.get().await?;
-	let consumer_device_id = device.0.0.id;
-	audit.acting_as(device_actor(&device.0.0, None));
+	let consumer_device_id = caller.principal.id;
+	audit.acting_as(caller.actor_for(None));
 
 	// Authorization is the declared replica: a consumer may read exactly the
 	// (group, type) pairs its enabled declarations cover.
@@ -1120,11 +1114,11 @@ pub struct PostMigrationTimingArgs {
 )]
 async fn verification(
 	State(db): State<Db>,
-	device: BackupRestoreDevice,
+	caller: Caller,
 	Json(args): Json<VerificationArgs>,
 ) -> Result<StatusCode> {
 	let mut conn = db.get().await?;
-	let consumer_device_id = device.0.0.id;
+	let consumer_device_id = caller.principal.id;
 
 	// `server_id` is what this was called before a machine and the software on
 	// it were separate records. A reporter still on that shape is understood;

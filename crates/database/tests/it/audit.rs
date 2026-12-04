@@ -246,8 +246,6 @@ async fn every_action_in_the_catalogue_is_unique_and_labelled() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_kind_of_actor_is_presented_as_what_it_is() {
-	use commons_types::device::DeviceRole;
-
 	commons_tests::db::TestDb::run(async |mut conn, _| {
 		let application = Uuid::new_v4();
 		let device = |role| Actor::Device {
@@ -261,15 +259,15 @@ async fn every_kind_of_actor_is_presented_as_what_it_is() {
 			name: "ops-assistant".into(),
 		};
 		for actor in [
-			device(DeviceRole::Relay),
-			device(DeviceRole::BackupRestore),
+			device("relay".to_owned()),
+			device("restore-consumer".to_owned()),
 			token.clone(),
 		] {
 			audit::record(&mut conn, &actor, &lifted()).await.unwrap();
 		}
 
 		let entries = find(&mut conn).await;
-		let roles: Vec<DeviceRole> = entries
+		let roles: Vec<String> = entries
 			.iter()
 			.filter_map(|entry| match &entry.actor {
 				Actor::Device {
@@ -278,13 +276,13 @@ async fn every_kind_of_actor_is_presented_as_what_it_is() {
 					..
 				} => {
 					assert_eq!(*found, Some(application), "the application it acted for");
-					Some(*role)
+					Some(role.clone())
 				}
 				_ => None,
 			})
 			.collect();
-		assert!(roles.contains(&DeviceRole::Relay));
-		assert!(roles.contains(&DeviceRole::BackupRestore));
+		assert!(roles.iter().any(|role| role == "relay"));
+		assert!(roles.iter().any(|role| role == "restore-consumer"));
 		assert!(entries.iter().any(
 			|entry| matches!(&entry.actor, Actor::Token { name, .. } if name == "ops-assistant")
 		));

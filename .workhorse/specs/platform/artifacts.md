@@ -150,9 +150,9 @@ Canopy MUST answer a registration with the artifact, in the shape [Offered artif
 Canopy MUST offer an administrator, through the operator interface, the registration of an unscoped artifact of an exact version and of a group-scoped artifact.
 An administrator's group-scoped registration MAY leave out the environment, and an artifact registered so is for every environment of its group.
 
-A device holding the releaser role MUST be authorised for unscoped registrations, and for no group.
+A principal holding Write on artifacts (see [ACCROL](../private-server/access/roles.md#the-catalogue)) MUST be authorised for unscoped registrations.
 A component that produces a group-scoped artifact MUST be authorised to register it for that group under an authorisation defined with that artifact (see [RPT](../public-server/reporting-schemas.md#the-build-contract)), and for no other group.
-A device holding the admin role MUST be authorised for both registrations, for every group.
+A principal holding Write on artifacts and Write on reporting schemas MUST be authorised for both registrations, for every group.
 Canopy MUST refuse a registration naming a group the caller is not authorised for, in the same way whether or not the group exists.
 
 A registration MUST replace any artifact already registered for the same version or version range, type, platform, group and environment.

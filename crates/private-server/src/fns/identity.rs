@@ -12,10 +12,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::audit::Audit;
 use database::{
 	Machine,
 	audit::Action,
@@ -30,16 +27,16 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: status))
-		.routes(routes!(read_only, silent: relying_parties))
-		.routes(routes!(write, audit(RelyingPartyRegistered): add_relying_party))
-		.routes(routes!(write, audit(RelyingPartyEdited): edit_relying_party))
+		.routes(routes!(read_only, silent, needs(RelyingParties: Read): status))
+		.routes(routes!(read_only, silent, needs(RelyingParties: Read): relying_parties))
+		.routes(routes!(write, audit(RelyingPartyRegistered), needs(RelyingParties: Write): add_relying_party))
+		.routes(routes!(write, audit(RelyingPartyEdited), needs(RelyingParties: Write): edit_relying_party))
 		.routes(routes!(
 			danger(irreversible),
-			audit(RelyingPartyRemoved, IdentityGrantRevoked): remove_relying_party
+			audit(RelyingPartyRemoved, IdentityGrantRevoked), needs(RelyingParties: Write): remove_relying_party
 		))
-		.routes(routes!(read_only, silent: machine_grants))
-		.routes(routes!(write, audit(IdentityGranted, IdentityGrantRevoked): set_grants))
+		.routes(routes!(read_only, silent, needs(RelyingParties: Read): machine_grants))
+		.routes(routes!(write, audit(IdentityGranted, IdentityGrantRevoked), needs(RelyingParties: Write): set_grants))
 }
 
 // ── Issuer and keys ─────────────────────────────────────────────────────────
@@ -113,10 +110,7 @@ impl From<KeyState> for PresentedKeyState {
 	security(("tailscale-user" = [])),
 	responses((status = 200, body = IdentityStatus)),
 )]
-pub async fn status(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<IdentityStatus>> {
+pub async fn status(State(state): State<AppState>) -> Result<Json<IdentityStatus>> {
 	let config = state.identity.config();
 	let mut conn = state.db_read.get().await?;
 	let observed = IdentityKey::all(&mut conn).await?;
@@ -206,10 +200,7 @@ pub struct RelyingPartyView {
 	security(("tailscale-user" = [])),
 	responses((status = 200, body = Vec<RelyingPartyView>)),
 )]
-pub async fn relying_parties(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<RelyingPartyView>>> {
+pub async fn relying_parties(State(state): State<AppState>) -> Result<Json<Vec<RelyingPartyView>>> {
 	let mut conn = state.db_read.get().await?;
 	let parties = RelyingParty::list(&mut conn).await?;
 	let counts = RelyingParty::grant_counts(&mut conn).await?;
@@ -261,7 +252,6 @@ pub struct AddRelyingPartyArgs {
 )]
 pub async fn add_relying_party(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AddRelyingPartyArgs>,
 ) -> Result<Json<RelyingParty>> {
 	let mut conn = audit.begin().await?;
@@ -310,7 +300,6 @@ pub struct EditRelyingPartyArgs {
 )]
 pub async fn edit_relying_party(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<EditRelyingPartyArgs>,
 ) -> Result<Json<RelyingParty>> {
 	let mut conn = audit.begin().await?;
@@ -354,7 +343,6 @@ pub struct RelyingPartyIdArgs {
 )]
 pub async fn remove_relying_party(
 	audit: Audit,
-	_admin: TailscaleAdmin,
 	Json(args): Json<RelyingPartyIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
@@ -440,7 +428,6 @@ pub struct SubjectGrants {
 )]
 pub async fn machine_grants(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<IdentityMachineArgs>,
 ) -> Result<Json<MachineGrants>> {
 	let mut conn = state.db_read.get().await?;
@@ -508,11 +495,7 @@ pub struct SetGrantsArgs {
 	request_body = SetGrantsArgs,
 	responses((status = 200), (status = 404, body = ProblemDetailsSchema)),
 )]
-pub async fn set_grants(
-	audit: Audit,
-	_admin: TailscaleAdmin,
-	Json(args): Json<SetGrantsArgs>,
-) -> Result<Json<()>> {
+pub async fn set_grants(audit: Audit, Json(args): Json<SetGrantsArgs>) -> Result<Json<()>> {
 	let subject = args.subject;
 	let mut conn = audit.begin().await?;
 	let subject_record = subject.record(&mut conn).await?;

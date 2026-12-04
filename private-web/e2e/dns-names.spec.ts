@@ -1,4 +1,5 @@
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 import {
 	resetSeededTables,
 	seedDeniedDnsName,
@@ -351,9 +352,7 @@ test.describe("DNS names", () => {
 		const { machineId } = await sharedBox(sql);
 		await seedUndeclaredDnsName(sql, { machineId, name: "lab.fiji.tamanu.app" });
 		await seedDeniedDnsName(sql, { machineId, name: "old.fiji.tamanu.app" });
-		await page.route("**/api/commons/current_user_level", (route) =>
-			route.fulfill({ json: "all" }),
-		);
+		await asLevel(page, "all");
 
 		await page.goto(`/fleet/machines/${machineId}`);
 		const section = page.getByTestId("machine-names-certificate");

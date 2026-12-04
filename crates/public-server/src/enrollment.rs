@@ -50,8 +50,8 @@ const CHALLENGE_TTL: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: register_begin))
-		.routes(routes!(public, audit(MachineEnrolled): register_complete))
+		.routes(routes!(public, silent, needs(anonymous): register_begin))
+		.routes(routes!(public, audit(MachineEnrolled), needs(anonymous): register_complete))
 }
 
 /// Request to start device enrollment against a machine.
@@ -389,14 +389,13 @@ pub async fn register_complete(
 						// The old device kept working until now; revoke its access
 						// (so it can't authenticate as this machine) and bind the
 						// new one.
-						Device::revoke(conn, existing_id).await?;
+						Device::revoke(conn, existing_id, "re-enrolled by another box").await?;
 						bind_fresh_device(conn, machine.id, &spki).await?
 					}
 				}
 				None => bind_fresh_device(conn, machine.id, &spki).await?,
 			};
 
-			Device::trust(conn, device_id, commons_types::device::DeviceRole::Machine).await?;
 			MachineEnrollmentToken::consume(conn, machine.id, &challenge.token_hash).await?;
 			Machine::mark_registered(conn, machine.id, device_id).await?;
 			Ok(device_id)
@@ -405,10 +404,12 @@ pub async fn register_complete(
 
 	// The actor is the device this enrolment created, which is not known until
 	// it has.
-	audit.acting_as(database::audit::Actor::Device {
+	let device = database::access::principals::Principal::get(&mut db, device_id).await?;
+	audit.acting_as(database::audit::Actor::Principal {
 		id: device_id,
-		name: None,
-		role: commons_types::device::DeviceRole::Machine,
+		name: device.name,
+		principal_kind: device.kind,
+		node: None,
 		application: None,
 	});
 	let machine = Machine::get_by_id(&mut db, args.server_id).await?;

@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleAdmin;
+use commons_servers::access::Caller;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -40,11 +40,11 @@ pub struct BestoolSnippetDetail {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list_snippets))
-		.routes(routes!(write, silent: save_snippet))
-		.routes(routes!(read_only, silent: get_snippet))
-		.routes(routes!(read_only, silent: get_latest_snippet_id))
-		.routes(routes!(write, silent: delete_snippet))
+		.routes(routes!(read_only, silent, needs(CanopySettings: Read): list_snippets))
+		.routes(routes!(write, silent, needs(CanopySettings: Write): save_snippet))
+		.routes(routes!(read_only, silent, needs(CanopySettings: Read): get_snippet))
+		.routes(routes!(read_only, silent, needs(CanopySettings: Read): get_latest_snippet_id))
+		.routes(routes!(write, silent, needs(CanopySettings: Write): delete_snippet))
 }
 
 /// Pagination parameters for listing the snippet library.
@@ -131,13 +131,13 @@ pub struct SaveArgs {
 )]
 pub async fn save_snippet(
 	State(state): State<AppState>,
-	TailscaleAdmin(user): TailscaleAdmin,
+	user: Caller,
 	Json(args): Json<SaveArgs>,
 ) -> Result<Json<BestoolSnippetDetail>> {
 	let mut conn = state.db.get().await?;
 	let snippet = database::BestoolSnippet::create(
 		&mut conn,
-		user.login,
+		user.name().to_owned(),
 		args.name,
 		args.description,
 		args.sql,
@@ -240,7 +240,6 @@ pub async fn get_latest_snippet_id(
 )]
 pub async fn delete_snippet(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<GetArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;

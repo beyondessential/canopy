@@ -31,7 +31,13 @@ async fn authenticating_notes_the_key_and_the_box_learns_the_issuer() {
 			let before = DeviceKey::find_by_device(&mut conn, device_id)
 				.await
 				.unwrap();
-			assert_eq!(before[0].last_authenticated_at, None);
+			assert_eq!(
+				DeviceKey::last_authenticated(&mut conn, device_id)
+					.await
+					.unwrap()
+					.map(|key| key.id),
+				None
+			);
 
 			let response = public
 				.get("/machines/self")
@@ -43,16 +49,12 @@ async fn authenticating_notes_the_key_and_the_box_learns_the_issuer() {
 				commons_tests::server::IDENTITY_ISSUER
 			);
 
-			let after = DeviceKey::find_by_device(&mut conn, device_id)
-				.await
-				.unwrap();
-			assert!(after[0].last_authenticated_at.is_some());
 			assert_eq!(
 				DeviceKey::last_authenticated(&mut conn, device_id)
 					.await
 					.unwrap()
 					.map(|key| key.id),
-				Some(after[0].id)
+				Some(before[0].id)
 			);
 		},
 	)

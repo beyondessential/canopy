@@ -20,7 +20,7 @@ pub struct GeneratedDeviceKey {
 	pub private_key_pem: String,
 	/// DER `SubjectPublicKeyInfo`, byte-identical to what the mTLS path
 	/// extracts from a presented certificate (`subject_pki.raw`). This is what
-	/// gets stored in `device_keys.key_data`.
+	/// gets stored as the key of an enrolled key credential.
 	pub spki_der: Vec<u8>,
 	/// Lowercase hex SHA-256 of `spki_der`, for operator correlation in the UI.
 	pub fingerprint: String,

@@ -1,8 +1,8 @@
 import { expect, test } from "./test-fixtures";
 import { resetSeededTables, seedServerGroup } from "./seed";
 import { sidebarLink } from "./nav";
+import { PROBE } from "./access";
 
-const PROBE = "**/api/commons/current_user_level";
 
 // "New group" on the fleet listing is admin-only and unambiguous, so it makes a
 // good stand-in for every admin-gated control in the app: they all read the
@@ -60,7 +60,7 @@ test.describe("admin gating", () => {
 		await page.goto("/fleet");
 
 		await expect(
-			page.getByText("Couldn't check your access level"),
+			page.getByText("Couldn't check your permissions"),
 		).toBeVisible();
 		await expect(adminControl(page)).toBeHidden();
 	});
@@ -78,7 +78,7 @@ test.describe("admin gating", () => {
 		});
 
 		await page.goto("/fleet");
-		const banner = page.getByText("Couldn't check your access level");
+		const banner = page.getByText("Couldn't check your permissions");
 		await expect(banner).toBeVisible();
 
 		// The provider retries on its own; the button just skips the wait.
