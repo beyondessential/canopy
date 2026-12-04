@@ -53,6 +53,11 @@ macro_rules! call_tool {
 		result
 			.get("structuredContent")
 			.cloned()
+			.or_else(|| {
+				result["content"][0]["text"]
+					.as_str()
+					.and_then(|text| serde_json::from_str(text).ok())
+			})
 			.unwrap_or(serde_json::Value::Null)
 	}};
 }
