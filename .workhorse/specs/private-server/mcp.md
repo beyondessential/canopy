@@ -312,4 +312,6 @@ The page MUST offer to render any prompt through the operator path, with a form 
 
 ### Connecting a client
 
-The page MUST present the address of the operator path, and of the internet-facing path when the [internet-facing address](../overview.md#internet-facing-address) is configured, and a client configuration for each, for copying.
+The page MUST present the address of the operator path, and of the internet-facing path when the [internet-facing address](../overview.md#internet-facing-address) is configured, each with a client configuration for copying.
+The configuration for the internet-facing path MUST carry the `Authorization` header, with a placeholder where the token goes.
+The page MUST say where a [fleet query access token](#fleet-query-access-token) is minted.
