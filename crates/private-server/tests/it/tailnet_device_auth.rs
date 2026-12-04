@@ -50,10 +50,10 @@ async fn tailnet_server_device_can_push_status() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn unknown_tailnet_node_is_rejected_without_creating_a_row() {
-	// The directory knows the caller's IP but no `Device` row has the
-	// corresponding `tailscale_node_id` yet. The dual-auth extractor rejects
-	// the request (unauthenticated) and does not auto-create any device row —
-	// devices only exist once an operator provisions or attaches them.
+	// The directory knows the caller's IP but no principal holds a tailnet node
+	// credential naming it yet. The access layer refuses the request
+	// (unauthenticated) and creates nothing: a device exists once an operator
+	// provisions or attaches it.
 	use axum_client_ip::ClientIpSource;
 	use commons_servers::{
 		router,
@@ -114,16 +114,18 @@ async fn unknown_tailnet_node_is_rejected_without_creating_a_row() {
 			.await;
 		assert_eq!(response.status_code().as_u16(), 401);
 
-		// And no device row was created for the unknown node.
+		// And nothing was created for the unknown node: a device is attached to
+		// one by a tailnet node credential naming it, which only an operator
+		// makes.
 		use commons_tests::diesel_async::SimpleAsyncConnection;
 		let mut conn = conn;
 		conn.batch_execute(&format!(
-			"DO $$ BEGIN IF EXISTS (SELECT 1 FROM principals \
-			 WHERE tailscale_node_id = '{unknown_node_id}') \
-			 THEN RAISE EXCEPTION 'unknown tailnet node should not create a device row'; END IF; END $$;"
+			"DO $$ BEGIN IF EXISTS (SELECT 1 FROM credentials \
+			 WHERE kind = 'tailnet_node' AND node_id = '{unknown_node_id}') \
+			 THEN RAISE EXCEPTION 'unknown tailnet node should not create a credential'; END IF; END $$;"
 		))
 		.await
-		.expect("no device row created for unknown node");
+		.expect("nothing created for unknown node");
 	})
 	.await
 }
