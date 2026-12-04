@@ -40,7 +40,9 @@ test.describe("provision device credentials", () => {
 
 		// Closing returns to the device, which now carries the named key.
 		await page.getByRole("button", { name: /Done|Close/ }).click();
-		await expect(page.getByText("e2e-provisioned")).toBeVisible();
+		await expect(
+			page.getByText("e2e-provisioned", { exact: true }),
+		).toBeVisible();
 	});
 
 	test("generate a new key for an existing device", async ({

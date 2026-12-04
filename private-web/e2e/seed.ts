@@ -3070,11 +3070,11 @@ export async function seedAccessListEntry(
 	role: "admin" | "pm",
 	login: string,
 ): Promise<void> {
-	const { rows } = await sql.query(
+	const rows = await sql.query<{ id: string }>(
 		`INSERT INTO principals (kind, name) VALUES ('person', lower($1)) RETURNING id`,
 		[login],
 	);
-	const id = rows[0].id as string;
+	const id = rows[0]!.id;
 	await sql.query(
 		`INSERT INTO credentials (principal_id, kind, login) VALUES ($1, 'tailnet_login', lower($2))`,
 		[id, login],
