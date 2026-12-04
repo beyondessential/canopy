@@ -124,8 +124,7 @@ export function HealthIndicator({
  * spec: CHK#silence-scopes */
 export type CheckTarget =
 	| { kind: "application"; id: string }
-	| { kind: "machine"; id: string }
-	| { kind: "cluster"; id: string };
+	| { kind: "machine"; id: string };
 
 /** A silence as this table reads one, whichever scope it came from. */
 type Silence = {
@@ -158,27 +157,12 @@ export function ChecksTable(props: {
 		[props.target.kind, props.target.id, props.refreshTick],
 		{ skip: props.target.kind !== "machine" },
 	);
-	// A cluster belongs to no group, so its own silences are all it has.
-	// spec: CHK#silence-scopes
-	const clusterApi = useApi(
-		"silenced_refs",
-		"list_for_cluster",
-		{ kubernetes_cluster_id: props.target.id },
-		[props.target.kind, props.target.id, props.refreshTick],
-		{ skip: props.target.kind !== "cluster" },
-	);
 	const applicationSilences: Silence[] =
 		applicationApi.status === "ok" ? applicationApi.data : [];
 	const machineSilences: Silence[] =
 		machineApi.status === "ok" ? machineApi.data : [];
-	const clusterSilences: Silence[] =
-		clusterApi.status === "ok" ? clusterApi.data : [];
 	const ownSilences =
-		props.target.kind === "application"
-			? applicationSilences
-			: props.target.kind === "cluster"
-				? clusterSilences
-				: machineSilences;
+		props.target.kind === "application" ? applicationSilences : machineSilences;
 	if (props.groupId) {
 		return (
 			<ChecksTableGrouped
@@ -686,7 +670,6 @@ function SilencedChip({
 const TARGET_LABEL: Record<CheckTarget["kind"], string> = {
 	application: "Application",
 	machine: "Machine",
-	cluster: "Cluster",
 };
 
 /** Compact silence trigger on each `CheckRow`. Opens a popover that
@@ -725,18 +708,14 @@ function SilenceCheckButton({
 	const unsilenceServer = useApiAction("silenced_refs", "unsilence_server");
 	const unsilenceMachine = useApiAction("silenced_refs", "unsilence_machine");
 	const unsilenceGroup = useApiAction("silenced_refs", "unsilence_group");
-	const silenceCluster = useApiAction("silenced_refs", "silence_cluster");
-	const unsilenceCluster = useApiAction("silenced_refs", "unsilence_cluster");
 	const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
 	const error =
 		silenceServer.error ??
 		silenceMachine.error ??
 		silenceGroup.error ??
-		silenceCluster.error ??
 		unsilenceServer.error ??
 		unsilenceMachine.error ??
-		unsilenceGroup.error ??
-		unsilenceCluster.error;
+		unsilenceGroup.error;
 	const refName = silenceRef(source, check);
 	const silenced = !!ownSilence || !!groupSilence;
 	const name = instance ? instanceName(instance) : null;
@@ -744,15 +723,11 @@ function SilenceCheckButton({
 	const ownSilenceCall =
 		target.kind === "machine"
 			? "silenced_refs/silence_machine"
-			: target.kind === "cluster"
-				? "silenced_refs/silence_cluster"
-				: "silenced_refs/silence_server";
+			: "silenced_refs/silence_server";
 	const ownUnsilenceCall =
 		target.kind === "machine"
 			? "silenced_refs/unsilence_machine"
-			: target.kind === "cluster"
-				? "silenced_refs/unsilence_cluster"
-				: "silenced_refs/unsilence_server";
+			: "silenced_refs/unsilence_server";
 	const offered: GradedEndpoint[] = [
 		ownSilence ? ownUnsilenceCall : ownSilenceCall,
 	];
@@ -845,11 +820,7 @@ function SilenceCheckButton({
 						<SilenceScopeRow
 							check={check}
 							scopeLabel={
-								target.kind === "machine"
-									? "this machine"
-									: target.kind === "cluster"
-										? "this cluster"
-										: "this application"
+								target.kind === "machine" ? "this machine" : "this application"
 							}
 							silence={ownSilence}
 							silenceCalls={ownSilenceCall}
@@ -860,11 +831,6 @@ function SilenceCheckButton({
 									switch (target.kind) {
 										case "machine":
 											return silenceMachine.call({ machine_id: target.id, ...args });
-										case "cluster":
-											return silenceCluster.call({
-												kubernetes_cluster_id: target.id,
-												...args,
-											});
 										case "application":
 											return silenceServer.call({ server_id: target.id, ...args });
 									}
@@ -876,11 +842,6 @@ function SilenceCheckButton({
 									switch (target.kind) {
 										case "machine":
 											return unsilenceMachine.call({ machine_id: target.id, ...args });
-										case "cluster":
-											return unsilenceCluster.call({
-												kubernetes_cluster_id: target.id,
-												...args,
-											});
 										case "application":
 											return unsilenceServer.call({ server_id: target.id, ...args });
 									}

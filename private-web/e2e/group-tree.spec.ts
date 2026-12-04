@@ -314,8 +314,8 @@ test.describe("the group's tree on the detail pages", () => {
 		expect(drawn.edge).toBe("rgba(0, 0, 0, 0.87)");
 	});
 
-	/// The legend belongs to the status page and a cluster's page; the machine
-	/// and application pages carry the tree without it.
+	/// The legend belongs to the status page; the machine and application
+	/// pages carry the tree without it.
 	///
 	/// spec: CHK#presentation
 	test("the machine and application pages carry no legend", async ({

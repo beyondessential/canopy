@@ -245,9 +245,8 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 		.then_some(token.trim())
 }
 
-/// The principal that holds `key` as an enrolled key credential: by a client
-/// certificate on the device API, and by the connection a Kubernetes cluster's
-/// relay makes.
+/// The principal that holds `key` as an enrolled key credential, by a client
+/// certificate on the device API.
 // spec: ACC#credentials
 pub async fn enrolled_key(conn: &mut AsyncPgConnection, key: &[u8]) -> Result<Resolved> {
 	let credentials = Credential::matching(conn, Presented::Key(key)).await?;

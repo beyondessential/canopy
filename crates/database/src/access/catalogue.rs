@@ -160,8 +160,6 @@ nouns! {
 	SecretAnsibleValues = "secret_ansible_values", "Secret Ansible values", Fleet, Both;
 	AnsibleRuns = "ansible_runs", "Ansible runs", Fleet, Both;
 	TamanuSignInTokens = "tamanu_sign_in_tokens", "Tamanu sign-in tokens", Fleet, Both;
-	KubernetesClusters = "kubernetes_clusters", "Kubernetes clusters", Fleet, Both;
-	ClusterRelayConnection = "cluster_relay_connection", "Cluster relay connection", Fleet, WriteOnly;
 	Domains = "domains", "Domains", NamesAndCertificates, Both;
 	DnsNames = "dns_names", "DNS names", NamesAndCertificates, Both;
 	TlsCertificates = "tls_certificates", "TLS certificates", NamesAndCertificates, Both;

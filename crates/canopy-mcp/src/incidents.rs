@@ -246,7 +246,7 @@ enum IssueScopeOut {
 	Machine { id: Uuid, name: Option<String> },
 	/// The group as a whole, rather than any one of its parts.
 	Group { id: Uuid, name: Option<String> },
-	/// The Kubernetes cluster: its substrate, read on the cluster itself.
+	/// The Kubernetes cluster as a whole, read on the cluster itself.
 	Cluster { id: Uuid, name: Option<String> },
 	/// Canopy watching itself.
 	Canopy,

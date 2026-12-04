@@ -42,7 +42,6 @@ import CertificateAuthority from "./routes/CertificateAuthority";
 import DnsZones from "./routes/DnsZones";
 import AuditLog from "./routes/AuditLog";
 import IdentityProvider from "./routes/IdentityProvider";
-import KubernetesClusters from "./routes/KubernetesClusters";
 import RestoreConsumers from "./routes/RestoreConsumers";
 import SelfAlerts from "./routes/SelfAlerts";
 import SelfAlertsBanner from "./components/SelfAlertsBanner";
@@ -66,8 +65,6 @@ import Memory from "./routes/Memory";
 import Maintenance from "./routes/Maintenance";
 import Status from "./routes/Status";
 import MachineCreate from "./routes/MachineCreate";
-import ClusterDetail from "./routes/ClusterDetail";
-import ClusterEdit from "./routes/ClusterEdit";
 import MachineDetail from "./routes/MachineDetail";
 import MachineEdit from "./routes/MachineEdit";
 import ServerDetail from "./routes/ServerDetail";
@@ -309,14 +306,6 @@ export default function App() {
 						path="/fleet/machines/:id/edit"
 						element={<MachineEdit />}
 					/>
-					<Route
-						path="/fleet/clusters/:id"
-						element={<ClusterDetail />}
-					/>
-					<Route
-						path="/fleet/clusters/:id/edit"
-						element={<ClusterEdit />}
-					/>
 
 					{/* Where the fleet used to live. A link into Canopy outlives
 					    a rename — a bookmark, a Slack message, an incident
@@ -426,7 +415,6 @@ export default function App() {
 							element={<CheckRedirect settings />}
 						/>
 						<Route path="restore-consumers" element={<RestoreConsumers />} />
-						<Route path="clusters" element={<KubernetesClusters />} />
 						<Route
 							path="mcp-tokens"
 							element={<Navigate to="/settings/access/principals" replace />}

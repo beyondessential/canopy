@@ -487,7 +487,6 @@ const DEVICE_ROLES: Record<string, string | null> = {
 	machine: null,
 	server: null,
 	"backup-restore": "restore-consumer",
-	relay: "relay",
 	releaser: "releaser",
 	admin: "admin",
 };
@@ -1023,9 +1022,6 @@ export async function seedIssue(
 		/** Machine-scoped issue: a fact about the box rather than a workload on
 		 * it. Mutually exclusive with the other two. */
 		machineId?: string | null;
-		/** Cluster-scoped issue: a condition its relay filed about the cluster.
-		 * Mutually exclusive with the others. */
-		clusterId?: string | null;
 		/** Group-scoped issue (e.g. a backup issue spanning the group). When set,
 		 * leave `serverId` unset so the row satisfies the scope constraint.
 		 * Leaving all unset seeds a canopy-wide issue (a self-alert). */
@@ -1073,7 +1069,7 @@ export async function seedIssue(
 	// A server-scoped check-state only presents/counts if a live catalog row
 	// backs it (mirrors ingestion's upsert_default); never clobbers an
 	// explicit seedCheckPolicy for the same (source, check).
-	if (opts.serverId || opts.machineId || opts.clusterId) {
+	if (opts.serverId || opts.machineId) {
 		const source = opts.source ?? "alertd";
 		// The namespace follows the target: a server-scoped issue is its
 		// application type's, anything else the machine's.
@@ -1092,8 +1088,8 @@ export async function seedIssue(
 	// an issue rather than healthy check state, which the listings exclude.
 	await sql.query(
 		`INSERT INTO issues
-		 (id, application_id, machine_id, server_group_id, kubernetes_cluster_id, device_id, source, ref, check_name, observed_result, effective_result, escalates, message, description, active, first_seen, last_seen, resolved_at, resolved_by, resolved_reason, degraded_since, last_degraded_at, detail)
-		 VALUES ($1, $2, $3, $4, $20, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, NOW()), COALESCE($21::timestamptz, NOW()), $15, $16, $17, $18, NOW(), $19)`,
+		 (id, application_id, machine_id, server_group_id, device_id, source, ref, check_name, observed_result, effective_result, escalates, message, description, active, first_seen, last_seen, resolved_at, resolved_by, resolved_reason, degraded_since, last_degraded_at, detail)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, NOW()), COALESCE($20::timestamptz, NOW()), $15, $16, $17, $18, NOW(), $19)`,
 		[
 			id,
 			opts.serverId ?? null,
@@ -1114,7 +1110,6 @@ export async function seedIssue(
 			resolved ? (opts.resolvedReason ?? null) : null,
 			active ? (opts.firstSeen ?? new Date().toISOString()) : null,
 			opts.detail === undefined ? null : JSON.stringify(opts.detail),
-			opts.clusterId ?? null,
 			opts.lastSeen ?? null,
 		],
 	);
@@ -1126,17 +1121,14 @@ export interface SeededCluster {
 	name: string;
 }
 
-/** A registered cluster, with the relay identity it is registered to. */
+/** A Kubernetes cluster, as a host of applications. */
 export async function seedCluster(
 	sql: Sql,
-	opts: { name: string; alertWhenDownForSecs?: number },
+	opts: { name: string },
 ): Promise<SeededCluster> {
-	const relay = await seedDevice(sql, { role: "relay" });
 	const rows = await sql.query<{ id: string }>(
-		`INSERT INTO kubernetes_clusters (name, relay_identity_id, registered_at, alert_when_down_for)
-		 VALUES ($1, $2, NOW(), make_interval(secs => $3))
-		 RETURNING id`,
-		[opts.name, relay.id, opts.alertWhenDownForSecs ?? 300],
+		`INSERT INTO kubernetes_clusters (name) VALUES ($1) RETURNING id`,
+		[opts.name],
 	);
 	return { id: rows[0]!.id, name: opts.name };
 }

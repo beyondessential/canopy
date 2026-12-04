@@ -381,8 +381,6 @@ pub(super) struct StatusMarks {
 
 /// Grade a set of applications for presentation, whatever hosts them.
 ///
-/// A machine's page and a cluster's page render the same row, so they answer
-/// it the same way rather than each reaching for the halves it remembers.
 /// Every read here is over the whole set at once.
 pub(super) async fn status_marks(
 	conn: &mut database::diesel_async::AsyncPgConnection,
@@ -708,8 +706,8 @@ pub async fn get_detail(
 	let mut conn = db.get().await?;
 	let server = Application::get_by_id(&mut conn, args.server_id).await?;
 	// The identity belongs to the box, so the device this application reports
-	// through is its machine's. An application on a cluster has no box and
-	// reports through its cluster's relay, not a machine device.
+	// through is its machine's. An application on a cluster has no box, and
+	// so no machine device.
 	let device_id = match server.machine_id {
 		Some(machine_id) => {
 			database::machines::Machine::get_by_id(&mut conn, machine_id)

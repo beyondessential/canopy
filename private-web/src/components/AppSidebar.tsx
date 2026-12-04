@@ -157,7 +157,6 @@ const SECTIONS: NavSection[] = [
 				heading: "Monitoring",
 				pages: [
 					page("Healthchecks", "/settings/healthchecks"),
-					page("Clusters", "/settings/clusters"),
 				],
 			},
 			{

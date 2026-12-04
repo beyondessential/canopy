@@ -34,9 +34,9 @@ jobs:
           - group: private-server
             bins: private-server
           - group: public-server
-            bins: public-server migrate relay
+            bins: public-server migrate
           - group: jobs-core
-            bins: backups monitor relayhub
+            bins: backups monitor
           - group: jobs-misc
             bins: domains slacker_outbox chrome_versions identity-discovery ai
           - group: restore-operator

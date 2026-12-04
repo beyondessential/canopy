@@ -27,7 +27,6 @@ const ZETA: &str = "a5000000-0000-0000-0000-000000000000";
 const ZETA_BOX: &str = "a5b00000-0000-0000-0000-000000000000";
 const CLOUD: &str = "a6000000-0000-0000-0000-000000000000";
 const CLUSTER: &str = "a6c00000-0000-0000-0000-000000000000";
-const RELAY: &str = "a6d00000-0000-0000-0000-000000000000";
 const ARCHIVED_BOX: &str = "a9b00000-0000-0000-0000-000000000000";
 /// Restored onto a machine that stayed archived.
 const RESTORED: &str = "ab000000-0000-0000-0000-000000000000";
@@ -41,8 +40,8 @@ async fn seed(conn: &mut AsyncPgConnection) {
 			('{DELTA}', 'Delta', NULL, NULL, NULL, NOW()), \
 			('{EPSILON}', 'Epsilon', NULL, NULL, NULL, NULL); \
 		 INSERT INTO tailscale_users (login, name) VALUES ('Pat@Example.com', 'Pat Smith'); \
-		 INSERT INTO principals (id, kind, name) VALUES ('{CENTRAL_BOX_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text), ('{CLINIC_ONE_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text), ('{RELAY}', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{CENTRAL_BOX_DEVICE}', 'tailnet_node', 'nodekey:' || '{CENTRAL_BOX_DEVICE}', 'alpha-central', NULL); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{CLINIC_ONE_DEVICE}', 'tailnet_node', 'nodekey:' || '{CLINIC_ONE_DEVICE}', 'alpha-clinic-one', NULL); INSERT INTO holdings (principal_id, role_id, reason) SELECT '{RELAY}', id, 'test' FROM roles WHERE name = 'relay'; INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{RELAY}', 'tailnet_node', 'nodekey:' || '{RELAY}', NULL, NULL); \
-		 INSERT INTO kubernetes_clusters (id, name, relay_identity_id) VALUES ('{CLUSTER}', 'shared', '{RELAY}'); \
+		 INSERT INTO principals (id, kind, name) VALUES ('{CENTRAL_BOX_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text), ('{CLINIC_ONE_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{CENTRAL_BOX_DEVICE}', 'tailnet_node', 'nodekey:' || '{CENTRAL_BOX_DEVICE}', 'alpha-central', NULL); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{CLINIC_ONE_DEVICE}', 'tailnet_node', 'nodekey:' || '{CLINIC_ONE_DEVICE}', 'alpha-clinic-one', NULL); \
+		 INSERT INTO kubernetes_clusters (id, name) VALUES ('{CLUSTER}', 'shared'); \
 		 INSERT INTO machines (id, name, group_id, rank, device_id, deleted_at) VALUES \
 			('{CENTRAL}', 'alpha-central-box', '{ALPHA}', 'production', '{CENTRAL_BOX_DEVICE}', NULL), \
 			('{CLINIC_ONE_BOX}', 'clinic-north', '{ALPHA}', 'production', '{CLINIC_ONE_DEVICE}', NULL), \

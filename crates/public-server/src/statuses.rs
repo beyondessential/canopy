@@ -1393,8 +1393,7 @@ async fn file_health_events(
 				application_id: filed_against(check).map(|a| a.id),
 				machine_id: on_machine.then_some(machine_id),
 				group_id: filed_against(check).map_or(machine.group_id, |a| a.group_id),
-				// A device push is a machine's; a cluster's checks arrive over
-				// the relay path, never here.
+				// A device push is a machine's, never a cluster's.
 				kubernetes_cluster_id: None,
 			},
 		)

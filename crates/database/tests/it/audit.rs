@@ -259,7 +259,7 @@ async fn every_kind_of_actor_is_presented_as_what_it_is() {
 			name: "ops-assistant".into(),
 		};
 		for actor in [
-			device("relay".to_owned()),
+			device("releaser".to_owned()),
 			device("restore-consumer".to_owned()),
 			token.clone(),
 		] {
@@ -281,7 +281,7 @@ async fn every_kind_of_actor_is_presented_as_what_it_is() {
 				_ => None,
 			})
 			.collect();
-		assert!(roles.iter().any(|role| role == "relay"));
+		assert!(roles.iter().any(|role| role == "releaser"));
 		assert!(roles.iter().any(|role| role == "restore-consumer"));
 		assert!(entries.iter().any(
 			|entry| matches!(&entry.actor, Actor::Token { name, .. } if name == "ops-assistant")

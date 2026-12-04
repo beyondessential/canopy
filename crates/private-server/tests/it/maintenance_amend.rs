@@ -169,7 +169,7 @@ async fn a_failure_no_window_reaches_marks_every_choice() {
 			&mut conn,
 			CheckFiling {
 				scope: Scope::Global,
-				check: "relay-unreachable",
+				check: "s3-unreachable",
 				..group_check()
 			},
 		)
@@ -179,7 +179,7 @@ async fn a_failure_no_window_reaches_marks_every_choice() {
 			"INSERT INTO incident_issues (incident_id, issue_id, joined_at) \
 			 SELECT i.id, s.id, NOW() FROM incidents i, issues s \
 			 WHERE i.server_group_id = '{GROUP}' AND i.closed_at IS NULL \
-			   AND s.check_name = 'relay-unreachable'"
+			   AND s.check_name = 's3-unreachable'"
 		))
 		.await
 		.unwrap();

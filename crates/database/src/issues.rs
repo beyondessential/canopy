@@ -48,8 +48,8 @@ pub struct Issue {
 	/// any single application or machine. Group-scoped issues are always
 	/// considered even if an individual member has monitoring turned off.
 	pub server_group_id: Option<Uuid>,
-	/// The Kubernetes cluster this issue is attached to, for a substrate check
-	/// that asserts something about the cluster itself rather than about any one
+	/// The Kubernetes cluster this issue is attached to, for a check that
+	/// asserts something about the cluster itself rather than about any one
 	/// application on it. A cluster's checks are read on the cluster, not
 	/// presented on its applications the way a machine's are. At most one of the
 	/// four scope columns is set.
@@ -933,16 +933,15 @@ pub async fn raise_machine_event_with_state(
 /// `(kubernetes_cluster_id, source, ref)` under the cluster partial unique
 /// index.
 ///
-/// A cluster's substrate checks are read on the cluster itself, as a machine's
+/// A cluster's checks are read on the cluster itself, as a machine's
 /// are read on the machine (spec CHK, "Each check is held at one grain"). A
 /// cluster belongs to no group, so `Scope::Cluster` resolves to no incident target: the state is
 /// recorded and rolls into the cluster's own health, but opens no incident.
 ///
 /// Like [`raise_machine_event_with_state`], this takes the `source` rather than
-/// assuming `canopy`: a cluster's substrate checks arrive from its relay under
-/// the `kubernetes` source, and recording them under `canopy` would break
-/// per-source silences and the rule that a source's push only recovers its own
-/// checks.
+/// assuming `canopy`: recording another source's checks under `canopy` would
+/// break per-source silences and the rule that a source's push only recovers
+/// its own checks.
 // spec: CHK
 #[allow(clippy::too_many_arguments)]
 pub async fn raise_cluster_event_with_state(
@@ -1192,7 +1191,7 @@ pub async fn raise_global_event_with_state(
 ///
 /// A machine is a target in its own right because a host's disk, memory and
 /// clock assert something about the box, not about any one workload on it. A
-/// cluster is likewise its own target: a substrate check about the cluster is
+/// cluster is likewise its own target: a check about the cluster is
 /// read on the cluster, not on the applications scheduled across it.
 // spec: CHK
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1254,7 +1253,7 @@ impl Scope {
 	/// monitoring does not quiet the applications on it, and vice versa.
 	///
 	/// A cluster belongs to no group, so it resolves to no incident target: its
-	/// substrate checks are recorded and roll into the cluster's own health, but
+	/// checks are recorded and roll into the cluster's own health, but
 	/// there is no group environment for them to open an incident against.
 	// spec: INC#targets
 	pub async fn resolve_incident_target(
@@ -1812,7 +1811,7 @@ impl GradingTarget {
 				},
 				application_type: None,
 			},
-			// A cluster carries no tags of its own, so a substrate check about
+			// A cluster carries no tags of its own, so a check about
 			// it is graded on fleet and cluster-scoped policy alone, as a
 			// group's is.
 			Scope::Cluster(cluster_id) => Self {
@@ -2696,8 +2695,7 @@ pub async fn machine_health_from_check_state(
 /// The same rollup for clusters, from the checks filed at cluster scope.
 ///
 /// A cluster belongs to no group, so only a silence set on the cluster itself
-/// bears on it. Its checks are the relay's under the substrate source and
-/// canopy's own, both curated and so flat.
+/// bears on it.
 // spec: CHK#health-rollup
 // spec: K8S
 pub async fn cluster_health_from_check_state(
@@ -3098,8 +3096,8 @@ pub async fn consolidated_checks_latest_for_machine(
 	consolidated_checks_for(conn, Scope::Machine(machine_id), group_id).await
 }
 
-/// One cluster's live consolidated checks: what its relay files about the
-/// cluster, and its reachability. A cluster belongs to no group, so no group
+/// One cluster's live consolidated checks: what is filed about the cluster,
+/// and its reachability. A cluster belongs to no group, so no group
 /// silence reaches it.
 // spec: CHK#targets
 // spec: K8S
@@ -5826,51 +5824,10 @@ impl Issue {
 			.collect())
 	}
 
-	/// When one cluster was last filed against, over every source at once.
-	///
-	/// The same population [`Self::source_freshness_for_clusters`] reports per
-	/// source, reduced in the database. A caller asking only when the cluster
-	/// was last heard from — its page, grading reachability — has no use for
-	/// the breakdown, and this spares it the catalog and the rows behind it:
-	/// the live-and-flat gate those apply in Rust is the join here.
-	// spec: CHK#reachability
-	pub async fn last_filed_at_for_cluster(
-		db: &mut AsyncPgConnection,
-		cluster_id: Uuid,
-	) -> Result<Option<Timestamp>> {
-		use crate::schema::{check_policies, issues};
-
-		let latest: Option<jiff_diesel::Timestamp> = issues::table
-			.inner_join(
-				check_policies::table.on(check_policies::source
-					.eq(issues::source)
-					.and(issues::check_name.eq(check_policies::check_name.nullable()))
-					// The flat namespace, which is where every check filed at a
-					// cluster sits: its source is curated.
-					.and(check_policies::subject.is_null())
-					.and(check_policies::application_type.is_null())
-					// A decommissioned check is not one the cluster is heard
-					// through, the same as it presents nowhere else.
-					.and(check_policies::decommissioned_at.is_null())),
-			)
-			.filter(
-				issues::kubernetes_cluster_id
-					.eq(cluster_id)
-					.and(issues::source.ne_all([crate::statuses::CANOPY_SOURCE, MANUAL_SOURCE]))
-					.and(issues::check_name.is_not_null()),
-			)
-			.select(diesel::dsl::max(issues::last_seen))
-			.first(db)
-			.await
-			.map_err(AppError::from)?;
-		Ok(latest.map(Into::into))
-	}
-
 	/// As [`Self::source_freshness`], at the cluster grain.
 	///
-	/// A cluster is reported on by its relay, which files the cluster's checks
-	/// under the substrate source. That source is curated, so every check
-	/// filed at a cluster sits in the flat namespace.
+	/// A cluster has no application type, so a check filed at it is
+	/// namespaced as a machine's is.
 	// spec: CHK#reachability
 	pub async fn source_freshness_for_clusters(
 		db: &mut AsyncPgConnection,
@@ -5878,7 +5835,6 @@ impl Issue {
 	) -> Result<Vec<(Uuid, String, Timestamp)>> {
 		use crate::check_policies::CheckPolicy;
 		use crate::schema::issues::dsl;
-		use commons_types::namespace::Namespace;
 		use std::collections::HashMap;
 		if cluster_ids.is_empty() {
 			return Ok(Vec::new());
@@ -5908,7 +5864,7 @@ impl Issue {
 
 		let mut latest: HashMap<(Uuid, String), Timestamp> = HashMap::new();
 		for (cluster, source, check, seen) in rows {
-			if !CheckPolicy::live_in(&cataloged, &source, &Namespace::Flat, &check) {
+			if !CheckPolicy::live_for(&cataloged, &source, &check, None) {
 				continue;
 			}
 			let seen: Timestamp = seen.into();

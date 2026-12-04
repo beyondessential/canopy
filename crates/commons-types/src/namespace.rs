@@ -26,7 +26,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{server::app_type::ApplicationType, source::SUBSTRATE_SOURCE};
+use crate::server::app_type::ApplicationType;
 
 /// Source value canopy uses for conditions it determines itself:
 /// reachability, backup health, key expiry, self-monitoring.
@@ -38,10 +38,8 @@ pub const MANUAL_SOURCE: &str = "manual";
 /// Source names a device push may not claim, because canopy curates them.
 ///
 /// Reserved and flat are the same set, and not by coincidence: a name is
-/// unqualified precisely when we control what it means. The substrate source
-/// is filed by a relay canopy runs, under names canopy chooses, so it is as
-/// curated as canopy's own.
-pub const RESERVED_SOURCES: &[&str] = &[CANOPY_SOURCE, MANUAL_SOURCE, SUBSTRATE_SOURCE];
+/// unqualified precisely when we control what it means.
+pub const RESERVED_SOURCES: &[&str] = &[CANOPY_SOURCE, MANUAL_SOURCE];
 
 /// Whether `source` is one of canopy's own curated reporters.
 ///
@@ -236,18 +234,16 @@ mod tests {
 	fn a_reserved_source_is_flat_wherever_it_files() {
 		assert_eq!(Namespace::of(CANOPY_SOURCE, None), Namespace::Flat);
 		assert_eq!(Namespace::of(MANUAL_SOURCE, None), Namespace::Flat);
-		// A substrate check is one catalog entry fleet-wide, whichever
-		// application type it happens to be filed against.
 		assert_eq!(
-			Namespace::of(SUBSTRATE_SOURCE, Some(&ApplicationType::TamanuCentral)),
+			Namespace::of(CANOPY_SOURCE, Some(&ApplicationType::TamanuCentral)),
 			Namespace::Flat
 		);
 	}
 
 	#[test]
-	fn the_substrate_source_is_reserved_whatever_its_casing() {
-		assert!(is_reserved("kubernetes"));
-		assert!(is_reserved("Kubernetes"));
+	fn a_reserved_source_is_reserved_whatever_its_casing() {
+		assert!(is_reserved("Canopy"));
+		assert!(is_reserved("MANUAL"));
 	}
 
 	#[test]

@@ -17,7 +17,7 @@ import { GradedAction } from "./GradedAction";
 import InstanceName from "./InstanceName";
 import TimeAgo from "./TimeAgo";
 
-type SilenceScope = "server" | "machine" | "cluster" | "group";
+type SilenceScope = "server" | "machine" | "group";
 
 /// Listed at the bottom of the server / group detail page. Renders the
 /// `(source, ref)` tuples that the operator has silenced at that scope and
@@ -48,7 +48,7 @@ export default function SilencedRefsSection({
 		onChanged?.();
 	};
 
-	// One hook call per scope, all three always invoked: hooks cannot be
+	// One hook call per scope, each always invoked: hooks cannot be
 	// called conditionally, and only the one this section is for is enabled.
 	const serverResult = useApi(
 		"silenced_refs",
@@ -62,13 +62,6 @@ export default function SilencedRefsSection({
 		{ machine_id: scope === "machine" ? id : "" },
 		[scope, id, tick, refreshKey],
 	);
-	const clusterResult = useApi(
-		"silenced_refs",
-		"list_for_cluster",
-		{ kubernetes_cluster_id: id },
-		[scope, id, tick, refreshKey],
-		{ skip: scope !== "cluster" },
-	);
 	const groupResult = useApi(
 		"silenced_refs",
 		"list_for_group",
@@ -80,9 +73,7 @@ export default function SilencedRefsSection({
 			? serverResult
 			: scope === "machine"
 				? machineResult
-				: scope === "cluster"
-					? clusterResult
-					: groupResult;
+				: groupResult;
 
 	if (result.status === "loading" || result.status === "idle") {
 		return (
@@ -151,9 +142,7 @@ function SectionHeading({
 					? "— issues with these refs on this application don't open incidents."
 					: scope === "machine"
 						? "— issues with these refs on this machine don't open incidents."
-						: scope === "cluster"
-							? "— checks with these refs on this cluster are ignored."
-							: "— issues with these refs anywhere in this group don't open incidents."}
+						: "— issues with these refs anywhere in this group don't open incidents."}
 			</Typography>
 		</Typography>
 	);
@@ -195,24 +184,19 @@ function SilencedRow({
 }) {
 	const unsilenceServer = useApiAction("silenced_refs", "unsilence_server");
 	const unsilenceMachine = useApiAction("silenced_refs", "unsilence_machine");
-	const unsilenceCluster = useApiAction("silenced_refs", "unsilence_cluster");
 	const unsilenceGroup = useApiAction("silenced_refs", "unsilence_group");
 	const action =
 		scope === "server"
 			? unsilenceServer
 			: scope === "machine"
 				? unsilenceMachine
-				: scope === "cluster"
-					? unsilenceCluster
-					: unsilenceGroup;
+				: unsilenceGroup;
 	const unsilenceCall =
 		scope === "server"
 			? "silenced_refs/unsilence_server"
 			: scope === "machine"
 				? "silenced_refs/unsilence_machine"
-				: scope === "cluster"
-					? "silenced_refs/unsilence_cluster"
-					: "silenced_refs/unsilence_group";
+				: "silenced_refs/unsilence_group";
 	const pending = action.pending;
 	const error = action.error;
 	const unsilence = async () => {
@@ -221,13 +205,6 @@ function SilencedRow({
 				await unsilenceServer.call({ server_id: id, source, ref: refName, instance });
 			} else if (scope === "machine") {
 				await unsilenceMachine.call({ machine_id: id, source, ref: refName, instance });
-			} else if (scope === "cluster") {
-				await unsilenceCluster.call({
-					kubernetes_cluster_id: id,
-					source,
-					ref: refName,
-					instance,
-				});
 			} else {
 				await unsilenceGroup.call({
 					server_group_id: id,

@@ -477,7 +477,7 @@ impl Machine {
 	/// The machine an identity speaks for, if it speaks for one at all.
 	///
 	/// An identity that authenticates something other than a machine — an
-	/// operator's credential, a relay — belongs to no machine, so this is the
+	/// operator's credential, a restore consumer — belongs to no machine, so this is the
 	/// resolution step a machine-gated route takes and an admin-gated one
 	/// never reaches.
 	// spec: FLT#machine-resolution

@@ -482,7 +482,6 @@ impl Device {
 				"UPDATE backup_runs SET device_id = $2 WHERE device_id = $1",
 				"UPDATE backup_restore_checks SET consumer_device_id = $2 WHERE consumer_device_id = $1",
 				"UPDATE restore_replicas SET consumer_device_id = $2 WHERE consumer_device_id = $1",
-				"UPDATE kubernetes_clusters SET relay_identity_id = $2 WHERE relay_identity_id = $1",
 			] {
 				diesel::sql_query(statement)
 					.bind::<diesel::sql_types::Uuid, _>(source_id)

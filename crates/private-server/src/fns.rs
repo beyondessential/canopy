@@ -8,7 +8,6 @@ pub mod audit;
 pub mod backups;
 pub mod bestool;
 pub mod certificates;
-pub mod clusters;
 pub mod commons;
 pub mod devices;
 pub mod dns_names;
@@ -19,7 +18,6 @@ pub mod homepage;
 pub mod identity;
 pub mod incidents;
 pub mod issues;
-pub mod kubernetes_clusters;
 pub mod machines;
 pub mod maintenance;
 pub mod memory;
@@ -175,7 +173,6 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 				OpenApiRouter::new()
 					.nest("/applications", applications::routes())
 					.nest("/machines", machines::routes())
-					.nest("/clusters", clusters::routes())
 					.nest("/groups", server_groups::routes()),
 			)
 			.nest("/audit", audit::routes())
@@ -193,7 +190,6 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 			.nest("/ansible", ansible::routes())
 			.nest("/ansible_variables", ansible_variables::routes())
 			.nest("/issues", issues::routes())
-			.nest("/kubernetes_clusters", kubernetes_clusters::routes())
 			.nest("/memory", memory::routes())
 			.nest("/grants", grants::routes())
 			.nest("/principals", principals::routes())

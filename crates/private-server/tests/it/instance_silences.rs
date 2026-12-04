@@ -6,7 +6,6 @@
 //! spec: CHK#checks-with-instances, CHK#silencing-one-instance
 
 use commons_tests::diesel_async::{AsyncPgConnection, SimpleAsyncConnection};
-use commons_types::source::SUBSTRATE_SOURCE;
 use commons_types::status::CheckResult;
 use database::issues::{CheckInstance, CheckOutcome, InstancedCheckFiling, Scope};
 use serde_json::{Value, json};
@@ -508,25 +507,26 @@ async fn an_instance_silenced_on_the_machine_is_listed_and_lifted() {
 	.await;
 }
 
+/// One check as a cluster presents it.
+async fn cluster_check(conn: &mut AsyncPgConnection, cluster_id: Uuid) -> Value {
+	let checks = database::issues::consolidated_checks_latest_for_cluster(conn, cluster_id)
+		.await
+		.expect("cluster checks");
+	check_in(
+		&serde_json::to_value(checks).expect("serialise"),
+		"node-pool-capacity",
+	)
+	.clone()
+}
+
 /// A cluster's instanced check is silenced one instance at a time on the
 /// cluster, its only scope.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_instance_silenced_on_the_cluster_is_listed_and_lifted() {
 	commons_tests::server::run(async |mut conn, _, private| {
-		let identity = commons_tests::access::device_with_key(
-			&mut conn,
-			Uuid::new_v4().as_bytes().to_vec(),
-			"relay",
-			Some("relay".into()),
-		)
-		.await
-		.id;
-		let draft = database::KubernetesCluster::create_draft(&mut conn, "ops-main", identity)
+		let cluster = database::KubernetesCluster::create(&mut conn, "ops-main")
 			.await
-			.expect("draft");
-		let cluster = database::KubernetesCluster::register(&mut conn, draft.id)
-			.await
-			.expect("register");
+			.expect("cluster");
 		let pool = |key: &str, observed| CheckInstance {
 			key: key.into(),
 			label: Some(format!("pool {key}")),
@@ -536,7 +536,7 @@ async fn an_instance_silenced_on_the_cluster_is_listed_and_lifted() {
 		database::issues::file_check_instances(
 			&mut conn,
 			InstancedCheckFiling {
-				source: SUBSTRATE_SOURCE,
+				source: database::statuses::CANOPY_SOURCE,
 				scope: Scope::Cluster(cluster.id),
 				device_id: None,
 				check: "node-pool-capacity",
@@ -555,23 +555,14 @@ async fn an_instance_silenced_on_the_cluster_is_listed_and_lifted() {
 		.await
 		.expect("file at the cluster");
 
-		let cluster_check = async || {
-			let detail = post(
-				&private,
-				"/api/fleet/clusters/get_detail",
-				json!({ "cluster_id": cluster.id }),
-			)
-			.await;
-			check_in(&detail["checks"], "node-pool-capacity").clone()
-		};
-		let entry = cluster_check().await;
+		let entry = cluster_check(&mut conn, cluster.id).await;
 		assert_eq!(entry["effective"], "failed");
 		assert_eq!(keys(&entry), ["general"]);
 		assert_eq!(entry["passing_instances"], 1);
 
 		let args = json!({
 			"kubernetes_cluster_id": cluster.id,
-			"source": SUBSTRATE_SOURCE,
+			"source": database::statuses::CANOPY_SOURCE,
 			"ref": "node-pool-capacity",
 			"instance": "general",
 		});
@@ -579,7 +570,7 @@ async fn an_instance_silenced_on_the_cluster_is_listed_and_lifted() {
 		assert_eq!(silence["instance_label"], "pool general");
 		assert_eq!(silence["instance_reported"], true);
 
-		let entry = cluster_check().await;
+		let entry = cluster_check(&mut conn, cluster.id).await;
 		assert_eq!(entry["effective"], "passed");
 		assert_eq!(instance(&entry, "general")["silenced_on_target"], true);
 
@@ -593,7 +584,7 @@ async fn an_instance_silenced_on_the_cluster_is_listed_and_lifted() {
 		assert_eq!(listed[0]["instance_reported"], true);
 
 		post(&private, "/api/silenced_refs/unsilence_cluster", args).await;
-		let entry = cluster_check().await;
+		let entry = cluster_check(&mut conn, cluster.id).await;
 		assert_eq!(entry["effective"], "failed");
 		assert_eq!(instance(&entry, "general")["silenced_on_target"], false);
 	})

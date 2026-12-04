@@ -83,8 +83,6 @@ export function recordPath(record: AuditRecord): string | null {
 			return `/fleet/groups/${id}`;
 		case "application":
 			return `/fleet/applications/${id}`;
-		case "cluster":
-			return `/fleet/clusters/${id}`;
 		case "device":
 			return `/devices/${id}`;
 		case "restore_replica":

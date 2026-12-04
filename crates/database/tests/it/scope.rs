@@ -227,7 +227,7 @@ async fn a_machine_resolves_through_its_group_on_its_own_switch() {
 }
 
 /// A cluster belongs to no group, so it resolves to no incident target: its
-/// substrate checks are recorded and roll into the cluster's health, but there
+/// checks are recorded and roll into the cluster's health, but there
 /// is no group environment for them to open an incident against.
 // spec: CHK
 #[tokio::test(flavor = "multi_thread")]

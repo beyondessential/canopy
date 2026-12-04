@@ -349,39 +349,33 @@ async fn removing_the_old_tables_reverts_to_what_each_identity_held() {
 	.await;
 }
 
-/// A principal that records still name as the device it was is not deleted:
-/// the cluster it relays for would go with it, and a backup run or an artifact
-/// naming it would refuse. Merging is how those move.
+/// A principal that records still name as the device it was is not deleted: a
+/// version or a backup run naming it would refuse. Merging is how those move.
 // spec: ACC#principals
 #[tokio::test(flavor = "multi_thread")]
 async fn a_principal_records_still_name_is_not_deleted() {
 	use database::access::principals::{Principal, PrincipalKind};
 
 	commons_tests::db::TestDb::run(async |mut conn, _| {
-		let relay = Principal::create(&mut conn, PrincipalKind::Service, "ops-relay")
+		let releaser = Principal::create(&mut conn, PrincipalKind::Service, "ops-releaser")
 			.await
-			.expect("create the relay principal");
+			.expect("create the releaser principal");
 		let spare = Principal::create(&mut conn, PrincipalKind::Service, "spare")
 			.await
 			.expect("create a principal nothing names");
 
 		conn.batch_execute(&format!(
-			"INSERT INTO kubernetes_clusters (name, relay_identity_id) \
-			 VALUES ('ops-main', '{}')",
-			relay.id
+			"INSERT INTO versions (major, minor, patch, changelog, status, device_id) \
+			 VALUES (1, 2, 3, '', 'draft', '{}')",
+			releaser.id
 		))
 		.await
-		.expect("seed the cluster");
+		.expect("seed the version");
 
-		let refused = Principal::delete(&mut conn, relay.id).await;
+		let refused = Principal::delete(&mut conn, releaser.id).await;
 		assert!(
 			matches!(refused, Err(commons_errors::AppError::ConflictStated(_))),
-			"a relay a cluster names is not deleted: {refused:?}"
-		);
-		// And the cluster is still there, not cascaded away with it.
-		assert_eq!(
-			column(&mut conn, "SELECT name AS value FROM kubernetes_clusters").await,
-			["ops-main"]
+			"a releaser a version names is not deleted: {refused:?}"
 		);
 
 		Principal::delete(&mut conn, spare.id)

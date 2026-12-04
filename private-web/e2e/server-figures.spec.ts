@@ -157,7 +157,7 @@ test.describe("reported server figures", () => {
 			deviceId: box.id,
 			userAgent: "bestool/2.10.5 Node.js/22.3.0",
 		});
-		const filer = await seedDevice(sql, { role: "relay" });
+		const filer = await seedDevice(sql, { role: "releaser" });
 		await seedDeviceConnection(sql, {
 			deviceId: filer.id,
 			userAgent: "bestool/2.10.5 Node.js/14.21.3",

@@ -516,21 +516,16 @@ impl Status {
 
 	/// The cluster half of [`Self::sweep_staleness`].
 	///
-	/// A cluster is heard from through what its relay files about it, graded on
-	/// the cluster's own threshold. Only a registered cluster carries checks,
-	/// so a draft is not swept. Nothing but those filings reports about a
-	/// cluster, so there is no status history to fall back on: a cluster its
-	/// relay has never filed against has never reported.
-	///
-	/// The relay's connection is not read here. It is known the moment it
-	/// drops, but reachability is the same freshness rule at every grain, and
-	/// a second signal would be one that could disagree with the first.
+	/// A cluster is heard from through what is filed about it, graded on the
+	/// cluster's own threshold. Nothing but those filings reports about a
+	/// cluster, so there is no status history to fall back on: a cluster never
+	/// filed against has never reported.
 	// spec: CHK#reachability
 	// spec: K8S
 	async fn sweep_cluster_staleness(db: &mut AsyncPgConnection) -> Result<usize> {
 		use std::collections::HashMap;
 
-		let clusters = crate::KubernetesCluster::list_registered(db).await?;
+		let clusters = crate::KubernetesCluster::list(db).await?;
 		if clusters.is_empty() {
 			return Ok(0);
 		}

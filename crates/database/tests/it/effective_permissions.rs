@@ -119,10 +119,24 @@ async fn a_direct_holding_ends_when_its_date_passes_and_a_suspended_role_gives_n
 		assert!(permissions(&mut conn, &lapsed, &none()).await.is_empty());
 
 		let future = principal(&mut conn, "service", "future").await;
-		hold(&mut conn, &future, "relay", "now() + interval '1 day'").await;
+		hold(
+			&mut conn,
+			&future,
+			"restore-consumer",
+			"now() + interval '1 day'",
+		)
+		.await;
 		assert_eq!(
 			permissions(&mut conn, &future, &none()).await,
-			BTreeSet::from(["write cluster_relay_connection".to_string()]),
+			BTreeSet::from(
+				[
+					"read backups",
+					"read restore_replicas",
+					"write restore_replica_work",
+					"write restore_health_reports"
+				]
+				.map(String::from)
+			),
 			"a noun that accepts no Read gains none"
 		);
 

@@ -2991,18 +2991,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fastbloom"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef975e30683b2d965054bb0a836f8973857c4ebf6acf274fe46617cd285060d8"
-dependencies = [
- "foldhash 0.2.0",
- "libm",
- "portable-atomic",
- "siphasher",
-]
-
-[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4381,16 +4369,10 @@ dependencies = [
  "diesel-async",
  "futures",
  "glob",
- "hostname",
  "jiff 0.2.46",
- "k8s-openapi",
- "kube",
  "lloggs",
  "miette",
  "oidc",
- "quinn",
- "relay",
- "relay-protocol",
  "reqwest",
  "serde",
  "serde-saphyr",
@@ -6140,7 +6122,6 @@ checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
  "aws-lc-rs",
  "bytes",
- "fastbloom",
  "getrandom 0.4.3",
  "lru-slab",
  "rand 0.10.4",
@@ -6430,43 +6411,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32eef8b209c3c1c15dbad02c1f30f9539f00dc7253e0cbcdaae442a50a09d7c1"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "relay"
-version = "6.6.6"
-dependencies = [
- "clap",
- "commons-types",
- "futures",
- "k8s-openapi",
- "kube",
- "lloggs",
- "node-semver",
- "quinn",
- "rcgen",
- "relay-protocol",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "relay-protocol"
-version = "6.6.6"
-dependencies = [
- "commons-types",
- "quinn",
- "rcgen",
- "rustls",
- "rustls-pki-types",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "x509-parser",
 ]
 
 [[package]]

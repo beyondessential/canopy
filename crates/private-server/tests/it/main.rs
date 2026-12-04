@@ -34,7 +34,6 @@ mod homepage;
 mod identity;
 mod instance_silences;
 mod issues;
-mod kubernetes_clusters;
 mod machines;
 mod maintenance;
 mod maintenance_amend;

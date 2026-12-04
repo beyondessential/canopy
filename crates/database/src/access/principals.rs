@@ -318,7 +318,7 @@ impl Principal {
 	async fn device_records(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Option<String>> {
 		use crate::schema::{
 			artifacts, backup_credential_issuances, backup_restore_checks, backup_run_progress,
-			backup_runs, kubernetes_clusters, machines, restore_replicas, versions,
+			backup_runs, machines, restore_replicas, versions,
 		};
 
 		macro_rules! count {
@@ -335,11 +335,6 @@ impl Principal {
 			};
 		}
 
-		count!(
-			kubernetes_clusters,
-			relay_identity_id,
-			"Kubernetes clusters it relays for"
-		);
 		count!(machines, device_id, "machines bound to it");
 		count!(backup_runs, device_id, "backup runs it reported");
 		count!(
@@ -381,8 +376,7 @@ impl Principal {
 			)));
 		}
 		// What still points at the principal as a device decides whether it can
-		// go: the cluster that names it as its relay would be deleted with it,
-		// and a backup run or an artifact that names it refuses outright. An
+		// go: a backup run or an artifact that names it refuses outright. An
 		// administrator moves these with a merge, which is what that is for.
 		// spec: ACC#principals
 		if let Some(what) = Self::device_records(conn, id).await? {

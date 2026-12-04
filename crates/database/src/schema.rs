@@ -720,9 +720,6 @@ diesel::table! {
 	kubernetes_clusters (id) {
 		id -> Uuid,
 		name -> Text,
-		relay_identity_id -> Uuid,
-		registered_at -> Nullable<Timestamptz>,
-		last_answered_at -> Nullable<Timestamptz>,
 		created_at -> Timestamptz,
 		updated_at -> Timestamptz,
 		alert_when_down_for -> Interval,
@@ -1590,7 +1587,6 @@ diesel::joinable!(issues -> kubernetes_clusters (kubernetes_cluster_id));
 diesel::joinable!(issues -> machines (machine_id));
 diesel::joinable!(issues -> principals (device_id));
 diesel::joinable!(issues -> server_groups (server_group_id));
-diesel::joinable!(kubernetes_clusters -> principals (relay_identity_id));
 diesel::joinable!(machine_backup_capabilities -> machines (machine_id));
 diesel::joinable!(machine_backup_schedule -> machines (machine_id));
 diesel::joinable!(machine_enrollment_challenges -> machines (machine_id));
