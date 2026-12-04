@@ -60,11 +60,6 @@ Defined in [PGRO](restore-operator/overview.md).
 
 The software on a machine that authenticates as the machine's device, reports on the machine and its applications, and acts on the answers Canopy gives it.
 
-### Kubernetes cluster relay
-
-The component Canopy runs inside a Kubernetes cluster to determine that Kubernetes cluster's checks and file them with Canopy.
-Defined in [K8S](monitoring/kubernetes.md#kubernetes-cluster-relay).
-
 ### Restore consumer
 
 A device that restores backups into replicas as Canopy directs.

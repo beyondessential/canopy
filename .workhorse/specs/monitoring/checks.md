@@ -63,7 +63,6 @@ Canopy MUST resolve a check state of one of its own checks that is held against 
 
 Canopy MUST hold one check state for each machine check, however many applications run on the machine.
 The operator interface MUST present and silence a machine's checks on the machine.
-The operator interface MUST present a Kubernetes cluster's checks on the Kubernetes cluster.
 
 ## Check sources
 
@@ -76,13 +75,10 @@ These check sources are reserved to Canopy:
 | --- | --- |
 | `canopy` | conditions Canopy determines itself, such as reachability, backup health, key expiry and its own operation |
 | `manual` | [manual conditions](#manual-conditions) an administrator raises |
-| `kubernetes` | conditions a [Kubernetes cluster relay](kubernetes.md#kubernetes-cluster-relay) determines about the substrate of its Kubernetes cluster (see [K8S](kubernetes.md#checks-determined-about-the-substrate)) |
 
 The device API MUST refuse a report that names a reserved check source, matching the name without regard to case.
 
 A check source other than a reserved one is filled by reports pushed over the device API (see [STA](../public-server/statuses.md)).
-A Kubernetes cluster relay files checks under the `kubernetes` and `alertd` check sources as [K8S](kubernetes.md#check-source-subjects) defines.
-Canopy MUST give a check source a Kubernetes cluster relay files under the same check state, policy and controls as any other check source.
 
 ### Check source policy
 
@@ -333,7 +329,7 @@ An application left out of a machine's report is not a recovered check, and beco
 
 A target MUST be reachable while something is currently reporting about it, and unreachable while nothing is.
 Canopy MUST compute the reachability of machines, Kubernetes clusters and applications the same way at each.
-A machine is reported on by its [machine agent](../overview.md#machine-agent), a Kubernetes cluster by its Kubernetes cluster relay, an application on a machine by that machine, and an application on a Kubernetes cluster by that Kubernetes cluster's Kubernetes cluster relay.
+A machine is reported on by its [machine agent](../overview.md#machine-agent), and an application on a machine by that machine.
 
 For each target, Canopy MUST track the check sources expected to report on it, and when each last reported.
 An expected check source MUST be one that has reported on the target, is not `canopy` or `manual`, is not in reachability mode `off`, is ingested (see [Check source policy](#check-source-policy)), and has a catalogued check that is not decommissioned.
@@ -357,7 +353,6 @@ Canopy MUST NOT derive one target's reachability from another's.
 
 > [!NOTE]
 > A machine that goes quiet stops reporting about the applications on it by the same act, so each of them becomes unreachable on its own account, and recovers the same way.
-> A Kubernetes cluster relay that stops answering makes its Kubernetes cluster and every application on it unreachable in the same way.
 > An application whose machine reports normally but no longer mentions it becomes unreachable under the same rule.
 
 An unreachable target's checks MUST keep their last observed results.
@@ -462,7 +457,7 @@ The operator interface MUST mark a maintenance window where the [grain](maintena
 Where a maintenance window reaches a target it was not declared over, the operator interface MUST mute that target without giving it the window's mark.
 A maintenance window's mark MUST be distinguishable from the mark of an unmonitored target.
 
-The status legend SHOULD accompany the fleet's status page and a Kubernetes cluster's page.
+The status legend SHOULD accompany the fleet's status page.
 
 ## Operator controls
 

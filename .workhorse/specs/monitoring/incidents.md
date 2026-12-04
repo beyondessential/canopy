@@ -48,7 +48,7 @@ An issue MUST have no incident target, and MUST NOT contribute to incidents, whe
 - an application or a machine that belongs to no group;
 - a [pending](../overview.md#pending) application or machine;
 - a group with nothing ranked;
-- a [Kubernetes cluster](../overview.md#kubernetes-cluster), whose issues are read on its page and count towards its health (see [K8S](kubernetes.md#kubernetes-cluster-page)).
+- a [Kubernetes cluster](../overview.md#kubernetes-cluster), whose issues count towards its health.
 
 Canopy MUST take an environment's notification channel, grace period and linger window from its group.
 

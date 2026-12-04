@@ -52,8 +52,6 @@ The catalogue MUST hold these nouns, in these sections:
 | Fleet | Secret Ansible values | Read, Write | reading the values of secret Ansible variables | setting, restoring and removing secret Ansible variables | [ANSVAR](../ansible/variables.md) |
 | Fleet | Ansible runs | Read, Write | reading run leases | taking, extending, releasing and taking over run leases | [ANSRUN](../ansible/runs.md) |
 | Fleet | Tamanu sign-in tokens | Read, Write | reading the record of sign-in tokens issued | issuing a sign-in token | [TSI](../tamanu-sign-in.md) |
-| Fleet | Kubernetes clusters | Read, Write | reading Kubernetes clusters | registering Kubernetes clusters, re-issuing their relays' credentials, and setting how long one may go unheard | [K8S](../../monitoring/kubernetes.md) |
-| Fleet | Cluster relay connection | Write | | connecting as a Kubernetes cluster relay | [K8S](../../monitoring/kubernetes.md#kubernetes-cluster-relay-connection) |
 | Names and certificates | Domains | Read, Write | reading domain claims and zones | claiming and releasing domains | [DOM](../../servers/domains.md) |
 | Names and certificates | DNS names | Read, Write | reading DNS names, denials and pauses | declaring, releasing and denying DNS names, pausing applications, giving and revoking applications' grants to manage their DNS names, and registering and reading DNS names as those grants allow | [DNS](../../public-server/dns-names.md), [ADR](../../public-server/addresses.md), [DOM](../../servers/domains.md#permission-for-an-application-to-manage-its-own-dns-names) |
 | Names and certificates | TLS certificates | Read, Write | reading certificates | choosing certificate profiles, revoking certificates, and requesting certificates as an application's grants allow | [CRT](../../public-server/certificates.md) |
@@ -121,7 +119,6 @@ A Canopy instance MUST start with these roles:
 | `fleet-machine` | Read on machines, and Write on status reports, backup runs, vulnerability reports, DNS names, TLS certificates and identity tokens |
 | `releaser` | Write on versions and on artifacts |
 | `restore-consumer` | Read on backups and restore replicas, and Write on restore replica work and restore-health reports |
-| `relay` | Write on cluster relay connection |
 | `triage` | Write on vulnerability triage decisions |
 | `notes` | Write on notes and on incident memory |
 

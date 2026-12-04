@@ -159,7 +159,7 @@ The audit entry MUST name the record and the revision, and MUST NOT carry the te
 
 The operator interface MUST offer the fleet browsed by group, with the [projects view](projects.md), the archived records and the [fleet's figures](../private-server/figures.md#fleet-spread) beside it.
 
-Every address of a fleet listing or record MUST sit beneath `/fleet`, in the operator interface and in the private API, with a path segment naming its kind: `/fleet/groups/…`, `/fleet/machines/…`, `/fleet/applications/…`, `/fleet/clusters/…`.
+Every address of a fleet listing or record MUST sit beneath `/fleet`, in the operator interface and in the private API, with a path segment naming its kind: `/fleet/groups/…`, `/fleet/machines/…`, `/fleet/applications/…`.
 
 Canopy MUST redirect each of these addresses to its counterpart beneath `/fleet`:
 

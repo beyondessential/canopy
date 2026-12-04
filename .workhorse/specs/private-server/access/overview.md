@@ -61,7 +61,7 @@ A credential is one of these kinds:
 
 | kind | identifies | presented on |
 | --- | --- | --- |
-| enrolled key | one public key | the internet-facing device API, by mutual TLS, and the [Kubernetes cluster relay connection](../../monitoring/kubernetes.md#kubernetes-cluster-relay-connection) |
+| enrolled key | one public key | the internet-facing device API, by mutual TLS |
 | tailnet node | one tailnet node | the tailnet device API, by the calling node |
 | tailnet tag | every tailnet node carrying one tag | the tailnet device API, by the calling node's tags |
 | tailnet login | one person's tailnet login | the operator interface and the operator path of the [fleet query interface](../mcp.md#access), by tailnet user identity |
