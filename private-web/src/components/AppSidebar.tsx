@@ -191,12 +191,8 @@ function querySection(
 		to: "/query",
 		groups: [
 			{
+				// The heading lands on the overview, so it has no entry of its own.
 				pages: [
-					{
-						label: "Overview",
-						to: "/query",
-						current: (pathname) => pathname === "/query",
-					},
 					...(sqlAvailable
 						? [page("SQL", "/query/sql", ["sql_playground", "read"])]
 						: []),
@@ -462,6 +458,15 @@ export function AppSidebar({
 					{sections.map((section) => {
 						const current = section.to === currentSection;
 						const expanded = toggled[section.to] ?? current;
+						// A heading is the current page where it lands on a page
+						// none of its entries stand for, such as the Query overview.
+						const headingCurrent =
+							pathname === section.to &&
+							!section.groups?.some((group) =>
+								group.pages.some(
+									(p) => p.href === undefined && p.current(pathname),
+								),
+							);
 						return (
 							<Box component="li" key={section.to} sx={{ listStyle: "none" }}>
 								<ListItem
@@ -494,6 +499,7 @@ export function AppSidebar({
 										component={Link}
 										to={section.to}
 										onClick={onNavigate}
+										aria-current={headingCurrent ? "page" : undefined}
 										sx={{
 											...sectionSx,
 											...(current && { color: "secondary.main" }),
