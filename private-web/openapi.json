@@ -10913,6 +10913,7 @@
           "relying_parties",
           "identity_tokens",
           "audit_log",
+          "sql_playground",
           "canopy_settings"
         ],
         "type": "string"
@@ -32805,7 +32806,7 @@
         "x-canopy-audit": [
           "sql_query_run"
         ],
-        "x-canopy-permission": "canopy_settings:write",
+        "x-canopy-permission": "sql_playground:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -32847,7 +32848,7 @@
           "sql"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "canopy_settings:write",
+        "x-canopy-permission": "sql_playground:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -32890,13 +32891,13 @@
           "sql"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "canopy_settings:write",
+        "x-canopy-permission": "sql_playground:read",
         "x-canopy-safety-mode": "read-only"
       }
     },
     "/api/sql/is_sql_available": {
       "post": {
-        "description": "Returns `true` if this server is configured with a read-only database\nconnection to run playground queries against, `false` otherwise. Does\nnot require authentication.",
+        "description": "Returns `true` if this server is configured with a read-only database\nconnection to run playground queries against, `false` otherwise.",
         "operationId": "is_sql_available",
         "responses": {
           "200": {
@@ -32915,7 +32916,7 @@
           "sql"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "canopy_settings:write",
+        "x-canopy-permission": "sql_playground:read",
         "x-canopy-safety-mode": "read-only"
       }
     },

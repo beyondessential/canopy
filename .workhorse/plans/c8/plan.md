@@ -19,7 +19,7 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 - [x] Migration (`just migration sql_playground_permission`): give Read on `sql_playground` to every role holding Write on `canopy_settings`; down removes those rows
 - [x] `crates/private-server/src/fns/sql.rs`: the four routes need `SqlPlayground: Read` instead of `CanopySettings: Write`
 - [x] Test in `crates/private-server/tests/it/` (pattern: `access_requests.rs`): a caller holding `everyone` is refused `execute_query` and `get_query_history`; one holding a role with Read on SQL playground is admitted
-- [ ] `just gen-openapi` so the SPA's `Noun` type and permission table carry the new noun
+- [x] `just gen-openapi` so the SPA's `Noun` type and permission table carry the new noun
 
 ## Fleet query interface listing
 
