@@ -279,7 +279,7 @@ pub struct Grant {
 
 /// The capability value keys that set a default homepage rather than conferring
 /// anything, so a grant neither matches on them nor counts them uncovered.
-// spec: ACCGRT#the-tailnet-grants
+// spec: ACCGRT#tailnet-conditions
 pub const HOMEPAGE_KEYS: [&str; 2] = ["home", "priority"];
 
 impl Grant {
