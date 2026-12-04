@@ -25,6 +25,7 @@ use serde_json::json;
 
 use crate::{
 	CanopyMcp,
+	caller::require_read,
 	notes::{refusal, require_notes},
 	util::{is_not_found, mcp_err, not_found, ok_json, parse_opt_uuid, parse_uuid},
 };
@@ -195,8 +196,10 @@ impl CanopyMcp {
 	)]
 	async fn find_memory(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindMemoryArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::IncidentMemory])?;
 		let mut conn = self.conn().await?;
 		let limit = args
 			.limit
@@ -245,8 +248,10 @@ impl CanopyMcp {
 	)]
 	async fn get_memory_entry(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<MemoryEntryIdArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::IncidentMemory])?;
 		let id = parse_uuid(&args.id, "id")?;
 		let mut conn = self.conn().await?;
 		let Ok(entry) = memory::get(&mut conn, id).await else {
@@ -285,8 +290,10 @@ impl CanopyMcp {
 	)]
 	async fn get_memory_index(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<MemoryIndexArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::IncidentMemory, Noun::Incidents])?;
 		let mut conn = self.conn().await?;
 		let group = parse_opt_uuid(&args.group_id, "group_id")?;
 		let index = memory::index(

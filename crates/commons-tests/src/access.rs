@@ -23,10 +23,24 @@ pub async fn fleet_query_agent(
 	name: &str,
 	roles: &[&str],
 ) -> QueryAgent {
+	let roles: Vec<&str> = std::iter::once("everyone")
+		.chain(roles.iter().copied())
+		.collect();
+	fleet_query_agent_holding(conn, name, &roles).await
+}
+
+/// Make a fleet query agent called `name` holding exactly `roles`, and mint it
+/// a bearer token. For a test of an agent an administrator scoped narrowly,
+/// where [`fleet_query_agent`]'s `everyone` would hide what is being tested.
+pub async fn fleet_query_agent_holding(
+	conn: &mut AsyncPgConnection,
+	name: &str,
+	roles: &[&str],
+) -> QueryAgent {
 	let principal = Principal::create(conn, PrincipalKind::FleetQueryAgent, name)
 		.await
 		.expect("create the agent");
-	for role in std::iter::once(&"everyone").chain(roles) {
+	for role in roles {
 		let role = Role::find_by_name(conn, role)
 			.await
 			.expect("look up the role")

@@ -7,13 +7,14 @@ use commons_types::{
 	backup::{IntentDescriptor, RestoreIntent, RunOutcome},
 };
 use database::{
+	access::catalogue::Noun,
 	devices::Device,
 	diesel_async::AsyncPgConnection,
 	restore::{BackupRestoreCheck, RestoreConsumerCapability, RestoreReplica},
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
+	caller::require_read,
 	util::{group_names, mcp_err, not_found, ok_json, parse_opt_uuid, parse_uuid, unique},
 };
 
@@ -118,8 +120,10 @@ impl CanopyMcp {
 	)]
 	async fn find_restore_replicas(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindRestoreReplicasArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::RestoreReplicas])?;
 		let mut conn = self.conn().await?;
 		let group = parse_opt_uuid(&args.group_id, "group_id")?;
 		let consumer = parse_opt_uuid(&args.consumer_device_id, "consumer_device_id")?;
@@ -151,8 +155,10 @@ impl CanopyMcp {
 	)]
 	async fn get_restore_replica(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<RestoreReplicaIdArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::RestoreReplicas])?;
 		let mut conn = self.conn().await?;
 		let id = parse_uuid(&args.replica_id, "replica_id")?;
 		let Ok(replica) = RestoreReplica::get(&mut conn, id).await else {

@@ -5,6 +5,7 @@ use commons_types::{
 	backup::{BackupType, MaintenanceKind, RunOutcome, schedule::Schedule},
 };
 use database::{
+	access::catalogue::Noun,
 	backups::{
 		BackupMaintenanceRun, BackupMaintenanceRunFilters, BackupRun, BackupRunFilters,
 		BackupTypeDefault, MaintenanceOutcomeFilter, RetentionPolicy,
@@ -13,7 +14,7 @@ use database::{
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
+	caller::require_read,
 	util::{
 		EmptyArgs, group_names, mcp_err, ok_json, parse_opt, parse_opt_uuid, since_from_days,
 		unique,
@@ -154,8 +156,10 @@ impl CanopyMcp {
 	)]
 	async fn list_backup_runs(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ListBackupRunsArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		let group_id = parse_opt_uuid(&args.group_id, "group_id")?;
 		let machine_id = parse_opt_uuid(&args.machine_id, "machine_id")?;
@@ -233,8 +237,10 @@ impl CanopyMcp {
 	)]
 	async fn list_maintenance_runs(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ListMaintenanceRunsArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		let group_id = parse_opt_uuid(&args.group_id, "group_id")?;
 		let kind = parse_opt::<MaintenanceKind>(&args.kind, "kind")?;
@@ -300,8 +306,10 @@ impl CanopyMcp {
 	)]
 	async fn get_backup_defaults(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(_): Parameters<EmptyArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		let rows = BackupTypeDefault::list(&mut conn).await.map_err(mcp_err)?;
 		let defaults = rows

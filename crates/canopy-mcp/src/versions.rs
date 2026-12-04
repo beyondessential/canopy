@@ -4,12 +4,12 @@ use std::collections::HashMap;
 
 use commons_types::{Uuid, version::VersionStr};
 use database::{
-	applications::Application, diesel_async::AsyncPgConnection, statuses::Status,
-	version_known_issues::VersionKnownIssue, versions::Version,
+	access::catalogue::Noun, applications::Application, diesel_async::AsyncPgConnection,
+	statuses::Status, version_known_issues::VersionKnownIssue, versions::Version,
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
+	caller::require_read,
 	util::{mcp_err, not_found, ok_json},
 };
 
@@ -76,8 +77,10 @@ impl CanopyMcp {
 	)]
 	async fn list_versions(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ListVersionsArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Versions])?;
 		let mut conn = self.conn().await?;
 		let versions = if args.include_drafts.unwrap_or(false) {
 			Version::get_all_including_drafts(&mut conn).await
@@ -114,8 +117,10 @@ impl CanopyMcp {
 	)]
 	async fn get_version(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<VersionArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Versions])?;
 		let mut conn = self.conn().await?;
 		let vs = args.version.parse::<VersionStr>().map_err(|_| {
 			McpError::invalid_params(format!("invalid version: {}", args.version), None)

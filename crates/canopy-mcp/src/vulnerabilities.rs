@@ -31,7 +31,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-	CanopyMcp, caller,
+	CanopyMcp,
+	caller::{self, require_read},
 	util::{mcp_err, not_found, ok_json},
 };
 
@@ -423,8 +424,10 @@ impl CanopyMcp {
 	)]
 	async fn find_vulnerabilities(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindVulnerabilitiesArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Vulnerabilities])?;
 		let fields = args.fields.unwrap_or_default();
 		if let Some(unknown) = fields
 			.iter()
@@ -565,8 +568,10 @@ impl CanopyMcp {
 	)]
 	async fn get_vulnerability(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<GetVulnerabilityArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Vulnerabilities])?;
 		let source = source(&args.source)?;
 		let mut conn = self.conn().await?;
 		match ItemDetail::load(&mut conn, &args.id, &source).await {

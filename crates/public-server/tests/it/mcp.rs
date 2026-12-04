@@ -3,7 +3,7 @@
 //! the same opaque 401 with a `WWW-Authenticate: Bearer` challenge; a minted
 //! token calls tools; hammering failures trips the per-IP rate limit.
 
-use commons_tests::access::fleet_query_agent;
+use commons_tests::access::{fleet_query_agent, fleet_query_agent_holding};
 use database::access::{credentials::Credential, principals::Principal};
 
 /// Clients must accept both JSON and SSE on the POST leg.
@@ -198,6 +198,84 @@ async fn an_over_budget_ip_is_refused_without_a_database_lookup() {
 			429,
 			"an over-budget IP must be refused before the lookup, not after it",
 		);
+	})
+	.await
+}
+
+/// An agent an administrator scoped narrowly reads only what its roles let it:
+/// the gate in front of the mount matches a principal without holding the
+/// request to a permission, so each tool asks for Read on the nouns it reads.
+// spec: MCP#reads-and-writes
+#[tokio::test(flavor = "multi_thread")]
+async fn a_narrowly_scoped_agent_is_refused_the_tools_it_holds_no_read_for() {
+	commons_tests::server::run(async |mut conn, public, _private| {
+		// `triage` alone: Write on vulnerability triage decisions, and so Read
+		// on that noun, and nothing else.
+		let narrow = fleet_query_agent_holding(&mut conn, "triager", &["triage"])
+			.await
+			.secret;
+		// The same agent plus `everyone`, which is Read on the fleet's nouns.
+		let broad = fleet_query_agent(&mut conn, "assistant", &["triage"])
+			.await
+			.secret;
+
+		let call = async |token: &str, tool: &str| -> serde_json::Value {
+			let resp = public
+				.post("/mcp")
+				.add_header("accept", ACCEPT)
+				.add_header("mcp-protocol-version", PROTO)
+				.add_header("authorization", format!("Bearer {token}"))
+				.json(&serde_json::json!({
+					"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+					"params": { "name": tool, "arguments": {} }
+				}))
+				.await;
+			assert_eq!(resp.status_code().as_u16(), 200, "{tool}: {}", resp.text());
+			serde_json::from_str(&resp.text()).expect("json body")
+		};
+
+		for (tool, noun) in [
+			("fleet_summary", "Applications"),
+			("find_servers", "Applications"),
+			("find_machines", "Machines"),
+			("find_groups", "Groups"),
+			("list_versions", "Versions"),
+			("find_incidents", "Incidents"),
+			("find_issues", "Status"),
+			("find_memory", "Incident memory"),
+			("list_backup_runs", "Backups"),
+			("find_restore_replicas", "Restore replicas"),
+			("list_upgrade_plans", "Upgrade plans"),
+			("find_backup_problems", "Backups"),
+			("find_audit_entries", "Audit log"),
+		] {
+			let env = call(&narrow, tool).await;
+			let message = env["error"]["message"].as_str().unwrap_or_default();
+			assert!(
+				message.contains(noun),
+				"{tool} must be refused, naming Read on {noun}: {env}"
+			);
+
+			let env = call(&broad, tool).await;
+			// The audit log is outside `everyone`, so the broad agent is
+			// refused it too; every other tool answers.
+			if tool != "find_audit_entries" {
+				assert!(env.get("error").is_none(), "{tool} rpc error: {env}");
+				assert_ne!(
+					env["result"].get("isError").and_then(|v| v.as_bool()),
+					Some(true),
+					"{tool} returned a tool error: {env}"
+				);
+			} else {
+				assert!(
+					env["error"]["message"]
+						.as_str()
+						.unwrap_or_default()
+						.contains("Audit log"),
+					"{tool} is outside everyone and must still be refused: {env}"
+				);
+			}
+		}
 	})
 	.await
 }

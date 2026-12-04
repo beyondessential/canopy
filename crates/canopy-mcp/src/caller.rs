@@ -84,6 +84,30 @@ impl Caller {
 	}
 }
 
+/// Hold the caller to Read on each noun the tool reads, or refuse the tool
+/// naming the first noun they do not hold.
+///
+/// Every tool that reads calls this with the nouns its result draws on: the
+/// gates in front of the interface match a principal without holding the
+/// request to a permission, so a tool that does not ask is a tool an
+/// administrator cannot narrow.
+// spec: MCP#reads-and-writes
+pub(crate) fn require_read(
+	parts: Extension<http::request::Parts>,
+	nouns: &[Noun],
+) -> Result<Caller, McpError> {
+	let caller = of(parts)?;
+	for noun in nouns {
+		if !caller.holds(*noun, Verb::Read) {
+			return Err(McpError::invalid_request(
+				format!("reading {noun} needs Read on {}", noun.label()),
+				None,
+			));
+		}
+	}
+	Ok(caller)
+}
+
 /// The caller of the request a tool is answering, as the gate in front of the
 /// interface identified them. A request that reached a tool without being
 /// identified is refused.

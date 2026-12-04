@@ -2,6 +2,7 @@
 
 use commons_types::{Uuid, server::rank::ServerRank, status::CheckResult};
 use database::{
+	access::catalogue::Noun,
 	applications::Application,
 	diesel_async::AsyncPgConnection,
 	issues::{Incident, IncidentStatusFilter, Issue, IssueListFilters},
@@ -11,7 +12,7 @@ use database::{
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
+	caller::require_read,
 	notes::{NOTES_LIMIT, NoteOut},
 	util::{
 		group_names, mcp_err, not_found, ok_json, parse_opt_uuid, parse_uuid, since_from_days,
@@ -476,8 +478,10 @@ impl CanopyMcp {
 	)]
 	async fn find_incidents(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindIncidentsArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Incidents])?;
 		let mut conn = self.conn().await?;
 		let since = since_from_days(args.since_days.unwrap_or(7));
 		let group = parse_opt_uuid(&args.group_id, "group_id")?;
@@ -545,8 +549,10 @@ impl CanopyMcp {
 	)]
 	async fn get_incident(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<IncidentIdArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Incidents, Noun::Notes])?;
 		let mut conn = self.conn().await?;
 		let id = parse_uuid(&args.incident_id, "incident_id")?;
 		let Ok((incident, rows)) = Incident::get_with_issues(&mut conn, id).await else {
@@ -625,8 +631,10 @@ impl CanopyMcp {
 	)]
 	async fn find_issues(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindIssuesArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Status])?;
 		let mut conn = self.conn().await?;
 		let results = parse_results(&args.results)?;
 		let group = parse_opt_uuid(&args.group_id, "group_id")?;
@@ -681,8 +689,10 @@ impl CanopyMcp {
 	)]
 	async fn get_issue(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<IssueIdArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Status, Noun::Incidents, Noun::Notes])?;
 		let mut conn = self.conn().await?;
 		let id = parse_uuid(&args.issue_id, "issue_id")?;
 		let Ok(issue) = Issue::get_by_id(&mut conn, id).await else {
@@ -758,8 +768,10 @@ impl CanopyMcp {
 	)]
 	async fn get_check_documentation(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<CheckDocArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Checks])?;
 		use commons_types::namespace::Namespace;
 		use database::check_policies::CheckPolicy;
 		let mut conn = self.conn().await?;
@@ -845,8 +857,10 @@ impl CanopyMcp {
 	)]
 	async fn get_check_stability(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<CheckStabilityArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Status])?;
 		if args.checks.is_empty() {
 			return Err(McpError::invalid_params(
 				"checks must name at least one (source, check_name) pair".to_string(),

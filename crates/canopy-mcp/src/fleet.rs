@@ -8,6 +8,7 @@ use commons_types::{
 	status::{HealthState, ShortStatus},
 };
 use database::{
+	access::catalogue::Noun,
 	applications::Application,
 	backup::staleness::{StalenessVerdict, scan_rows},
 	backups::{
@@ -20,7 +21,7 @@ use database::{
 };
 use jiff::{SignedDuration, Timestamp};
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -29,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
+	caller::require_read,
 	util::{EmptyArgs, mcp_err, ok_json, parse_opt_uuid},
 };
 
@@ -118,8 +120,10 @@ impl CanopyMcp {
 	)]
 	async fn fleet_summary(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(_): Parameters<EmptyArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Applications, Noun::Groups, Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		let applications = Application::get_all(&mut conn, 0, None)
 			.await
@@ -211,8 +215,10 @@ impl CanopyMcp {
 	)]
 	async fn find_backup_problems(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindBackupProblemsArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		let only_group = parse_opt_uuid(&args.group_id, "group_id")?;
 		let now = Timestamp::now();

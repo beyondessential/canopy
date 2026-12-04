@@ -9,6 +9,7 @@ use commons_types::{
 	version::VersionStr,
 };
 use database::{
+	access::catalogue::Noun,
 	backup::schedules::MachineBackupSchedule,
 	backups::{
 		BackupMaintenanceRun, BackupRepoSnapshot, BackupRepoStats, BackupRun,
@@ -21,7 +22,7 @@ use database::{
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -31,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
 	CanopyMcp,
 	applications::{Retained, ServerSummary, summarize},
+	caller::require_read,
 	util::{mcp_err, not_found, ok_json, parse_uuid},
 };
 
@@ -134,8 +136,10 @@ impl CanopyMcp {
 	)]
 	async fn find_groups(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindGroupsArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Groups, Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		// The list is held to the limit in the database, and one more than it
 		// is read so even a limit of none carries the count. An empty term
@@ -204,8 +208,10 @@ impl CanopyMcp {
 	)]
 	async fn get_group(
 		&self,
+		parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<GroupIdArgs>,
 	) -> Result<CallToolResult, McpError> {
+		require_read(parts, &[Noun::Groups, Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		let id = parse_uuid(&args.group_id, "group_id")?;
 		let Ok(group) = ServerGroup::get_by_id(&mut conn, id).await else {

@@ -8,8 +8,10 @@
 //! surface behind the bearer-token gate (public-server's `mcp` module).
 //! Every tool reads, except the three that record, withdraw and edit
 //! vulnerability triage decisions, and the ones that write notes and incident
-//! memory (see [`AUDITED_TOOLS`]); they are held to the caller's standing (see
-//! [`Caller`]). The interface also offers one prompt,
+//! memory (see [`AUDITED_TOOLS`]). Each tool is held to the caller's standing
+//! (see [`Caller`]): the gates in front of the interface only match a
+//! principal, so a tool asks for Read on each noun it reads
+//! (`caller::require_read`) and a write for the permission its spec names. The interface also offers one prompt,
 //! `triage_vulnerabilities`, in the `vulnerabilities` module.
 //!
 //! Tools call the existing `database` read functions directly and shape lean,
