@@ -35,9 +35,13 @@ pub async fn provision_people(
 	logins.sort();
 	logins.dedup();
 
+	// Which logins are already held is one query, not one per login: a source
+	// covering everyone on the tailnet covers every member of it.
+	let held = database::access::credentials::Credential::live_logins_among(conn, &logins).await?;
+
 	let mut made = 0;
 	for login in logins {
-		if !Principal::has_person(conn, &login).await? {
+		if !held.contains(&login.trim().to_lowercase()) {
 			Principal::person_for_login(conn, &login).await?;
 			made += 1;
 		}

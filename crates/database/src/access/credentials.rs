@@ -342,6 +342,30 @@ impl Credential {
 			.collect()
 	}
 
+	/// Which of `logins` a live tailnet login credential already holds,
+	/// lowercased. One query, for a sweep that would otherwise ask per login.
+	pub async fn live_logins_among(
+		conn: &mut AsyncPgConnection,
+		logins: &[String],
+	) -> Result<std::collections::HashSet<String>> {
+		use crate::schema::credentials as c;
+
+		let lowered: Vec<String> = logins.iter().map(|l| l.trim().to_lowercase()).collect();
+		let held: Vec<Option<String>> = c::table
+			.filter(c::kind.eq("tailnet_login"))
+			.filter(c::revoked_at.is_null())
+			.filter(super::lower(c::login.assume_not_null()).eq_any(&lowered))
+			.select(c::login)
+			.load(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok(held
+			.into_iter()
+			.flatten()
+			.map(|login| login.trim().to_lowercase())
+			.collect())
+	}
+
 	/// Note that the credential matched a request, unless it was noted within
 	/// `every`, so the request path does not write on every request.
 	pub async fn stamp_matched(

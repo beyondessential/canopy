@@ -607,11 +607,11 @@ pub struct PmCandidate {
 )]
 pub async fn pm_candidates(State(state): State<AppState>) -> Result<Json<Vec<PmCandidate>>> {
 	let mut conn = state.db.get().await?;
-	// The people to suggest are those who hold Write on projects.
+	// The people to suggest are those who hold Write on projects. Making the
+	// people the policy names is the monitor loop's, and the first request each
+	// of them makes: this route is graded read-only and records nothing, so it
+	// writes nothing.
 	// spec: GRP#project-details
-	if let Some(directory) = &state.tailnet_directory {
-		commons_servers::access::provision_people(&mut conn, directory).await?;
-	}
 	let now = jiff::Timestamp::now();
 	let mut pms: std::collections::BTreeSet<String> = Default::default();
 	for person in Principal::list_by_kind(&mut conn, PrincipalKind::Person).await? {

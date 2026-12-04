@@ -174,6 +174,19 @@ impl Principal {
 				return Self::get(conn, credential.principal_id).await;
 			}
 
+			// The name is the login, and the unique index holds it: a principal
+			// of another kind already carrying it would fail the insert on both
+			// attempts, 500ing every request this person makes. Say what is in
+			// the way instead.
+			if let Some(held) = Self::find_by_name(conn, login).await?
+				&& held.kind != PrincipalKind::Person
+			{
+				return Err(AppError::ConflictStated(format!(
+					"the {} principal named {login} holds the name of this login",
+					held.kind
+				)));
+			}
+
 			let made = conn
 				.transaction::<Self, AppError, _>(async |conn| {
 					let principal: Self = diesel::insert_into(principals::table)
@@ -267,6 +280,11 @@ impl Principal {
 			return Err(AppError::BadRequest(
 				"a principal's name is not blank".into(),
 			));
+		}
+		if is_login_shaped(name) {
+			return Err(AppError::BadRequest(format!(
+				"{name} reads as a login, which names the person Canopy makes for it"
+			)));
 		}
 		if Self::find_by_name(conn, name).await?.is_some() {
 			return Err(AppError::ConflictStated(format!(
