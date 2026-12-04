@@ -9242,6 +9242,13 @@
               }
             ]
           },
+          "facts": {
+            "description": "Every field the box's check sources report, each from the source that\nmost recently reported it, ordered by source and field.",
+            "items": {
+              "$ref": "#/components/schemas/ReportedFact"
+            },
+            "type": "array"
+          },
           "figures": {
             "description": "What the box reports about itself, resolved across every source\nreporting on it: platform, hardware, addresses, uptime.",
             "type": "object"
@@ -9325,6 +9332,7 @@
         "required": [
           "machine",
           "figures",
+          "facts",
           "munin",
           "up",
           "health",
@@ -13391,6 +13399,28 @@
         ],
         "description": "Name one variable to forget."
       },
+      "ReportedFact": {
+        "description": "One field a target's check sources report, as resolved across them, with\nthe source its value came from.",
+        "properties": {
+          "field": {
+            "description": "The field's name as the check source reports it.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The check source whose report the value was taken from.",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value as reported."
+          }
+        },
+        "required": [
+          "source",
+          "field",
+          "value"
+        ],
+        "type": "object"
+      },
       "RequestArgs": {
         "description": "Identifies a one-off backup request for a machine.",
         "properties": {
@@ -15198,6 +15228,13 @@
               }
             ]
           },
+          "facts": {
+            "description": "Every field the application's check sources report, each from the\nsource that most recently reported it, ordered by source and field.",
+            "items": {
+              "$ref": "#/components/schemas/ReportedFact"
+            },
+            "type": "array"
+          },
           "group": {
             "oneOf": [
               {
@@ -15293,6 +15330,7 @@
         },
         "required": [
           "server",
+          "facts",
           "up",
           "health",
           "maintained",
@@ -15852,10 +15890,6 @@
             "format": "date-time",
             "type": "string"
           },
-          "extra": {
-            "$ref": "#/components/schemas/Value",
-            "description": "Additional endpoint-defined data included with this status push."
-          },
           "id": {
             "description": "Unique identifier for this status report.",
             "format": "uuid",
@@ -15939,7 +15973,6 @@
           "created_at",
           "type",
           "source",
-          "extra",
           "operators"
         ],
         "type": "object"

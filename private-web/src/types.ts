@@ -91,6 +91,7 @@ export type VersionTracking = Solidify<Schemas["VersionTracking"]>;
 export type Caps = Solidify<Schemas["Caps"]>;
 export type ApplicationTypeInfo = Solidify<Schemas["ApplicationTypeInfo"]>;
 export type MachineDetailData = Solidify<Schemas["MachineDetailData"]>;
+export type ReportedFact = Solidify<Schemas["ReportedFact"]>;
 export type ClusterDetail = Solidify<Schemas["ClusterDetail"]>;
 export type ClusterApplication = Solidify<Schemas["ClusterApplication"]>;
 export type GroupMachine = Solidify<Schemas["GroupMachine"]>;

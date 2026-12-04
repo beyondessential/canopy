@@ -24,8 +24,8 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import SortByAlphaIcon from "@mui/icons-material/SortByAlpha";
-import { useMemo, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { useApi } from "../api";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { useReloadInterval } from "../hooks/useReloadInterval";
@@ -593,7 +593,30 @@ function LookupCard({
 	keys: string[];
 	machineKeys: Set<string>;
 }) {
-	const [field, setField] = useState<string | null>(null);
+	// The field is the address's, so a target's page can link a fact straight
+	// to its spread.
+	// spec: FIG#fleet-spread
+	const [params, setParams] = useSearchParams();
+	const field = params.get("field") || null;
+	const setField = (next: string | null) =>
+		setParams(
+			(current) => {
+				const updated = new URLSearchParams(current);
+				if (next) updated.set("field", next);
+				else updated.delete("field");
+				return updated;
+			},
+			{ replace: true },
+		);
+	// Arriving with a field named, the lookup is what was asked for, wherever
+	// it sits on the page.
+	const card = useRef<HTMLDivElement>(null);
+	const arrivedWithField = useRef(field !== null);
+	useEffect(() => {
+		if (arrivedWithField.current) {
+			card.current?.scrollIntoView({ block: "start" });
+		}
+	}, []);
 	const isVersionTracked = useIsVersionTracked();
 	const grain = field === null ? "application" : grainOf(field, machineKeys);
 	const covered = useMemo(
@@ -616,7 +639,7 @@ function LookupCard({
 	const options = useMemo(() => [...FIGURES.map((f) => f.key), ...keys], [keys]);
 
 	return (
-		<Paper variant="outlined" sx={{ p: 2 }}>
+		<Paper variant="outlined" sx={{ p: 2 }} ref={card} data-testid="field-lookup">
 			<Typography variant="subtitle2" sx={{ mb: 1 }}>
 				Look up a field
 			</Typography>

@@ -22,7 +22,6 @@ use database::{
 use futures::future::join;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use serde_json::Value as JsonValue;
 use utoipa::ToSchema;
 
 use crate::fns::{Page, audit_notes_change};
@@ -38,6 +37,10 @@ pub struct ServerDetailData {
 	pub device_info: Option<super::devices::DeviceInfo>,
 	/// The server's most recently reported status, if it has ever reported one.
 	pub last_status: Option<ServerLastStatusData>,
+	/// Every field the application's check sources report, each from the
+	/// source that most recently reported it, ordered by source and field.
+	// spec: FIG#every-reported-field
+	pub facts: Vec<database::statuses::ReportedFact>,
 	/// Current reachability, derived from the most recent status report.
 	pub up: ShortStatus,
 	/// Current self-reported health, derived from the most recent status report.
@@ -220,8 +223,6 @@ pub struct ServerLastStatusData {
 	pub active_mobile_devices: Option<i64>,
 	/// The source that pushed this status (e.g. `alertd`).
 	pub source: String,
-	/// Additional endpoint-defined data included with this status push.
-	pub extra: JsonValue,
 	/// Operators identified as connected to the server as of this push,
 	/// with display details filled in where available. Whether this is
 	/// still current is for the consumer to judge, alongside `up`.
@@ -779,7 +780,14 @@ pub async fn get_detail(
 	// own metadata, this is what the server is running — which outlives any
 	// one push, and survives the server going quiet.
 	// spec: FIG#sourcing
-	let figures = ReportedDetail::merge(&ReportedDetail::for_server(&mut conn, server.id).await?);
+	let reports = ReportedDetail::for_server(&mut conn, server.id).await?;
+	let figures = ReportedDetail::merge(&reports);
+	// spec: FIG#every-reported-field
+	let facts = database::statuses::ReportedFact::resolve(
+		reports
+			.iter()
+			.map(|r| (r.reported_at, r.source.as_str(), &r.extra)),
+	);
 
 	let last_status = if let Some(st) = status.as_ref() {
 		// An identity belongs to the box, so the connection whose User-Agent
@@ -830,7 +838,6 @@ pub async fn get_detail(
 			timezone: figures.timezone(),
 			active_mobile_devices: figures.active_mobile_devices(),
 			source: st.source.clone(),
-			extra: st.extra.clone(),
 			operators,
 		})
 	} else {
@@ -905,6 +912,7 @@ pub async fn get_detail(
 		server: server_details,
 		device_info,
 		last_status,
+		facts,
 		up,
 		health,
 		maintained,
