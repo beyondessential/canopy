@@ -145,6 +145,20 @@ pair, submit a new signing request for it, and discard the old
 key. Body content names the key and the certificate whose
 revocation barred it.
 
+## Certificate key retired
+
+Issued when a certificate is requested for a key that is retired
+for the requested name: Canopy has since issued a certificate for
+that name to a key it was first asked to certify later. Canopy
+will not certify the retired key for that name again, so retrying
+with it cannot succeed.
+
+Distinct from a plain conflict so a client can act on it
+unattended, typically one restored from a backup that holds an
+old key: generate a fresh key pair, submit a new signing request
+for it, and discard the old key. Body content names the key and
+the name.
+
 ## Name management paused
 
 Issued when a paused server asks Canopy to act on its behalf —
