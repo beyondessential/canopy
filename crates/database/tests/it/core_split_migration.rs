@@ -190,15 +190,15 @@ async fn the_split_gives_every_server_a_machine_and_leaves_its_history_alone() {
 		assert_eq!(facts.alert_when_down_for, "00:17:00");
 		assert_eq!(facts.cloud, Some(true));
 
-		// The identity's role names what it authenticates, and that is a box.
-		let role: Count = diesel::sql_query(
-			"SELECT COUNT(*) AS n FROM principals WHERE role = 'machine' \
+		// The identity's kind names what it authenticates, and that is a box.
+		let kind: Count = diesel::sql_query(
+			"SELECT COUNT(*) AS n FROM principals WHERE kind = 'machine' \
 			 AND id = '22222222-2222-2222-2222-222222222222'",
 		)
 		.get_result(&mut conn)
 		.await
 		.expect("the identity");
-		assert_eq!(role.n, 1, "the identity's role is a machine's");
+		assert_eq!(kind.n, 1, "the identity is a machine principal");
 
 		// Nothing that named the server was dropped or moved off it.
 		#[derive(diesel::QueryableByName)]

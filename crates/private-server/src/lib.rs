@@ -86,22 +86,28 @@ pub fn routes(state: crate::state::AppState) -> commons_errors::Result<axum::rou
 			commons_servers::access::authenticate,
 		));
 
-	let non_public = Router::new()
-		.merge(api_router)
-		// Beside the API, not within it: a redirect reaches no handler and so
-		// carries no safety mode, and the layer above refuses what it cannot
-		// grade. They carry the `/api` prefix themselves.
+	// Beside the API, not within it: a redirect reaches no handler and so
+	// carries no safety mode, and the API's own layer refuses what it cannot
+	// grade. They carry the `/api` prefix themselves.
+	//
+	// Nothing here is a route of the documented API, so nothing declares a
+	// permission and the access layer never sees it: the document naming every
+	// route's permission, the Swagger UI over it, and the SPA are kept to
+	// callers that are operators at all. The API is gated by its own layer,
+	// which reads the identity properly and answers a caller that has none
+	// where the route allows it, so this must not cover it.
+	let beside_api = Router::new()
 		.merge(fns::moved_paths())
 		.merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", api_spec))
-		.nest("/api/mcp", mcp)
 		.fallback(spa::handler)
-		// The API within carries its own layer, which reads the caller's
-		// identity properly. This keeps the document naming every route's
-		// permission, the Swagger UI over it, and the SPA, to callers that are
-		// operators at all: `/public` is mounted outside it and unaffected.
 		.layer(middleware::from_fn(
 			commons_servers::access::require_operator_identity,
 		));
+
+	let non_public = Router::new()
+		.merge(api_router)
+		.merge(beside_api)
+		.nest("/api/mcp", mcp);
 
 	// Wire the backup-credential clients (STS + kube Secret store) so the nested
 	// public API can issue backup credentials and serve the repo target/password,
