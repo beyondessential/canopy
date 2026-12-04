@@ -13010,6 +13010,17 @@
               "null"
             ]
           },
+          "post_quantum": {
+            "description": "Whether the configured recipients are post-quantum rather than classic\nX25519. False when none are configured.",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why the configured recipients could not be read, where they are set but\nmalformed or mix post-quantum and classic keys.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reason": {
             "description": "Human-readable reason for the `due` value.",
             "type": "string"
@@ -13025,6 +13036,7 @@
         "required": [
           "configured",
           "recipients",
+          "post_quantum",
           "last_verified_recipients",
           "due",
           "reason"

@@ -6,7 +6,6 @@ import {
 	Link as MuiLink,
 	List,
 	ListItem,
-	ListItemText,
 	Paper,
 	Snackbar,
 	Stack,
@@ -15,6 +14,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
+import { CopyButton } from "../components/CopyButton";
 import { GradedAction } from "../components/GradedAction";
 import TimeAgo from "../components/TimeAgo";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -34,6 +34,40 @@ function downloadChallenge(ciphertextBase64: string) {
 	a.download = "recovery-challenge.txt.age";
 	a.click();
 	URL.revokeObjectURL(url);
+}
+
+/// A post-quantum recipient's public key runs to about two thousand
+/// characters, so it is shown by its ends, which is how keys are compared by
+/// eye, with the whole key on hover and a button to copy it.
+function RecipientKey({
+	recipient,
+	postQuantum,
+}: {
+	recipient: string;
+	postQuantum: boolean;
+}) {
+	if (!postQuantum) {
+		return (
+			<Typography
+				variant="body2"
+				sx={{ fontFamily: "monospace", wordBreak: "break-all" }}
+			>
+				{recipient}
+			</Typography>
+		);
+	}
+	return (
+		<Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+			<Typography
+				variant="body2"
+				sx={{ fontFamily: "monospace" }}
+				title={recipient}
+			>
+				{`${recipient.slice(0, 20)}…${recipient.slice(-20)}`}
+			</Typography>
+			<CopyButton value={recipient} label="Copy recipient" />
+		</Stack>
+	);
 }
 
 /// Server-wide recovery vault status + verification ceremony.
@@ -81,11 +115,17 @@ export default function RecoveryVault() {
 				Recovery vault
 			</Typography>
 
-			{!s.configured && (
-				<Alert severity="warning">
-					<code>CANOPY_RECOVERY_VAULT_KEYS</code> is not set on this Canopy
-					instance. It's required on both the backups pod and private-server.
+			{s.problem ? (
+				<Alert severity="error">
+					<code>CANOPY_RECOVERY_VAULT_KEYS</code> could not be read: {s.problem}.
 				</Alert>
+			) : (
+				!s.configured && (
+					<Alert severity="warning">
+						<code>CANOPY_RECOVERY_VAULT_KEYS</code> is not set on this Canopy
+						instance. It's required on both the backups pod and private-server.
+					</Alert>
+				)
 			)}
 
 			<Paper variant="outlined" sx={{ p: 2 }}>
@@ -120,23 +160,26 @@ export default function RecoveryVault() {
 						)}
 					</Typography>
 
-					<Typography variant="subtitle2">Recipients</Typography>
+					<Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+						<Typography variant="subtitle2">Recipients</Typography>
+						{s.recipients.length > 0 && (
+							<Chip
+								size="small"
+								variant="outlined"
+								color={s.post_quantum ? "success" : "default"}
+								label={s.post_quantum ? "Post-quantum" : "Classic"}
+							/>
+						)}
+					</Stack>
 					{s.recipients.length === 0 ? (
 						<Typography variant="body2" color="text.secondary">
-							None configured.
+							{s.problem ? "Could not be read." : "None configured."}
 						</Typography>
 					) : (
 						<List dense disablePadding>
 							{s.recipients.map((r) => (
 								<ListItem key={r} disableGutters>
-									<ListItemText
-										slotProps={{
-											primary: {
-												sx: { fontFamily: "monospace", wordBreak: "break-all" },
-											},
-										}}
-										primary={r}
-									/>
+									<RecipientKey recipient={r} postQuantum={s.post_quantum} />
 								</ListItem>
 							))}
 						</List>

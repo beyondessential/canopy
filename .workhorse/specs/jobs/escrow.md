@@ -16,12 +16,27 @@ The copy Canopy writes of the state only Canopy holds, from which that state can
 
 A public key the escrow is encrypted to.
 
+## Borrowed terms
+
+| term | meaning |
+| --- | --- |
+| age | the file encryption format defined by the [age specification](https://age-encryption.org/v1) |
+| post-quantum recipient | age's hybrid ML-KEM-768 and X25519 recipient type, whose public keys begin `age1pq1` |
+| classic recipient | age's X25519 recipient type, whose public keys begin `age1` and are not post-quantum |
+
 ## The mechanism
 
-Canopy MUST encrypt the escrow to a set of recipients, in the [age](https://age-encryption.org/v1) format.
+Canopy MUST encrypt the escrow to a set of recipients, in the age format.
 Canopy MUST NOT hold the private half of any recipient.
 Canopy MUST refuse to run without a recipient set.
 A recipient set is identified by its public keys.
+
+Canopy MUST accept post-quantum recipients and classic recipients.
+Canopy MUST refuse to run with a recipient set that holds both kinds.
+
+> [!NOTE]
+> age refuses to encrypt one file to both kinds, as a classic recipient beside post-quantum ones would leave the file no safer than a classic one.
+> A set moves from classic to post-quantum by being replaced whole, which the [verification ceremony](#the-verification-ceremony) then proves afresh.
 
 > [!NOTE]
 > Canopy can write the escrow and cannot read it back, so a full compromise of Canopy discloses nothing that is held only in the escrow.
@@ -75,3 +90,6 @@ The ceremony MUST NOT bring any part of a private key to Canopy.
 A proof MUST name the recipient set it was made against.
 A proof made against one recipient set MUST NOT count as a proof of another.
 The operator interface MUST present the time since the last successful proof.
+The operator interface MUST present whether the current recipient set is post-quantum.
+Where a recipient set is configured but cannot be read, the operator interface MUST present why.
+Canopy MUST NOT raise an alert for a recipient set of classic recipients.
