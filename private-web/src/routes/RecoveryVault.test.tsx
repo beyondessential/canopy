@@ -67,4 +67,6 @@ it("says why a configured set could not be read, rather than that it is unset", 
 		"could not be read: age recipients mix post-quantum and classic keys",
 	);
 	expect(screen.queryByText(/is not set/)).toBeNull();
+	expect(screen.getByText("Could not be read.")).toBeTruthy();
+	expect(screen.queryByText("None configured.")).toBeNull();
 });

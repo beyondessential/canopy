@@ -173,7 +173,7 @@ export default function RecoveryVault() {
 					</Stack>
 					{s.recipients.length === 0 ? (
 						<Typography variant="body2" color="text.secondary">
-							None configured.
+							{s.problem ? "Could not be read." : "None configured."}
 						</Typography>
 					) : (
 						<List dense disablePadding>
