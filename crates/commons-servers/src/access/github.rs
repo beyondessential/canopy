@@ -26,13 +26,24 @@ struct Cached {
 	fetched: Instant,
 }
 
+/// The keys as they stand, and when one was last asked for.
+#[derive(Debug, Default)]
+struct Cache {
+	held: Option<Cached>,
+	/// When a fetch was last made, whether or not it answered. An unknown key
+	/// id, or an upstream that is down, would otherwise send every request
+	/// presenting a token to GitHub: the device API takes those before anything
+	/// has authenticated.
+	asked: Option<Instant>,
+}
+
 /// Verifies the identity tokens GitHub Actions issues, for one audience.
 #[derive(Clone, Debug)]
 pub struct GithubVerifier {
 	audience: String,
 	client: Client,
 	url: String,
-	cache: Arc<RwLock<Option<Cached>>>,
+	cache: Arc<RwLock<Cache>>,
 }
 
 impl GithubVerifier {
@@ -68,10 +79,13 @@ impl GithubVerifier {
 			audience: audience.to_owned(),
 			client: Client::new(),
 			url: String::new(),
-			cache: Arc::new(RwLock::new(Some(Cached {
-				keys,
-				fetched: Instant::now(),
-			}))),
+			cache: Arc::new(RwLock::new(Cache {
+				held: Some(Cached {
+					keys,
+					fetched: Instant::now(),
+				}),
+				asked: Some(Instant::now()),
+			})),
 		}
 	}
 
@@ -90,18 +104,48 @@ impl GithubVerifier {
 		Keys::parse(&body).map_err(|err| AppError::Upstream(format!("GitHub's keys: {err}")))
 	}
 
+	/// Whether these keys answer a request for `kid` without fetching again.
+	fn serve(held: Option<&Cached>, kid: Option<&str>) -> Option<Keys> {
+		let cached = held?;
+		let age = cached.fetched.elapsed();
+		let missing = kid.is_some_and(|kid| !cached.keys.has(kid));
+		(age < KEYS_FRESH_FOR && !(missing && age >= REFETCH_AFTER_MISS))
+			.then(|| cached.keys.clone())
+	}
+
 	/// The keys, fetched again when they are stale, or when `kid` is one they
 	/// do not hold and they were not fetched just now.
+	///
+	/// One fetch runs at a time, under the write lock: a burst of requests
+	/// naming an unknown key would otherwise each open their own request to
+	/// GitHub and wait out its timeout. Whoever reaches the lock second finds
+	/// the answer the first one wrote.
 	async fn keys_for(&self, kid: Option<&str>) -> Result<Keys> {
-		if let Some(cached) = self.cache.read().await.as_ref() {
-			let age = cached.fetched.elapsed();
-			let missing = kid.is_some_and(|kid| !cached.keys.has(kid));
-			if age < KEYS_FRESH_FOR && !(missing && age >= REFETCH_AFTER_MISS) {
-				return Ok(cached.keys.clone());
-			}
+		if let Some(keys) = Self::serve(self.cache.read().await.held.as_ref(), kid) {
+			return Ok(keys);
 		}
+
+		let mut cache = self.cache.write().await;
+		if let Some(keys) = Self::serve(cache.held.as_ref(), kid) {
+			return Ok(keys);
+		}
+		// A fetch just made did not answer for this key, so asking again now
+		// would only repeat it.
+		if cache
+			.asked
+			.is_some_and(|at| at.elapsed() < REFETCH_AFTER_MISS)
+		{
+			return match cache.held.as_ref() {
+				Some(cached) => Ok(cached.keys.clone()),
+				None => Err(AppError::Upstream(
+					"GitHub's keys: none held, and one was just asked for".into(),
+				)),
+			};
+		}
+
+		cache.asked = Some(Instant::now());
 		let keys = self.fetch().await?;
-		*self.cache.write().await = Some(Cached {
+		cache.held = Some(Cached {
 			keys: keys.clone(),
 			fetched: Instant::now(),
 		});
