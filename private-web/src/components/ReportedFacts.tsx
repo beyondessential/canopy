@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
+import { formatBytes } from "../lib/formatBytes";
 import { humanSeconds } from "../lib/humanDuration";
 import type { ReportedFact } from "../types";
 
@@ -144,7 +145,7 @@ function valueLines(value: unknown): string[] {
 
 function readableUnit(field: string, value: unknown): string | null {
 	if (typeof value !== "number") return null;
-	if (field.endsWith("Bytes")) return `${(value / 1024 ** 3).toFixed(1)} GiB`;
+	if (field.endsWith("Bytes")) return formatBytes(value);
 	if (field.endsWith("Secs")) return humanSeconds(value);
 	return null;
 }
