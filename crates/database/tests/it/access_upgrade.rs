@@ -214,3 +214,22 @@ async fn each_old_identity_keeps_the_access_it_had() {
 	})
 	.await
 }
+
+/// The seeded grants are written in the migration and in the file the seed
+/// binary and the end-to-end seed re-run after a truncate. A migration cannot
+/// read a file, so this holds the two to the same text: change one alone and
+/// this fails rather than a later run testing the wrong grants.
+#[test]
+fn the_seeded_grants_file_is_the_migration_text() {
+	let migration =
+		include_str!("../../../../migrations/2026-12-02-203409-0000_access_model/up.sql");
+	let statements = include_str!("../../seeded_grants.sql")
+		.lines()
+		.skip_while(|line| line.starts_with("--") || line.is_empty())
+		.collect::<Vec<_>>()
+		.join("\n");
+	assert!(
+		migration.contains(statements.trim_end()),
+		"seeded_grants.sql no longer matches the grants the migration seeds"
+	);
+}

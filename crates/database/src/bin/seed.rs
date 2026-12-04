@@ -190,20 +190,11 @@ async fn clear(conn: &mut AsyncPgConnection) -> Result<()> {
 
 		// Grants that name a group go with the groups, and the truncate cascades
 		// to every grant, so put back the four a migration seeds.
-		for statement in [
-			"INSERT INTO grants (origin, name, is_default, capability_key, capability_operator, capability_value) \
-			 VALUES ('tailnet', 'admin', false, 'admin', 'equals', 'true'::jsonb), \
-			        ('tailnet', 'pm', false, 'pm', 'equals', 'true'::jsonb)",
-			"INSERT INTO grants (origin, is_default) VALUES ('tailnet', true), ('machine', true)",
-			"INSERT INTO grant_roles (grant_id, role_id) \
-			 SELECT g.id, r.id FROM grants g JOIN roles r ON ( \
-				(g.origin = 'tailnet' AND g.name = 'admin' AND r.name = 'admin') \
-				OR (g.origin = 'tailnet' AND g.name = 'pm' AND r.name = 'pm') \
-				OR (g.origin = 'tailnet' AND g.is_default AND r.name = 'everyone') \
-				OR (g.origin = 'machine' AND g.is_default AND r.name = 'fleet-machine'))",
-		] {
-			diesel::sql_query(statement).execute(conn).await?;
-		}
+		diesel_async::SimpleAsyncConnection::batch_execute(
+			conn,
+			include_str!("../../seeded_grants.sql"),
+		)
+		.await?;
 		Ok(())
 	})
 	.await

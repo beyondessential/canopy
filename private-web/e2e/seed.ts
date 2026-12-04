@@ -12,7 +12,13 @@
 // and opens incidents).
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Client } from "pg";
+
+const SEEDED_GRANTS = fileURLToPath(
+	new URL("../../crates/database/seeded_grants.sql", import.meta.url),
+);
 
 export interface Sql {
 	query<R extends Record<string, unknown> = Record<string, unknown>>(
@@ -170,23 +176,9 @@ export async function resetSeededTables(sql: Sql): Promise<void> {
 		"TRUNCATE statuses, application_reported_detail, machine_reported_detail, issues, credentials, applications, machines, server_groups, server_group_domains, principals, versions, tailscale_users, check_policies, scoped_check_policies, source_policies, server_group_backup_config, server_group_backup_schedule, machine_backup_capabilities, backup_requests, backup_runs, backup_run_progress, backup_repo_stats, backup_maintenance_runs, backup_credential_issuances, wal_archiving_switch, wal_archives, backup_archiving_schedules, machine_schedule_chain, restore_replicas, restore_consumer_capabilities, backup_restore_checks, migration_tests, migration_timings, reporting_schema_builds, reporting_schema_requests, migration_test_requests, upgrade_plans, maintenance_windows, ansible_variables, ansible_leases, ansible_catalogue, version_known_issues, recovery_vault_writes, application_names, application_certificate_names, application_certificates, kubernetes_clusters, compromised_keys, relying_parties, identity_keys, vulnerabilities, repository_reads, repository_packages RESTART IDENTITY CASCADE",
 	);
 	// Grants naming a group go with the groups, and the truncate cascades to
-	// every grant, so put back the four the migration seeds.
-	await sql.query(
-		`INSERT INTO grants (origin, name, is_default, capability_key, capability_operator, capability_value)
-		 VALUES ('tailnet', 'admin', false, 'admin', 'equals', 'true'::jsonb),
-		        ('tailnet', 'pm', false, 'pm', 'equals', 'true'::jsonb)`,
-	);
-	await sql.query(
-		"INSERT INTO grants (origin, is_default) VALUES ('tailnet', true), ('machine', true)",
-	);
-	await sql.query(
-		`INSERT INTO grant_roles (grant_id, role_id)
-		 SELECT g.id, r.id FROM grants g JOIN roles r ON (
-			(g.origin = 'tailnet' AND g.name = 'admin' AND r.name = 'admin')
-			OR (g.origin = 'tailnet' AND g.name = 'pm' AND r.name = 'pm')
-			OR (g.origin = 'tailnet' AND g.is_default AND r.name = 'everyone')
-			OR (g.origin = 'machine' AND g.is_default AND r.name = 'fleet-machine'))`,
-	);
+	// every grant, so put back the four the migration seeds, from the file the
+	// seed binary reads too.
+	await sql.query(readFileSync(SEEDED_GRANTS, "utf8"));
 	// The truncate takes the migration-seeded nil "Canopy" application with
 	// it; self-alerts attach to that row, so put it back.
 	// The machine goes back with it: an application runs on exactly one, and
