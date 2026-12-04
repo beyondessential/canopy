@@ -473,11 +473,17 @@ pub async fn add_credential(
 		}
 		spec => {
 			let kind = match spec {
-				CredentialSpec::EnrolledKey { key_data } => CredentialKind::EnrolledKey {
-					key_data: base64::engine::general_purpose::STANDARD
+				CredentialSpec::EnrolledKey { key_data } => {
+					let der = base64::engine::general_purpose::STANDARD
 						.decode(key_data.trim())
-						.map_err(|_| AppError::BadRequest("the key is not base64".into()))?,
-				},
+						.map_err(|_| AppError::BadRequest("the key is not base64".into()))?;
+					// Only a key that reads as subject public key info can ever
+					// match a certificate, so a mistyped paste is refused here
+					// rather than looking granted and never authenticating.
+					// spec: DTR#authentication
+					commons_servers::device_auth::keygen::validate_spki_der(&der)?;
+					CredentialKind::EnrolledKey { key_data: der }
+				}
 				CredentialSpec::TailnetNode {
 					node_id,
 					node_name,

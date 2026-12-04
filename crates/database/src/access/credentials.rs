@@ -431,6 +431,24 @@ impl Credential {
 			}
 			_ => {}
 		}
+		// A device is attached to one tailnet node, so a second live one would
+		// give two nodes authenticating as it and leave which one it reads by
+		// to the query. `Device::attach_tailscale` replaces the incumbent;
+		// reaching `add` directly is refused and told to.
+		// spec: DTR#tailnet-attachment
+		if matches!(kind, CredentialKind::TailnetNode { .. })
+			&& Self::list_for(conn, principal.id)
+				.await?
+				.iter()
+				.any(|held| {
+					held.is_live() && matches!(held.kind, CredentialKind::TailnetNode { .. })
+				}) {
+			return Err(AppError::ConflictStated(format!(
+				"{} already holds a tailnet node credential; revoke it first",
+				principal.name
+			)));
+		}
+
 		let blank = |text: &str| text.trim().is_empty();
 		let empty = match &kind {
 			CredentialKind::TailnetTag { tag } => blank(tag),

@@ -224,9 +224,10 @@ async fn taking_over_and_serving_an_environment_are_recorded_and_the_read_is_rou
 #[tokio::test(flavor = "multi_thread")]
 async fn issuing_a_device_credential_records_its_identifier_and_never_the_key() {
 	commons_tests::server::run(async |mut conn, _, private| {
+		let device_id = commons_tests::server::insert_device(&mut conn, "machine").await;
 		let issued: Value = private
 			.post("/api/devices/provision_credential")
-			.json(&json!({ "role": "machine" }))
+			.json(&json!({ "device_id": device_id }))
 			.await
 			.json();
 
