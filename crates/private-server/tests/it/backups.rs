@@ -4,7 +4,6 @@
 //! (Canopy generating/storing the repo passphrase) is exercised without a
 //! cluster.
 
-use commons_servers::recovery_vault::Recipients;
 use commons_tests::diesel_async::SimpleAsyncConnection;
 use uuid::Uuid;
 
@@ -1274,10 +1273,9 @@ async fn recovery_ceremony_roundtrip() {
 	use base64::prelude::*;
 
 	let identity = age::pq::Identity::generate();
-	let recipients = Recipients::parse(&identity.to_public().to_string()).unwrap();
 
-	commons_tests::server::run_with_recovery_recipients(
-		recipients,
+	commons_tests::server::run_with_recovery_keys(
+		&identity.to_public().to_string(),
 		async move |_conn, _public, private| {
 			// Status: configured but never verified → due.
 			let resp = private
@@ -1361,12 +1359,8 @@ async fn recovery_status_reports_last_write() {
 #[tokio::test(flavor = "multi_thread")]
 async fn recovery_status_reports_a_classic_set() {
 	// The age crate's classic test vector: an existing classic set stays usable.
-	let recipients =
-		Recipients::parse("age1t7rxyev2z3rw82stdlrrepyc39nvn86l5078zqkf5uasdy86jp6svpy7pa")
-			.unwrap();
-
-	commons_tests::server::run_with_recovery_recipients(
-		recipients,
+	commons_tests::server::run_with_recovery_keys(
+		"age1t7rxyev2z3rw82stdlrrepyc39nvn86l5078zqkf5uasdy86jp6svpy7pa",
 		async move |_conn, _public, private| {
 			let resp = private
 				.post("/api/backups/recovery_status")
@@ -1388,12 +1382,36 @@ async fn recovery_status_reports_a_classic_set() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn recovery_status_says_why_a_set_could_not_be_read() {
+	let mixed = format!(
+		"{} age1t7rxyev2z3rw82stdlrrepyc39nvn86l5078zqkf5uasdy86jp6svpy7pa",
+		age::pq::Identity::generate().to_public()
+	);
+
+	commons_tests::server::run_with_recovery_keys(&mixed, async move |_conn, _public, private| {
+		let resp = private
+			.post("/api/backups/recovery_status")
+			.json(&serde_json::json!({}))
+			.await;
+		resp.assert_status_ok();
+		let body: serde_json::Value = resp.json();
+		assert_eq!(body["configured"], false);
+		assert!(
+			body["problem"]
+				.as_str()
+				.is_some_and(|p| p.contains("mix post-quantum and classic")),
+			"{body}"
+		);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn recovery_verify_rejects_wrong_and_missing() {
 	let identity = age::pq::Identity::generate();
-	let recipients = Recipients::parse(&identity.to_public().to_string()).unwrap();
 
-	commons_tests::server::run_with_recovery_recipients(
-		recipients,
+	commons_tests::server::run_with_recovery_keys(
+		&identity.to_public().to_string(),
 		async move |_conn, _public, private| {
 			// No outstanding challenge → 400.
 			private

@@ -149,10 +149,16 @@ impl Recipients {
 	/// Parse from `CANOPY_RECOVERY_VAULT_KEYS`. `Ok(None)` if unset/blank;
 	/// `Err` if set but unparseable.
 	pub fn from_env() -> Result<Option<Self>> {
-		match std::env::var(RECIPIENTS_ENV) {
-			Err(_) => Ok(None),
-			Ok(v) if v.trim().is_empty() => Ok(None),
-			Ok(v) => Self::parse(&v).map(Some),
+		Self::from_setting(std::env::var(RECIPIENTS_ENV).ok().as_deref())
+	}
+
+	/// Parse a `CANOPY_RECOVERY_VAULT_KEYS` setting. `Ok(None)` if unset/blank;
+	/// `Err` if set but unparseable.
+	pub fn from_setting(setting: Option<&str>) -> Result<Option<Self>> {
+		match setting {
+			None => Ok(None),
+			Some(v) if v.trim().is_empty() => Ok(None),
+			Some(v) => Self::parse(v).map(Some),
 		}
 	}
 

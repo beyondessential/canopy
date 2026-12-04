@@ -168,7 +168,17 @@ fn dns_zones_from_env() -> (Vec<ManagedZone>, Option<String>) {
 /// or mixed list — the admin server should still come up; the Recovery vault
 /// page surfaces the problem kept beside it.
 fn recovery_recipients_from_env() -> (Option<Recipients>, Option<String>) {
-	match Recipients::from_env() {
+	recovery_recipients(
+		std::env::var(commons_servers::recovery_vault::RECIPIENTS_ENV)
+			.ok()
+			.as_deref(),
+	)
+}
+
+/// The recovery recipients a `CANOPY_RECOVERY_VAULT_KEYS` setting configures, and
+/// why it could not be read where it could not, which the state keeps beside them.
+pub fn recovery_recipients(setting: Option<&str>) -> (Option<Recipients>, Option<String>) {
+	match Recipients::from_setting(setting) {
 		Ok(r) => (r, None),
 		Err(e) => {
 			tracing::warn!(

@@ -183,22 +183,27 @@ where
 	F: FnOnce(AsyncPgConnection, TestServer, TestServer) -> Fut,
 	Fut: Future<Output = T>,
 {
-	run_configured(cert_header, None, test).await
+	run_configured(cert_header, (None, None), test).await
 }
 
-/// [`run`], with the private server configured with these recovery vault
-/// recipients rather than none.
-pub async fn run_with_recovery_recipients<F, T, Fut>(recipients: Recipients, test: F) -> T
+/// [`run`], with the private server configured as a `CANOPY_RECOVERY_VAULT_KEYS`
+/// of `setting` configures it, including a setting that cannot be read.
+pub async fn run_with_recovery_keys<F, T, Fut>(setting: &str, test: F) -> T
 where
 	F: FnOnce(AsyncPgConnection, TestServer, TestServer) -> Fut,
 	Fut: Future<Output = T>,
 {
-	run_configured(DEFAULT_CERT_HEADER, Some(recipients), test).await
+	run_configured(
+		DEFAULT_CERT_HEADER,
+		private_server::state::recovery_recipients(Some(setting)),
+		test,
+	)
+	.await
 }
 
 async fn run_configured<F, T, Fut>(
 	cert_header: ClientCertHeader,
-	recovery_recipients: Option<Recipients>,
+	(recovery_recipients, recovery_recipients_problem): (Option<Recipients>, Option<String>),
 	test: F,
 ) -> T
 where
@@ -247,6 +252,7 @@ where
 				// what the tokens a test is issued were signed with.
 				identity: oidc::IdentityProvider::from_issuer(identity_issuer()),
 				recovery_recipients,
+				recovery_recipients_problem,
 				..private_server::state::AppState::from_db_url(&url)
 					.await
 					.unwrap()
