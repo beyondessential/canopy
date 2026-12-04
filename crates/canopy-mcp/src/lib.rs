@@ -88,23 +88,25 @@ pub struct CanopyMcp {
 
 impl CanopyMcp {
 	pub fn new(db: database::Db, db_write: database::Db) -> Self {
+		let mut tool_router = Self::applications_router()
+			+ Self::audit_router()
+			+ Self::machines_router()
+			+ Self::groups_router()
+			+ Self::versions_router()
+			+ Self::fleet_router()
+			+ Self::backups_router()
+			+ Self::restore_router()
+			+ Self::incidents_router()
+			+ Self::upgrade_plans_router()
+			+ Self::vulnerabilities_router()
+			+ Self::notes_router()
+			+ Self::memory_router()
+			+ Self::alert_triage_router();
+		permissions::list_needs(&mut tool_router);
 		Self {
 			db,
 			db_write,
-			tool_router: Self::applications_router()
-				+ Self::audit_router()
-				+ Self::machines_router()
-				+ Self::groups_router()
-				+ Self::versions_router()
-				+ Self::fleet_router()
-				+ Self::backups_router()
-				+ Self::restore_router()
-				+ Self::incidents_router()
-				+ Self::upgrade_plans_router()
-				+ Self::vulnerabilities_router()
-				+ Self::notes_router()
-				+ Self::memory_router()
-				+ Self::alert_triage_router(),
+			tool_router,
 			prompt_router: Self::vulnerabilities_prompts(),
 		}
 	}
@@ -279,14 +281,12 @@ pub fn service(
 
 #[cfg(test)]
 mod tests {
+	use database::access::catalogue::{Noun, Verb};
+
 	use super::*;
 
-	/// Every tool the router serves says what it needs of its caller. One that
-	/// does not is refused at dispatch, so this failing means a tool was added
-	/// without deciding who may call it.
-	// spec: MCP#reads-and-writes
-	#[tokio::test]
-	async fn every_tool_declares_what_it_needs() {
+	/// The tools as the interface lists them.
+	fn listed_tools() -> Vec<rmcp::model::Tool> {
 		let tools = CanopyMcp::new(
 			database::init_to("postgres://localhost/unused"),
 			database::init_to("postgres://localhost/unused"),
@@ -294,7 +294,16 @@ mod tests {
 		.tool_router
 		.list_all();
 		assert!(!tools.is_empty());
-		for tool in tools {
+		tools
+	}
+
+	/// Every tool the router serves says what it needs of its caller. One that
+	/// does not is refused at dispatch, so this failing means a tool was added
+	/// without deciding who may call it.
+	// spec: MCP#reads-and-writes
+	#[tokio::test]
+	async fn every_tool_declares_what_it_needs() {
+		for tool in listed_tools() {
 			assert!(
 				permissions::needs(tool.name.as_ref()).is_some(),
 				"tool {} declares no permission",
@@ -303,16 +312,51 @@ mod tests {
 		}
 	}
 
+	// spec: MCP#reads-and-writes
+	#[tokio::test]
+	async fn a_tool_is_listed_as_only_reading_exactly_where_it_writes_nothing() {
+		for tool in listed_tools() {
+			let needs = permissions::needs(tool.name.as_ref()).unwrap();
+			assert_eq!(
+				tool.annotations
+					.as_ref()
+					.and_then(|annotations| annotations.read_only_hint),
+				Some(needs.writes.is_none()),
+				"tool {}",
+				tool.name
+			);
+		}
+	}
+
+	// spec: MCP#reads-and-writes
+	#[tokio::test]
+	async fn the_listing_names_what_each_tool_needs() {
+		for tool in listed_tools() {
+			let wire = serde_json::to_value(&tool).unwrap();
+			let listed: Vec<_> = wire["_meta"][permissions::NEEDS_META]
+				.as_array()
+				.unwrap_or_else(|| panic!("tool {} lists no needs: {wire}", tool.name))
+				.iter()
+				.map(|need| {
+					(
+						Noun::from_name(need["noun"].as_str().unwrap()).unwrap(),
+						Verb::from_name(need["verb"].as_str().unwrap()).unwrap(),
+					)
+				})
+				.collect();
+			let needs = permissions::needs(tool.name.as_ref()).unwrap();
+			assert_eq!(
+				listed,
+				needs.permissions().collect::<Vec<_>>(),
+				"tool {}",
+				tool.name
+			);
+		}
+	}
+
 	#[tokio::test]
 	async fn every_tool_is_audited_or_a_silent_read() {
-		let tools = CanopyMcp::new(
-			database::init_to("postgres://localhost/unused"),
-			database::init_to("postgres://localhost/unused"),
-		)
-		.tool_router
-		.list_all();
-		assert!(!tools.is_empty());
-		for tool in tools {
+		for tool in listed_tools() {
 			let silent_read = tool
 				.annotations
 				.as_ref()

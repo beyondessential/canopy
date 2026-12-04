@@ -23,9 +23,9 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 
 ## Fleet query interface listing
 
-- [ ] `crates/canopy-mcp/src/lib.rs`: stamp each tool's `_meta` with its needs from `permissions::needs` (`{"canopy/needs": [{"noun", "verb"}]}`), once, where the router is built
-- [ ] Test beside `every_tool_declares_what_it_needs`: each tool's `readOnlyHint` is false exactly where its needs include a write (spec: MCP#reads-and-writes)
-- [ ] Test: the listing's `_meta` names the same needs as the table for every tool
+- [x] `crates/canopy-mcp/src/lib.rs`: stamp each tool's `_meta` with its needs from `permissions::needs` (`{"canopy/needs": [{"noun", "verb"}]}`), once, where the router is built
+- [x] Test beside `every_tool_declares_what_it_needs`: each tool's `readOnlyHint` is false exactly where its needs include a write (spec: MCP#reads-and-writes)
+- [x] Test: the listing's `_meta` names the same needs as the table for every tool
 
 ## Query section shell
 
