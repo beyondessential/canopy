@@ -1,0 +1,193 @@
+<!-- spec: jobs/escrow.md -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recovery vault with recipient kind</title>
+<style>
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		font-family: "Roboto", "Helvetica", "Arial", sans-serif;
+		color: rgba(0, 0, 0, 0.87);
+		background: #f5f5f5;
+	}
+	.state-label {
+		max-width: 900px;
+		margin: 32px auto 8px;
+		padding: 0 24px;
+		font-size: 0.75rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: rgba(0, 0, 0, 0.6);
+	}
+	.page {
+		max-width: 900px;
+		margin: 0 auto;
+		padding: 24px;
+		background: #ffffff;
+		display: flex;
+		flex-direction: column;
+		gap: 24px;
+	}
+	h1 {
+		margin: 0;
+		font-size: 1.5rem;
+		font-weight: 400;
+		line-height: 1.334;
+	}
+	.paper {
+		border: 1px solid rgba(0, 0, 0, 0.12); /* divider */
+		border-radius: 4px;
+		padding: 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.row { display: flex; align-items: center; gap: 8px; }
+	.subtitle1 { font-size: 1rem; line-height: 1.75; margin: 0; }
+	.subtitle2 { font-size: 0.875rem; font-weight: 500; line-height: 1.57; margin: 0; }
+	.body2 { font-size: 0.875rem; line-height: 1.43; margin: 0; }
+	.secondary { color: rgba(0, 0, 0, 0.6); }
+	.caption { font-size: 0.75rem; line-height: 1.66; color: rgba(0, 0, 0, 0.6); }
+	.caption a { color: #388e3c; }
+	code { font-family: monospace; }
+
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 16px;
+		font-size: 0.8125rem;
+		line-height: 1;
+		white-space: nowrap;
+	}
+	.chip.success { background: #2e7d32; color: #fff; } /* success */
+	.chip.warning { background: #ed6c02; color: #fff; } /* warning */
+	.chip.outlined { background: transparent; padding: 0 7px; }
+	.chip.outlined.success { color: #2e7d32; border: 1px solid rgba(46, 125, 50, 0.7); }
+	.chip.outlined.default { color: rgba(0, 0, 0, 0.87); border: 1px solid #bdbdbd; }
+
+	.recipients { list-style: none; margin: 0; padding: 0; }
+	.recipients li {
+		padding: 4px 0;
+		font-family: monospace;
+		font-size: 0.875rem;
+		line-height: 1.43;
+		word-break: break-all;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.icon-button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+		color: rgba(0, 0, 0, 0.54);
+		cursor: pointer;
+	}
+	.icon-button:hover { background: rgba(0, 0, 0, 0.04); } /* action.hover */
+	.icon-button svg { width: 1em; height: 1em; font-size: 0.875rem; fill: currentColor; }
+
+	.button {
+		align-self: flex-start;
+		font-family: inherit;
+		font-size: 0.875rem;
+		font-weight: 500;
+		line-height: 1.75;
+		letter-spacing: 0.02857em;
+		text-transform: uppercase;
+		padding: 6px 16px;
+		border: 0;
+		border-radius: 4px;
+		background: #388e3c; /* primary */
+		color: #fff;
+		box-shadow: 0 3px 1px -2px rgba(0,0,0,0.2), 0 2px 2px 0 rgba(0,0,0,0.14), 0 1px 5px 0 rgba(0,0,0,0.12);
+		cursor: pointer;
+	}
+</style>
+</head>
+<body>
+
+<div class="state-label">Classic recipient set (as configured today)</div>
+<main class="page">
+	<h1>Recovery vault</h1>
+
+	<section class="paper">
+		<div class="row">
+			<p class="subtitle1">Verification status</p>
+			<span class="chip success">Verified</span>
+		</div>
+		<p class="body2 secondary">verified within the last year for the current recipients.</p>
+		<p class="body2">Last verified: 14/08/2026, 10:21:47 am</p>
+		<p class="body2">Last vault write: 2h ago (48,213 bytes)</p>
+
+		<div class="row">
+			<p class="subtitle2">Recipients</p>
+			<span class="chip outlined default">Classic</span>
+		</div>
+		<ul class="recipients">
+			<li>age1uy3nqmdxf4lc3sc4p32c2cp9dlqwk868gjh002gysullrgvp0cjsdg03dn</li>
+			<li>age1q7hx3mnz0v8kf2lyj6ws9pc4ut5rgd3ea7xk0m2fn8hq6vjl4syc9dw5ep</li>
+		</ul>
+	</section>
+
+	<section class="paper">
+		<p class="subtitle1">Run the verification ceremony</p>
+		<p class="body2 secondary">Issue a challenge, download the file, decrypt it offline with one of the held private keys, and paste the result back — confirming a key is genuinely held and the vault decrypts.</p>
+		<button class="button">Issue challenge</button>
+	</section>
+
+	<p class="caption">The vault is written by the backups pod to object-locked S3. Recovery decrypts the latest object with a held private key; see the ops runbook. <a href="#">bestool crypto</a>.</p>
+</main>
+
+<div class="state-label">Post-quantum recipient set, just after rotation</div>
+<main class="page">
+	<h1>Recovery vault</h1>
+
+	<section class="paper">
+		<div class="row">
+			<p class="subtitle1">Verification status</p>
+			<span class="chip warning">Verification due</span>
+		</div>
+		<p class="body2 secondary">the recipient set changed since the last verification.</p>
+		<p class="body2">Last verified: 14/08/2026, 10:21:47 am</p>
+		<p class="body2">Last vault write: 12m ago (48,377 bytes)</p>
+
+		<div class="row">
+			<p class="subtitle2">Recipients</p>
+			<span class="chip outlined success">Post-quantum</span>
+		</div>
+		<ul class="recipients">
+			<li>
+				<span title="age1pq1x34nzsvr0rxjsgdn8zgyhfe8j7ceq5r9rdelkjuh3y235jzx…">age1pq1x34nzsvr0rxjs…qheyty7saeq0d3fzv49zc0k</span>
+				<button class="icon-button" aria-label="Copy recipient">
+					<svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+				</button>
+			</li>
+			<li>
+				<span title="age1pq1m2r8a6tkw0e5yhq9xdvjc4nzf7l3sgup0k6t2wqe8rcm5h…">age1pq1m2r8a6tkw0e5y…7dnq0w3kzr5m8yx2vae4lup9</span>
+				<button class="icon-button" aria-label="Copy recipient">
+					<svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+				</button>
+			</li>
+		</ul>
+	</section>
+
+	<section class="paper">
+		<p class="subtitle1">Run the verification ceremony</p>
+		<p class="body2 secondary">Issue a challenge, download the file, decrypt it offline with one of the held private keys, and paste the result back — confirming a key is genuinely held and the vault decrypts.</p>
+		<button class="button">Issue challenge</button>
+	</section>
+
+	<p class="caption">The vault is written by the backups pod to object-locked S3. Recovery decrypts the latest object with a held private key; see the ops runbook. <a href="#">bestool crypto</a>.</p>
+</main>
+
+</body>
+</html>
