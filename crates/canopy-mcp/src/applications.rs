@@ -10,8 +10,8 @@ use commons_types::{
 	version::VersionStr,
 };
 use database::{
-	access::catalogue::Noun, applications::Application, reported_detail::ReportedDetail,
-	server_groups::ServerGroup, statuses::Status,
+	applications::Application, reported_detail::ReportedDetail, server_groups::ServerGroup,
+	statuses::Status,
 };
 use jiff::Timestamp;
 use rmcp::{
@@ -24,7 +24,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
-	caller::require_read,
 	util::{mcp_err, not_found, ok_json, parse_opt, parse_opt_uuid, parse_uuid},
 };
 
@@ -162,10 +161,9 @@ impl CanopyMcp {
 	)]
 	async fn find_servers(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindServersArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::Applications])?;
 		let mut conn = self.conn().await?;
 		let r#type = parse_opt::<ApplicationType>(&args.r#type, "type")?;
 		let rank = parse_opt::<ServerRank>(&args.rank, "rank")?;
@@ -274,10 +272,9 @@ impl CanopyMcp {
 	)]
 	async fn get_server(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ServerIdArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::Applications])?;
 		let mut conn = self.conn().await?;
 		let id = parse_uuid(&args.server_id, "server_id")?;
 

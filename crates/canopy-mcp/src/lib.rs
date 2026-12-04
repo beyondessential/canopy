@@ -38,6 +38,7 @@ mod incidents;
 mod machines;
 mod memory;
 mod notes;
+mod permissions;
 mod restore;
 mod upgrade_plans;
 mod util;
@@ -116,6 +117,42 @@ impl CanopyMcp {
 #[tool_handler(router = self.tool_router.clone())]
 #[prompt_handler(router = self.prompt_router.clone())]
 impl ServerHandler for CanopyMcp {
+	/// Hold the caller to what the tool needs before dispatching it.
+	///
+	/// The gates in front of the interface match a principal without holding the
+	/// request to a permission, so this is where the interface decides. Written
+	/// here rather than in each tool so that one table says what every tool
+	/// needs, and a tool missing from it is refused rather than open.
+	// spec: MCP#reads-and-writes
+	async fn call_tool(
+		&self,
+		request: rmcp::model::CallToolRequestParams,
+		context: rmcp::service::RequestContext<rmcp::RoleServer>,
+	) -> Result<rmcp::model::CallToolResponse, McpError> {
+		let caller = context
+			.extensions
+			.get::<http::request::Parts>()
+			.and_then(|parts| parts.extensions.get::<caller::Caller>())
+			.ok_or_else(|| McpError::invalid_request("the caller could not be identified", None))?;
+		match permissions::unmet(&request.name, |noun, verb| caller.holds(noun, verb)) {
+			Ok(None) => {}
+			Ok(Some((noun, verb))) => {
+				return Err(McpError::invalid_request(
+					format!("{} needs {verb} on {}", request.name, noun.label()),
+					None,
+				));
+			}
+			Err(()) => {
+				return Err(McpError::invalid_request(
+					format!("{} declares no permission", request.name),
+					None,
+				));
+			}
+		}
+		let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
+		self.tool_router.clone().call(tcc).await
+	}
+
 	fn get_info(&self) -> ServerConfig {
 		let mut info = ServerConfig::default();
 		info.instructions = Some(
@@ -243,6 +280,28 @@ pub fn service(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// Every tool the router serves says what it needs of its caller. One that
+	/// does not is refused at dispatch, so this failing means a tool was added
+	/// without deciding who may call it.
+	// spec: MCP#reads-and-writes
+	#[tokio::test]
+	async fn every_tool_declares_what_it_needs() {
+		let tools = CanopyMcp::new(
+			database::init_to("postgres://localhost/unused"),
+			database::init_to("postgres://localhost/unused"),
+		)
+		.tool_router
+		.list_all();
+		assert!(!tools.is_empty());
+		for tool in tools {
+			assert!(
+				permissions::needs(tool.name.as_ref()).is_some(),
+				"tool {} declares no permission",
+				tool.name
+			);
+		}
+	}
 
 	#[tokio::test]
 	async fn every_tool_is_audited_or_a_silent_read() {

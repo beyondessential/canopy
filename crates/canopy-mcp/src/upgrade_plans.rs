@@ -4,7 +4,6 @@ use std::collections::HashMap;
 
 use commons_types::{Uuid, server::rank::ServerRank, version::VersionStr};
 use database::{
-	access::catalogue::Noun,
 	server_groups::ServerGroup,
 	upgrade_plans::{PlanOutcome, UpgradePlan},
 	versions::Version,
@@ -19,7 +18,6 @@ use serde::Serialize;
 
 use crate::{
 	CanopyMcp,
-	caller::require_read,
 	groups::GroupIdArgs,
 	util::{EmptyArgs, mcp_err, not_found, ok_json, parse_uuid},
 };
@@ -112,10 +110,9 @@ impl CanopyMcp {
 	)]
 	async fn list_upgrade_plans(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(_): Parameters<EmptyArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::UpgradePlans])?;
 		let mut conn = self.conn().await?;
 		let today = Zoned::now().date();
 		let versions = version_names(&mut conn).await?;
@@ -223,10 +220,9 @@ impl CanopyMcp {
 	)]
 	async fn get_upgrade_plan_history(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<GroupIdArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::UpgradePlans])?;
 		let mut conn = self.conn().await?;
 		let id = parse_uuid(&args.group_id, "group_id")?;
 		let Ok(group) = ServerGroup::get_by_id(&mut conn, id).await else {

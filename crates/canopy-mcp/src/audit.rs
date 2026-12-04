@@ -2,10 +2,7 @@
 //!
 //! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`), "Audit log".
 
-use database::{
-	access::catalogue::Noun,
-	audit::{self, Entry, Filter, READ_WINDOW},
-};
+use database::audit::{self, Entry, Filter, READ_WINDOW};
 use jiff::{SignedDuration, Timestamp};
 use rmcp::{
 	handler::server::{tool::Extension, wrapper::Parameters},
@@ -17,7 +14,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
-	caller::require_read,
 	util::{mcp_err, ok_json},
 };
 
@@ -77,10 +73,9 @@ impl CanopyMcp {
 	)]
 	async fn find_audit_entries(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindAuditEntriesArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::AuditLog])?;
 		let window_days = args.window_days.unwrap_or(DEFAULT_WINDOW_DAYS);
 		if window_days == 0 {
 			return Err(McpError::invalid_params(

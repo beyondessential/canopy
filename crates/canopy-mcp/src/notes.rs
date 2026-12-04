@@ -29,7 +29,7 @@ use serde_json::json;
 
 use crate::{
 	CanopyMcp,
-	caller::{self, Caller, require_read},
+	caller::{self, Caller},
 	util::{is_not_found, mcp_err, not_found, ok_json, parse_uuid},
 };
 
@@ -734,10 +734,9 @@ impl CanopyMcp {
 	)]
 	async fn get_notes_history(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<NotesHistoryArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::Notes])?;
 		let id = parse_uuid(&args.id, "id")?;
 		let mut conn = self.conn().await?;
 		let found = notes_records(&mut conn, id, args.kind)

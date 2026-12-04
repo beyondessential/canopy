@@ -12,9 +12,9 @@ use commons_types::{
 	status::HealthState,
 };
 use database::{
-	MachineBackupCapability, access::catalogue::Noun, backup::schedules::ScheduleBook,
-	backups::BackupRun, machines::Machine, reported_detail::MachineReportedDetail,
-	server_groups::ServerGroup, statuses::MergedDetail,
+	MachineBackupCapability, backup::schedules::ScheduleBook, backups::BackupRun,
+	machines::Machine, reported_detail::MachineReportedDetail, server_groups::ServerGroup,
+	statuses::MergedDetail,
 };
 use jiff::Timestamp;
 use rmcp::{
@@ -27,7 +27,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	CanopyMcp,
-	caller::require_read,
 	util::{group_names, mcp_err, ok_json, parse_opt_uuid, parse_uuid, unique},
 };
 
@@ -209,10 +208,9 @@ impl CanopyMcp {
 	)]
 	async fn find_machines(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindMachinesArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::Machines])?;
 		let mut conn = self.conn().await?;
 		let group = parse_opt_uuid(&args.group_id, "group_id")?;
 		let limit = args.limit.unwrap_or(DEFAULT_MACHINE_LIMIT) as usize;
@@ -321,10 +319,9 @@ impl CanopyMcp {
 	)]
 	async fn get_machine(
 		&self,
-		parts: Extension<http::request::Parts>,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<MachineIdArgs>,
 	) -> Result<CallToolResult, McpError> {
-		require_read(parts, &[Noun::Machines, Noun::Backups])?;
 		let mut conn = self.conn().await?;
 		let id = parse_uuid(&args.machine_id, "machine_id")?;
 
