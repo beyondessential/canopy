@@ -277,3 +277,24 @@ The health and reachability states and the backup classifications (overdue, neve
 An application's health MUST be its own checks', and a machine's its own checks'.
 
 Version adoption counts and the version distribution MUST count live applications by the version each currently reports.
+
+## In the operator interface
+
+Canopy MUST offer every operator a page of the operator interface for the fleet query interface.
+The page MUST present the interface's instructions, each tool with its description, its inputs and whether it writes, and each prompt with its arguments, as the operator path lists them.
+
+### Calling a tool
+
+The page MUST offer to call any tool through the operator path, as the operator, with a form built from the tool's inputs.
+The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
+The page MUST present a call's result, or the reason the call was refused.
+The page SHOULD present a result as data whose nested parts can be folded away.
+The page MUST grade a call to a tool by the tool's grade (see [SAFE](safety-modes.md#handler-grades)).
+
+### Connecting a client
+
+The page MUST present the address of the operator path and of the internet-facing path, and a client configuration for each, for copying.
+
+### Tokens
+
+The page MUST present the [access tokens](#access-tokens), and the means of minting and revoking them, to an administrator, and MUST NOT present them to another operator.
