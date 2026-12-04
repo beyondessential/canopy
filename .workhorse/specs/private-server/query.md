@@ -17,8 +17,10 @@ The operator interface MUST open each documentation link in a new tab.
 ## Overview
 
 The Query section MUST open on its overview.
-The overview MUST present each interface through which Canopy can be queried: the private API, the SQL playground, the fleet query interface and the device API.
-For each interface, the overview MUST present what it is for, its address, and the kinds of credential it authenticates by, and MUST link to its documentation or its page.
+The overview MUST present each interface through which Canopy can be queried: the private API, the SQL playground where the Query section holds it, the fleet query interface and the device API.
+For each interface, the overview MUST present what it is for, the addresses it is reached at, and the kinds of credential it authenticates by.
+In place of an address, the overview MUST present the SQL playground as reached in the operator interface, and the device API's tailnet path as reached on the tailnet.
+The overview MUST link each interface to its page, or to its documentation where the Query section holds a link to it.
 The overview MUST name each kind of credential as the access settings name it.
 The overview MUST present the address of an internet-facing path only where the internet-facing address is configured.
 
