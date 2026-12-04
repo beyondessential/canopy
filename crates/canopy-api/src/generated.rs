@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.1.0";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "7e23bf974be00422fe3fcb718ba8fb4aa469f028e3981f9cfe2d534d04edb044";
+pub const OPENAPI_BLAKE3: &str = "f19bc1fef47cb0390629c7194bb78619117617f96b260c54a16ac4d85a4bc0ad";
 
 /// Error types.
 pub mod error {
@@ -5576,38 +5576,41 @@ impl<T: crate::CanopyTransport> crate::CanopyClient<T> {
             )
             .await
     }
-    /// Get the tags for the calling device's own server.
+    /// Get the tags for the calling device's own machine.
     ///
-    /// Returns the effective set of tags for the server the calling device is
-    /// registered as: any tags set on the server itself, overlaid onto any tags
-    /// inherited from its server group (a tag set on the server takes precedence
-    /// over a group tag with the same key). If the server isn't in a group,
-    /// this returns just its own tags.
+    /// Where the machine holds exactly one live application, returns that
+    /// application's effective tags: any tags set on the application itself,
+    /// overlaid onto any tags inherited from its group (a tag set on the
+    /// application takes precedence over a group tag with the same key). If it
+    /// isn't in a group, this returns just its own tags.
     ///
     /// The result also includes a few read-only, synthetic tags describing the
-    /// server, under the reserved `canopy:` key prefix: `canopy:kind`,
-    /// `canopy:rank` (if the server has one set), and `canopy:group-id` /
-    /// `canopy:group-name` (if the server belongs to a group). Operators cannot
-    /// set tags under that prefix, so these never collide with tags you set
-    /// yourself.
+    /// application, under the reserved `canopy:` key prefix: `canopy:type`,
+    /// `canopy:kind`, `canopy:rank` (if it has one set), and `canopy:group-id` /
+    /// `canopy:group-name` (if it belongs to a group). Operators cannot set tags
+    /// under that prefix, so these never collide with tags you set yourself.
     ///
-    /// When the server belongs to a group, the effective `billing.*` labels are
-    /// also included, matching the labels canopy attributes to cloud resources:
-    /// `billing.product`, `billing.deployment`, and `billing.stage` (the last
-    /// derived from *this* server's own rank, and omitted when the server has no
-    /// rank). The stage is per-server, not the group's highest rank, so a `clone`
-    /// server reports `billing.stage=clone` rather than the group's `prod`.
+    /// When the application belongs to a group, the effective `billing.*` labels
+    /// are also included, matching the labels canopy attributes to cloud
+    /// resources: `billing.product`, `billing.deployment`, and `billing.stage`
+    /// (the last derived from *this* application's own rank, and omitted when it
+    /// has no rank). The stage is per-application, not the group's highest rank,
+    /// so a `clone` application reports `billing.stage=clone` rather than the
+    /// group's `prod`.
     ///
     /// These are only defaults: a stored `billing.*` tag is honoured over the
-    /// computed value — the server's own tag first, then the group's. So an
-    /// operator can pin any billing label on a specific server or the whole group.
+    /// computed value — the application's own tag first, then the group's. So an
+    /// operator can pin any billing label on a specific application or the whole
+    /// group.
+    ///
+    /// Where the machine holds no live application, or several, returns the
+    /// machine's own effective tags instead: its tags overlaid on its group's,
+    /// plus `canopy:group-id` / `canopy:group-name` when grouped. These are the
+    /// same tags a status push about the machine is answered with.
     ///
     /// - **401**: the request has no client certificate, or the certificate
     ///   doesn't match a known device.
-    /// - **409**: the calling device is attached to more than one server, which
-    ///   should not normally happen; contact support if you see this.
-    /// - **412**: the device is registered but has not yet been attached to a
-    ///   server.
+    /// - **412**: the device is registered but does not belong to a machine.
     ///
     /// `GET /tags`
     pub async fn tags(&self) -> crate::Result<TagMap> {

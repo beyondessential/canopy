@@ -4,7 +4,8 @@ use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{backup_jobs::BillingLabels, device_auth::ServerDevice};
 use commons_types::server::{RESERVED_TAG_PREFIX, TagMap};
 use database::{
-	Db, applications::Application, diesel_async::AsyncPgConnection, server_groups::ServerGroup,
+	Db, applications::Application, diesel_async::AsyncPgConnection, machines::Machine,
+	server_groups::ServerGroup,
 };
 
 use crate::state::AppState;
@@ -13,38 +14,42 @@ pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new().routes(routes!(public, silent: get_self))
 }
 
-/// Get the tags for the calling device's own server.
+/// Get the tags for the calling device's own machine.
 ///
-/// Returns the effective set of tags for the server the calling device is
-/// registered as: any tags set on the server itself, overlaid onto any tags
-/// inherited from its server group (a tag set on the server takes precedence
-/// over a group tag with the same key). If the server isn't in a group,
-/// this returns just its own tags.
+/// Where the machine holds exactly one live application, returns that
+/// application's effective tags: any tags set on the application itself,
+/// overlaid onto any tags inherited from its group (a tag set on the
+/// application takes precedence over a group tag with the same key). If it
+/// isn't in a group, this returns just its own tags.
 ///
 /// The result also includes a few read-only, synthetic tags describing the
-/// server, under the reserved `canopy:` key prefix: `canopy:kind`,
-/// `canopy:rank` (if the server has one set), and `canopy:group-id` /
-/// `canopy:group-name` (if the server belongs to a group). Operators cannot
-/// set tags under that prefix, so these never collide with tags you set
-/// yourself.
+/// application, under the reserved `canopy:` key prefix: `canopy:type`,
+/// `canopy:kind`, `canopy:rank` (if it has one set), and `canopy:group-id` /
+/// `canopy:group-name` (if it belongs to a group). Operators cannot set tags
+/// under that prefix, so these never collide with tags you set yourself.
 ///
-/// When the server belongs to a group, the effective `billing.*` labels are
-/// also included, matching the labels canopy attributes to cloud resources:
-/// `billing.product`, `billing.deployment`, and `billing.stage` (the last
-/// derived from *this* server's own rank, and omitted when the server has no
-/// rank). The stage is per-server, not the group's highest rank, so a `clone`
-/// server reports `billing.stage=clone` rather than the group's `prod`.
+/// When the application belongs to a group, the effective `billing.*` labels
+/// are also included, matching the labels canopy attributes to cloud
+/// resources: `billing.product`, `billing.deployment`, and `billing.stage`
+/// (the last derived from *this* application's own rank, and omitted when it
+/// has no rank). The stage is per-application, not the group's highest rank,
+/// so a `clone` application reports `billing.stage=clone` rather than the
+/// group's `prod`.
 ///
 /// These are only defaults: a stored `billing.*` tag is honoured over the
-/// computed value — the server's own tag first, then the group's. So an
-/// operator can pin any billing label on a specific server or the whole group.
+/// computed value — the application's own tag first, then the group's. So an
+/// operator can pin any billing label on a specific application or the whole
+/// group.
+///
+/// Where the machine holds no live application, or several, returns the
+/// machine's own effective tags instead: its tags overlaid on its group's,
+/// plus `canopy:group-id` / `canopy:group-name` when grouped. These are the
+/// same tags a status push about the machine is answered with.
 ///
 /// - **401**: the request has no client certificate, or the certificate
 ///   doesn't match a known device.
-/// - **409**: the calling device is attached to more than one server, which
-///   should not normally happen; contact support if you see this.
-/// - **412**: the device is registered but has not yet been attached to a
-///   server.
+/// - **412**: the device is registered but does not belong to a machine.
+// spec: DID#tags
 #[utoipa::path(
 	get,
 	path = "/",
@@ -53,22 +58,19 @@ pub fn routes() -> OpenApiRouter<AppState> {
 	responses(
 		(status = 200, body = TagMap),
 		(status = 401, body = ProblemDetailsSchema),
-		(status = 409, body = ProblemDetailsSchema),
 		(status = 412, body = ProblemDetailsSchema),
 	),
 )]
 pub async fn get_self(device: ServerDevice, State(db): State<Db>) -> Result<Json<TagMap>> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
-	let mut applications = Application::get_by_device_id(&mut conn, device_id).await?;
-	if applications.len() > 1 {
-		return Err(AppError::Conflict(format!(
-			"device {device_id} is attached to {} applications; expected at most one",
-			applications.len(),
-		)));
-	}
-	let server = applications.pop().ok_or(AppError::DeviceHasNoServer)?;
-	Ok(Json(effective_tags_for_server(&mut conn, &server).await?))
+	let machine = Machine::get_by_device_id(&mut conn, device.0.0.id)
+		.await?
+		.ok_or(AppError::DeviceHasNoServer)?;
+	let tags = match machine.applications(&mut conn).await?.as_slice() {
+		[only] => effective_tags_for_server(&mut conn, only).await?,
+		_ => effective_tags_for_machine(&mut conn, &machine).await?,
+	};
+	Ok(Json(tags))
 }
 
 /// The device-facing effective tag set for a box Canopy holds no application
@@ -81,7 +83,7 @@ pub async fn get_self(device: ServerDevice, State(db): State<Db>) -> Result<Json
 // spec: FLT#record-fields
 pub async fn effective_tags_for_machine(
 	conn: &mut AsyncPgConnection,
-	machine: &database::machines::Machine,
+	machine: &Machine,
 ) -> Result<TagMap> {
 	let mut merged = machine.tags_merged_with_group(conn).await?;
 	if let Some(group_id) = machine.group_id {

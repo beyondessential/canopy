@@ -433,9 +433,9 @@ async fn tags_endpoint_no_billing_labels_when_ungrouped() {
 	.await
 }
 
-/// A device that authenticates correctly but isn't attached to any server
-/// gets a 412 (precondition failed) — same code the events endpoint uses
-/// for the same situation.
+/// A device that authenticates correctly but belongs to no machine gets a 412
+/// (precondition failed).
+// spec: DID#tags
 #[tokio::test(flavor = "multi_thread")]
 async fn tags_endpoint_412_when_device_has_no_server() {
 	commons_tests::server::run_with_device_auth(
@@ -536,6 +536,129 @@ async fn tags_endpoint_ungrouped_server_has_no_billing_product() {
 			// The classification tags are still there — those describe the
 			// server, not what its cost attributes to.
 			assert_eq!(tags.get("canopy:product"), Some(&"senaite".to_string()));
+		},
+	)
+	.await
+}
+
+async fn get_tags(public: &axum_test::TestServer, cert: &str) -> HashMap<String, String> {
+	let response = public
+		.get("/tags")
+		.add_header("x-forwarded-client-cert", &format!("Cert={}", cert))
+		.await;
+	response.assert_status_ok();
+	response.json()
+}
+
+/// A box running several workloads reads the box's own tags, as a split
+/// status push is answered with, rather than being refused.
+// spec: DID#tags
+#[tokio::test(flavor = "multi_thread")]
+async fn tags_endpoint_serves_machine_tags_when_machine_has_several_applications() {
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _| {
+			let group_id = Uuid::new_v4();
+			let machine_id = Uuid::new_v4();
+			sql_query(
+				"INSERT INTO server_groups (id, name, tags) \
+				 VALUES ($1, 'Pacific', '{\"region\": \"au\"}'::jsonb)",
+			)
+			.bind::<sql_types::Uuid, _>(group_id)
+			.execute(&mut conn)
+			.await
+			.unwrap();
+			sql_query(
+				"INSERT INTO machines (name, id, group_id, device_id, tags) \
+				 VALUES ('box', $1, $3, $2, '{\"role\": \"shared\"}'::jsonb)",
+			)
+			.bind::<sql_types::Uuid, _>(machine_id)
+			.bind::<sql_types::Uuid, _>(device_id)
+			.bind::<sql_types::Uuid, _>(group_id)
+			.execute(&mut conn)
+			.await
+			.unwrap();
+			sql_query(
+				"INSERT INTO applications (id, host, type, group_id, machine_id, tags) VALUES \
+				 ($1, 'https://central.example.com', 'tamanu-central', $3, $4, '{\"role\": \"central\"}'::jsonb), \
+				 ($2, 'https://lims.example.com', 'senaite', $3, $4, '{}'::jsonb)",
+			)
+			.bind::<sql_types::Uuid, _>(Uuid::new_v4())
+			.bind::<sql_types::Uuid, _>(Uuid::new_v4())
+			.bind::<sql_types::Uuid, _>(group_id)
+			.bind::<sql_types::Uuid, _>(machine_id)
+			.execute(&mut conn)
+			.await
+			.unwrap();
+
+			let tags = get_tags(&public, &cert).await;
+			assert_eq!(tags.get("role"), Some(&"shared".to_string()));
+			assert_eq!(tags.get("region"), Some(&"au".to_string()));
+			assert_eq!(
+				tags.get("canopy:group-id"),
+				Some(&group_id.to_string())
+			);
+			assert_eq!(tags.get("canopy:type"), None);
+			assert_eq!(tags.get("billing.product"), None);
+		},
+	)
+	.await
+}
+
+/// An archived application is not one of the box's workloads, so a box with
+/// one live application and one archived reads the live one's tags.
+// spec: DID#tags
+#[tokio::test(flavor = "multi_thread")]
+async fn tags_endpoint_ignores_archived_applications() {
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _| {
+			let machine_id = Uuid::new_v4();
+			sql_query("INSERT INTO machines (name, id, device_id) VALUES ('box', $1, $2)")
+				.bind::<sql_types::Uuid, _>(machine_id)
+				.bind::<sql_types::Uuid, _>(device_id)
+				.execute(&mut conn)
+				.await
+				.unwrap();
+			sql_query(
+				"INSERT INTO applications (id, host, type, machine_id, deleted_at) VALUES \
+				 ($1, 'https://central.example.com', 'tamanu-central', $3, NULL), \
+				 ($2, 'https://old.example.com', 'tamanu-facility', $3, now())",
+			)
+			.bind::<sql_types::Uuid, _>(Uuid::new_v4())
+			.bind::<sql_types::Uuid, _>(Uuid::new_v4())
+			.bind::<sql_types::Uuid, _>(machine_id)
+			.execute(&mut conn)
+			.await
+			.unwrap();
+
+			let tags = get_tags(&public, &cert).await;
+			assert_eq!(tags.get("canopy:type"), Some(&"tamanu-central".to_string()));
+		},
+	)
+	.await
+}
+
+/// A box Canopy holds no application for still has tags of its own.
+// spec: DID#tags
+#[tokio::test(flavor = "multi_thread")]
+async fn tags_endpoint_serves_machine_tags_when_machine_has_no_application() {
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _| {
+			sql_query(
+				"INSERT INTO machines (name, id, device_id, tags) \
+				 VALUES ('box', $1, $2, '{\"role\": \"bare\"}'::jsonb)",
+			)
+			.bind::<sql_types::Uuid, _>(Uuid::new_v4())
+			.bind::<sql_types::Uuid, _>(device_id)
+			.execute(&mut conn)
+			.await
+			.unwrap();
+
+			let tags = get_tags(&public, &cert).await;
+			assert_eq!(tags.get("role"), Some(&"bare".to_string()));
+			assert_eq!(tags.get("canopy:type"), None);
 		},
 	)
 	.await
