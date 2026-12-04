@@ -294,7 +294,3 @@ The page MUST grade a call to a tool by the tool's grade (see [SAFE](safety-mode
 ### Connecting a client
 
 The page MUST present the address of the operator path and of the internet-facing path, and a client configuration for each, for copying.
-
-### Tokens
-
-The page MUST present the [access tokens](#access-tokens), and the means of minting and revoking them, to an administrator, and MUST NOT present them to another operator.

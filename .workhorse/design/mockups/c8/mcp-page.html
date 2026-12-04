@@ -152,14 +152,6 @@
 	.url { flex: 1; }
 	.conn-grid { display: grid; grid-template-columns: 160px 1fr; gap: 12px 16px; align-items: center; }
 
-	/* Tokens tab, as shipped */
-	table { border-collapse: collapse; width: 100%; }
-	th, td { text-align: left; padding: 6px 16px; border-bottom: 1px solid rgba(224, 224, 224, 1); font-size: 0.875rem; }
-	th { font-weight: 500; }
-	tr:hover td { background: rgba(0, 0, 0, 0.04); }
-	.chip.success { background: #2e7d32; color: #fff; border-color: #2e7d32; }
-	.mint { display: flex; gap: 8px; align-items: center; }
-	.mint .field { flex: 1; }
 </style>
 </head>
 <body>
@@ -176,21 +168,8 @@
 		<a class="section" href="#">Maintenance</a>
 		<a class="section" href="#">Devices</a>
 		<a class="section" href="#">Bestool</a>
-		<a class="section current" href="#">Settings</a>
-		<div class="overline">Access</div>
-		<a class="sub" href="#">Permissions</a>
-		<a class="sub selected" href="#">MCP</a>
-		<a class="sub" href="#">Certificate authority</a>
-		<a class="sub" href="#">DNS zones</a>
-		<a class="sub" href="#">Identity provider</a>
-		<a class="sub" href="#">Audit log</a>
-		<div class="overline">Monitoring</div>
-		<a class="sub" href="#">Healthchecks</a>
-		<a class="sub" href="#">Clusters</a>
-		<div class="overline">Backups</div>
-		<a class="sub" href="#">Backup defaults</a>
-		<a class="sub" href="#">Recovery vault</a>
-		<a class="sub" href="#">Restore consumers</a>
+		<a class="section current" href="#">MCP</a>
+		<a class="section" href="#">Settings</a>
 		<a class="section" href="#">SQL</a>
 	</div>
 	<button class="band" id="band" type="button">Read-only</button>
@@ -201,7 +180,6 @@
 	<div class="tabs">
 		<button class="tab selected" data-tab="tools" type="button">Tools</button>
 		<button class="tab" data-tab="connect" type="button">Connect</button>
-		<button class="tab" data-tab="tokens" type="button">Tokens</button>
 	</div>
 
 	<!-- Tools -->
@@ -390,6 +368,7 @@
 						<button class="icon-btn" type="button" aria-label="copy"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2m0 16H8V7h11z"/></svg></button>
 					</div>
 				</div>
+				<p class="body2 muted" style="margin:12px 0 0">Tokens belong to fleet query agents, in <a href="#">Principals</a>.</p>
 			</div>
 
 			<div class="paper p2 stack2">
@@ -405,30 +384,6 @@
   }
 }</pre>
 				<p class="body2 muted">For protocol-level debugging, point MCP Inspector at the tailnet address.</p>
-			</div>
-		</div>
-	</section>
-
-	<!-- Tokens: the shipped MCP access page, moved under this tab -->
-	<section class="panel" id="tokens">
-		<div class="stack3">
-			<p class="body2 muted">Bearer tokens for the public MCP endpoint (<code>/mcp</code> on the device API host), for AI agents run outside the tailnet. Tokens expire one year after minting; a fleet-wide alert raises 15 days before expiry.</p>
-			<div class="paper p2">
-				<div class="mint">
-					<div class="field"><label>Token name</label><span class="ph">e.g. claude-connections</span></div>
-					<div class="check"><span class="box"></span>Triage grant</div>
-					<div class="check"><span class="box"></span>Notes grant</div>
-					<span class="tip" data-tip="Requires danger mode"><button class="btn contained blocked" style="background-image: repeating-linear-gradient(45deg, rgba(239,83,80,.24), rgba(239,83,80,.24) 6px, rgba(239,83,80,.07) 6px, rgba(239,83,80,.07) 12px)" type="button">Mint token</button></span>
-				</div>
-			</div>
-			<div>
-				<h2 class="h6" style="margin-bottom:8px">Tokens</h2>
-				<table>
-					<thead><tr><th>Name</th><th>Minted by</th><th>Grants</th><th>Expires</th><th>Last used</th><th>Status</th><th></th></tr></thead>
-					<tbody>
-						<tr><td class="mono">alert-triage</td><td>ops@example.org</td><td><span class="chip small">notes</span></td><td>3 Sept 2027</td><td>4 Dec 2026</td><td><span class="chip small success">active</span></td><td></td></tr>
-					</tbody>
-				</table>
 			</div>
 		</div>
 	</section>
