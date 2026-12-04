@@ -107,7 +107,8 @@ impl AuditMap {
 	/// The actions a request matching this method and path declares: empty for
 	/// a silent handler, `None` where the handler declares nothing.
 	pub fn declared(&self, method: &Method, path: &str) -> Option<&Declared> {
-		self.0.get(&(method.clone(), path.to_owned()))
+		self.0
+			.get(&(crate::routing::declaring_method(method), path.to_owned()))
 	}
 
 	/// Whether any method on this path declares something.

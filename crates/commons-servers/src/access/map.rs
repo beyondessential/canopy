@@ -98,7 +98,9 @@ impl AccessMap {
 	/// What a request matching this method and path needs, `None` where the
 	/// route declares nothing.
 	pub fn need(&self, method: &Method, path: &str) -> Option<Need> {
-		self.0.get(&(method.clone(), path.to_owned())).copied()
+		self.0
+			.get(&(crate::routing::declaring_method(method), path.to_owned()))
+			.copied()
 	}
 
 	/// Whether any method on this path declares something.
@@ -145,6 +147,27 @@ mod tests {
 				binding: Some(Binding::Unbound)
 			})
 		);
+	}
+
+	/// axum answers a `HEAD` from the route's `GET` handler, so the `GET`
+	/// declaration has to govern it; otherwise the layer finds nothing declared
+	/// and passes the request through to a handler it never checked.
+	#[test]
+	fn a_head_request_is_held_to_what_the_get_declares() {
+		let mut map = HashMap::new();
+		map.insert(
+			(Method::GET, "/secrets".to_owned()),
+			Need::Permission {
+				permission: Permission::new(Noun::SecretAnsibleValues, Verb::Read).unwrap(),
+				binding: None,
+			},
+		);
+		let map = AccessMap(map);
+		assert_eq!(
+			map.need(&Method::HEAD, "/secrets"),
+			map.need(&Method::GET, "/secrets"),
+		);
+		assert_eq!(map.need(&Method::POST, "/secrets"), None);
 	}
 
 	#[test]

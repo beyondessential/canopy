@@ -26,6 +26,7 @@ pub mod headers;
 pub mod health;
 pub mod identity_signing;
 pub mod recovery_vault;
+pub mod routing;
 pub mod tailnet_directory;
 pub mod tailnet_sweeps;
 

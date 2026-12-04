@@ -154,7 +154,12 @@ impl GradeMap {
 	/// The grade a request matching this method and path requires, or `None`
 	/// where the handler declares none.
 	pub fn required(&self, method: &Method, path: &str) -> Option<SafetyMode> {
-		self.0.get(&(method.clone(), path.to_owned())).copied()
+		self.0
+			.get(&(
+				commons_servers::routing::declaring_method(method),
+				path.to_owned(),
+			))
+			.copied()
 	}
 
 	/// Whether any method on this path is graded.
