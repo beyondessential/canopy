@@ -289,7 +289,18 @@ The page MUST offer to call any tool through the operator path, as the operator,
 The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
 The page MUST present a call's result, or the reason the call was refused.
 The page SHOULD present a result as data whose nested parts can be folded away.
+The page MUST present an identifier in a result as a link to its record's page, where the name of the field holding it says which kind of record it names.
 The page MUST grade a call to a tool by the tool's grade (see [SAFE](safety-modes.md#handler-grades)).
+
+The page MUST hold the chosen tool and the form's arguments in its address.
+Opening the address MUST choose that tool and fill its form with those arguments, and MUST NOT call the tool.
+
+> [!NOTE]
+> A shared address that called the tool on opening would let a link make a write as whoever opens it.
+
+### Rendering a prompt
+
+The page MUST offer to render any prompt through the operator path, with a form built from the prompt's arguments, and MUST present the messages it returns.
 
 ### Connecting a client
 
