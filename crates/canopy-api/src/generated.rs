@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.1.2";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "6adbbfb4eeafc02fa851891f9c25ee54e6169f10f5d7938c73c97342794e3681";
+pub const OPENAPI_BLAKE3: &str = "ace43e41e3f44f8fd571ac88123bb546ca726578405319892b9fac64a251480e";
 
 ///What one application on the asking machine may act on.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
