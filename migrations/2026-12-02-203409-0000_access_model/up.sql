@@ -178,6 +178,23 @@ CREATE UNIQUE INDEX credentials_github_actions_live
 CREATE UNIQUE INDEX credentials_bearer_token_digest ON credentials (token_digest)
 	WHERE kind = 'bearer_token';
 
+-- Matching what a request presents reads the revoked credentials too, so that a
+-- caller presenting one is told its credential was revoked rather than that it
+-- has none. The indexes above cannot serve that read: each is partial on the
+-- live rows. These carry the authentication path, one per kind, partial only on
+-- the kind the lookup already names.
+CREATE INDEX credentials_enrolled_key_match ON credentials (key_data)
+	WHERE kind = 'enrolled_key';
+CREATE INDEX credentials_tailnet_node_match ON credentials (node_id)
+	WHERE kind = 'tailnet_node';
+CREATE INDEX credentials_tailnet_tag_match ON credentials (tag)
+	WHERE kind = 'tailnet_tag';
+CREATE INDEX credentials_tailnet_login_match ON credentials (lower(login))
+	WHERE kind = 'tailnet_login';
+CREATE INDEX credentials_github_actions_match
+	ON credentials (repository, workflow_file)
+	WHERE kind = 'github_actions';
+
 -- Each device key becomes an enrolled key credential, keeping its id, name and
 -- last authenticated time. A key that was disabled is revoked, as of the
 -- moment it last changed.
