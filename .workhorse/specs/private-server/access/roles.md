@@ -64,7 +64,7 @@ The catalogue MUST hold these nouns, in these sections:
 | Backups and restores | Restore-health reports | Write | | reporting restore verifications, migration tests and redaction checks | [RST](../../public-server/restore-replicas.md#restore-health-reporting) |
 | Backups and restores | Reporting schemas | Read, Write | reading a group's reporting schema pairs, their SQL and their reports | setting the publishing mark and asking for builds | [RPT](../../public-server/reporting-schemas.md) |
 | Backups and restores | Escrow | Read, Write | reading the recovery escrow's recipients and proofs | running the proof of a recipient's key | [ESC](../../jobs/escrow.md) |
-| Releases | Versions | Read, Write | reading versions | publishing versions | |
+| Releases | Versions | Read, Write | reading versions, their artifacts and their known issues | publishing versions, yanking them, moving them between draft and published, editing their changelogs, and recording and resolving their known issues | |
 | Releases | Artifacts | Read, Write | reading artifacts | registering unscoped artifacts | [ART](../../platform/artifacts.md) |
 | Monitoring | Incidents | Read, Write | reading incidents | resolving incidents and undoing resolutions | [INC](../../monitoring/incidents.md) |
 | Monitoring | Notes | Read, Write | reading notes | adding, editing and deleting notes on issues and incidents, and replacing the notes of groups, machines and applications | [INC](../../monitoring/incidents.md#notes), [CHK](../../monitoring/checks.md#notes), [MCP](../mcp.md#notes) |
@@ -124,5 +124,9 @@ A Canopy instance MUST start with these roles:
 | `relay` | Write on cluster relay connection |
 | `triage` | Write on vulnerability triage decisions |
 | `notes` | Write on notes and on incident memory |
+
+> [!NOTE]
+> A role holds a verb on a noun and nothing finer, so `releaser` holds everything Write on Versions admits, yanking among them, where the device roles it replaces kept yanking to an administrator.
+> Splitting it again means a noun of its own, not a third verb.
 
 A Canopy instance MUST start with the `admin` and `pm` tailnet grants, and with the default cases of the tailnet grants and the machine grants (see [ACCGRT](grants.md#seeded-grants)).
