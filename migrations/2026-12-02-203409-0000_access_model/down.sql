@@ -8,6 +8,13 @@ DROP TABLE credentials;
 -- Person and fleet query agent principals have no device to go back to.
 DELETE FROM principals WHERE kind IN ('person', 'fleet_query_agent');
 
+-- The new code writes a machine principal with no role, which the old column
+-- required, so the rows it made are given the role the old model called that
+-- kind. One of another kind with no role is a row the old model had none of.
+-- Read while `kind` is still here, before the columns go.
+UPDATE principals SET role = 'machine' WHERE role IS NULL AND kind = 'machine';
+DELETE FROM principals WHERE role IS NULL;
+
 DROP INDEX principals_name_key;
 ALTER TABLE principals
 	DROP CONSTRAINT principals_suspension_check,

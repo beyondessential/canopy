@@ -448,6 +448,10 @@ impl Grant {
 
 	/// Make a grant of `origin` giving `roles` to whoever meets `condition`.
 	// spec: ACCGRT#grants-in-common
+	/// What a name race reads as: the check above passed for two creates at
+	/// once and the index refused the loser, which is a conflict, not a fault.
+	const NAME_TAKEN: &str = "a grant of this kind already has this name";
+
 	pub async fn create(
 		conn: &mut AsyncPgConnection,
 		origin: GrantOrigin,
@@ -468,7 +472,13 @@ impl Grant {
 			.returning(grants::id)
 			.get_result(conn)
 			.await
-			.map_err(AppError::from)?;
+			.map_err(|err| match err {
+				diesel::result::Error::DatabaseError(
+					diesel::result::DatabaseErrorKind::UniqueViolation,
+					_,
+				) => AppError::ConflictStated(Self::NAME_TAKEN.into()),
+				other => AppError::from(other),
+			})?;
 		Self::set_roles(conn, id, roles).await?;
 		Self::get(conn, id).await
 	}

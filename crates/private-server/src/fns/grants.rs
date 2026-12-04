@@ -188,7 +188,17 @@ async fn view(
 	holders: usize,
 ) -> Result<GrantView> {
 	let role_ids = Grant::role_ids(conn, grant.id).await?;
-	Ok(GrantView {
+	Ok(viewed(grant, role_ids, roles, holders))
+}
+
+/// A grant as the page reads it, its roles already in hand.
+fn viewed(
+	grant: Grant,
+	role_ids: Vec<Uuid>,
+	roles: &HashMap<Uuid, String>,
+	holders: usize,
+) -> GrantView {
+	GrantView {
 		role_names: role_ids
 			.iter()
 			.filter_map(|id| roles.get(id).cloned())
@@ -204,7 +214,7 @@ async fn view(
 		suspended_reason: grant.suspended_reason,
 		last_used_at: grant.last_used_at,
 		holders,
-	})
+	}
 }
 
 /// Which kind of grant.
@@ -237,12 +247,23 @@ pub async fn list(
 		.map(|role| (role.id, role.name))
 		.collect();
 	let holders = holders_by_grant(&mut conn, &state, args.origin).await?;
-	let mut views = Vec::new();
-	for grant in Grant::list(&mut conn, args.origin).await? {
-		let count = holders.get(&grant.id).copied().unwrap_or(0);
-		views.push(view(&mut conn, grant, &roles, count).await?);
+	let grants = Grant::list(&mut conn, args.origin).await?;
+	// Every grant's roles in one read, not one read per grant.
+	let ids: Vec<Uuid> = grants.iter().map(|grant| grant.id).collect();
+	let mut role_ids: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+	for (grant, role) in Grant::roles_of(&mut conn, &ids).await? {
+		role_ids.entry(grant).or_default().push(role);
 	}
-	Ok(Json(views))
+	Ok(Json(
+		grants
+			.into_iter()
+			.map(|grant| {
+				let count = holders.get(&grant.id).copied().unwrap_or(0);
+				let held = role_ids.remove(&grant.id).unwrap_or_default();
+				viewed(grant, held, &roles, count)
+			})
+			.collect(),
+	))
 }
 
 /// A value the tailnet policy gives that no tailnet grant's condition meets.

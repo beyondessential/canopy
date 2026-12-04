@@ -168,6 +168,10 @@ impl Role {
 
 	/// Make a role holding `permissions`.
 	// spec: ACCROL#roles
+	/// What a name race reads as: the check above passed for two creates at
+	/// once and the index refused the loser, which is a conflict, not a fault.
+	const NAME_TAKEN: &str = "a role already has this name";
+
 	pub async fn create(
 		conn: &mut AsyncPgConnection,
 		name: &str,
@@ -182,7 +186,13 @@ impl Role {
 			.returning(Self::as_select())
 			.get_result(conn)
 			.await
-			.map_err(AppError::from)?;
+			.map_err(|err| match err {
+				diesel::result::Error::DatabaseError(
+					diesel::result::DatabaseErrorKind::UniqueViolation,
+					_,
+				) => AppError::ConflictStated(Self::NAME_TAKEN.into()),
+				other => AppError::from(other),
+			})?;
 		Self::set_permissions(conn, role.id, permissions).await?;
 		Ok(role)
 	}

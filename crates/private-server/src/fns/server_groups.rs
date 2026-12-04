@@ -10,9 +10,7 @@ use commons_types::{
 };
 use database::access::{
 	catalogue::{Noun, Verb},
-	effective::EffectivePermissions,
-	grants::CapabilityValues,
-	principals::{Principal, PrincipalKind, normalise_login},
+	principals::{PrincipalKind, normalise_login},
 };
 use database::audit::{Action, Record};
 use database::notes_log::{self, Author, NotesRecord, NotesRevision, Via};
@@ -612,26 +610,17 @@ pub async fn pm_candidates(State(state): State<AppState>) -> Result<Json<Vec<PmC
 	// of them makes: this route is graded read-only and records nothing, so it
 	// writes nothing.
 	// spec: GRP#project-details
-	let now = jiff::Timestamp::now();
-	let mut pms: std::collections::BTreeSet<String> = Default::default();
-	for person in Principal::list_by_kind(&mut conn, PrincipalKind::Person).await? {
-		if !person.is_live() {
-			continue;
-		}
-		let capabilities = match &state.tailnet_directory {
-			Some(directory) => directory
-				.capabilities_by_policy(&person.name)
-				.await
-				.unwrap_or_default(),
-			None => CapabilityValues::default(),
-		};
-		let effective = EffectivePermissions::of(&mut conn, &person, now, &capabilities).await?;
-		if effective.holds(Noun::Projects, Verb::Write)
-			&& !effective.holds(Noun::Principals, Verb::Write)
-		{
-			pms.insert(normalise_login(&person.name));
-		}
-	}
+	let pms: std::collections::BTreeSet<String> =
+		crate::fns::principals::sweep(&mut conn, &state, &[PrincipalKind::Person])
+			.await?
+			.into_iter()
+			.filter(|(person, effective)| {
+				person.is_live()
+					&& effective.holds(Noun::Projects, Verb::Write)
+					&& !effective.holds(Noun::Principals, Verb::Write)
+			})
+			.map(|(person, _)| normalise_login(&person.name))
+			.collect();
 	let known = KnownUser::all(&mut conn).await?;
 	let members = match &state.tailnet_directory {
 		Some(directory) => directory.users().await,

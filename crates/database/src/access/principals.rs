@@ -260,6 +260,10 @@ impl Principal {
 	/// Make a principal of a kind an administrator creates: a service, a CI
 	/// workflow or a fleet query agent.
 	// spec: ACC#principals
+	/// What a name race reads as: the check above passed for two creates at
+	/// once and the index refused the loser, which is a conflict, not a fault.
+	const NAME_TAKEN: &str = "a principal already has this name";
+
 	pub async fn create(
 		conn: &mut AsyncPgConnection,
 		kind: PrincipalKind,
@@ -291,12 +295,19 @@ impl Principal {
 				"a principal is already named {name}"
 			)));
 		}
-		diesel::insert_into(principals::table)
+		let made = diesel::insert_into(principals::table)
 			.values((principals::kind.eq(kind), principals::name.eq(name)))
 			.returning(Self::as_select())
 			.get_result(conn)
 			.await
-			.map_err(AppError::from)
+			.map_err(|err| match err {
+				diesel::result::Error::DatabaseError(
+					diesel::result::DatabaseErrorKind::UniqueViolation,
+					_,
+				) => AppError::ConflictStated(Self::NAME_TAKEN.into()),
+				other => AppError::from(other),
+			})?;
+		Ok(made)
 	}
 
 	/// Delete a principal an administrator created, revoking every credential it
