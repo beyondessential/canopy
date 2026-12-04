@@ -41,6 +41,18 @@ bestool and seedling are moving their own defaults to P-384 separately. Canopy's
 - [ ] `public-server/tests/it/machine_enrollment.rs`: enrol a machine with a P-384 key on both the internet-facing and tailnet paths, keeping the existing P-256 cases.
 - [ ] `private-server/tests/it/tamanu_sign_in.rs`: sign in to a Tamanu whose device last authenticated with a P-384 key, and open the token with it, beside the P-256 case.
 
+## Certificate key replacement (CRT#key-replacement)
+
+- [ ] Migration (`just migration certificate-key-retirement`): `application_certificates.retired_at`, backfilled for every row whose name has a row created later with a certificate issued, so existing multi-key names retire their older keys on deploy.
+- [ ] `database/src/application_certificates.rs`: a `KeyStrength` reading of the stored CSR's SPKI (EC curve bits, RSA modulus bits); `should_replace_key(now)` true for a weak key from `min(issued_at + lifetime/2, renew_after)`.
+- [ ] `record_issued`: in the same transaction, set `retired_at` on every other row for the name created before this one, clear their pending state, leave `revoked_at` alone.
+- [ ] `start_renewals` and `claim_due`: skip retired rows. `request`: after the compromised-key check, refuse a retired (name, key) with a new `AppError::CertificateKeyRetired` (409, `certificate-key-retired`), never restarting its order. Add the `ERRORS.md` entry ("Certificate key retired").
+- [ ] Ordering: when opening a new order for a name whose other key's certificate is current, pass that certificate as `replaces` (`acme.rs` already does this for renewals; extend the order call so a new key's first order can carry it).
+- [ ] `certificate_alerts.rs` (and the held-certificates query feeding `certificate-expiry`): leave out retired rows.
+- [ ] `public-server/src/certificates.rs` response: add `key_should_be_replaced`; `just gen-openapi && just gen-api`, commit both.
+- [ ] Operator UI: wherever an application's certificates are listed, show a retired certificate as retired rather than as expiring; check `private-web` and the private API's certificate listing, with e2e coverage.
+- [ ] Tests: weak-key thresholds (P-256 and RSA 2048 weak; P-384, P-521, RSA 3072 not); the flag false before half-life, true from half-life, true from an early renewal point; a new key's issuance retires the older key, not a key first seen later; a retired key's request is a 409 with the problem type and opens no order; retired certificates neither renew nor count in `certificate-expiry`; the new key's order carries `replaces`.
+
 ## Dev tool, fake authority and fixtures
 
 - [ ] `commons-servers/src/bin/identity.rs`: P-384.
