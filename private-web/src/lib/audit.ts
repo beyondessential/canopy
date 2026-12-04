@@ -1,6 +1,6 @@
-import type { AuditActor, AuditRecord, DeviceRole } from "../types";
+import type { AuditActor, AuditRecord } from "../types";
 
-const DEVICE_ROLE_LABEL: Record<DeviceRole, string> = {
+const DEVICE_ROLE_LABEL: Record<string, string> = {
 	machine: "Machine device",
 	relay: "Relay device",
 	"backup-restore": "Backup-restore device",
@@ -20,7 +20,7 @@ const PRINCIPAL_KIND_LABEL: Record<
 };
 
 export function deviceRoleLabel(role: string): string {
-	return DEVICE_ROLE_LABEL[role as DeviceRole] ?? `${role} device`;
+	return DEVICE_ROLE_LABEL[role] ?? `${role} device`;
 }
 
 /** What a job is called to an operator: "dns_records" becomes "Dns records". */

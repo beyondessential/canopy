@@ -7,13 +7,15 @@ test.describe("provision device credentials", () => {
 		await resetSeededTables(sql);
 	});
 
-	test("create device mints a downloadable age-encrypted key", async ({
+	test("provisioning mints a downloadable age-encrypted key", async ({
 		page,
+		sql,
 	}) => {
-		await page.goto("/devices/all");
-		await page.getByRole("button", { name: "Create device" }).click();
+		const device = await seedDevice(sql, { role: "machine" });
+		await page.goto(`/devices/${device.id}`);
+		await page.getByRole("button", { name: "Generate new key" }).click();
 
-		// Name the key so we can find the device in the list afterwards.
+		// Name the key so we can find it on the page afterwards.
 		await page
 			.getByLabel("Key name (optional)")
 			.fill("e2e-provisioned");
@@ -36,7 +38,7 @@ test.describe("provision device credentials", () => {
 			"age-encryption.org/v1",
 		);
 
-		// Closing returns to the list, which now shows the new device by its key.
+		// Closing returns to the device, which now carries the named key.
 		await page.getByRole("button", { name: /Done|Close/ }).click();
 		await expect(page.getByText("e2e-provisioned")).toBeVisible();
 	});
@@ -61,7 +63,8 @@ test.describe("provision device credentials", () => {
 		const downloadPromise = page.waitForEvent("download");
 		await page.getByRole("button", { name: "Download key file" }).click();
 		const download = await downloadPromise;
-		expect(download.suggestedFilename()).toMatch(/^canopy-releaser-.*\.pem\.age$/);
+		// The file is named for the principal's kind, a service holding the role.
+		expect(download.suggestedFilename()).toMatch(/^canopy-service-.*\.pem\.age$/);
 
 		await page.getByRole("button", { name: /Done|Close/ }).click();
 

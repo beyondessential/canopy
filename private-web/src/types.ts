@@ -96,7 +96,6 @@ export type ClusterApplication = Solidify<Schemas["ClusterApplication"]>;
 export type GroupMachine = Solidify<Schemas["GroupMachine"]>;
 export type ServerRank = Solidify<Schemas["ServerRank"]>;
 export type VersionStatus = Solidify<Schemas["VersionStatus"]>;
-export type DeviceRole = Solidify<Schemas["DeviceRole"]>;
 export type Noun = Schemas["Noun"];
 export type Verb = Schemas["Verb"];
 export type CurrentPrincipal = Solidify<Schemas["CurrentPrincipal"]>;
