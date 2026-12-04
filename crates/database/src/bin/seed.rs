@@ -14,7 +14,6 @@
 
 use commons_errors::{AppError, Result};
 use commons_types::{
-	device::DeviceRole,
 	geo::GeoPoint,
 	issue::ResolvedReason,
 	namespace::Namespace,
@@ -24,7 +23,12 @@ use commons_types::{
 };
 use database::{
 	Device, DeviceKey,
-	access::{holdings::Holding, principals::Principal, roles::Role},
+	access::{
+		credentials::{Credential, CredentialKind},
+		holdings::Holding,
+		principals::{Principal, PrincipalKind},
+		roles::Role,
+	},
 	applications::Application,
 	check_policies::CheckPolicy,
 	devices::NewDeviceConnection,
@@ -65,13 +69,11 @@ const TRUNCATE_TABLES: &[&str] = &[
 	"issues",
 	"scoped_check_policies",
 	"device_connections",
-	"device_keys",
-	"devices",
+	"principals",
 	"server_groups",
 	"version_known_issues",
 	"versions",
 	"check_policies",
-	"access_list_entries",
 ];
 
 fn tags(pairs: &[(&str, &str)]) -> TagMap {
@@ -174,7 +176,7 @@ async fn seed(conn: &mut AsyncPgConnection) -> Result<()> {
 async fn clear(conn: &mut AsyncPgConnection) -> Result<()> {
 	conn.transaction::<_, AppError, _>(async |conn| {
 		// Drop every application except the nil meta row (inserted by a
-		// migration) BEFORE truncating `devices` — a TRUNCATE ... CASCADE
+		// migration) BEFORE truncating `principals` — a TRUNCATE ... CASCADE
 		// would otherwise demand truncating `applications` wholesale (taking
 		// the nil row with it) to satisfy the FK.
 		diesel::sql_query(
@@ -185,6 +187,23 @@ async fn clear(conn: &mut AsyncPgConnection) -> Result<()> {
 
 		let stmt = format!("TRUNCATE TABLE {} CASCADE", TRUNCATE_TABLES.join(", "));
 		diesel::sql_query(stmt).execute(conn).await?;
+
+		// Grants that name a group go with the groups, and the truncate cascades
+		// to every grant, so put back the four a migration seeds.
+		for statement in [
+			"INSERT INTO grants (origin, name, is_default, capability_key, capability_operator, capability_value) \
+			 VALUES ('tailnet', 'admin', false, 'admin', 'equals', 'true'::jsonb), \
+			        ('tailnet', 'pm', false, 'pm', 'equals', 'true'::jsonb)",
+			"INSERT INTO grants (origin, is_default) VALUES ('tailnet', true), ('machine', true)",
+			"INSERT INTO grant_roles (grant_id, role_id) \
+			 SELECT g.id, r.id FROM grants g JOIN roles r ON ( \
+				(g.origin = 'tailnet' AND g.name = 'admin' AND r.name = 'admin') \
+				OR (g.origin = 'tailnet' AND g.name = 'pm' AND r.name = 'pm') \
+				OR (g.origin = 'tailnet' AND g.is_default AND r.name = 'everyone') \
+				OR (g.origin = 'machine' AND g.is_default AND r.name = 'fleet-machine'))",
+		] {
+			diesel::sql_query(statement).execute(conn).await?;
+		}
 		Ok(())
 	})
 	.await
@@ -193,10 +212,15 @@ async fn clear(conn: &mut AsyncPgConnection) -> Result<()> {
 /// Make the person principal for `login`, and give it the role directly.
 async fn give_role(conn: &mut AsyncPgConnection, login: &str, role: &str) -> Result<()> {
 	let person = Principal::person_for_login(conn, login).await?;
+	give_principal_role(conn, person.id, role).await
+}
+
+/// Give a principal a seeded role directly.
+async fn give_principal_role(conn: &mut AsyncPgConnection, principal: Uuid, role: &str) -> Result<()> {
 	let role = Role::find_by_name(conn, role)
 		.await?
 		.ok_or_else(|| AppError::custom(format!("the {role} role is seeded by a migration")))?;
-	Holding::give(conn, person.id, role.id, None, Some("seed"), "seed").await?;
+	Holding::give(conn, principal, role.id, None, Some("seed"), "seed").await?;
 	Ok(())
 }
 
@@ -411,7 +435,7 @@ async fn seed_healthchecks(conn: &mut AsyncPgConnection, admins: &[String]) -> R
 	Ok(())
 }
 
-/// Identities seeded into `devices`, returned for wiring applications/statuses.
+/// Identities seeded as device principals, returned for wiring applications/statuses.
 struct SeededDevices {
 	/// Trusted server devices, mTLS-keyed, bound to registered applications.
 	mtls_server: Vec<Uuid>,
@@ -433,18 +457,16 @@ async fn seed_devices(conn: &mut AsyncPgConnection) -> Result<SeededDevices> {
 		k
 	}
 
-	// Three mTLS-keyed server devices, promoted to the Application role.
+	// Three mTLS-keyed machine devices.
 	let mut mtls_server = Vec::new();
 	for i in 0..3u8 {
 		let dev = Device::create(conn, fake_key(0x10 + i)).await?;
-		Device::trust(conn, dev.id, DeviceRole::Machine).await?;
 		mtls_server.push(dev.id);
 	}
 
 	// A server device with both an mTLS key AND a Tailscale identity.
 	let tailscale_server = {
 		let dev = Device::create(conn, fake_key(0x20)).await?;
-		Device::trust(conn, dev.id, DeviceRole::Machine).await?;
 		Device::attach_tailscale(
 			conn,
 			dev.id,
@@ -453,6 +475,7 @@ async fn seed_devices(conn: &mut AsyncPgConnection) -> Result<SeededDevices> {
 				node_name: Some("central-01.example-tailnet.ts.net".to_string()),
 				tailnet: Some("example-tailnet.ts.net".to_string()),
 			},
+			"seed",
 		)
 		.await?;
 		dev.id
@@ -460,23 +483,28 @@ async fn seed_devices(conn: &mut AsyncPgConnection) -> Result<SeededDevices> {
 
 	// An admin device authenticating over Tailscale only — no mTLS key.
 	let tailscale_admin = {
-		let dev = Device::create_with_tailscale(
+		let dev = Principal::create(conn, PrincipalKind::Service, "operator-laptop").await?;
+		Credential::add(
 			conn,
-			database::devices::TailscaleIdentity {
+			&dev,
+			None,
+			"seed",
+			CredentialKind::TailnetNode {
 				node_id: "nodekey:seed-operator-laptop".to_string(),
 				node_name: Some("operator-laptop.example-tailnet.ts.net".to_string()),
 				tailnet: Some("example-tailnet.ts.net".to_string()),
 			},
-			DeviceRole::Admin,
 		)
 		.await?;
+		give_principal_role(conn, dev.id, "admin").await?;
 		dev.id
 	};
 
 	// A releaser device (mTLS).
 	let releaser = {
-		let dev = Device::create(conn, fake_key(0x30)).await?;
-		Device::trust(conn, dev.id, DeviceRole::Releaser).await?;
+		let dev = Principal::create(conn, PrincipalKind::Service, "releaser").await?;
+		DeviceKey::create(conn, dev.id, fake_key(0x30), None, "seed").await?;
+		give_principal_role(conn, dev.id, "releaser").await?;
 		dev.id
 	};
 
@@ -488,6 +516,7 @@ async fn seed_devices(conn: &mut AsyncPgConnection) -> Result<SeededDevices> {
 		mtls_server[0],
 		fake_key(0xA0),
 		Some("rotated-2026 backup key".to_string()),
+		"seed",
 	)
 	.await?;
 
@@ -918,10 +947,6 @@ async fn seed_servers(
 		.machine_id
 		.expect("seeded application is machine-hosted");
 	Machine::archive(conn, archived_machine).await?;
-
-	// Re-assert the releaser role for the device listing (archival revoked the
-	// device's credentials but kept its role).
-	Device::trust(conn, devices.releaser, DeviceRole::Releaser).await?;
 
 	let _ = devices.tailscale_admin;
 
@@ -1378,12 +1403,11 @@ async fn report(conn: &mut AsyncPgConnection) -> Result<()> {
 	}
 
 	let tables = [
-		"access_list_entries",
+		"principals",
+		"credentials",
 		"versions",
 		"version_known_issues",
 		"check_policies",
-		"devices",
-		"device_keys",
 		"device_connections",
 		"server_groups",
 		"applications",

@@ -44,3 +44,23 @@ pub async fn fleet_query_agent(
 		secret,
 	}
 }
+
+/// Make a device with one active enrolled key, named `key_name`. `role` is as for
+/// [`crate::server::insert_device`]: `"machine"` for a machine principal, or the
+/// name of the role a service principal holds.
+pub async fn device_with_key(
+	conn: &mut AsyncPgConnection,
+	key: Vec<u8>,
+	role: &str,
+	key_name: Option<String>,
+) -> database::Device {
+	let id = crate::server::insert_device(conn, role).await;
+	let principal = Principal::get(conn, id).await.expect("the device");
+	database::devices::DeviceKey::create(conn, principal.id, key, key_name, "test")
+		.await
+		.expect("add the device's key");
+	database::Device::get_with_info(conn, id)
+		.await
+		.expect("read the device back")
+		.device
+}

@@ -632,7 +632,7 @@ async fn without_an_issuer_nothing_is_signed() {
 				#[diesel(sql_type = sql_types::Uuid)]
 				id: Uuid,
 			}
-			sql_query("INSERT INTO principals (kind, name, role) VALUES ('machine', 'test-' || gen_random_uuid()::text, 'server') RETURNING id")
+			sql_query("INSERT INTO principals (kind, name) VALUES ('machine', 'test-' || gen_random_uuid()::text) RETURNING id")
 				.get_result::<Id>(&mut conn)
 				.await
 				.unwrap()
@@ -640,7 +640,7 @@ async fn without_an_issuer_nothing_is_signed() {
 		};
 		let (key_data, cert) = commons_tests::server::make_certificate();
 		sql_query(
-			"INSERT INTO device_keys (device_id, key_data, name, is_active) VALUES ($1, $2, 'k', true)",
+			"INSERT INTO credentials (principal_id, kind, key_data, name, revoked_at) VALUES ($1, 'enrolled_key', $2, 'k', NULL)",
 		)
 		.bind::<sql_types::Uuid, _>(device_id)
 		.bind::<sql_types::Binary, _>(key_data)

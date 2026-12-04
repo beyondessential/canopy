@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use commons_errors::{AppError, Result};
-use commons_types::{device::DeviceRole, server::rank::ServerRank};
+use commons_types::server::rank::ServerRank;
 use diesel::{prelude::*, sql_types};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use jiff::{SignedDuration, Timestamp};
@@ -339,7 +339,7 @@ pub enum Actor {
 	Device {
 		id: Uuid,
 		name: Option<String>,
-		role: DeviceRole,
+		role: String,
 		application: Option<Uuid>,
 	},
 	/// A fleet query access token.
@@ -402,7 +402,7 @@ impl Actor {
 
 	fn role(&self) -> Option<String> {
 		match self {
-			Self::Device { role, .. } => Some(role.to_string()),
+			Self::Device { role, .. } => Some(role.clone()),
 			Self::Principal { principal_kind, .. } => Some(principal_kind.to_string()),
 			_ => None,
 		}
@@ -442,9 +442,7 @@ impl Actor {
 			"device" => Self::Device {
 				id: id.parse().unwrap_or_default(),
 				name,
-				role: role
-					.and_then(|role| role.parse().ok())
-					.unwrap_or(DeviceRole::Machine),
+				role: role.unwrap_or_else(|| "machine".to_owned()),
 				application,
 			},
 			"token" => Self::Token {
@@ -760,7 +758,7 @@ actions! {
 	/// An operator minted a device credential.
 	DeviceCredentialProvisioned = "device_credential_provisioned", "Provision device credential" {
 		records { device: Record, key: Record }
-		detail { role: String }
+		detail { kind: String }
 	}
 
 	/// An operator added a key to a device.

@@ -12,7 +12,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use commons_servers::device_auth::keygen::generate_device_key;
-use commons_types::device::DeviceRole;
 use commons_types::status::CheckResult;
 use database::devices::Device;
 use database::{KubernetesCluster, issues::Issue};
@@ -48,14 +47,7 @@ async fn a_real_relay_connects_to_the_real_listener_and_answers_it() {
 		// Provision a relay credential the way an operator does, and enrol the
 		// device at the relay role.
 		let credential = generate_device_key().expect("mint the relay's device key");
-		let device = Device::create_at_role(
-			&mut conn,
-			credential.spki_der.clone(),
-			DeviceRole::Relay,
-			Some("the cluster's relay".into()),
-		)
-		.await
-		.expect("enrol the relay device");
+		let device = commons_tests::access::device_with_key(&mut conn, credential.spki_der.clone(), "relay", Some("the cluster's relay".into())).await;
 
 		// Canopy's own key: what the relay pins.
 		let canopy_credential = generate_device_key().expect("mint canopy's transport key");

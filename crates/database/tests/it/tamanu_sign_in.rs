@@ -16,17 +16,24 @@ use uuid::Uuid;
 
 async fn device(conn: &mut AsyncPgConnection, tailnet: Option<&str>) -> Uuid {
 	let id = Uuid::new_v4();
-	sql_query("INSERT INTO principals (id, kind, name, role, tailscale_node_name) VALUES ($1, 'machine', 'test-' || gen_random_uuid()::text, 'machine', $2)")
+	sql_query("INSERT INTO principals (id, kind, name) VALUES ($1, 'machine', 'test-' || gen_random_uuid()::text)")
 		.bind::<sql_types::Uuid, _>(id)
-		.bind::<sql_types::Nullable<sql_types::Text>, _>(tailnet)
 		.execute(conn)
 		.await
 		.unwrap();
+	if let Some(tailnet) = tailnet {
+		sql_query("INSERT INTO credentials (principal_id, kind, node_id, node_name) VALUES ($1, 'tailnet_node', 'nodekey:' || $1::text, $2)")
+			.bind::<sql_types::Uuid, _>(id)
+			.bind::<sql_types::Text, _>(tailnet)
+			.execute(conn)
+			.await
+			.unwrap();
+	}
 	id
 }
 
 async fn key(conn: &mut AsyncPgConnection, device: Uuid, data: &[u8]) -> DeviceKey {
-	DeviceKey::create(conn, device, data.to_vec(), None)
+	DeviceKey::create(conn, device, data.to_vec(), None, "test")
 		.await
 		.unwrap()
 }

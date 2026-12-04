@@ -793,7 +793,7 @@ async fn backup_problems_finds_a_failure_behind_many_later_successes() {
 			"INSERT INTO server_groups (id, name) VALUES ('{group}', 'Chatty'); \
 			 WITH m AS (INSERT INTO machines (name, id, group_id) VALUES ('box', '{server}', '{group}') RETURNING id) INSERT INTO applications (id, host, name, type, group_id, rank, machine_id) VALUES \
 				('{server}', 'https://chatty', 'Chatty', 'tamanu-central', '{group}', 'production', '{server}'); \
-			 INSERT INTO principals (id, kind, name, role) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'machine'); \
+			 INSERT INTO principals (id, kind, name) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text); \
 			 INSERT INTO server_group_backup_config \
 				(group_id, bucket, prefix, target_role_arn, maintenance_role_arn, \
 				 repo_password_ref, status, mode, placement) \
@@ -858,7 +858,7 @@ async fn seed_backup_runs(conn: &mut impl SimpleAsyncConnection) {
 		"INSERT INTO server_groups (id, name) VALUES ('{RGROUP}', 'Backup Group'); \
 		 WITH m AS (INSERT INTO machines (id, group_id, name) VALUES ('{RSERVER}', '{RGROUP}', 'Backup Target') RETURNING id) INSERT INTO applications (id, host, name, type, group_id, rank, machine_id) VALUES \
 			('{RSERVER}', 'https://backup-target', 'Backup Target', 'tamanu-central', '{RGROUP}', 'production', '{RSERVER}'); \
-		 INSERT INTO principals (id, kind, name, role) VALUES ('{RDEVICE}', 'machine', 'test-' || gen_random_uuid()::text, 'machine'); \
+		 INSERT INTO principals (id, kind, name) VALUES ('{RDEVICE}', 'machine', 'test-' || gen_random_uuid()::text); \
 		 INSERT INTO backup_runs \
 			(id, device_id, group_id, machine_id, type, purpose, outcome, snapshot_id, bytes_uploaded, s3_sent_raw_bytes, snapshot_logical_bytes, reported_at) \
 			VALUES \
@@ -879,7 +879,7 @@ async fn seed_backup_runs(conn: &mut impl SimpleAsyncConnection) {
 /// advertises `verify`).
 async fn seed_restore_replicas(conn: &mut impl SimpleAsyncConnection) {
 	conn.batch_execute(&format!(
-		"INSERT INTO principals (id, kind, name, role) VALUES ('{CONSUMER}', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore'); \
+		"INSERT INTO principals (id, kind, name) VALUES ('{CONSUMER}', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT '{CONSUMER}', id, 'test' FROM roles WHERE name = 'restore-consumer'; \
 		 INSERT INTO restore_consumer_capabilities (consumer_device_id, intent, semantics) VALUES \
 			('{CONSUMER}', 'verify', '[\"check\"]'::jsonb); \
 		 INSERT INTO restore_replicas (id, consumer_device_id, group_id, machine_id, type, intent, name) VALUES \

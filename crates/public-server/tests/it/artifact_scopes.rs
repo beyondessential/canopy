@@ -543,7 +543,7 @@ async fn a_deactivated_key_is_refused_rather_than_read_as_anonymous() {
 			enrol(&mut conn, device_id, GROUP_A).await;
 
 			conn.batch_execute(&format!(
-				"UPDATE device_keys SET is_active = false WHERE device_id = '{device_id}'"
+				"UPDATE credentials SET revoked_at = now() WHERE kind = 'enrolled_key' AND principal_id = '{device_id}'"
 			))
 			.await
 			.expect("deactivate the key");

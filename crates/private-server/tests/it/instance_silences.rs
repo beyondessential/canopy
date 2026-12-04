@@ -6,7 +6,6 @@
 //! spec: CHK#checks-with-instances, CHK#silencing-one-instance
 
 use commons_tests::diesel_async::{AsyncPgConnection, SimpleAsyncConnection};
-use commons_types::device::DeviceRole;
 use commons_types::source::SUBSTRATE_SOURCE;
 use commons_types::status::CheckResult;
 use database::devices::Device;
@@ -515,14 +514,7 @@ async fn an_instance_silenced_on_the_machine_is_listed_and_lifted() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_instance_silenced_on_the_cluster_is_listed_and_lifted() {
 	commons_tests::server::run(async |mut conn, _, private| {
-		let identity = Device::create_at_role(
-			&mut conn,
-			Uuid::new_v4().as_bytes().to_vec(),
-			DeviceRole::Relay,
-			Some("relay".into()),
-		)
-		.await
-		.expect("enrol a relay")
+		let identity = commons_tests::access::device_with_key(&mut conn, Uuid::new_v4().as_bytes().to_vec(), "relay", Some("relay".into())).await
 		.id;
 		let draft = database::KubernetesCluster::create_draft(&mut conn, "ops-main", identity)
 			.await

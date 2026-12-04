@@ -16,10 +16,15 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::audit::Audit;
-use commons_types::{Uuid, device::DeviceRole};
+use commons_servers::{access::Caller, audit::Audit};
+use commons_types::Uuid;
 use database::{
 	KubernetesCluster,
+	access::{
+		holdings::Holding,
+		principals::{Principal, PrincipalKind},
+		roles::Role,
+	},
 	audit::{Action, Record, RecordKind},
 };
 use jiff::{SignedDuration, Timestamp};
@@ -157,6 +162,7 @@ pub struct RegistrationStarted {
 	),
 )]
 pub async fn register(
+	caller: Caller,
 	audit: Audit,
 	Json(args): Json<RegisterArgs>,
 ) -> Result<Json<RegistrationStarted>> {
@@ -171,12 +177,13 @@ pub async fn register(
 	// Mint the relay's identity first, then record the draft that accounts for
 	// it: the draft carries the relay's identity, so the minted relay is never
 	// loose even if the operator abandons the wizard here.
+	let relay = relay_identity(&mut conn, name, caller.name()).await?;
 	let credential = mint_provisioned_credential(
 		&mut conn,
-		DeviceRole::Relay,
-		None,
+		relay,
 		&format!("{name} relay"),
 		false,
+		caller.name(),
 	)
 	.await?;
 	let cluster = KubernetesCluster::create_draft(&mut conn, name, credential.device_id).await?;
@@ -187,7 +194,7 @@ pub async fn register(
 			credential.key_id,
 			format!("{name} relay"),
 		),
-		role: DeviceRole::Relay.to_string(),
+		kind: PrincipalKind::Service.to_string(),
 	})
 	.await?;
 
@@ -195,6 +202,24 @@ pub async fn register(
 		cluster: ClusterView::of(cluster, Timestamp::now()),
 		credential,
 	}))
+}
+
+/// Make the service principal a cluster's relay authenticates as, holding the
+/// relay role. Named for the cluster, so a second cluster of the name is refused
+/// where principal names are unique.
+// spec: DTR#device-creation
+async fn relay_identity(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	cluster: &str,
+	by: &str,
+) -> Result<Uuid> {
+	let principal =
+		Principal::create(conn, PrincipalKind::Service, &format!("{cluster} relay")).await?;
+	let role = Role::find_by_name(conn, "relay")
+		.await?
+		.ok_or_else(|| commons_errors::AppError::custom("the relay role is missing"))?;
+	Holding::give(conn, principal.id, role.id, None, Some("cluster relay"), by).await?;
+	Ok(principal.id)
 }
 
 /// Identify one cluster.
@@ -259,6 +284,7 @@ pub async fn confirm(
 	),
 )]
 pub async fn reissue(
+	caller: Caller,
 	audit: Audit,
 	Json(args): Json<ClusterIdArgs>,
 ) -> Result<Json<ProvisionedCredential>> {
@@ -266,10 +292,10 @@ pub async fn reissue(
 	let cluster = KubernetesCluster::get_by_id(&mut conn, args.id).await?;
 	let credential = mint_provisioned_credential(
 		&mut conn,
-		DeviceRole::Relay,
-		Some(cluster.relay_identity_id),
+		cluster.relay_identity_id,
 		&format!("{} relay", cluster.name),
 		true,
+		caller.name(),
 	)
 	.await?;
 	conn.record(Action::DeviceCredentialProvisioned {
@@ -279,7 +305,7 @@ pub async fn reissue(
 			credential.key_id,
 			format!("{} relay", cluster.name),
 		),
-		role: DeviceRole::Relay.to_string(),
+		kind: PrincipalKind::Service.to_string(),
 	})
 	.await?;
 	Ok(Json(credential))

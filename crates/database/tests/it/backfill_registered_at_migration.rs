@@ -92,8 +92,7 @@ async fn migration_backfills_enrolled_servers_only() {
 		let already_set = Uuid::new_v4();
 
 		conn.batch_execute(&format!(
-			"INSERT INTO principals (id, kind, name, role) VALUES \
-				('{device_a}', 'machine', 'test-' || gen_random_uuid()::text, 'server'), ('{device_c}', 'machine', 'test-' || gen_random_uuid()::text, 'server'), ('{device_e}', 'machine', 'test-' || gen_random_uuid()::text, 'server'); \
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_a}', 'machine', 'test-' || gen_random_uuid()::text), ('{device_c}', 'machine', 'test-' || gen_random_uuid()::text), ('{device_e}', 'machine', 'test-' || gen_random_uuid()::text); \
 			 INSERT INTO machines (name, id, device_id) VALUES \
 				('box', '{with_statuses}', '{device_a}'), ('box', '{device_gone}', NULL), \
 				('box', '{device_only}', '{device_c}'), ('box', '{unenrolled}', NULL), \

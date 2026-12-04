@@ -7,9 +7,8 @@ async fn list_issues_for_device_and_server() {
 		let device_id = Uuid::new_v4();
 		let server_id = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO principals (id, kind, name, role) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text, 'machine');
-			 INSERT INTO device_keys (device_id, key_data, name, is_active) VALUES \
-				('{device_id}', '\\x6b6579'::bytea, 'k', true);
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text);
+			 INSERT INTO credentials (principal_id, kind, key_data, name, revoked_at) VALUES ('{device_id}', 'enrolled_key', '\\x6b6579'::bytea, 'k', NULL);
 			 WITH m AS (INSERT INTO machines (name, id, device_id) VALUES ('box', '{server_id}', '{device_id}') RETURNING id) INSERT INTO applications (id, host, type, rank, machine_id) VALUES \
 				('{server_id}', 'https://example.com', 'tamanu-central', 'production', '{server_id}');
 			 INSERT INTO issues (application_id, device_id, source, \"ref\", check_name, observed_result, effective_result, message, active, first_seen, last_seen, last_degraded_at) VALUES \
@@ -88,9 +87,8 @@ async fn incident_groups_at_server_group() {
 		let server_b_id = Uuid::new_v4();
 		conn.batch_execute(&format!(
 			"INSERT INTO server_groups (id, name) VALUES ('{group_id}', 'cluster');
-			 INSERT INTO principals (id, kind, name, role) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text, 'machine');
-			 INSERT INTO device_keys (device_id, key_data, name, is_active) VALUES \
-				('{device_id}', '\\x6b6579'::bytea, 'k', true);
+			 INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text);
+			 INSERT INTO credentials (principal_id, kind, key_data, name, revoked_at) VALUES ('{device_id}', 'enrolled_key', '\\x6b6579'::bytea, 'k', NULL);
 			 WITH m AS (INSERT INTO machines (name, id, group_id) VALUES ('box', '{server_a_id}', '{group_id}') RETURNING id) INSERT INTO applications (id, host, type, group_id, rank, machine_id) VALUES \
 				('{server_a_id}', 'https://a.example.com', 'tamanu-central', '{group_id}', 'production', '{server_a_id}');
 			 WITH m AS (INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{server_b_id}', '{group_id}', '{device_id}') RETURNING id) INSERT INTO applications (id, host, type, group_id, rank, machine_id) VALUES \

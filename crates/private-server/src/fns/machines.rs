@@ -16,11 +16,11 @@ use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{access::Caller, audit::Audit, backup_jobs::BillingLabels};
 use commons_types::{
 	Uuid,
-	device::DeviceRole,
 	geo::GeoPoint,
 	server::{TagMap, rank::ServerRank},
 	status::{HealthState, ShortStatus},
 };
+use database::access::principals::PrincipalKind;
 use database::applications::Application;
 use database::devices::{Device, TailscaleIdentity};
 use jiff::Timestamp;
@@ -425,7 +425,9 @@ pub async fn create(
 	// no machine behind; the addition itself is one transaction.
 	let device_id = match args.tailscale_identifier.as_deref() {
 		None => None,
-		Some(identifier) => Some(resolve_tailnet_device(&state, &mut conn, identifier).await?),
+		Some(identifier) => {
+			Some(resolve_tailnet_device(&state, &mut conn, identifier, admin.name()).await?)
+		}
 	};
 
 	let machine = Machine::add(
@@ -694,13 +696,14 @@ pub async fn restore(
 }
 
 /// The identity for a tailnet node, reusing the one already on it or minting
-/// one. An identity resolved this way holds the machine role: a tailnet node an
+/// one. An identity resolved this way is a machine principal: a tailnet node an
 /// operator points at is a box.
 // spec: FLT#machine-resolution
 async fn resolve_tailnet_device(
 	state: &AppState,
 	conn: &mut database::diesel_async::AsyncPgConnection,
 	identifier: &str,
+	by: &str,
 ) -> Result<Uuid> {
 	let directory = state
 		.tailnet_directory
@@ -715,10 +718,10 @@ async fn resolve_tailnet_device(
 	Ok(
 		match Device::from_tailscale_node_id(conn, &entry.node_id).await? {
 			// spec: FLT#cardinality
-			Some(existing) if existing.role != DeviceRole::Machine => {
+			Some(existing) if existing.kind != PrincipalKind::Machine => {
 				return Err(AppError::Conflict(format!(
-					"the device on that tailnet node holds the {} role, and only a device at the machine role belongs to a machine",
-					existing.role
+					"the device on that tailnet node is a {} principal, and only a machine principal belongs to a machine",
+					existing.kind
 				)));
 			}
 			Some(existing) => existing.id,
@@ -730,7 +733,7 @@ async fn resolve_tailnet_device(
 						node_name: Some(entry.node_name.clone()),
 						tailnet: Some(entry.tailnet.clone()),
 					},
-					DeviceRole::Machine,
+					by,
 				)
 				.await?
 				.id
@@ -773,11 +776,12 @@ pub struct AttachTailscaleDeviceArgs {
 	),
 )]
 pub async fn attach_tailscale_device(
+	caller: Caller,
 	State(state): State<AppState>,
 	Json(args): Json<AttachTailscaleDeviceArgs>,
 ) -> Result<Json<Uuid>> {
 	let mut conn = state.db.get().await?;
-	let device_id = resolve_tailnet_device(&state, &mut conn, &args.identifier).await?;
+	let device_id = resolve_tailnet_device(&state, &mut conn, &args.identifier, caller.name()).await?;
 
 	// An identity belongs to at most one machine, so there is one row to check.
 	// An archived machine has already released its identity, so it does not

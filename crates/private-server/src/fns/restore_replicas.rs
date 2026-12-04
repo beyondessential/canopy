@@ -14,7 +14,6 @@ use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::{access::Caller, audit::Audit};
-use commons_types::device::DeviceRole;
 use commons_types::{
 	Uuid,
 	backup::{
@@ -425,6 +424,9 @@ async fn redaction_gaps_for(
 	Ok(gaps)
 }
 
+/// The role a restore consumer holds.
+const RESTORE_CONSUMER_ROLE: &str = "restore-consumer";
+
 /// Build views from declarations, resolving consumer display names and the
 /// per-consumer capabilities so `gap` can be computed and stored `duration`/
 /// `bytes` parameter values can be shown as human-unit strings.
@@ -435,12 +437,13 @@ async fn to_views(
 	let consumer_ids: HashSet<Uuid> = replicas.iter().map(|r| r.consumer_device_id).collect();
 
 	// Consumer display names come from the set of restore-consumer devices.
-	let names: HashMap<Uuid, Option<String>> =
-		Device::list_by_role(conn, DeviceRole::BackupRestore)
-			.await?
-			.into_iter()
-			.map(|d| (d.id, d.tailscale_node_name))
-			.collect();
+	let consumers = Device::list_holding(conn, RESTORE_CONSUMER_ROLE).await?;
+	let ids: Vec<Uuid> = consumers.iter().map(|d| d.id).collect();
+	let mut node_names = Device::tailscale_names_by_ids(conn, &ids).await?;
+	let names: HashMap<Uuid, Option<String>> = consumers
+		.into_iter()
+		.map(|d| (d.id, node_names.remove(&d.id)))
+		.collect();
 
 	let mut caps: HashMap<Uuid, Vec<IntentDescriptor>> = HashMap::new();
 	for id in consumer_ids {
@@ -556,7 +559,9 @@ pub async fn for_group(
 )]
 pub async fn consumers(State(state): State<AppState>) -> Result<Json<Vec<RestoreConsumerView>>> {
 	let mut conn = state.db_read.get().await?;
-	let devices = Device::list_by_role(&mut conn, DeviceRole::BackupRestore).await?;
+	let devices = Device::list_holding(&mut conn, RESTORE_CONSUMER_ROLE).await?;
+	let ids: Vec<Uuid> = devices.iter().map(|d| d.id).collect();
+	let mut node_names = Device::tailscale_names_by_ids(&mut conn, &ids).await?;
 	let mut out = Vec::with_capacity(devices.len());
 	for d in devices {
 		let intents = RestoreConsumerCapability::list_for_consumer(&mut conn, d.id)
@@ -571,7 +576,7 @@ pub async fn consumers(State(state): State<AppState>) -> Result<Json<Vec<Restore
 			.collect();
 		out.push(RestoreConsumerView {
 			device_id: d.id,
-			name: d.tailscale_node_name,
+			name: node_names.remove(&d.id),
 			intents,
 		});
 	}

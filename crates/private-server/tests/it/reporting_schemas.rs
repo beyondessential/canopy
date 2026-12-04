@@ -26,7 +26,7 @@ async fn seed(conn: &mut AsyncPgConnection) -> (Uuid, Uuid, Uuid) {
 		 INSERT INTO application_reported_detail (application_id, source, reported_at, version)
 		   VALUES ('{central}', 'tamanu', NOW(), '2.60.0');
 
-		 INSERT INTO principals (id, kind, name, role) VALUES ('{consumer}', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore');
+		 INSERT INTO principals (id, kind, name) VALUES ('{consumer}', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT '{consumer}', id, 'test' FROM roles WHERE name = 'restore-consumer';
 		 INSERT INTO restore_consumer_capabilities
 		   (consumer_device_id, intent, description, semantics, params)
 		   VALUES ('{consumer}', 'reporting-schema', '',

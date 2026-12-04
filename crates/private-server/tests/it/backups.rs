@@ -662,7 +662,7 @@ async fn stats_includes_runs_and_pending_requests() {
 		let machine_id = Uuid::new_v4();
 		let run_id = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO principals (id, kind, name, role) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text, 'machine');
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text);
 			 WITH m AS (INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{machine_id}', '{group_id}', '{device_id}') RETURNING id) INSERT INTO applications (id, host, type, group_id, machine_id) VALUES \
 				('{machine_id}', 'https://e.test', 'tamanu-central', '{group_id}', '{machine_id}');
 			 INSERT INTO backup_repo_stats (group_id, snapshot_count, source_count, logical_bytes, physical_bytes, bucket_bytes, bucket_bytes_observed_at) \
@@ -683,7 +683,7 @@ async fn stats_includes_runs_and_pending_requests() {
 					now() + interval '3570 seconds', 'restore', 'arn:test', 'b', '');
 			 -- A managed-restore *consumer* device's restore issuance belongs to the
 			 -- restore-checks table, not this backup panel — it must be excluded.
-			 INSERT INTO principals (id, kind, name, role) VALUES ('{consumer_id}', 'service', 'test-' || gen_random_uuid()::text, 'backup-restore');
+			 INSERT INTO principals (id, kind, name) VALUES ('{consumer_id}', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO holdings (principal_id, role_id, reason) SELECT '{consumer_id}', id, 'test' FROM roles WHERE name = 'restore-consumer';
 			 INSERT INTO backup_credential_issuances \
 				(device_id, group_id, type, issued_at, expires_at, purpose, sts_assumed_role, bucket, prefix) \
 				VALUES ('{consumer_id}', '{group_id}', 'tamanu-postgres', now() - interval '30 seconds', \
@@ -754,7 +754,7 @@ async fn stats_restore_run_resolves_snapshot_size_from_the_producing_backup() {
 		// not swept since it reported). Its snapshot size must resolve from the
 		// producing backup immediately, not wait for the backfill.
 		conn.batch_execute(&format!(
-			"INSERT INTO principals (id, kind, name, role) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text, 'machine');
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text);
 			 WITH m AS (INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{machine_id}', '{group_id}', '{device_id}') RETURNING id) INSERT INTO applications (id, host, type, group_id, machine_id) VALUES \
 				('{machine_id}', 'https://e.test', 'tamanu-central', '{group_id}', '{machine_id}');
 			 INSERT INTO backup_runs (id, device_id, group_id, machine_id, type, purpose, outcome, \
@@ -803,7 +803,7 @@ async fn group_schedules_reports_the_groups_schedule_and_layer() {
 		let device_id = Uuid::new_v4();
 		let machine_id = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO principals (id, kind, name, role) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text, 'machine');
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text);
 			 WITH m AS (INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{machine_id}', '{group_id}', '{device_id}') RETURNING id) INSERT INTO applications (id, host, type, group_id, machine_id) VALUES \
 				('{machine_id}', 'https://e.test', 'tamanu-central', '{group_id}', '{machine_id}');
 			 INSERT INTO machine_backup_capabilities (machine_id, type, enabled) VALUES \

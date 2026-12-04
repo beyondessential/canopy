@@ -519,6 +519,31 @@ impl Credential {
 		Self::get(conn, id).await
 	}
 
+	/// Reinstate a revoked credential, which authenticates again from that
+	/// moment. Refused where another principal now holds an identical live one.
+	// spec: DTR#device-administration
+	pub async fn reinstate(conn: &mut AsyncPgConnection, id: Uuid) -> Result<Self> {
+		use crate::schema::credentials;
+
+		diesel::update(credentials::table.find(id))
+			.set((
+				credentials::revoked_at.eq(None::<jiff_diesel::Timestamp>),
+				credentials::revoked_by.eq(None::<String>),
+			))
+			.execute(conn)
+			.await
+			.map_err(|err| match err {
+				diesel::result::Error::DatabaseError(
+					diesel::result::DatabaseErrorKind::UniqueViolation,
+					_,
+				) => AppError::ConflictStated(
+					"another principal holds an identical live credential".into(),
+				),
+				other => AppError::from(other),
+			})?;
+		Self::get(conn, id).await
+	}
+
 	/// Rename a credential.
 	pub async fn rename(
 		conn: &mut AsyncPgConnection,

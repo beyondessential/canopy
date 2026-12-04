@@ -486,7 +486,7 @@ impl ServerGroup {
 			Option<crate::url_field::UrlField>,
 			Option<Uuid>,
 			Option<String>,
-			Option<String>,
+			Option<Uuid>,
 			bool,
 		)> = applications::table
 			.left_join(machines::table.left_join(principals::table))
@@ -498,7 +498,7 @@ impl ServerGroup {
 				applications::host,
 				applications::machine_id,
 				machines::name.nullable(),
-				principals::tailscale_node_name.nullable(),
+				principals::id.nullable(),
 				machines::deleted_at.nullable().is_not_null(),
 			))
 			.filter(applications::group_id.eq_any(group_ids))
@@ -508,6 +508,8 @@ impl ServerGroup {
 			.load(db)
 			.await
 			.map_err(AppError::from)?;
+		let device_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.7).collect();
+		let node_names = crate::devices::Device::tailscale_names_by_ids(db, &device_ids).await?;
 		Ok(rows
 			.into_iter()
 			.filter_map(
@@ -519,9 +521,10 @@ impl ServerGroup {
 					url,
 					machine_id,
 					machine_name,
-					tailnet,
+					device_id,
 					machine_archived,
 				)| {
+					let tailnet = device_id.and_then(|id| node_names.get(&id).cloned());
 					// A live application can sit on an archived machine, which
 					// names nothing to reach it by any more.
 					let (machine_name, tailnet) = if machine_archived {

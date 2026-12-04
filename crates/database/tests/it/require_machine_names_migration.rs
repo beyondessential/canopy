@@ -44,9 +44,7 @@ async fn an_unnamed_machine_is_named_from_what_the_box_is_known_by() {
 		let [device, other_device] = std::array::from_fn::<_, 2, _>(|_| Uuid::new_v4());
 
 		conn.batch_execute(&format!(
-			"INSERT INTO principals (id, kind, name, role, tailscale_node_name) \
-			 VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'machine', 'node-7.tailnet.ts.net'), \
-			 ('{other_device}', 'machine', 'test-' || gen_random_uuid()::text, 'machine', 'node-8.tailnet.ts.net'); \
+			"INSERT INTO principals (id, kind, name) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text), ('{other_device}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{device}', 'tailnet_node', 'nodekey:' || '{device}', 'node-7.tailnet.ts.net', NULL); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{other_device}', 'tailnet_node', 'nodekey:' || '{other_device}', 'node-8.tailnet.ts.net', NULL); \
 			 INSERT INTO machines (id, name) VALUES \
 			 ('{named}', 'kept'), ('{by_hostname}', 'x'), ('{by_tailnet}', 'x'), \
 			 ('{by_application}', 'x'), ('{blank}', 'x'), ('{placeholder}', 'x'); \

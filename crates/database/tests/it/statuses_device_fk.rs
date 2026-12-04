@@ -24,8 +24,7 @@ async fn deleting_device_nulls_status_device_id() {
 		// 1) Insert a device and keep its id
 		let device_row: RowId = sql_query(
 			r#"
-				INSERT INTO principals (kind, name, role)
-				VALUES ('machine', 'test-' || gen_random_uuid()::text, 'machine')
+				INSERT INTO principals (kind, name) VALUES ('machine', 'test-' || gen_random_uuid()::text)
 				RETURNING id
 			"#,
 		)

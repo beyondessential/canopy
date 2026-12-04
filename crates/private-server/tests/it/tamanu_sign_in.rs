@@ -47,10 +47,8 @@ async fn tamanu_keyed(
 	let (pkcs8, spki) = device_key(alg);
 	let reported_key = reported_key.map_or("NULL".to_owned(), |k| format!("'{k}'"));
 	conn.batch_execute(&format!(
-		"INSERT INTO principals (id, kind, name, role, tailscale_node_name) \
-		   VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text, 'machine', 'box.tail.ts.net'); \
-		 INSERT INTO device_keys (device_id, key_data, is_active, last_authenticated_at) \
-		   VALUES ('{device}', '\\x{}', true, now()); \
+		"INSERT INTO principals (id, kind, name) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{device}', 'tailnet_node', 'nodekey:' || '{device}', 'box.tail.ts.net', NULL); \
+		 INSERT INTO credentials (principal_id, kind, key_data, last_matched_at, revoked_at) VALUES ('{device}', 'enrolled_key', '\\x{}', now(), NULL); \
 		 INSERT INTO machines (id, name, device_id) VALUES ('{id}', 'box', '{device}'); \
 		 INSERT INTO applications (id, name, host, type, machine_id, reported_key) \
 		   VALUES ('{id}', 'Hospital', '{url}', 'tamanu-facility', '{id}', {reported_key})",

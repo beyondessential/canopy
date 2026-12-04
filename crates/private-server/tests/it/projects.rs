@@ -41,10 +41,7 @@ async fn seed(conn: &mut AsyncPgConnection) {
 			('{DELTA}', 'Delta', NULL, NULL, NULL, NOW()), \
 			('{EPSILON}', 'Epsilon', NULL, NULL, NULL, NULL); \
 		 INSERT INTO tailscale_users (login, name) VALUES ('Pat@Example.com', 'Pat Smith'); \
-		 INSERT INTO principals (id, kind, name, role, tailscale_node_name) VALUES \
-			('{CENTRAL_BOX_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'alpha-central'), \
-			('{CLINIC_ONE_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text, 'server', 'alpha-clinic-one'), \
-			('{RELAY}', 'service', 'test-' || gen_random_uuid()::text, 'relay', NULL); \
+		 INSERT INTO principals (id, kind, name) VALUES ('{CENTRAL_BOX_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text), ('{CLINIC_ONE_DEVICE}', 'machine', 'test-' || gen_random_uuid()::text), ('{RELAY}', 'service', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{CENTRAL_BOX_DEVICE}', 'tailnet_node', 'nodekey:' || '{CENTRAL_BOX_DEVICE}', 'alpha-central', NULL); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{CLINIC_ONE_DEVICE}', 'tailnet_node', 'nodekey:' || '{CLINIC_ONE_DEVICE}', 'alpha-clinic-one', NULL); INSERT INTO holdings (principal_id, role_id, reason) SELECT '{RELAY}', id, 'test' FROM roles WHERE name = 'relay'; INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{RELAY}', 'tailnet_node', 'nodekey:' || '{RELAY}', NULL, NULL); \
 		 INSERT INTO kubernetes_clusters (id, name, relay_identity_id) VALUES ('{CLUSTER}', 'shared', '{RELAY}'); \
 		 INSERT INTO machines (id, name, group_id, rank, device_id, deleted_at) VALUES \
 			('{CENTRAL}', 'alpha-central-box', '{ALPHA}', 'production', '{CENTRAL_BOX_DEVICE}', NULL), \

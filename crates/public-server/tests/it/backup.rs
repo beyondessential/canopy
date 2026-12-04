@@ -596,26 +596,17 @@ pub(crate) fn public_server_with_sts(url: &str, sts: aws_sdk_sts::Client) -> Tes
 
 pub(crate) async fn seed_device(conn: &mut AsyncPgConnection, role: &str) -> (Uuid, String) {
 	let (key_data, cert) = commons_tests::server::make_certificate();
-	#[derive(diesel::QueryableByName)]
-	struct Row {
-		#[diesel(sql_type = sql_types::Uuid)]
-		id: Uuid,
-	}
-	let row: Row = sql_query("INSERT INTO principals (kind, name, role) VALUES (CASE WHEN $1 IN ('machine', 'server') THEN 'machine' ELSE 'service' END, 'test-' || gen_random_uuid()::text, $1) RETURNING id")
-		.bind::<sql_types::Text, _>(role)
-		.get_result(conn)
-		.await
-		.expect("insert device");
+	let device_id = commons_tests::server::insert_device(conn, role).await;
 	sql_query(
-		"INSERT INTO device_keys (device_id, key_data, name, is_active) \
-		 VALUES ($1, $2, 'Test Key', true)",
+		"INSERT INTO credentials (principal_id, kind, name, key_data) \
+		 VALUES ($1, 'enrolled_key', 'Test Key', $2)",
 	)
-	.bind::<sql_types::Uuid, _>(row.id)
+	.bind::<sql_types::Uuid, _>(device_id)
 	.bind::<sql_types::Binary, _>(key_data)
 	.execute(conn)
 	.await
 	.expect("insert device key");
-	(row.id, cert)
+	(device_id, cert)
 }
 
 pub(crate) fn assume_role_rule(policy_expectation: Option<&'static str>) -> aws_smithy_mocks::Rule {
