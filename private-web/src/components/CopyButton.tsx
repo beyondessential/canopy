@@ -1,17 +1,20 @@
 import CheckIcon from "@mui/icons-material/Check";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { IconButton, Tooltip } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /// A small icon button copying `value` to the clipboard, showing a tick for a
 /// moment once copied. `label` names what is copied ("Copy snapshot ID").
 export function CopyButton({ value, label }: { value: string; label: string }) {
 	const [copied, setCopied] = useState(false);
+	const timer = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(timer.current), []);
 	const onCopy = async () => {
 		try {
 			await navigator.clipboard.writeText(value);
 			setCopied(true);
-			window.setTimeout(() => setCopied(false), 2000);
+			window.clearTimeout(timer.current);
+			timer.current = window.setTimeout(() => setCopied(false), 2000);
 		} catch {
 			/* clipboard may be unavailable; ignore */
 		}
