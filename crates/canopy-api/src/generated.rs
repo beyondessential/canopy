@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.1.1";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "fcd3110007a2514c5b3c05975e92a5b22c110bd8e752e58625887b4f4e1dbdc7";
+pub const OPENAPI_BLAKE3: &str = "2b7c1886c39a8d06100b506e2e19423c08d7e1221046580cf44393735ad69a4b";
 
 ///What one application on the asking machine may act on.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -115,6 +115,11 @@ system identifier.*/
 pub struct ArchiveRef {
     ///The machine whose archive it is.
     pub machine_id: ::uuid::Uuid,
+    /**The snapshot of the base backup the restore replays from. Canopy then
+returns the identity of that base backup's key in `Identity`, and no
+other. Without it no identity is returned.*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub snapshot_id: ::std::option::Option<::std::string::String>,
     ///The cluster's postgres system identifier, in decimal.
     pub system_identifier: ::std::string::String,
 }
@@ -297,6 +302,13 @@ The field is optional only so older clients don't break; it WILL be made
 mandatory in future.*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub run_id: ::std::option::Option<::uuid::Uuid>,
+    /**For a `backup` of a base backup type: the postgres system identifier,
+in decimal, of the cluster the run backs up. Canopy then mints the base
+key of the run and returns its recipient in `Recipient`, which the
+run's WAL is encrypted to. Needs `run_id`, and is refused for a
+`restore`.*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub system_identifier: ::std::option::Option<::std::string::String>,
     /**The backup type the credentials are for (e.g. `tamanu-postgres`). For a
 `backup`, the type must be an enabled capability of this server or the
 subject of a pending "backup now" request; for a `restore`, the server's
@@ -654,6 +666,19 @@ pub struct CredentialProcessOutput {
 Credentials last at most one hour; request a fresh set per run.*/
     #[serde(rename = "Expiration")]
     pub expiration: ::jiff::Timestamp,
+    /**For a `restore` request whose `archive` named a `snapshot_id`: the age
+identity of the base key of the base backup that snapshot is, which
+opens the objects of that base archive.*/
+    #[serde(rename = "Identity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub identity: ::std::option::Option<::std::string::String>,
+    /**For a `backup` request that named a `system_identifier`: the age
+recipient of the base key minted for the run, which the run's WAL is
+encrypted to.*/
+    #[serde(
+        rename = "Recipient",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub recipient: ::std::option::Option<::std::string::String>,
     ///The temporary AWS secret access key.
     #[serde(rename = "SecretAccessKey")]
     pub secret_access_key: crate::Redacted<::std::string::String>,
@@ -2403,13 +2428,24 @@ impl<T: crate::CanopyTransport> crate::CanopyClient<T> {
     /// The storage coordinates the credentials apply to (bucket, prefix, region)
     /// come from `GET /backup-target`, or `GET /wal-archive-target` for an archive.
     ///
-    /// Errors: 400 when an `archive` is named for a `backup`; 409 when the server
+    /// A `backup` run of a base backup type that names its `run_id` and the
+    /// cluster's `system_identifier` is also handed `Recipient`, the age recipient
+    /// of the base key Canopy mints for the run, which the WAL archived from the
+    /// run's snapshot is encrypted to; where the machine has no archive on record
+    /// for that cluster the credentials are issued without one. A `restore` whose `archive` names a
+    /// `snapshot_id` is handed `Identity`, the age identity of the base key of
+    /// that base backup.
+    ///
+    /// Errors: 400 when an `archive` is named for a `backup`, or a
+    /// `system_identifier` without a `run_id` or for a `restore`; 409 when the server
     /// is not in a group, when the group's backup configuration is not ready, when
     /// a `backup` type is neither an enabled capability of this server nor the
     /// subject of a pending "backup now" request, when a `restore` is requested but
     /// the server's restore window is not open, or when a named archive is not held
-    /// in the server's group; 412 when the device is not bound to a live server;
-    /// 502 when the credential issuer is unavailable or not configured.
+    /// in the server's group, when a `system_identifier` names another cluster than
+    /// the one the run's base key was minted for, or when a `snapshot_id` is not a
+    /// base backup of the archive named; 412 when the device is not bound to a live server; 502 when
+    /// the credential issuer or the secret store is unavailable or not configured.
     ///
     /// `POST /backup-credentials`
     pub async fn backup_credentials(
