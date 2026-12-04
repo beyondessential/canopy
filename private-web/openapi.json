@@ -301,11 +301,11 @@
           "target": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MaintenanceTarget",
                 "description": "A new target, moving the window there: any grain on its target's line\nof descent that has no window of its own, or machines of its\nenvironment that no other window names. Naming machines adds and removes\nthe difference from those the window covers now."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -342,11 +342,11 @@
           "uncovered_gap": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Gap",
                 "description": "The newest gap, while no base backup replays past it to the archive's\nend."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -388,11 +388,11 @@
           "intent": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunIntent",
                 "description": "The intent the run was started with, where it was given one. A read\nnaming an intent other than the lease's is refused."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -579,11 +579,11 @@
           "release_reason": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ReleaseReason",
                 "description": "Why the lease stopped holding, where it has."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -680,11 +680,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Set alongside `server_group_id` for a variable belonging to one\nenvironment rather than to the whole group."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -827,11 +827,11 @@
           "geolocation": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GeoPoint",
                 "description": "The server's physical location, if known."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -846,11 +846,11 @@
           "host": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/UrlField",
                 "description": "The application's URL. Optional: an application may be identified by\nits machine's tailnet name rather than a URL. Not required to be\nunique. Responses that need a value to display even when this is\nunset fall back to another identifying field."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -930,11 +930,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The server's environment tier, for example production, test, or dev."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -1094,11 +1094,11 @@
           "effective_layer": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ScheduleLayer",
                 "description": "The layer `effective` comes from, which the view names beside it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -1113,33 +1113,33 @@
           "follows": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/EffectiveSchedule",
                 "description": "For a machine: what it follows for the type now, and from which chain."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "group": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Schedule",
                 "description": "The group's override, when a group is addressed and it has one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "machine": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Schedule",
                 "description": "The machine's override, when a machine is addressed and it has one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -1419,11 +1419,11 @@
           "after": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AuditCursor",
                 "description": "The last entry of the page before, to read the next: its time and its\nidentifier, both of which place an entry in the log's order."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -1699,11 +1699,11 @@
           "outcome": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunOutcome",
                 "description": "Outcome of the run. `None` while still running."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -1840,11 +1840,11 @@
           "stats": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/BackupRepoStats",
                 "description": "Cached repository-level statistics, if available."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -2013,11 +2013,11 @@
           "redaction": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RedactionManifest",
                 "description": "Where this type's masking manifests live, when it publishes them. A type\nwithout one cannot have a redacting replica restored: the worklist\nwithholds the entry rather than serving unmasked data."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2063,11 +2063,11 @@
           "preset": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Preset",
                 "description": "The run button it backs, where it backs one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2156,11 +2156,11 @@
           "problem": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Problem",
                 "description": "Why the latest attempt to read a newer one did not replace it, where it\ndid not."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2404,11 +2404,11 @@
           "pause": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PauseView",
                 "description": "The pause on this application, if it has one."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -2472,11 +2472,11 @@
           "stability": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/StabilityData",
                 "description": "The state's stability record; `None` for states that predate\nstability recording."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2506,11 +2506,11 @@
           "canopy": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CheckDetailCanopyData",
                 "description": "The canopy-wide state of this check, if canopy has ever filed one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2583,11 +2583,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Rank bucket for display: the highest rank held by any member\nserver, mirroring the status page's group bucketing."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2598,11 +2598,11 @@
           "stability": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/StabilityData",
                 "description": "The state's stability record; `None` for states that predate\nstability recording."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2653,11 +2653,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The server's rank, for the standard rank-bucket grouping."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2677,11 +2677,11 @@
           "stability": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/StabilityData",
                 "description": "The state's stability record (observation counters, transition\nring, hour-of-week duty profile, derived flap statistics). `None`\nfor states that predate stability recording."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -2980,11 +2980,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The application's environment tier."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -3281,11 +3281,11 @@
           "before": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/HistoryCursor",
                 "description": "Cursor to page backwards from. Omit to start from the most recent\nconnection."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -3819,22 +3819,22 @@
           "latest_connection": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DeviceConnectionData",
                 "description": "The most recent connection seen from this device, if any."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "tailnet_live": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TailnetLiveInfo",
                 "description": "Live snapshot from the Tailscale network for a device that's\ncurrently attached to a tailnet node. Omitted if the device has\nno tailnet attachment, the tailnet directory integration isn't\nconfigured, or the node isn't found in the directory's cache."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -3936,11 +3936,11 @@
           "pause": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PauseView",
                 "description": "The pause on this application, if it has one."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -4039,11 +4039,11 @@
           "certificate": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DomainCertificateView",
                 "description": "For certificates: what Canopy holds for it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -4132,11 +4132,11 @@
           "layer": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ScheduleLayer",
                 "description": "The layer it comes from; none when no layer sets one, which is\nmanual-only."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -4163,11 +4163,11 @@
           "zone": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ZoneUsed",
                 "description": "The zone it is read in, for a cron schedule."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -4330,11 +4330,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Rank of the environment within the group. Required only where the\ngroup's ranked applications span more than one rank."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -4436,11 +4436,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The server's rank, when set. Lets consumers group or order servers by\nrank (e.g. production before clone, demo, and so on) in a consistent\norder."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -4603,11 +4603,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Where the server sits in its group's promotion order, if set."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -4634,11 +4634,11 @@
           "version": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VersionStr",
                 "description": "Application version the server reports running, if any."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -4987,11 +4987,11 @@
           "environment_rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The environment the box serves, which the applications on it share.\nAbsent while it is pending; a box can serve one before anything on it\nhas reported."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -5095,11 +5095,11 @@
           "group_schedule": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Schedule",
                 "description": "The group's own schedule override; null when the group inherits."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -5110,11 +5110,11 @@
           "layer": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ScheduleLayer",
                 "description": "The layer `schedule` comes from; null when nothing sets one, which is\nmanual-only."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -5143,11 +5143,11 @@
           "latest": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/LatestTest",
                 "description": "The test the verdict came from, absent when there has not been one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -5256,11 +5256,11 @@
           "sample": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/HealthcheckSample",
                 "description": "The sampled data, or `null` if no server has ever reported this\ncheck."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -5782,11 +5782,11 @@
           "clone_mismatch": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CloneMismatch",
                 "description": "Set where the file's `tamanu_clone` disagrees with the environment."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -5885,11 +5885,11 @@
           "origin": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Origin",
                 "description": "Where it comes from, where that is not the file's own setting."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -5990,11 +5990,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Which of the group's environments the incident targets: set for any\nincident with a group, null for a canopy-wide one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -6441,11 +6441,11 @@
           "namespace": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/NamespaceRef",
                 "description": "Which catalog entry the check behind this issue resolves to, when the\nissue is a check's. Absent for an issue that is not a check's."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -7626,11 +7626,11 @@
           "geolocation": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GeoPoint",
                 "description": "Where this machine is, if known."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -7662,11 +7662,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The rank this box carries, which every live application on it shares.\n`None` while the machine is pending.\n\nKept when the machine is archived, as an archived application keeps its\nown, so what was on it comes back at it. The environment the box serves\nis [`Machine::environment_rank`], which an archived box has none of.\n\nRanked through [`Machine::set_rank`]; triggers keep it and the\napplications' rank together under any other writer."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -7760,11 +7760,11 @@
           "setting": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SwitchSetting",
                 "description": "The machine's own setting, when it has one."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -7830,11 +7830,11 @@
           "next_backup": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/NextBackup",
                 "description": "When this machine's next backup of this type is expected: the next\nfiring, that the backup is due until a window closes, when an interval\nnext elapses, that it is due now, or manual. Null for a type that is\ndisabled. Per machine, so a lagging member isn't masked by a\nfreshly-backed-up sibling."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -7849,11 +7849,11 @@
           "progress": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/LiveProgress",
                 "description": "Live figures for the in-flight run of this type, when it is reporting\nprogress. `None` when nothing is in flight, or when the run reports no\nprogress — which is unknown, not zero."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -7902,11 +7902,11 @@
           "geolocation": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GeoPoint",
                 "description": "Where the box is, if known."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -7939,22 +7939,22 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The rank the box carries, which every application arriving on it\ntakes. Omit to leave the box pending until it is ranked."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "tags": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TagMap",
                 "description": "Operator-set tags. Reserved names are refused, as they are on an edit."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -7986,11 +7986,11 @@
           "certificate": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CertificateView",
                 "description": "In the TLS certificates section: the newest certificate Canopy holds or\nis ordering for it, if any."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8060,22 +8060,22 @@
           "device_info": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DeviceInfo",
                 "description": "Full detail on the identity bound to this machine, if it has enrolled."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "environment_rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The environment the box serves: its rank, absent while it is pending\nor once it is archived."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8086,11 +8086,11 @@
           "group": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerGroup",
                 "description": "The group this machine belongs to, with its notes and tags, so the page\nrenders its group section without a second fetch."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8416,11 +8416,11 @@
           "geolocation": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GeoPoint",
                 "description": "New location for the box, or `null` to clear it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8461,22 +8461,22 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "New rank for the box, which every application on it takes, and so does\nevery application that arrives on it later. Omit to leave unchanged. A\nrank can be changed but not cleared, so `null` is refused."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "tags": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TagMap",
                 "description": "New set of key/value tags. Replaces the whole set."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -8516,11 +8516,11 @@
           "window": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MaintenanceWindow",
                 "description": "The open window naming this machine, where one does: it cannot be chosen\ninto another window, unless that window is the one being amended."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -8564,11 +8564,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "With the group, the environment the window covers. Absent for the whole\ngroup."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8620,11 +8620,11 @@
           "window": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MaintenanceWindow",
                 "description": "The grain's own open window, where it has one."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -8642,11 +8642,11 @@
           "amends": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MaintenanceWindow",
                 "description": "The window the declaration amends from the start: the one named, or\nelse the starting target's own."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8660,11 +8660,11 @@
           "held_in_place": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/HeldInPlace",
                 "description": "Why that window cannot move, where it cannot."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -8805,11 +8805,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Set with `server_group_id` for a window over one of the group's\nenvironments, covering the machines serving that environment and\nnothing else of the group."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -8969,11 +8969,11 @@
           "link": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Link",
                 "description": "A link to set, or `null` to clear it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9020,11 +9020,11 @@
           "link": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ResolvedLink",
                 "description": "What the entry is about, none for the fleet as a whole."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9186,11 +9186,11 @@
           "link_kind": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/LinkKind",
                 "description": "Only entries with this kind of link, or none."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9280,11 +9280,11 @@
           "link": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Link",
                 "description": "What the entry was linked to after this change."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9598,11 +9598,11 @@
           "link": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Link",
                 "description": "What the entry is about; none applies it to the fleet as a whole."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -9823,11 +9823,11 @@
           "package": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/OsvPackage",
                 "description": "The package affected, absent where the advisory names none."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10006,22 +10006,22 @@
                 "latest_connection": {
                   "oneOf": [
                     {
-                      "type": "null"
-                    },
-                    {
                       "$ref": "#/components/schemas/DeviceConnectionData",
                       "description": "The most recent connection seen from this device, if any."
+                    },
+                    {
+                      "type": "null"
                     }
                   ]
                 },
                 "tailnet_live": {
                   "oneOf": [
                     {
-                      "type": "null"
-                    },
-                    {
                       "$ref": "#/components/schemas/TailnetLiveInfo",
                       "description": "Live snapshot from the Tailscale network for a device that's\ncurrently attached to a tailnet node. Omitted if the device has\nno tailnet attachment, the tailnet directory integration isn't\nconfigured, or the node isn't found in the directory's cache."
+                    },
+                    {
+                      "type": "null"
                     }
                   ]
                 }
@@ -10078,11 +10078,11 @@
                 "geolocation": {
                   "oneOf": [
                     {
-                      "type": "null"
-                    },
-                    {
                       "$ref": "#/components/schemas/GeoPoint",
                       "description": "Geographic location of the server, if known."
+                    },
+                    {
+                      "type": "null"
                     }
                   ]
                 },
@@ -10104,11 +10104,11 @@
                 "health": {
                   "oneOf": [
                     {
-                      "type": "null"
-                    },
-                    {
                       "$ref": "#/components/schemas/HealthState",
                       "description": "Self-reported health from the most recent status report. Same\nomitted-vs-present semantics as `up`."
+                    },
+                    {
+                      "type": "null"
                     }
                   ]
                 },
@@ -10183,11 +10183,11 @@
                 "rank": {
                   "oneOf": [
                     {
-                      "type": "null"
-                    },
-                    {
                       "$ref": "#/components/schemas/ServerRank",
                       "description": "Where this server sits in its group's promotion order (e.g.\nproduction vs. staging), if applicable."
+                    },
+                    {
+                      "type": "null"
                     }
                   ]
                 },
@@ -10210,11 +10210,11 @@
                 "up": {
                   "oneOf": [
                     {
-                      "type": "null"
-                    },
-                    {
                       "$ref": "#/components/schemas/ShortStatus",
                       "description": "Reachability of the server, derived from its most recent status\nreport. Omitted when the endpoint that produced this response didn't\nbatch-fetch statuses (e.g. the cheap list/get endpoints); a present\nvalue of \"gone\" means the lookup ran and found no status at all."
+                    },
+                    {
+                      "type": "null"
                     }
                   ]
                 }
@@ -10464,11 +10464,11 @@
           "tags": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TagMap",
                 "description": "New set of key/value tags shared by every server in the group. This\nreplaces the whole tag set."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -10632,11 +10632,11 @@
           "attempt": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AttemptState",
                 "description": "Whether a restore attempt is under way, carried beside the verdicts rather\nthan folded into them: a restore takes hours, so a group mid-test would\notherwise read as untested for the whole window."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10663,33 +10663,33 @@
           "maintenance_window": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MaintenanceWindow",
                 "description": "The window holding over this environment or its group, where one is.\nThis is what holds an open plan open, so the view can both say why one\nhas not closed and amend the work from there."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "plan": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/UpgradePlan",
                 "description": "The plan, absent for an environment with none."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "planned_window": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PlannedWindow",
                 "description": "When the plan's own window opens and closes, where it recorded one. The\nhours the operator said the work runs, so declaring over it can offer\nexactly those rather than a guess from now."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -10707,22 +10707,22 @@
           "test_request": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TestRequest",
                 "description": "The most recent ask for this environment to be tested against its plan\nthat has yet to be answered for every machine it covers. `null` where\nnone is pending."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "testing": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Testing",
                 "description": "How the environment is tested: `scheduled` where a declaration covering\nit tests weekly and in the day before the upgrade, `on_request` where\nevery one covering it waits to be asked. `null` where nothing tests it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -11303,22 +11303,22 @@
           "outcome": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunOutcome",
                 "description": "The reported outcome; only present when `status` is `reported`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "progress": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/LiveProgress",
                 "description": "Live figures for a run still in flight, from the progress it has reported.\n`None` when the run has reported none — which is unknown, not zero."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -12088,11 +12088,11 @@
           "matched": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TailnetLiveInfo",
                 "description": "The resolved node's live details, or null if the identifier\ndidn't match any node in the tailnet."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -12981,11 +12981,11 @@
           "lease": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AnsibleLease",
                 "description": "The lease holding the environment, where one holds."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13000,11 +13000,11 @@
           "window": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MaintenanceWindow",
                 "description": "The window holding over the environment or over a machine in it: the\none refusing a take where one does, and otherwise the caller's own."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -13181,11 +13181,11 @@
           "schedule": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Schedule",
                 "description": "What the layer held after the change; null when the change cleared it."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -13318,22 +13318,22 @@
           "retention": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RetentionPolicy",
                 "description": "Retention policy override; null means inherit the canopy-wide default\nfor this backup type."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "schedule": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Schedule",
                 "description": "The group's schedule override; null when the group inherits the\nfleet-wide default schedule and only overrides retention."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13362,11 +13362,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Rank of the environment within the group, for a variable one\nenvironment carries rather than the whole group."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13556,11 +13556,11 @@
           "geolocation": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GeoPoint",
                 "description": "New geographic location for the server, or `null` to clear it. Omit\nto leave unchanged."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13624,22 +13624,22 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "New rank for the server. Omit to leave unchanged. A rank can be changed\nbut not cleared, so `null` is refused. Ranking an application ranks\nevery application on its machine with it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "tags": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TagMap",
                 "description": "New set of operator-defined tags for the server. Omit to leave\nunchanged."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -13663,22 +13663,22 @@
           "device_info": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DeviceInfo",
                 "description": "Full detail on the device bound to this server, if any."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "group": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerGroup",
                 "description": "The group this server belongs to, with its notes/tags so the UI can\nrender the \"Group\" section without a second fetch. `None` when the\nserver is ungrouped."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13710,11 +13710,11 @@
           "last_status": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerLastStatusData",
                 "description": "The server's most recently reported status, if it has ever reported one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13728,11 +13728,11 @@
           "machine_rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The rank the box this application runs on serves: the one its workloads\nshare, absent while the box is pending.\n\nMaintenance coverage is decided at the box's rank, so a page reading a\nwindow's reach reads it here. It is the application's own rank for one\non a box."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13751,11 +13751,11 @@
           "sign_in": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SignInOffer",
                 "description": "Sign-in beside the application link, where it can be chosen there."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13797,11 +13797,11 @@
           "effective_version": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VersionStr",
                 "description": "The version reported by the group's canonical member server. `None`\nif the group has no members or that member hasn't reported a\nversion yet."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13929,11 +13929,11 @@
           "version": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VersionStr",
                 "description": "Version reported by the most recently-reporting member of the group,\nwhen known."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14146,11 +14146,11 @@
           "geolocation": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GeoPoint",
                 "description": "Geographic location of the server, if known."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14172,11 +14172,11 @@
           "health": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/HealthState",
                 "description": "Self-reported health from the most recent status report. Same\nomitted-vs-present semantics as `up`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14251,11 +14251,11 @@
           "rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "Where this server sits in its group's promotion order (e.g.\nproduction vs. staging), if applicable."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14278,11 +14278,11 @@
           "up": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ShortStatus",
                 "description": "Reachability of the server, derived from its most recent status\nreport. Omitted when the endpoint that produced this response didn't\nbatch-fetch statuses (e.g. the cheap list/get endpoints); a present\nvalue of \"gone\" means the lookup ran and found no status at all."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -14389,11 +14389,11 @@
           "version": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VersionStr",
                 "description": "Software version the server reported running, if known."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14438,11 +14438,11 @@
           "type": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ApplicationType",
                 "description": "Restrict results to applications of this type. Omit to include all."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -14569,11 +14569,11 @@
               "test_request": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/TestRequest",
                     "description": "The ask for its environment to be tested that this application's machine\nhas yet to answer, where there is one."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               }
@@ -15526,11 +15526,11 @@
           "version": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VersionStr",
                 "description": "Software version reported in this push."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -15624,11 +15624,11 @@
           "result": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CheckResult",
                 "description": "The condition's result: `failed` (can open an incident) or\n`warning` (context only). Defaults to `failed`. `passed` records\nthe condition as cleared, same as `active: false`."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -15841,11 +15841,11 @@
           "covered_rank": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServerRank",
                 "description": "The environment this span covered, where it was over one of a group's\nenvironments rather than the target as a whole. For a span that moved\noff, this is not the window's `rank`, which is where it went."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -15965,11 +15965,11 @@
           "latest": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TestedRun",
                 "description": "The test that verdict came from, absent when there has not been one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -16057,11 +16057,11 @@
           "default_retention": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RetentionPolicy",
                 "description": "Default retention policy for this type, if set."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -16957,11 +16957,11 @@
           "withdrawal": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilityWithdrawal",
                 "description": "Set when it was withdrawn."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -17488,11 +17488,11 @@
           "decision": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilityDecision",
                 "description": "The decision that stands, absent when the item needs triage."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -17512,11 +17512,11 @@
           "lapse": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilityLapse",
                 "description": "Why the item's decision lapsed, when its latest one did."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -17562,11 +17562,11 @@
           "suggestion": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilitySuggestion",
                 "description": "The model's latest suggestion, if it has made one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -17692,11 +17692,11 @@
           "min_severity": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilitySeverity",
                 "description": "Only items at or above this severity."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -17733,44 +17733,44 @@
           "severity": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilitySeverity",
                 "description": "Only items of exactly this severity."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "sort": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilitySort",
                 "description": "The order. Without one, the order is by severity, then publication date,\nor by how well an item matches the search."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "source": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilitySource",
                 "description": "Only items of this source."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "status": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilityStatus",
                 "description": "Only items with this status. Omitted, every status."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -17790,11 +17790,11 @@
           "facets": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/VulnerabilityFacets",
                 "description": "The choices of each filter, each counted without its own filter. Only\nthe first page carries them, since they do not change from one page of\na query to the next; a later page leaves them for the caller to keep."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -18429,22 +18429,22 @@
           "fleet": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SwitchSetting",
                 "description": "The fleet-wide default; null when unset, which is off."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "group": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SwitchSetting",
                 "description": "The setting of the group addressed, or of the machine's group when a\nmachine is; null when it has none."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -18587,8 +18587,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -18597,8 +18596,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -18607,8 +18605,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -18641,8 +18638,7 @@
                   "$ref": "#/components/schemas/AccessOverview"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -18651,8 +18647,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -18661,8 +18656,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -18703,8 +18697,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -18713,8 +18706,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -18757,8 +18749,7 @@
                   "$ref": "#/components/schemas/AnsibleLease"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -18818,8 +18809,7 @@
                   "$ref": "#/components/schemas/AnsibleView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -18891,8 +18881,7 @@
                   "$ref": "#/components/schemas/ImportApplied"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -18973,8 +18962,7 @@
                   "$ref": "#/components/schemas/ImportPreview"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -19042,8 +19030,7 @@
                   "$ref": "#/components/schemas/LimitPreview"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -19162,8 +19149,7 @@
                   "$ref": "#/components/schemas/RunOptions"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -19221,8 +19207,7 @@
                   "$ref": "#/components/schemas/RunState"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -19280,8 +19265,7 @@
                   "$ref": "#/components/schemas/AnsibleLease"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -19341,16 +19325,15 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "null"
+                      "$ref": "#/components/schemas/CatalogueView"
                     },
                     {
-                      "$ref": "#/components/schemas/CatalogueView"
+                      "type": "null"
                     }
                   ]
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -19391,8 +19374,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -19443,8 +19425,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -19566,8 +19547,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -19615,8 +19595,7 @@
                   "$ref": "#/components/schemas/AnsibleVariable"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -19699,8 +19678,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -19748,8 +19726,7 @@
                   "$ref": "#/components/schemas/AnsibleVariable"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -19817,8 +19794,7 @@
                   "$ref": "#/components/schemas/AuditFilters"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -19827,8 +19803,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -19869,8 +19844,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -19879,8 +19853,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -19918,8 +19891,7 @@
                   "$ref": "#/components/schemas/RestoreWindowView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -19928,8 +19900,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -19967,8 +19938,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -19977,8 +19947,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20009,9 +19978,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -20051,8 +20018,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20083,9 +20049,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -20093,8 +20057,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20132,8 +20095,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20142,8 +20104,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20184,8 +20145,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20194,8 +20154,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20233,8 +20192,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -20243,8 +20201,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20253,8 +20210,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -20263,8 +20219,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20302,8 +20257,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20312,8 +20266,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -20322,8 +20275,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20361,8 +20313,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20371,8 +20322,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -20381,8 +20331,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "502": {
             "content": {
@@ -20391,8 +20340,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20423,9 +20371,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -20433,8 +20379,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20469,9 +20414,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -20510,16 +20453,15 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "null"
+                      "$ref": "#/components/schemas/BackupConfigView"
                     },
                     {
-                      "$ref": "#/components/schemas/BackupConfigView"
+                      "type": "null"
                     }
                   ]
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20528,8 +20470,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20570,8 +20511,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20610,8 +20550,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20649,8 +20588,7 @@
                   "$ref": "#/components/schemas/ProbeResponse"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20686,8 +20624,7 @@
                   "$ref": "#/components/schemas/RecoveryChallengeResponse"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "502": {
             "content": {
@@ -20696,8 +20633,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20733,8 +20669,7 @@
                   "$ref": "#/components/schemas/RecoveryStatusResponse"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20772,8 +20707,7 @@
                   "$ref": "#/components/schemas/RecoveryVerifyResponse"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -20782,8 +20716,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "502": {
             "content": {
@@ -20792,8 +20725,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20831,8 +20763,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20841,8 +20772,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -20851,8 +20781,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20883,9 +20812,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -20893,8 +20820,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20935,8 +20861,7 @@
                   "$ref": "#/components/schemas/RestoreWindowView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -20945,8 +20870,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -20987,8 +20911,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21029,8 +20952,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -21039,8 +20961,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21078,8 +20999,7 @@
                   "$ref": "#/components/schemas/SchedulePreview"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21110,9 +21030,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -21120,8 +21038,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21157,9 +21074,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -21167,8 +21082,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21177,8 +21091,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21216,8 +21129,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -21226,8 +21138,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21236,8 +21147,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21275,8 +21185,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -21285,8 +21194,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21295,8 +21203,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21327,9 +21234,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -21337,8 +21242,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21376,8 +21280,7 @@
                   "$ref": "#/components/schemas/BackupStatsView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21386,8 +21289,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21426,8 +21328,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21465,8 +21366,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21475,8 +21375,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21514,8 +21413,7 @@
                   "$ref": "#/components/schemas/BackupConfigView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -21524,8 +21422,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21534,8 +21431,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -21544,8 +21440,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "502": {
             "content": {
@@ -21554,8 +21449,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21600,8 +21494,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -21610,8 +21503,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -21620,8 +21512,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21670,8 +21561,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Resolve a snippet id to its latest version.",
@@ -21704,8 +21594,7 @@
                   "$ref": "#/components/schemas/BestoolSnippetDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21714,8 +21603,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -21724,8 +21612,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get a saved SQL snippet by id.",
@@ -21758,8 +21645,7 @@
                   "$ref": "#/components/schemas/Page_BestoolSnippetInfo"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -21768,8 +21654,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "List saved SQL snippets.",
@@ -21802,8 +21687,7 @@
                   "$ref": "#/components/schemas/BestoolSnippetDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -21812,8 +21696,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -21822,8 +21705,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -21832,8 +21714,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21861,8 +21742,7 @@
                   "$ref": "#/components/schemas/AuthorityView"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -21900,8 +21780,7 @@
                   "$ref": "#/components/schemas/CertificateNameView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21910,8 +21789,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -21959,8 +21837,7 @@
                   "$ref": "#/components/schemas/DeniedView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -21969,8 +21846,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -22021,8 +21897,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22060,8 +21935,7 @@
                   "$ref": "#/components/schemas/MachineNamesView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -22070,8 +21944,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22109,8 +21982,7 @@
                   "$ref": "#/components/schemas/CertificatesView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -22119,8 +21991,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22151,9 +22022,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -22161,8 +22030,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22193,9 +22061,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -22203,8 +22069,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22235,9 +22100,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -22245,8 +22108,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -22301,9 +22163,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -22311,8 +22171,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -22363,8 +22222,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get the subscription URL of the planned-upgrades calendar feed.",
@@ -22386,10 +22244,10 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "null"
+                      "$ref": "#/components/schemas/AccessLevel"
                     },
                     {
-                      "$ref": "#/components/schemas/AccessLevel"
+                      "type": "null"
                     }
                   ]
                 }
@@ -22441,8 +22299,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Describe every application type Canopy monitors.",
@@ -22478,8 +22335,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get the configured public API base URL.",
@@ -22515,8 +22371,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get a ready-to-share link to the public server-versions page.",
@@ -22549,8 +22404,7 @@
                   "$ref": "#/components/schemas/DeviceInfo"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -22559,8 +22413,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -22569,8 +22422,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22613,8 +22465,7 @@
                   "$ref": "#/components/schemas/DeviceInfo"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -22687,8 +22538,7 @@
                   "type": "integer"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22729,8 +22579,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22761,9 +22610,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -22803,8 +22650,7 @@
                   "$ref": "#/components/schemas/DeviceInfo"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -22813,8 +22659,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22848,9 +22693,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -22890,8 +22733,7 @@
                   "$ref": "#/components/schemas/DeviceInfo"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -22900,8 +22742,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22942,8 +22783,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -22981,8 +22821,7 @@
                   "$ref": "#/components/schemas/Page_DeviceInfo"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23020,8 +22859,7 @@
                   "$ref": "#/components/schemas/DeviceInfo"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -23030,8 +22868,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -23082,8 +22919,7 @@
                   "$ref": "#/components/schemas/ProvisionedCredential"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -23092,8 +22928,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23129,9 +22964,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -23171,8 +23004,7 @@
                   "$ref": "#/components/schemas/ResolveTailnetIdentifierResponse"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "503": {
             "content": {
@@ -23223,8 +23055,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23255,9 +23086,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -23287,9 +23116,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -23297,8 +23124,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23340,8 +23166,7 @@
                   "$ref": "#/components/schemas/NameView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -23350,8 +23175,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -23399,8 +23223,7 @@
                   "$ref": "#/components/schemas/DeniedView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -23409,8 +23232,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -23461,8 +23283,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23500,8 +23321,7 @@
                   "$ref": "#/components/schemas/MachineNamesView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -23510,8 +23330,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23549,8 +23368,7 @@
                   "$ref": "#/components/schemas/DnsNamesView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -23559,8 +23377,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23591,9 +23408,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -23601,8 +23416,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23633,9 +23447,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -23643,8 +23455,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23678,9 +23489,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -23688,8 +23497,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23720,9 +23528,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -23730,8 +23536,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23772,8 +23577,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23811,8 +23615,7 @@
                   "$ref": "#/components/schemas/GroupDomainView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -23821,8 +23624,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -23873,8 +23675,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23912,8 +23713,7 @@
                   "$ref": "#/components/schemas/GrantAvailabilityView"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23944,9 +23744,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -23954,8 +23752,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -23986,8 +23783,7 @@
                   "$ref": "#/components/schemas/ZoneConfigurationView"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24018,9 +23814,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -24028,8 +23822,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24067,8 +23860,7 @@
                   "$ref": "#/components/schemas/ServerDetailData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24077,8 +23869,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get full detail for a server.",
@@ -24111,8 +23902,7 @@
                   "$ref": "#/components/schemas/ServerInfo"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24121,8 +23911,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get a server's basic record.",
@@ -24155,8 +23944,7 @@
                   "type": "string"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24165,8 +23953,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get a server's display name.",
@@ -24200,8 +23987,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24239,8 +24025,7 @@
                   "$ref": "#/components/schemas/Page_ServerInfo"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "List applications, optionally filtered by kind, paginated.",
@@ -24276,8 +24061,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24286,8 +24070,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24318,9 +24101,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "409": {
             "content": {
               "application/json": {
@@ -24328,8 +24109,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24360,9 +24140,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -24370,8 +24148,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24412,8 +24189,7 @@
                   "$ref": "#/components/schemas/ClusterDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24422,8 +24198,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24461,8 +24236,7 @@
                   "$ref": "#/components/schemas/Cluster"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -24471,8 +24245,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24481,8 +24254,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24520,8 +24292,7 @@
                   "$ref": "#/components/schemas/ServerGroup"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -24530,8 +24301,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24565,9 +24335,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "409": {
             "content": {
               "application/json": {
@@ -24575,8 +24343,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24614,8 +24381,7 @@
                   "$ref": "#/components/schemas/GroupDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24624,8 +24390,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24664,8 +24429,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24704,8 +24468,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24746,8 +24509,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -24756,8 +24518,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24788,8 +24549,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24820,8 +24580,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24852,9 +24611,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -24862,8 +24619,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24904,8 +24660,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24944,8 +24699,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -24983,8 +24737,7 @@
                   "$ref": "#/components/schemas/ServerGroup"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -24993,8 +24746,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25003,8 +24755,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25045,8 +24796,7 @@
                   "$ref": "#/components/schemas/NamedProjectDetails"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -25055,8 +24805,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25065,8 +24814,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25106,8 +24854,7 @@
                   "default": null
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25116,8 +24863,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25126,8 +24872,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25242,8 +24987,7 @@
                   "type": "string"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -25252,8 +24996,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25262,8 +25005,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25304,8 +25046,7 @@
                   "$ref": "#/components/schemas/EnrollmentStatus"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -25314,8 +25055,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25353,8 +25093,7 @@
                   "$ref": "#/components/schemas/MachineDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25363,8 +25102,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25373,8 +25111,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25412,8 +25149,7 @@
                   "$ref": "#/components/schemas/MachineDetailData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25422,8 +25158,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25432,8 +25167,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25464,8 +25198,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25474,8 +25207,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25506,8 +25238,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25516,8 +25247,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25555,8 +25285,7 @@
                   "$ref": "#/components/schemas/EnrollmentTicket"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -25565,8 +25294,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25610,8 +25338,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25620,8 +25347,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25659,8 +25385,7 @@
                   "default": null
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25669,8 +25394,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -25679,8 +25403,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25689,8 +25412,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25721,9 +25443,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -25731,8 +25451,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25773,8 +25492,7 @@
                   "$ref": "#/components/schemas/Machine"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -25783,8 +25501,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -25793,8 +25510,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -25803,8 +25519,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25848,8 +25563,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -25858,8 +25572,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25903,8 +25616,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -25913,8 +25625,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -25962,8 +25673,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -25972,8 +25682,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26014,8 +25723,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -26024,8 +25732,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -26034,8 +25741,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26079,8 +25785,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -26089,8 +25794,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -26099,8 +25803,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26141,8 +25844,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -26151,8 +25853,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26193,8 +25894,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -26203,8 +25903,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26252,8 +25951,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -26262,8 +25960,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26311,8 +26008,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -26321,8 +26017,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26370,8 +26065,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -26380,8 +26074,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -26390,8 +26083,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26422,8 +26114,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26451,8 +26142,7 @@
                   "$ref": "#/components/schemas/Homepage"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -26461,8 +26151,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26513,8 +26202,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26552,8 +26240,7 @@
                   "$ref": "#/components/schemas/RelyingParty"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -26562,8 +26249,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -26613,8 +26299,7 @@
                   "$ref": "#/components/schemas/RelyingParty"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -26623,8 +26308,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -26633,8 +26317,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26674,8 +26357,7 @@
                   "$ref": "#/components/schemas/MachineGrants"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -26684,8 +26366,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26716,8 +26397,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26748,9 +26428,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -26758,8 +26436,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26796,9 +26473,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -26806,8 +26481,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26838,8 +26512,7 @@
                   "$ref": "#/components/schemas/IdentityStatus"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26877,8 +26550,7 @@
                   "$ref": "#/components/schemas/IncidentNoteData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -26887,8 +26559,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -26921,9 +26592,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -26962,8 +26631,7 @@
                   "$ref": "#/components/schemas/IncidentWithIssues"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -26972,8 +26640,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27014,8 +26681,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27056,8 +26722,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27098,8 +26763,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27140,8 +26804,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27179,8 +26842,7 @@
                   "$ref": "#/components/schemas/IncidentData"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27218,8 +26880,7 @@
                   "$ref": "#/components/schemas/IncidentData"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27257,8 +26918,7 @@
                   "$ref": "#/components/schemas/IssueNoteData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -27267,8 +26927,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27301,9 +26960,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -27345,8 +27002,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27387,8 +27043,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27429,8 +27084,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27471,8 +27125,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27510,8 +27163,7 @@
                   "$ref": "#/components/schemas/IssueData"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27549,8 +27201,7 @@
                   "$ref": "#/components/schemas/IssueData"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27588,8 +27239,7 @@
                   "$ref": "#/components/schemas/IssueData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -27598,8 +27248,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27637,8 +27286,7 @@
                   "$ref": "#/components/schemas/IssueData"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27676,8 +27324,7 @@
                   "$ref": "#/components/schemas/IssueData"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27715,8 +27362,7 @@
                   "$ref": "#/components/schemas/ClusterView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -27725,8 +27371,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27754,8 +27399,7 @@
                   "$ref": "#/components/schemas/ClusterList"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27793,8 +27437,7 @@
                   "$ref": "#/components/schemas/RegistrationStarted"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -27803,8 +27446,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27847,8 +27489,7 @@
                   "$ref": "#/components/schemas/ProvisionedCredential"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -27857,8 +27498,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27902,8 +27542,7 @@
                   "default": null
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -27912,8 +27551,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -27955,8 +27593,7 @@
                   "$ref": "#/components/schemas/MaintenanceWindow"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -27965,8 +27602,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -27975,8 +27611,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -28026,8 +27661,7 @@
                   "$ref": "#/components/schemas/MaintenanceWindow"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -28036,8 +27670,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28081,8 +27714,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -28091,8 +27723,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28130,8 +27761,7 @@
                   "$ref": "#/components/schemas/MaintenanceWindow"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -28140,8 +27770,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -28150,8 +27779,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -28201,8 +27829,7 @@
                   "$ref": "#/components/schemas/MaintenanceWindow"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -28211,8 +27838,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28253,8 +27879,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28292,8 +27917,7 @@
                   "$ref": "#/components/schemas/MaintenanceTargets"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -28302,8 +27926,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28344,8 +27967,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -28354,8 +27976,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28403,8 +28024,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -28413,8 +28033,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -28423,8 +28042,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28468,8 +28086,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -28478,8 +28095,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -28488,8 +28104,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28531,8 +28146,7 @@
                   "$ref": "#/components/schemas/MemoryEntryData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -28541,8 +28155,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -28551,8 +28164,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -28561,8 +28173,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28602,8 +28213,7 @@
                   "$ref": "#/components/schemas/MemoryEntryDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -28612,8 +28222,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28651,8 +28260,7 @@
                   "$ref": "#/components/schemas/MemoryList"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -28661,8 +28269,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28700,8 +28307,7 @@
                   "$ref": "#/components/schemas/MemoryEntryData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -28710,8 +28316,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28751,8 +28356,7 @@
                   "$ref": "#/components/schemas/MemoryEntryData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -28761,8 +28365,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -28771,8 +28374,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28812,8 +28414,7 @@
                   "$ref": "#/components/schemas/MemoryEntryData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -28822,8 +28423,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -28832,8 +28432,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -28842,8 +28441,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28896,8 +28494,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -28906,8 +28503,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -28948,8 +28544,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -28958,8 +28553,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -28968,8 +28562,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29000,9 +28593,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -29010,8 +28601,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -29020,8 +28610,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -29030,8 +28619,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29082,8 +28670,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -29092,8 +28679,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29134,8 +28720,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29166,8 +28751,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29205,8 +28789,7 @@
                   "$ref": "#/components/schemas/RestoreReplicaView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -29249,9 +28832,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "404": {
             "content": {
               "application/json": {
@@ -29259,8 +28840,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29306,8 +28886,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29345,8 +28924,7 @@
                   "$ref": "#/components/schemas/RestoreReplicaView"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -29355,8 +28933,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -29406,8 +28983,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -29416,8 +28992,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29465,8 +29040,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -29475,8 +29049,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29514,8 +29087,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -29524,8 +29096,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29566,8 +29137,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29608,8 +29178,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29650,8 +29219,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -29660,8 +29228,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -29670,8 +29237,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29712,8 +29278,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29754,8 +29319,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29796,8 +29360,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29838,8 +29401,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29880,8 +29442,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29919,8 +29480,7 @@
                   "$ref": "#/components/schemas/ClusterSilencedRef"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -29929,8 +29489,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -29971,8 +29530,7 @@
                   "$ref": "#/components/schemas/ServerGroupSilencedRef"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -29981,8 +29539,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30023,8 +29580,7 @@
                   "$ref": "#/components/schemas/MachineSilencedRef"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -30033,8 +29589,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30075,8 +29630,7 @@
                   "$ref": "#/components/schemas/ServerSilencedRef"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -30085,8 +29639,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30130,8 +29683,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30162,9 +29714,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -30204,8 +29754,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30236,9 +29785,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -30275,8 +29822,7 @@
                   "$ref": "#/components/schemas/SqlResult"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -30285,8 +29831,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30329,8 +29874,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30368,8 +29912,7 @@
                   "$ref": "#/components/schemas/Page_SqlHistoryEntry"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -30378,8 +29921,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "List the shared history of SQL playground queries.",
@@ -30446,8 +29988,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "List the applications whose check state reports one (source, check).",
@@ -30480,8 +30021,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30519,8 +30059,7 @@
                   "$ref": "#/components/schemas/ServerGroupCard"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -30529,8 +30068,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -30539,8 +30077,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get a status card for a server group.",
@@ -30577,8 +30114,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "List the server group ids the status page shows, ordered by name.",
@@ -30610,16 +30146,15 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "null"
+                      "$ref": "#/components/schemas/StatusSnapshotData"
                     },
                     {
-                      "$ref": "#/components/schemas/StatusSnapshotData"
+                      "type": "null"
                     }
                   ]
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -30628,8 +30163,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30657,8 +30191,7 @@
                   "$ref": "#/components/schemas/SummaryData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -30667,8 +30200,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get a fleet-wide summary of software versions running in production.",
@@ -30701,8 +30233,7 @@
                   "$ref": "#/components/schemas/SignIn"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -30711,8 +30242,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -30721,8 +30251,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "429": {
             "content": {
@@ -30731,8 +30260,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "502": {
             "content": {
@@ -30741,8 +30269,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30802,8 +30329,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -30812,8 +30338,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30856,8 +30381,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -30866,8 +30390,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30918,8 +30441,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -30928,8 +30450,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -30970,8 +30491,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -30980,8 +30500,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31039,8 +30558,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -31049,8 +30567,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31103,8 +30620,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -31113,8 +30629,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31155,8 +30670,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -31165,8 +30679,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31206,8 +30719,7 @@
                   "$ref": "#/components/schemas/KnownIssueData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -31216,8 +30728,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31255,8 +30766,7 @@
                   "$ref": "#/components/schemas/ArtifactData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -31265,8 +30775,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31297,9 +30806,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -31347,8 +30854,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -31357,8 +30863,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31389,8 +30894,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "500": {
             "content": {
@@ -31399,8 +30903,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "List all versions, grouped by release line.",
@@ -31436,8 +30939,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -31446,8 +30948,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31485,8 +30986,7 @@
                   "$ref": "#/components/schemas/VersionDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -31495,8 +30995,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "summary": "Get full details for a single version.",
@@ -31532,8 +31031,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -31542,8 +31040,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31581,8 +31078,7 @@
                   "$ref": "#/components/schemas/KnownIssueData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -31591,8 +31087,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -31601,8 +31096,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31633,9 +31127,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -31665,9 +31157,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          }
+          "200": {}
         },
         "security": [
           {
@@ -31697,9 +31187,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -31707,8 +31195,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31775,10 +31262,10 @@
             "schema": {
               "oneOf": [
                 {
-                  "type": "null"
+                  "$ref": "#/components/schemas/ServerRank"
                 },
                 {
-                  "$ref": "#/components/schemas/ServerRank"
+                  "type": "null"
                 }
               ]
             }
@@ -31826,8 +31313,7 @@
                   "$ref": "#/components/schemas/ArtifactData"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -31836,8 +31322,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31873,8 +31358,7 @@
                   "$ref": "#/components/schemas/VulnerabilityCount"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -31883,8 +31367,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -31922,8 +31405,7 @@
                   "$ref": "#/components/schemas/VulnerabilityDecision"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -31932,8 +31414,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -31942,8 +31423,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -31952,8 +31432,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -31962,8 +31441,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32003,8 +31481,7 @@
                   "$ref": "#/components/schemas/VulnerabilityDecisionEdit"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -32013,8 +31490,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -32023,8 +31499,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -32033,8 +31508,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -32043,8 +31517,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32084,8 +31557,7 @@
                   "$ref": "#/components/schemas/VulnerabilityDetail"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -32094,8 +31566,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -32104,8 +31575,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32143,8 +31613,7 @@
                   "$ref": "#/components/schemas/VulnerabilityListResponse"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -32153,8 +31622,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -32163,8 +31631,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32201,16 +31668,15 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "null"
+                      "$ref": "#/components/schemas/MachinePackageReport"
                     },
                     {
-                      "$ref": "#/components/schemas/MachinePackageReport"
+                      "type": "null"
                     }
                   ]
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -32219,8 +31685,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32258,8 +31723,7 @@
                   "default": null
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -32268,8 +31732,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -32278,8 +31741,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -32288,8 +31750,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32330,8 +31791,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -32340,8 +31800,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32379,8 +31838,7 @@
                   "$ref": "#/components/schemas/VulnerabilityWithdrawal"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "400": {
             "content": {
@@ -32389,8 +31847,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "401": {
             "content": {
@@ -32399,8 +31856,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "403": {
             "content": {
@@ -32409,8 +31865,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "404": {
             "content": {
@@ -32419,8 +31874,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32453,9 +31907,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -32463,8 +31915,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32505,8 +31956,7 @@
                   "type": "array"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32537,9 +31987,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -32547,8 +31995,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32579,9 +32026,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": ""
-          },
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -32589,8 +32034,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           },
           "409": {
             "content": {
@@ -32599,8 +32043,7 @@
                   "$ref": "#/components/schemas/ProblemDetailsSchema"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
@@ -32643,8 +32086,7 @@
                   "$ref": "#/components/schemas/WalArchivingView"
                 }
               }
-            },
-            "description": ""
+            }
           }
         },
         "security": [
