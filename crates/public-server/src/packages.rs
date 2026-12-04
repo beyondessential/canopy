@@ -9,10 +9,7 @@
 use axum::{Json, http::StatusCode};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::{Audit, device_actor},
-	device_auth::ServerDevice,
-};
+use commons_servers::{access::Caller, audit::Audit};
 use database::{
 	audit::{Action, Record, RecordKind},
 	machines::Machine,
@@ -24,7 +21,7 @@ use utoipa::ToSchema;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, audit_optional(MachinePackagesReported): report))
+	OpenApiRouter::new().routes(routes!(public, audit_optional(MachinePackagesReported), needs(VulnerabilityReports: Write, bound): report))
 }
 
 /// One installed package, by its source package.
@@ -77,13 +74,13 @@ pub struct MachinePackagesArgs {
 )]
 async fn report(
 	audit: Audit,
-	device: ServerDevice,
+	caller: Caller,
 	Json(args): Json<MachinePackagesArgs>,
 ) -> Result<StatusCode> {
-	audit.acting_as(device_actor(&device.0.0, None));
+	audit.acting_as(caller.actor_for(None));
 	let mut conn = audit.begin().await?;
 
-	let machine = Machine::get_by_device_id(&mut conn, device.0.0.id)
+	let machine = Machine::get_by_device_id(&mut conn, caller.principal.id)
 		.await?
 		.ok_or(AppError::DeviceHasNoServer)?;
 

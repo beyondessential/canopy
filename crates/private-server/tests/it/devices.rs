@@ -1,7 +1,22 @@
 use base64::Engine;
-use commons_types::device::DeviceRole;
+use database::access::{holdings::Holding, principals::PrincipalKind, roles::Role};
 use database::applications::Application;
 use database::{Device, DeviceConnection, DeviceKey};
+
+/// Give a device a role directly, as an operator does from its page.
+async fn give_role(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	device: uuid::Uuid,
+	role: &str,
+) {
+	let role = Role::find_by_name(conn, role)
+		.await
+		.expect("look up the role")
+		.expect("the role exists");
+	Holding::give(conn, device, role.id, None, None, "test")
+		.await
+		.expect("give the role");
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_count_devices() {
@@ -24,12 +39,8 @@ async fn test_count_devices() {
 #[tokio::test(flavor = "multi_thread")]
 async fn test_list_trusted_pagination() {
 	commons_tests::db::TestDb::run(|mut conn, _url| async move {
-		// Create 15 devices and trust them all
 		for i in 0..15 {
-			let device = Device::create(&mut conn, vec![i as u8]).await.unwrap();
-			Device::trust(&mut conn, device.id, DeviceRole::Machine)
-				.await
-				.unwrap();
+			Device::create(&mut conn, vec![i as u8]).await.unwrap();
 		}
 
 		// Get first page (10 items)
@@ -71,7 +82,7 @@ async fn test_get_device_by_id() {
 
 		// Verify device info
 		assert_eq!(device_info.device.id, device.id);
-		assert_eq!(device_info.device.role, DeviceRole::Machine);
+		assert_eq!(device_info.device.kind, PrincipalKind::Machine);
 		assert_eq!(device_info.keys.len(), 1);
 		assert_eq!(device_info.keys[0].key_data, key_data);
 		assert!(device_info.latest_connection.is_none());
@@ -101,7 +112,7 @@ async fn test_create_device_is_server() {
 	commons_tests::db::TestDb::run(|mut conn, _url| async move {
 		let key_data = b"test-device-key-data";
 		let device = Device::create(&mut conn, key_data.to_vec()).await.unwrap();
-		assert_eq!(device.role, DeviceRole::Machine);
+		assert_eq!(device.kind, PrincipalKind::Machine);
 
 		let devices = Device::list_trusted_with_info(&mut conn).await.unwrap();
 		assert_eq!(devices.len(), 1);
@@ -122,12 +133,7 @@ async fn test_list_trusted_devices() {
 		let device2 = Device::create(&mut conn, key_data2.to_vec()).await.unwrap();
 
 		// Trust one device as admin and another as server
-		Device::trust(&mut conn, device1.id, DeviceRole::Admin)
-			.await
-			.unwrap();
-		Device::trust(&mut conn, device2.id, DeviceRole::Machine)
-			.await
-			.unwrap();
+		give_role(&mut conn, device1.id, "admin").await;
 
 		// List trusted devices and verify both appear
 		let trusted_devices = Device::list_trusted_with_info(&mut conn).await.unwrap();
@@ -137,12 +143,12 @@ async fn test_list_trusted_devices() {
 		assert!(device_ids.contains(&device1.id));
 		assert!(device_ids.contains(&device2.id));
 
-		// Verify roles are correct
+		// Each reads back with the roles it holds.
 		for device in &trusted_devices {
 			if device.device.id == device1.id {
-				assert_eq!(device.device.role, DeviceRole::Admin);
+				assert!(device.roles.contains(&"admin".to_string()));
 			} else if device.device.id == device2.id {
-				assert_eq!(device.device.role, DeviceRole::Machine);
+				assert!(device.roles.is_empty());
 			}
 		}
 	})
@@ -163,12 +169,13 @@ async fn test_revoke_device() {
 				node_name: Some("revoke-test".to_string()),
 				tailnet: Some("test-tailnet".to_string()),
 			},
+			"test",
 		)
 		.await
 		.unwrap();
 
 		// Revoke: keys deactivated and tailnet identity detached, role kept.
-		Device::revoke(&mut conn, device.id).await.unwrap();
+		Device::revoke(&mut conn, device.id, "test").await.unwrap();
 
 		let info = Device::get_with_info(&mut conn, device.id).await.unwrap();
 		// Keys are kept for history but deactivated — none can authenticate.
@@ -176,11 +183,8 @@ async fn test_revoke_device() {
 			info.keys.iter().all(|k| !k.is_active),
 			"all keys deactivated",
 		);
-		assert!(
-			info.device.tailscale_node_id.is_none(),
-			"tailnet identity detached",
-		);
-		assert_eq!(info.device.role, DeviceRole::Machine, "role kept");
+		assert!(info.tailnet.is_none(), "tailnet identity detached",);
+		assert_eq!(info.device.kind, PrincipalKind::Machine, "still a machine");
 	})
 	.await;
 }
@@ -188,22 +192,14 @@ async fn test_revoke_device() {
 #[tokio::test(flavor = "multi_thread")]
 async fn test_update_device_role() {
 	commons_tests::db::TestDb::run(|mut conn, _url| async move {
-		// Create and trust a device as server
 		let key_data = b"test-device-key-data";
 		let device = Device::create(&mut conn, key_data.to_vec()).await.unwrap();
-		Device::trust(&mut conn, device.id, DeviceRole::Machine)
-			.await
-			.unwrap();
 
-		// Update role to admin
-		Device::trust(&mut conn, device.id, DeviceRole::Admin)
-			.await
-			.unwrap();
+		give_role(&mut conn, device.id, "admin").await;
 
-		// Verify role was updated
 		let trusted_devices = Device::list_trusted_with_info(&mut conn).await.unwrap();
 		assert_eq!(trusted_devices.len(), 1);
-		assert_eq!(trusted_devices[0].device.role, DeviceRole::Admin);
+		assert!(trusted_devices[0].roles.contains(&"admin".to_string()));
 	})
 	.await;
 }
@@ -318,6 +314,7 @@ async fn test_device_with_multiple_keys() {
 			device.id,
 			key_data2.to_vec(),
 			Some("Second Key".to_string()),
+			"test",
 		)
 		.await
 		.unwrap();
@@ -348,12 +345,7 @@ async fn test_server_function_list_trusted() {
 		let device1 = Device::create(&mut conn, key_data1.to_vec()).await.unwrap();
 		let device2 = Device::create(&mut conn, key_data2.to_vec()).await.unwrap();
 
-		Device::trust(&mut conn, device1.id, DeviceRole::Admin)
-			.await
-			.unwrap();
-		Device::trust(&mut conn, device2.id, DeviceRole::Machine)
-			.await
-			.unwrap();
+		give_role(&mut conn, device1.id, "admin").await;
 
 		// Test list_trusted function directly (this would normally be called via HTTP)
 		// Since we're testing the database layer, this verifies the core functionality
@@ -380,6 +372,7 @@ async fn test_search_devices_finds_any_key() {
 			device.id,
 			key_data2.clone(),
 			Some("Second Key".to_string()),
+			"test",
 		)
 		.await
 		.unwrap();
@@ -666,6 +659,7 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEd72ibUgIbouPDbw2BLhfKNJuS1BB
 			device.id,
 			key_data2,
 			Some("Second PEM Key".to_string()),
+			"test",
 		)
 		.await
 		.unwrap();
@@ -933,9 +927,6 @@ async fn test_update_key_name() {
 		let device = Device::create(&mut conn, key_data.to_vec()).await.unwrap();
 
 		// Trust the device so we can access it
-		Device::trust(&mut conn, device.id, DeviceRole::Machine)
-			.await
-			.unwrap();
 
 		// Get the key ID
 		let keys = DeviceKey::find_by_device(&mut conn, device.id)

@@ -12,7 +12,13 @@
 // and opens incidents).
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Client } from "pg";
+
+const SEEDED_GRANTS = fileURLToPath(
+	new URL("../../crates/database/seeded_grants.sql", import.meta.url),
+);
 
 export interface Sql {
 	query<R extends Record<string, unknown> = Record<string, unknown>>(
@@ -167,8 +173,12 @@ async function applicationTypeOf(sql: Sql, applicationId: string): Promise<strin
  * statement with CASCADE. */
 export async function resetSeededTables(sql: Sql): Promise<void> {
 	await sql.query(
-		"TRUNCATE statuses, application_reported_detail, machine_reported_detail, issues, device_keys, applications, machines, server_groups, server_group_domains, devices, versions, tailscale_users, check_policies, scoped_check_policies, source_policies, server_group_backup_config, server_group_backup_schedule, machine_backup_capabilities, backup_requests, backup_runs, backup_run_progress, backup_repo_stats, backup_maintenance_runs, backup_credential_issuances, wal_archiving_switch, wal_archives, backup_archiving_schedules, machine_schedule_chain, restore_replicas, restore_consumer_capabilities, backup_restore_checks, migration_tests, migration_timings, reporting_schema_builds, reporting_schema_requests, migration_test_requests, upgrade_plans, maintenance_windows, ansible_variables, ansible_leases, ansible_catalogue, version_known_issues, recovery_vault_writes, application_names, application_certificate_names, application_certificates, kubernetes_clusters, compromised_keys, relying_parties, identity_keys, vulnerabilities, repository_reads, repository_packages RESTART IDENTITY CASCADE",
+		"TRUNCATE statuses, application_reported_detail, machine_reported_detail, issues, credentials, applications, machines, server_groups, server_group_domains, principals, versions, tailscale_users, check_policies, scoped_check_policies, source_policies, server_group_backup_config, server_group_backup_schedule, machine_backup_capabilities, backup_requests, backup_runs, backup_run_progress, backup_repo_stats, backup_maintenance_runs, backup_credential_issuances, wal_archiving_switch, wal_archives, backup_archiving_schedules, machine_schedule_chain, restore_replicas, restore_consumer_capabilities, backup_restore_checks, migration_tests, migration_timings, reporting_schema_builds, reporting_schema_requests, migration_test_requests, upgrade_plans, maintenance_windows, ansible_variables, ansible_leases, ansible_catalogue, version_known_issues, recovery_vault_writes, application_names, application_certificate_names, application_certificates, kubernetes_clusters, compromised_keys, relying_parties, identity_keys, vulnerabilities, repository_reads, repository_packages RESTART IDENTITY CASCADE",
 	);
+	// Grants naming a group go with the groups, and the truncate cascades to
+	// every grant, so put back the four the migration seeds, from the file the
+	// seed binary reads too.
+	await sql.query(readFileSync(SEEDED_GRANTS, "utf8"));
 	// The truncate takes the migration-seeded nil "Canopy" application with
 	// it; self-alerts attach to that row, so put it back.
 	// The machine goes back with it: an application runs on exactly one, and
@@ -470,16 +480,47 @@ export interface SeededDevice {
 	role: string;
 }
 
+/** The role a device of this `role` holds, by the name the role catalogue
+ * gives it. A machine holds `fleet-machine` through the default machine grant,
+ * so it is given no holding of its own. */
+const DEVICE_ROLES: Record<string, string | null> = {
+	machine: null,
+	server: null,
+	"backup-restore": "restore-consumer",
+	relay: "relay",
+	releaser: "releaser",
+	admin: "admin",
+};
+
 export async function seedDevice(
 	sql: Sql,
 	opts: { role?: string; tailscaleNodeName?: string } = {},
 ): Promise<SeededDevice> {
 	const id = randomUUID();
 	const role = opts.role ?? "machine";
+	if (!(role in DEVICE_ROLES)) throw new Error(`seedDevice: no role called ${role}`);
+	const held = DEVICE_ROLES[role];
 	await sql.query(
-		`INSERT INTO devices (id, role, tailscale_node_name) VALUES ($1, $2, $3)`,
-		[id, role, opts.tailscaleNodeName ?? null],
+		`INSERT INTO principals (id, kind, name)
+		 VALUES ($1::uuid, $2::text, 'seed-' || $1::text)`,
+		[id, held === null ? "machine" : "service"],
 	);
+	if (held !== null) {
+		await sql.query(
+			`INSERT INTO holdings (principal_id, role_id, reason, given_by)
+			 SELECT $1::uuid, id, 'seed', 'seed' FROM roles WHERE name = $2`,
+			[id, held],
+		);
+	}
+	if (opts.tailscaleNodeName) {
+		// A tailnet node is named by its node id, with the hostname a label on
+		// it, so a seeded name carries an id of its own.
+		await sql.query(
+			`INSERT INTO credentials (principal_id, kind, node_id, node_name)
+			 VALUES ($1::uuid, 'tailnet_node', 'nodekey:' || $1::text, $2)`,
+			[id, opts.tailscaleNodeName],
+		);
+	}
 	return { id, role };
 }
 
@@ -497,8 +538,11 @@ export async function seedDeviceKey(
 ): Promise<{ id: string }> {
 	const id = randomUUID();
 	await sql.query(
-		`INSERT INTO device_keys (id, device_id, name, is_active, key_data, last_authenticated_at)
-		 VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::boolean THEN NOW() ELSE NULL END)`,
+		`INSERT INTO credentials (id, principal_id, kind, name, revoked_at, revoked_by, key_data, last_matched_at)
+		 VALUES ($1, $2, 'enrolled_key', $3,
+			CASE WHEN $4::boolean THEN NULL ELSE NOW() END,
+			CASE WHEN $4::boolean THEN NULL ELSE 'seed' END,
+			$5, CASE WHEN $6::boolean THEN NOW() ELSE NULL END)`,
 		[
 			id,
 			opts.deviceId,
@@ -2358,6 +2402,7 @@ export async function seedServerCertificate(
 		lastError?: string;
 		revokedBy?: string;
 		revocationReason?: string;
+		retired?: boolean;
 	},
 ): Promise<{ id: string; name: string }> {
 	await seedCertificateName(sql, { serverId: opts.serverId, name: opts.name });
@@ -2376,8 +2421,8 @@ export async function seedServerCertificate(
 		`INSERT INTO application_certificates
 		   (id, application_id, name, key_fingerprint, csr, state, chain, not_after,
 		    issued_at, renewing, attempts, last_error, profile, renew_after,
-		    revoked_at, revoked_by, revocation_reason)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+		    revoked_at, revoked_by, revocation_reason, retired_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
 		[
 			id,
 			opts.serverId,
@@ -2402,6 +2447,7 @@ export async function seedServerCertificate(
 			state === "revoked" ? new Date() : null,
 			opts.revokedBy ?? null,
 			opts.revocationReason ?? null,
+			opts.retired ? new Date() : null,
 		],
 	);
 	return { id, name: opts.name };
@@ -3008,21 +3054,33 @@ export async function seedMachinePackages(
 /** The login the e2e stack's debug build acts as, an administrator. */
 export const DEV_LOGIN = "admin@localhost";
 
-/** Put `login` on a level's list. */
-export async function seedAccessListEntry(
+/** Make `login` a person principal holding `role`, as an operator granting it
+ * does. The login is its tailnet login credential, which is what the caller is
+ * matched by. */
+export async function seedPersonHolding(
 	sql: Sql,
-	level: "admin" | "pm",
+	role: "admin" | "pm",
 	login: string,
 ): Promise<void> {
+	const rows = await sql.query<{ id: string }>(
+		`INSERT INTO principals (kind, name) VALUES ('person', lower($1)) RETURNING id`,
+		[login],
+	);
+	const id = rows[0]!.id;
 	await sql.query(
-		"INSERT INTO access_list_entries (level, login) VALUES ($1::access_level, lower($2)) ON CONFLICT DO NOTHING",
-		[level, login],
+		`INSERT INTO credentials (principal_id, kind, login) VALUES ($1, 'tailnet_login', lower($2))`,
+		[id, login],
+	);
+	await sql.query(
+		`INSERT INTO holdings (principal_id, role_id, reason, given_by)
+		 SELECT $1, id, 'seed', 'seed' FROM roles WHERE name = $2`,
+		[id, role],
 	);
 }
 
-/** Empty both levels' lists. */
-export async function resetAccessLists(sql: Sql): Promise<void> {
-	await sql.query("TRUNCATE access_list_entries");
+/** Remove every person principal, and with them the roles they held. */
+export async function resetPeople(sql: Sql): Promise<void> {
+	await sql.query("DELETE FROM principals WHERE kind = 'person'");
 }
 
 /** Choose `path` as `login`'s homepage. */

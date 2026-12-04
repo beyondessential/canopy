@@ -401,7 +401,8 @@ impl Machine {
 			if let Some(previous) = machine.device_id
 				&& previous != device_id
 			{
-				crate::devices::Device::revoke(conn, previous).await?;
+				crate::devices::Device::revoke(conn, previous, "replaced by another device")
+					.await?;
 			}
 			Self::bind_device(conn, machine_id, device_id).await
 		})
@@ -914,7 +915,7 @@ impl Machine {
 				}
 
 				if let Some(device_id) = machine.device_id {
-					crate::devices::Device::revoke(conn, device_id).await?;
+					crate::devices::Device::revoke(conn, device_id, "machine archived").await?;
 				}
 
 				let now = jiff_diesel::Timestamp::from(Timestamp::now());

@@ -55,11 +55,11 @@ From the mode control, a raise to danger MUST ask the operator to confirm first.
 The mode control MUST offer to lower the mode at any time, taking effect at once.
 
 The mode control MUST offer every mode to every operator.
-Canopy MUST accept a raise to any mode from any operator, whatever their access level.
+Canopy MUST accept a raise to any mode from any operator, whatever their permissions.
 
 > [!NOTE]
 > A raise authorises nothing.
-> Each handler admits a caller by the caller's access level (see [ADM](access-levels.md)), and a safety mode guards against mistakes within the actions that level admits.
+> Each handler admits a caller by the caller's permissions (see [ACCROL](access/roles.md#permissions)), and a safety mode guards against mistakes within the actions those permissions admit.
 
 ## Raising from a blocked control
 
@@ -98,7 +98,7 @@ Canopy MUST NOT require a session for a request graded read-only.
 Canopy MUST decide as read-only a request presenting a session identifier that is unknown, expired or another login's.
 Canopy MUST decide as read-only a request that presents no session and does not name itself as a command's or a script's.
 
-Canopy MUST NOT hold a request that names itself as a command's or a script's to any grade, danger included, and MUST decide it by the caller's access level alone.
+Canopy MUST NOT hold a request that names itself as a command's or a script's to any grade, danger included, and MUST decide it by the caller's permissions alone.
 An Ansible run takes, extends and releases its lease this way (see [ANSRUN](ansible/runs.md#run-leases)).
 The operator interface MUST NOT name itself as a command or a script.
 
@@ -120,8 +120,8 @@ A handler that changes something MUST be graded danger where any of these reason
 | irreversible | makes a change that cannot be undone from the operator interface | it cannot be undone | deleting a backup configuration | creating one |
 | fleet | acts on the fleet, beyond amending Canopy's own records | it acts directly on the fleet | revoking a machine's certificate | renaming a group |
 | unprotects | removes a protection without destroying anything at the time | it removes a protection | closing a machine's restore window, pausing certificate renewal | |
-| issues | issues credentials or trust material | it issues credentials | minting a fleet query access token, changing the certificate authority | |
-| invalidates | invalidates credentials or trust material | it invalidates credentials | | |
+| issues | issues credentials or trust material, or widens what a principal may do | it issues credentials | minting a bearer token, giving a role, changing the certificate authority | |
+| invalidates | invalidates credentials or trust material, or narrows what a principal may do | it invalidates credentials | revoking a credential, suspending a principal | |
 
 A handler graded danger MUST declare each reason that holds for it.
 A handler graded danger that declares no reason MUST fail the build.
@@ -149,16 +149,15 @@ Canopy MUST grade signing in to Tamanu read-only (see [TSI](tamanu-sign-in.md)).
 Canopy MUST grade recording, withdrawing and editing a vulnerability triage decision write (see [VTR](../security/vulnerability-triage.md)).
 
 Canopy MUST grade write every tool the [fleet query interface](mcp.md#reads-and-writes) names as a write, and MUST grade every other tool read-only.
-The fleet query interface has no sessions, and Canopy MUST admit its writes by the caller's standing: an administrator on the operator path, and a token holding the write's grant on the internet-facing path.
-The handlers that mint, revoke and list fleet query access tokens are handlers of the private API, and Canopy MUST grade minting and revoking danger and listing read-only.
+The fleet query interface has no sessions, and Canopy MUST admit its writes by the caller's permissions alone, on either path.
 
 Canopy MUST grade read-only the handlers by which an operator reads and changes their own safety mode or [homepage](homepage.md).
 
 > [!NOTE]
 > A read-only session has to reach these handlers, and they change only the operator's own session or preference.
 
-Canopy MUST grade a handler by the criteria of this section alone, whatever access level the handler admits.
-Every session MUST have a safety mode, whatever the operator's access level.
+Canopy MUST grade a handler by the criteria of this section alone, whatever permission the handler requires.
+Every session MUST have a safety mode, whatever the operator's permissions.
 
 ## Refusals
 
@@ -197,4 +196,4 @@ A control disabled for a reason unrelated to its grade, such as a request in fli
 Such a control MUST carry no stripe and MUST NOT offer a raise.
 Once that reason clears, the control MUST be blocked or usable according to its grade.
 
-A control the operator's access level does not reach is left out as [ADM](access-levels.md#presenting-controls-by-level) requires.
+A control the operator's permissions do not reach is left out as [ACC](access/overview.md#reporting-permissions-to-a-caller) requires.

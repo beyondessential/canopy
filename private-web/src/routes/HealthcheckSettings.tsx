@@ -39,7 +39,7 @@ import { ApiError, useApi, useApiAction } from "../api";
 import CheckResultChip from "../components/CheckResultChip";
 import { GradedAction } from "../components/GradedAction";
 import TimeAgo from "../components/TimeAgo";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { evaluate as evalCondition } from "../lib/healthcheck-rule-eval";
 import {
@@ -201,7 +201,7 @@ export default function HealthcheckSettings() {
 	const namespace = namespaceFromSegment(segment ?? "-");
 	const title = qualifiedCheckName(namespace ?? undefined, checkName ?? "");
 	usePageTitle(title || "Healthcheck");
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("checks", "write");
 	const list = useApi("healthchecks", "list");
 
 	// A check's identity is the (source, namespace, check) triple, so the

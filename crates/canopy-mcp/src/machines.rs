@@ -18,7 +18,7 @@ use database::{
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -208,6 +208,7 @@ impl CanopyMcp {
 	)]
 	async fn find_machines(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindMachinesArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -318,6 +319,7 @@ impl CanopyMcp {
 	)]
 	async fn get_machine(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<MachineIdArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;

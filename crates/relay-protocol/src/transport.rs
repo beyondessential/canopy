@@ -7,10 +7,10 @@
 //! ## What authenticates what
 //!
 //! A relay presents a **client certificate carrying its device key**. Canopy
-//! reads the certificate's `SubjectPublicKeyInfo`, looks it up in
-//! `device_keys`, and checks the device carries the relay role — the same SPKI
-//! lookup the HTTP mTLS path performs, against the same column, so one store
-//! answers for both paths.
+//! reads the certificate's `SubjectPublicKeyInfo`, looks it up among enrolled
+//! key credentials, and checks the principal holds Write on cluster relay
+//! connection — the same SPKI lookup the HTTP mTLS path performs, against the
+//! same store, so one answers for both paths.
 //!
 //! There is no CA and no chain in either direction. What makes that sound is
 //! that the certificate is not what is trusted: the *key* is, and it is a
@@ -136,8 +136,8 @@ impl Identity {
 		})
 	}
 
-	/// This identity's `SubjectPublicKeyInfo`, as stored in `device_keys` and
-	/// as the other end pins.
+	/// This identity's `SubjectPublicKeyInfo`, as stored in the enrolled key
+	/// credential and as the other end pins.
 	pub fn spki(&self) -> &[u8] {
 		&self.spki
 	}

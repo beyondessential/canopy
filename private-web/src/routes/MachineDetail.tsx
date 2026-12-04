@@ -39,7 +39,7 @@ import TargetName from "../components/TargetName";
 import { NoteText } from "../components/Markdown";
 import TimeAgo from "../components/TimeAgo";
 import TimezoneTooltip from "../components/TimezoneTooltip";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { describeFilesystem, readFilesystems } from "../lib/filesystems";
 import { humanSeconds } from "../lib/humanDuration";
@@ -59,7 +59,7 @@ import { GradedAction } from "../components/GradedAction";
 /// spec: FLT
 export default function MachineDetail() {
 	const { id = "" } = useParams<{ id: string }>();
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("machines", "write");
 	const [refreshTick, setRefreshTick] = useState(0);
 	const bumpRefresh = () => setRefreshTick((t) => t + 1);
 	const detail = useApi("fleet/machines", "get_detail", { machine_id: id }, [

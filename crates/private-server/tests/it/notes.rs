@@ -247,12 +247,7 @@ async fn only_administrators_are_shown_deleted_notes() {
 	unsafe { std::env::set_var("CANOPY_TRUST_TAILSCALE_HEADERS", "1") };
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		database::access_lists::AccessListEntry::add(
-			&mut conn,
-			database::access_lists::ListLevel::Admin,
-			"boss@example.com")
-			.await
-			.unwrap();
+		crate::access_support::give(&mut conn, "boss@example.com", "admin").await;
 		let server_id = Uuid::new_v4();
 		let group_id = Uuid::new_v4();
 		conn.batch_execute(&format!(

@@ -5,10 +5,21 @@
 use commons_errors::{AppError, Result};
 use database::{
 	diesel_async::AsyncPgConnection,
-	identity::{self, ConfiguredKey, IdentityKey},
+	identity::{self, CannotSign, ConfiguredKey, IdentityKey},
 };
 use jiff::Timestamp;
+use oidc::KeyStatus;
 use serde::Serialize;
+
+/// A configured key as the signing choice weighs it, from the keyring's status
+/// for it. A key that is not a P-384 key takes no `kid`, so it never signs.
+pub fn configured<'a>(key_ref: &'a str, status: &'a KeyStatus) -> ConfiguredKey<'a> {
+	ConfiguredKey {
+		key_ref,
+		kid: status.read().map(|key| key.kid()),
+		not_p384: matches!(status, KeyStatus::WrongCurve),
+	}
+}
 
 /// The key a token is signed with, chosen as the identity provider's settings
 /// show which key signs.
@@ -34,21 +45,19 @@ impl Signer {
 		let observed = IdentityKey::all(conn).await?;
 		let configured: Vec<ConfiguredKey> = keys
 			.iter()
-			.map(|(key_ref, key)| ConfiguredKey {
-				key_ref,
-				kid: key.as_ref().map(|k| k.kid()),
-			})
+			.map(|(key_ref, status)| configured(key_ref, status))
 			.collect();
 		let key = identity::signing(&configured, &observed, Timestamp::now())
-			.map_err(|cannot| cannot.describe())
-			.and_then(|i| {
-				keys[i].1.clone().ok_or_else(|| {
-					format!(
-						"the signing key {} cannot be read from the key service",
-						keys[i].0
-					)
-				})
+			.and_then(|i| match &keys[i].1 {
+				KeyStatus::Read(key) => Ok(key.clone()),
+				KeyStatus::Unread => Err(CannotSign::Unreadable {
+					key_ref: keys[i].0.clone(),
+				}),
+				KeyStatus::WrongCurve => Err(CannotSign::NotP384 {
+					key_ref: keys[i].0.clone(),
+				}),
 			})
+			.map_err(|cannot| cannot.describe())
 			.map_err(|why| {
 				tracing::error!(%why, purpose, "no signing key is available");
 				AppError::Upstream("no signing key is available".into())

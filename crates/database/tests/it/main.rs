@@ -4,7 +4,7 @@
 // Nextest still runs every #[tokio::test] in parallel as usual.
 
 mod abandoned_grain_migration;
-mod access_lists;
+mod access_upgrade;
 mod ansible_catalogue;
 mod ansible_enums;
 mod ansible_leases;
@@ -32,6 +32,7 @@ mod cluster_checks;
 mod consolidated_checks;
 mod core_split_migration;
 mod dns_names;
+mod effective_permissions;
 mod event_validation;
 mod fleet_check_detail;
 mod health_rollup;
@@ -61,7 +62,6 @@ mod maintenance_window_machine_migration;
 mod maintenance_window_moves;
 mod maintenance_windows;
 mod managed_by_ansible_migration;
-mod mcp_tokens;
 mod memory;
 mod migration_test_candidates;
 mod migration_test_reports;
@@ -93,6 +93,7 @@ mod statuses_device_fk;
 mod tag_reserved_prefix;
 mod tailscale_users;
 mod tamanu_sign_in;
+mod token_expiry;
 mod upgrade_plan_rank_migration;
 mod upgrade_plans;
 mod version_known_issue_provenance;

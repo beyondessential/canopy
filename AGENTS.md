@@ -25,9 +25,9 @@ Avoid writing large summaries of actions taken when done.
 - Use `commons_tests::db::TestDb::run()` for database-only tests
 - Use `commons_tests::server::run()` for HTTP endpoint tests
 - Use `commons_tests::server::run_with_device_auth()` for authenticated device tests in the public server
-- Admin endpoints take a `TailscaleAdmin` axum extractor, PM endpoints `TailscalePm` (admitting PM and admin); the React UI reads the caller's level from `commons.current_user_level` through `useAccessLevel` / `useIsAdmin`
+- **Every `routes!` entry declares the permission it needs**, beside its grade and audit clause: `routes!(write, audit(MaintenanceDeclared), needs(MaintenanceWindows: Write): declare)`. The permission is a verb on a noun of the catalogue in `database::access::catalogue`, named by variant so a misspelt noun does not build and a verb the noun does not accept fails the build. `needs(open)` asks nothing of a caller that may be anonymous, `needs(anonymous)` is a route that authenticates its caller itself (enrolment), and the device API adds `, bound` (acts for the calling machine) or `, unbound` (not for a machine). A handler that needs the caller takes the `commons_servers::access::Caller` extractor: `caller.principal`, `caller.holds(Noun::…, Verb::…)`, `caller.name()` for who to record as the actor. It never decides its route's permission itself: `access::enforce` has, from the same `x-canopy-permission` the macro wrote into the OpenAPI document. A handler decides only what the route cannot, such as which nouns a fleet query tool reads. The React UI reads the caller's effective permissions from `commons.current_principal` through `usePermissions` / `useCan(noun, verb)`. See `.workhorse/specs/private-server/access/`.
 - **Every `routes!` entry declares an audit clause beside its grade**: `routes!(write, audit(MaintenanceDeclared): declare)`, `routes!(read_only, silent: list)`, or `audit_optional(…)` for a handler that records only for what it creates (a status push). `audit(…)` names variants of `database::audit::Action`, and the handler must take the `commons_servers::audit::Audit` extractor (a compile error otherwise). Do the handler's work on `audit.begin()` instead of `state.db.get()` and `conn.record(Action::…)` each thing it does: the layer commits the transaction only if the handler succeeded and recorded something it declared. An effect outside Canopy's records (STS, the secret store, an object store) goes through `audit.commit_ahead(…)` before the effect, then `conn.settle_done(&pending, extra)` in the transaction or `audit.settle_failed(&pending, …)` only when the effect is known not to have happened; an audited read uses `audit.read(…)`; a save that changed nothing calls `audit.unchanged()`. A new action is a variant in the `actions!` catalogue in `crates/database/src/audit.rs`: its stable name, label, and records acted on (typed `Record`s) and detail (never a secret, and never a field a later settle will fill in: settling only adds keys). Mark an action `tier = Routine` when it is taken at high volume. Device API handlers name their actor with `audit.acting_as(device_actor(…))`. See `.workhorse/specs/platform/audit-log.md`. A handler that holds a request-long transaction cannot persist a side effect on a failed request, so check before auditing one that does.
-- **The admin identity has a debug-only shortcut.** In debug builds the `TailscaleUser` / `TailscalePm` / `TailscaleAdmin` extractors act as a fixed `admin@localhost` administrator without reading any headers, so ordinary tests are admin for free (existing tests rely on this — don't disturb it). Set `CANOPY_TRUST_TAILSCALE_HEADERS=1` to authenticate from the real `Tailscale-User-Login` / `-Name` / `-Profile-Pic` headers instead, resolving the caller's level through the real access lists and tailnet policy. Use it to exercise a denial (`tests/it/access_levels.rs` is the pattern: set the env var, send headers per request, seed a list with `database::access_lists::AccessListEntry::add`, or feed a policy with `TailnetDirectory::for_test_with_policy`). The shortcut is compiled out of release builds, so no misconfiguration can bypass authentication in production.
+- **The admin identity has a debug-only shortcut.** In debug builds `access::enforce` acts as a fixed `admin@localhost` principal holding `admin` without reading any headers, so ordinary tests are admin for free (existing tests rely on this — don't disturb it). Set `CANOPY_TRUST_TAILSCALE_HEADERS=1` to resolve the caller from the real `Tailscale-User-Login` / `-Name` / `-Profile-Pic` headers instead, through real principals, holdings and the tailnet policy. Use it to exercise a denial (`tests/it/access_requests.rs` is the pattern, with the helpers in `access_support.rs`: `trust_headers()`, `give(conn, login, role)` to make a person hold a role, and `run_with_policy` or `run_with_directory` to feed a policy with `TailnetDirectory::for_test_with_policy`). The shortcut is compiled out of release builds, so no misconfiguration can bypass authentication in production.
 - **Check-state / issue / policy scope** is the single `database::issues::Scope` enum (`Application(id)`, `Machine(id)`, `Group(id)`, `Global`) — use it for filing (`CheckFiling.scope`, with `device_id` a *separate* provenance field), scoped silences (`ScopedCheckPolicy`), and incident-target resolution. Never add another scope enum or hand-write `match` over the storage columns; map through `Scope::from_columns` / `to_columns` / `resolve_incident_target`. Storage stays one nullable FK column per targetable grain (`application_id`, `machine_id`, `server_group_id`, all null being canopy-wide), with a `num_nonnulls` CHECK holding it to at most one, so Postgres keeps the `ON DELETE CASCADE` + uniqueness that prevents orphaned check-states. Adding a grain means adding a variant, a column, and an arm to each of those three functions, never a second enum.
 - **Backup checks never default to a failure.** `Failed` in canopy means a live service is down and gets a fast human response; a late, unreconciled, or unverified backup is not that, and the fleet's backups are layered. Every check in the backup sphere (`backup-*`, `preflight-*`, `restore-verification`, `redaction`, `migration-test`) ships with `default_ceiling: CheckResult::Warning` and `default_escalates: false`. The only exceptions are `backup-corruption`, `backup-rotation-broken`, and `preflight-object-lock`, where the backups are already gone, unrecoverable, or unprotected. Operators raise an individual check to a failure through its policy; that is their call, never a shipped default. Note `escalates` is inert unless the ceiling is `Failed` (`escalates_normalised`). See the alerting section of `.workhorse/specs/jobs/backup.md`.
 - **Say group, environment, rank — never "deployment".** A group is what Canopy attaches shared state to (see `.workhorse/specs/servers/groups.md`); a group's applications at one rank are one of its environments; an installation of Canopy itself is "the Canopy instance". The word survives only in the `billing.deployment` cost-allocation label, read by AWS cost allocation and by every machine reading its effective tags, so `grep -rin deployment` over `.workhorse/specs`, `crates`, `private-web/src` and `private-web/e2e` should turn up only that label, the `BillingLabels.deployment` field carrying it, and Kubernetes `Deployment` resources. Migration SQL is exempt: an applied migration is history.
@@ -46,27 +46,32 @@ Avoid writing large summaries of actions taken when done.
 - The SPA fallback (`crate::spa::handler`) serves the embedded React bundle from `private-web/dist/` for any path the API doesn't claim.
 - `build.rs` runs `npm install --frozen-lockfile && npm run build` in `private-web/` before embedding. Set `SKIP_FRONTEND_BUILD=1` to skip (`just`'s recipes already do this for dev workflows).
 
-Example axum handler pattern:
+Example axum handler pattern (the route's permission is declared where it is registered, not in the handler):
 ```rust
 #[derive(Deserialize)]
-pub struct AddArgs { pub level: ListLevel, pub login: String }
+pub struct SuspendArgs { pub id: Uuid, pub reason: String }
 
-pub async fn add(
+pub async fn suspend(
     State(state): State<AppState>,
-    TailscaleAdmin(_): TailscaleAdmin,
-    Json(args): Json<AddArgs>,
-) -> Result<Json<()>> {
-    let mut conn = state.db.get().await?;
-    database::access_lists::AccessListEntry::add(&mut conn, args.level, &args.login).await?;
-    Ok(Json(()))
+    audit: Audit,
+    caller: Caller,
+    Json(args): Json<SuspendArgs>,
+) -> Result<Json<Principal>> {
+    let mut conn = audit.begin().await?;
+    let principal = Principal::suspend(&mut conn, args.id, caller.name(), &args.reason).await?;
+    conn.record(Action::PrincipalSuspended { principal: principal_record(&principal) }).await?;
+    Ok(Json(principal))
 }
+
+// registered as:
+// .routes(routes!(write, audit(PrincipalSuspended), needs(Principals: Write): suspend))
 ```
 
 ## Testing Patterns
 - Use `#[tokio::test(flavor = "multi_thread")]` for async tests
 - Database tests: `commons_tests::db::TestDb::run(|mut conn, _url| async move { ... })`
 - HTTP tests: `commons_tests::server::run(|conn, public, private| async move { ... })`
-- Device auth tests: `commons_tests::server::run_with_device_auth("role", |conn, cert, device_id, public, private| async move { ... })`
+- Device auth tests: `commons_tests::server::run_with_device_auth("role", |conn, cert, device_id, public, private| async move { ... })`, where `"role"` is `"machine"` for a machine principal (which holds its access through the machine grants) or the name of a seeded role, such as `"releaser"` or `"restore-consumer"`, for a service principal holding it
 - In public-server, authenticate a test request with the client-certificate header the harness trusts. Only one header is read, chosen per server; the test harness selects Envoy/XFCC, so it is `.add_header("x-forwarded-client-cert", &format!("Cert={}", cert))`. A test that needs the nginx path instead (`mtls-certificate`) selects it explicitly with `commons_tests::server::run_with_device_auth_on(ClientCertHeader::Mtls, "role", …)`. Setting the wrong header is a 401, not a fallback.
 - In public-server, set that header on the individual test request, not on the `public` or `private` server directly (these should not be `mut` in tests)
 - Test both success and error scenarios (especially 404 cases for non-existent resources)

@@ -2,14 +2,20 @@
 //! key, per-key disable/enable, and disable-all.
 
 use base64::Engine as _;
-use commons_tests::server::{make_certificate, run};
+use commons_tests::server::{insert_device, make_certificate, run};
+use database::diesel_async::AsyncPgConnection;
 use serde_json::{Value, json};
 
-/// Provision a device and return `(device_id, first_key_id)`.
-async fn provision(private: &commons_tests::axum_test::TestServer) -> (String, String) {
+/// Make a machine principal, provision it a key, and return
+/// `(device_id, first_key_id)`.
+async fn provision(
+	conn: &mut AsyncPgConnection,
+	private: &commons_tests::axum_test::TestServer,
+) -> (String, String) {
+	let id = insert_device(conn, "machine").await;
 	let dev: Value = private
 		.post("/api/devices/provision_credential")
-		.json(&json!({ "role": "server" }))
+		.json(&json!({ "device_id": id }))
 		.await
 		.json();
 	(
@@ -19,7 +25,7 @@ async fn provision(private: &commons_tests::axum_test::TestServer) -> (String, S
 }
 
 fn public_key_b64() -> String {
-	// A real DER SubjectPublicKeyInfo (P-256), base64'd — add_key accepts bare
+	// A real DER SubjectPublicKeyInfo, base64'd — add_key accepts bare
 	// base64 or PEM armor.
 	let (spki, _cert) = make_certificate();
 	base64::engine::general_purpose::STANDARD.encode(spki)
@@ -27,8 +33,8 @@ fn public_key_b64() -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn add_key_from_public_key() {
-	run(async |_conn, _public, private| {
-		let (device_id, _) = provision(&private).await;
+	run(async |mut conn, _public, private| {
+		let (device_id, _) = provision(&mut conn, &private).await;
 
 		private
 			.post("/api/devices/add_key")
@@ -58,8 +64,8 @@ async fn add_key_from_public_key() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn add_key_rejects_non_spki() {
-	run(async |_conn, _public, private| {
-		let (device_id, _) = provision(&private).await;
+	run(async |mut conn, _public, private| {
+		let (device_id, _) = provision(&mut conn, &private).await;
 		// Valid base64, but not a SubjectPublicKeyInfo.
 		let garbage = base64::engine::general_purpose::STANDARD.encode(b"not a key");
 		private
@@ -73,8 +79,8 @@ async fn add_key_rejects_non_spki() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn disable_then_reenable_single_key() {
-	run(async |_conn, _public, private| {
-		let (device_id, key_id) = provision(&private).await;
+	run(async |mut conn, _public, private| {
+		let (device_id, key_id) = provision(&mut conn, &private).await;
 
 		private
 			.post("/api/devices/deactivate_key")
@@ -107,8 +113,8 @@ async fn disable_then_reenable_single_key() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn disable_all_keys_keeps_rows_inactive() {
-	run(async |_conn, _public, private| {
-		let (device_id, _) = provision(&private).await;
+	run(async |mut conn, _public, private| {
+		let (device_id, _) = provision(&mut conn, &private).await;
 		private
 			.post("/api/devices/add_key")
 			.json(&json!({ "device_id": device_id, "public_key_pem": public_key_b64() }))

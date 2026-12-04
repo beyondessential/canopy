@@ -9,7 +9,7 @@ use commons_errors::{AppError, Result};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 
-use crate::access_lists::normalise_login;
+use crate::access::principals::normalise_login;
 
 /// Whether a path can be a homepage: a path within the operator interface,
 /// beginning with a single `/`, more than `/` alone, and carrying no query or

@@ -167,6 +167,46 @@ test.describe("an application's DNS names and certificates", () => {
 		);
 	});
 
+	test("a retired key's certificate reads as retired, not expiring", async ({
+		page,
+		sql,
+	}) => {
+		const group = await seedServerGroup(sql, { name: "fiji" });
+		await seedServerGroupDomain(sql, {
+			groupId: group.id,
+			domain: "fiji.tamanu.app",
+		});
+		const server = await seedServer(sql, {
+			name: "central",
+			groupId: group.id,
+			mayManageTls: true,
+		});
+		await seedServerCertificate(sql, {
+			serverId: server.id,
+			name: "central.fiji.tamanu.app",
+			lifetimeDays: 90,
+			expiresInDays: 2,
+			retired: true,
+		});
+		await seedServerCertificate(sql, {
+			serverId: server.id,
+			name: "central.fiji.tamanu.app",
+			lifetimeDays: 90,
+			expiresInDays: 89,
+		});
+
+		await page.goto(`/fleet/applications/${server.id}`);
+		const panel = page.getByTestId("application-names-certificate");
+
+		await expect(panel.getByText("retired", { exact: true })).toBeVisible();
+		await expect(panel.getByText("valid", { exact: true })).toBeVisible();
+		await expect(panel.getByText("expiring", { exact: true })).toHaveCount(0);
+		await expect(panel.getByText("expires in 1 day")).toHaveAttribute(
+			"data-risk",
+			"none",
+		);
+	});
+
 	test("a pending first issuance shows its reason for failing", async ({
 		page,
 		sql,

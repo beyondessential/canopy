@@ -14,11 +14,7 @@ Software an operator runs that calls the fleet query interface.
 
 ### Fleet query access token
 
-A bearer credential an administrator mints to admit a fleet query client to the fleet query interface from outside the tailnet.
-
-### Grant
-
-A write a fleet query access token is permitted, fixed when the token is minted.
+A [bearer token](access/overview.md#bearer-token) credential of a fleet query agent, which admits a fleet query client to the fleet query interface from outside the tailnet.
 
 ## Borrowed terms
 
@@ -38,37 +34,20 @@ Canopy MUST answer each request on its own, and MUST NOT require a fleet query c
 > A Canopy instance can run several replicas behind one address, and a session held by one replica is unknown to the next request's.
 
 On the operator path, `/api/mcp` beside the private API, Canopy MUST authenticate every caller by tailnet user identity, as the rest of the operator interface does.
-Canopy MUST admit every operator to the operator path, and MUST NOT admit a tagged tailnet device to it.
+Canopy MUST admit every operator to the operator path, and MUST NOT admit a request authenticated by a tailnet tag or tailnet node credential to it.
 
 On the internet-facing path, `/mcp`, Canopy MUST authenticate every caller by a fleet query access token presented as a bearer token in the `Authorization` header.
 Canopy MUST NOT admit a request to the fleet query interface on the strength of a device's [identity](../overview.md#identity), and MUST NOT admit a fleet query access token to the device API.
 Canopy MUST refuse a missing, malformed, unknown, revoked or expired token alike, with 401 and a `Bearer` challenge, and MUST NOT disclose which it was.
 Canopy MUST rate limit failed authentications from one source address.
 
-Canopy MUST attribute each request to its caller: the operator on the operator path, the access token's name on the internet-facing path.
+Canopy MUST attribute each request to the [principal](access/overview.md#principal) its credential matches: a person on the operator path, a fleet query agent on the internet-facing path.
 
 ## Access tokens
 
-Canopy MUST offer an administrator to mint, list and revoke [fleet query access tokens](#fleet-query-access-token).
-A token carries an administrator-chosen name, the administrator who minted it, when it was minted, its grants, and when it was last used.
-Canopy MUST refuse a blank name.
-A token MUST expire one year after it is minted, and Canopy MUST NOT offer a means of choosing or extending a token's lifetime.
-
-Canopy MUST present a token's secret once, at minting, and MUST NOT present or log it again.
-Canopy MUST store a digest of the secret, and MUST NOT store the secret.
-Revoking a token MUST take effect on the token's next request.
-Canopy MUST record when each token was last used.
-
-A token carries the [grants](#grant) chosen when it is minted, out of:
-
-| grant | permits |
-| --- | --- |
-| `triage` | recording, withdrawing and editing vulnerability triage decisions |
-| `notes` | adding notes to issues and incidents, editing and deleting notes written through an access token, replacing the notes of a group, machine or application, and recording, amending, retiring and restoring [incident memory](../monitoring/incident-memory.md) entries |
-
-A token MUST be minted with no grant unless the administrator chooses one.
-Canopy MUST NOT change a token's grants after minting.
-The token list MUST present each token's grants.
+A fleet query client off the tailnet acts as a fleet query agent principal, which an administrator creates (see [ACC](access/overview.md#principals)).
+Canopy MUST offer an administrator to mint a fleet query access token when creating a fleet query agent, and to add one to an existing fleet query agent, under the rules [ACC](access/overview.md#bearer-token) sets for a bearer token.
+What a fleet query agent's client may read and write MUST be decided by the agent's effective permissions alone.
 
 Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-expiry` under the `canopy` check source, as a failure, from fifteen days before an unrevoked token expires until the token is revoked.
 
@@ -76,7 +55,7 @@ Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-ex
 
 Every tool MUST only read, except the tools this spec names as writes.
 Canopy MUST mark each tool, in the tools it lists, as only reading or not.
-Canopy MUST refuse a write, without effect, to a caller not permitted it: on the operator path, a caller who is not an administrator; on the internet-facing path, a token without the grant that holds the write.
+Canopy MUST refuse a tool, without effect, to a caller whose effective permissions do not hold Read on each noun it reads and, for a write, the permission this spec names for it (see [ACCROL](access/roles.md#the-catalogue)).
 Canopy MUST audit each write as the action it takes, as when the action is taken in the operator interface (see [AUD](../platform/audit-log.md)), with the caller as its actor.
 
 ## Queries
@@ -192,7 +171,7 @@ The result MUST NOT carry an advisory's details unless `fields` names them or `i
 
 Every description of a tool that returns a model's suggestion, and every suggestion it returns, MUST say that the suggestion was made without access to source code.
 
-`record_vulnerability_decisions`, `withdraw_vulnerability_decisions` and `edit_vulnerability_decision` are writes held by the `triage` grant, with the rules of [VTR](../security/vulnerability-triage.md#decisions) and [VTR](../security/vulnerability-triage.md#changing-a-decision).
+`record_vulnerability_decisions`, `withdraw_vulnerability_decisions` and `edit_vulnerability_decision` are writes requiring Write on vulnerability triage decisions, with the rules of [VTR](../security/vulnerability-triage.md#decisions) and [VTR](../security/vulnerability-triage.md#changing-a-decision).
 A recorded decision MAY replace any current decision, an operator's included.
 Canopy MUST judge each item of a batch on its own, record and audit each valid one, and refuse each invalid one with the reason.
 Canopy MUST present a decision made through the interface as made through it by its caller.
@@ -213,7 +192,7 @@ It MUST tell the fleet query client that the model's suggestions were made witho
 | `replace_notes` | `id`, `kind`? (`group`, `machine` or `application`), `notes`, `revision` | the notes replaced, with their new revision |
 | `get_notes_history` | `id`, `kind`? | the record's notes revision log, newest first, each revision with its text, author, means and time |
 
-`add_issue_note`, `add_incident_note`, `edit_note`, `delete_note` and `replace_notes` are writes held by the `notes` grant.
+`add_issue_note`, `add_incident_note`, `edit_note`, `delete_note` and `replace_notes` are writes requiring Write on notes.
 Issue and incident notes are defined by [CHK](../monitoring/checks.md) and [INC](../monitoring/incidents.md#resolution), and record notes by [FLT](../servers/overview.md#notes).
 
 A note added through the interface MUST be attributed to its caller.
@@ -248,7 +227,7 @@ Canopy MUST record a change made through `replace_notes` in the record's revisio
 Narrowing to a group MUST narrow the second, third and fourth lists to that group's incidents, and the first to entries that are fleet-wide or link to the group, one of its incidents, or a check it has had incidents on.
 `get_memory_index` MUST list a check or group that has had incidents and has no entry linked, with no entry.
 
-`record_memory_entry`, `amend_memory_entry`, `retire_memory_entry` and `restore_memory_entry` are writes held by the `notes` grant.
+`record_memory_entry`, `amend_memory_entry`, `retire_memory_entry` and `restore_memory_entry` are writes requiring Write on incident memory.
 Canopy MUST refuse `amend_memory_entry` and `restore_memory_entry` where the entry has changed since the revision given.
 
 ### Alert triage
@@ -287,7 +266,7 @@ The page MUST present the interface's instructions, each tool with its descripti
 ### Calling a tool
 
 The page MUST offer to call any tool through the operator path, as the operator, with a form built from the tool's inputs, including inputs that are lists or objects of further inputs.
-The page MUST leave out the control that calls a tool the operator is not permitted to call, as [ADM](access-levels.md#presenting-controls-by-level) requires.
+The page MUST leave out the control that calls a tool the operator is not permitted to call, as [ACC](access/overview.md#reporting-permissions-to-a-caller) requires.
 The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
 The page MUST present a call's result, or the reason the call was refused with whatever the refusal returns.
 The page SHOULD present a result as data whose nested parts can be folded away.

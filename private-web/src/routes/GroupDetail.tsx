@@ -33,7 +33,7 @@ import { NoteText } from "../components/Markdown";
 import SilencedRefsSection from "../components/SilencedRefsSection";
 import { useApi, useApiAction } from "../api";
 import { GradedAction } from "../components/GradedAction";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import {
 	BACKUP_STATUS_INTENT,
@@ -54,7 +54,7 @@ export default function GroupDetail() {
 		id,
 		maintenanceTick,
 	]);
-	const admin = useIsAdmin() === true;
+	const admin = useCan("groups", "write");
 	const archive = useApiAction("fleet/groups", "delete");
 	// Only currently-open incidents matter for the active-incident section;
 	// closed ones live behind the /incidents filter route. A group holds one

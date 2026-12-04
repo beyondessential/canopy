@@ -29,7 +29,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useApi, useApiAction } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import type { GradedEndpoint } from "../safety-modes";
 import CheckDocButton from "./CheckDocButton";
 import CheckExtrasList, {
@@ -327,7 +327,7 @@ function CheckRow({
 	/** This check's instance silences at the target's group. */
 	groupInstanceSilences: ServerGroupSilencedRef[];
 }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("checks", "write");
 	// `external_users` gets a formatted session list instead of the raw
 	// `users` JSON; the headline `count` is subsumed by it too. Falls
 	// through to the generic dl when the payload shape is unexpected.

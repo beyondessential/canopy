@@ -8,7 +8,7 @@
 use commons_tests::axum_test::TestServer;
 use serde_json::{Value, json};
 
-use crate::access_levels::{run_with_policy, trust_headers};
+use crate::access_support::{run_with_policy, trust_headers};
 
 async fn post(private: &TestServer, path: &str, login: &str, body: Value) -> (u16, Value) {
 	let response = private

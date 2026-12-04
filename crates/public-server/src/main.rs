@@ -45,7 +45,7 @@ async fn main() -> miette::Result<()> {
 	let (api_router, api_spec) = public_server::audited(
 		OpenApiRouter::with_openapi(public_server::openapi::ApiDoc::openapi())
 			.merge(public_server::routes()),
-		state.db.clone(),
+		&state,
 	);
 	let app: Router<()> = api_router
 		.with_state(state.clone())

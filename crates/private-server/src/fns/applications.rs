@@ -2,10 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{
 	Uuid,
 	geo::GeoPoint,
@@ -535,15 +532,15 @@ fn server_to_info_with_group(
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list_some))
-		.routes(routes!(read_only, silent: list_archived))
-		.routes(routes!(read_only, silent: get_name))
-		.routes(routes!(read_only, silent: get_info))
-		.routes(routes!(read_only, silent: get_detail))
-		.routes(routes!(write, audit_optional(NotesChanged): update))
-		.routes(routes!(read_only, silent: notes_history))
-		.routes(routes!(write, silent: delete))
-		.routes(routes!(write, silent: restore))
+		.routes(routes!(read_only, silent, needs(Applications: Read): list_some))
+		.routes(routes!(read_only, silent, needs(Applications: Read): list_archived))
+		.routes(routes!(read_only, silent, needs(Applications: Read): get_name))
+		.routes(routes!(read_only, silent, needs(Applications: Read): get_info))
+		.routes(routes!(read_only, silent, needs(Applications: Read): get_detail))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Applications: Write): update))
+		.routes(routes!(read_only, silent, needs(Applications: Read): notes_history))
+		.routes(routes!(write, silent, needs(Applications: Write): delete))
+		.routes(routes!(write, silent, needs(Applications: Write): restore))
 }
 
 /// Filter and pagination parameters for listing applications.
@@ -610,7 +607,6 @@ pub async fn list_some(
 )]
 pub async fn list_archived(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<Vec<ServerInfo>>> {
 	let mut conn = state.db.get().await?;
@@ -956,7 +952,7 @@ pub struct ServerUpdateArgs {
 )]
 pub async fn update(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ServerUpdateArgs>,
 ) -> Result<Json<()>> {
 	// A rank is changed, never cleared: an application is pending until it is
@@ -1050,7 +1046,7 @@ pub async fn update(
 		&mut conn,
 		args.server_id,
 		update_data,
-		Some(Author::operator(&admin.0.login)),
+		Some(Author::operator(&admin.name())),
 	)
 	.await?;
 	audit_notes_change(&mut conn, notes_record, Via::Operator, notes_before).await?;
@@ -1067,7 +1063,7 @@ pub async fn update(
 		database::issues::reevaluate_open_issues_for_server(&mut conn, args.server_id).await?;
 	}
 	if let Some(rank) = new_rank {
-		Application::set_rank(&mut conn, args.server_id, rank, Some(&admin.0.login)).await?;
+		Application::set_rank(&mut conn, args.server_id, rank, Some(&admin.name())).await?;
 	}
 	Ok(Json(()))
 }
@@ -1090,7 +1086,6 @@ pub async fn update(
 )]
 pub async fn notes_history(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ServerIdOnlyArgs>,
 ) -> Result<Json<Vec<NotesRevision>>> {
 	let mut conn = state.db_read.get().await?;
@@ -1124,7 +1119,6 @@ pub struct ServerIdOnlyArgs {
 )]
 pub async fn delete(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ServerIdOnlyArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -1150,7 +1144,6 @@ pub async fn delete(
 )]
 pub async fn restore(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ServerIdOnlyArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;

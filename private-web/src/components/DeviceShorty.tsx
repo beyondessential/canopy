@@ -1,14 +1,7 @@
 import { Box, Chip, Link as MuiLink, Stack } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
-import type { DeviceInfo, DeviceRole } from "../types";
-
-const ROLE_COLORS: Record<DeviceRole, "primary" | "warning" | "info"> = {
-	machine: "primary",
-	releaser: "warning",
-	admin: "info",
-	"backup-restore": "primary",
-	relay: "info",
-};
+import type { DeviceInfo } from "../types";
+import { KIND_LABEL } from "../routes/access/Principals";
 
 /// What the device is known by, or null when nothing names it yet.
 export function deviceName(info: DeviceInfo): string | null {
@@ -82,10 +75,12 @@ export default function DeviceShorty({ device }: { device: DeviceInfo }) {
 					<Chip
 						size="small"
 						variant="outlined"
-						color={ROLE_COLORS[device.device.role]}
-						label={device.device.role}
-						sx={{ textTransform: "capitalize" }}
+						color="primary"
+						label={KIND_LABEL[device.device.kind] ?? device.device.kind}
 					/>
+					{device.device.roles.map((role) => (
+						<Chip key={role} size="small" variant="outlined" label={role} />
+					))}
 				</Stack>
 			</Stack>
 		</MuiLink>

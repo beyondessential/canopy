@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
+use commons_servers::access::Caller;
 use commons_types::Uuid;
 use commons_types::server::app_type::ApplicationType;
 use database::silenced_refs::{
@@ -15,19 +15,19 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list_for_server))
-		.routes(routes!(read_only, silent: list_for_servers))
-		.routes(routes!(read_only, silent: list_for_machine))
-		.routes(routes!(read_only, silent: list_for_group))
-		.routes(routes!(danger(unprotects), silent: silence_server))
-		.routes(routes!(write, silent: unsilence_server))
-		.routes(routes!(danger(unprotects), silent: silence_machine))
-		.routes(routes!(write, silent: unsilence_machine))
-		.routes(routes!(read_only, silent: list_for_cluster))
-		.routes(routes!(danger(unprotects), silent: silence_cluster))
-		.routes(routes!(write, silent: unsilence_cluster))
-		.routes(routes!(danger(unprotects), silent: silence_group))
-		.routes(routes!(write, silent: unsilence_group))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_server))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_servers))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_machine))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_group))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_server))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_server))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_machine))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_machine))
+		.routes(routes!(read_only, silent, needs(Checks: Read): list_for_cluster))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_cluster))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_cluster))
+		.routes(routes!(danger(unprotects), silent, needs(Checks: Write): silence_group))
+		.routes(routes!(write, silent, needs(Checks: Write): unsilence_group))
 }
 
 /// Request body identifying a server to look up silences for.
@@ -157,7 +157,6 @@ pub struct SilenceGroupArgs {
 )]
 pub async fn list_for_server(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ServerScopeArgs>,
 ) -> Result<Json<Vec<ServerSilencedRef>>> {
 	let mut conn = state.db.get().await?;
@@ -189,7 +188,6 @@ pub struct ApplicationsScopeArgs {
 )]
 pub async fn list_for_servers(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ApplicationsScopeArgs>,
 ) -> Result<Json<Vec<ServerSilencedRef>>> {
 	let mut conn = state.db.get().await?;
@@ -214,7 +212,6 @@ pub async fn list_for_servers(
 )]
 pub async fn list_for_group(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<GroupScopeArgs>,
 ) -> Result<Json<Vec<ServerGroupSilencedRef>>> {
 	let mut conn = state.db.get().await?;
@@ -243,7 +240,7 @@ pub async fn list_for_group(
 )]
 pub async fn silence_server(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SilenceServerArgs>,
 ) -> Result<Json<ServerSilencedRef>> {
 	let mut conn = state.db.get().await?;
@@ -253,7 +250,7 @@ pub async fn silence_server(
 		&args.source,
 		&args.r#ref,
 		args.instance.as_deref(),
-		Some(&admin.0.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(row))
@@ -276,7 +273,6 @@ pub async fn silence_server(
 )]
 pub async fn unsilence_server(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SilenceServerArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -313,7 +309,7 @@ pub async fn unsilence_server(
 )]
 pub async fn silence_group(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SilenceGroupArgs>,
 ) -> Result<Json<ServerGroupSilencedRef>> {
 	let mut conn = state.db.get().await?;
@@ -324,7 +320,7 @@ pub async fn silence_group(
 		&args.r#ref,
 		args.application_type.as_ref(),
 		args.instance.as_deref(),
-		Some(&admin.0.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(row))
@@ -347,7 +343,6 @@ pub async fn silence_group(
 )]
 pub async fn unsilence_group(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SilenceGroupArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -381,7 +376,6 @@ pub async fn unsilence_group(
 )]
 pub async fn list_for_machine(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MachineScopeArgs>,
 ) -> Result<Json<Vec<MachineSilencedRef>>> {
 	let mut conn = state.db.get().await?;
@@ -407,7 +401,7 @@ pub async fn list_for_machine(
 )]
 pub async fn silence_machine(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SilenceMachineArgs>,
 ) -> Result<Json<MachineSilencedRef>> {
 	let mut conn = state.db.get().await?;
@@ -417,7 +411,7 @@ pub async fn silence_machine(
 		&args.source,
 		&args.r#ref,
 		args.instance.as_deref(),
-		Some(&admin.0.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(row))
@@ -441,7 +435,6 @@ pub async fn silence_machine(
 )]
 pub async fn unsilence_machine(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SilenceMachineArgs>,
 ) -> Result<axum::http::StatusCode> {
 	let mut conn = state.db.get().await?;
@@ -473,7 +466,6 @@ pub async fn unsilence_machine(
 )]
 pub async fn list_for_cluster(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ClusterScopeArgs>,
 ) -> Result<Json<Vec<ClusterSilencedRef>>> {
 	let mut conn = state.db.get().await?;
@@ -498,7 +490,7 @@ pub async fn list_for_cluster(
 )]
 pub async fn silence_cluster(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<SilenceClusterArgs>,
 ) -> Result<Json<ClusterSilencedRef>> {
 	let mut conn = state.db.get().await?;
@@ -508,7 +500,7 @@ pub async fn silence_cluster(
 		&args.source,
 		&args.r#ref,
 		args.instance.as_deref(),
-		Some(&admin.0.login),
+		Some(&admin.name()),
 	)
 	.await?;
 	Ok(Json(row))
@@ -532,7 +524,6 @@ pub async fn silence_cluster(
 )]
 pub async fn unsilence_cluster(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<SilenceClusterArgs>,
 ) -> Result<axum::http::StatusCode> {
 	let mut conn = state.db.get().await?;

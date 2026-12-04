@@ -2,17 +2,16 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	backup_jobs::BillingLabels,
-	tailscale_auth::{TailscaleAdmin, TailscalePm},
-};
+use commons_servers::{access::Caller, audit::Audit, backup_jobs::BillingLabels};
 use commons_types::{
 	Uuid,
 	server::{TagMap, app_type::ApplicationType, rank::ServerRank},
 	status::{HealthState, ShortStatus},
 };
-use database::access_lists::{AccessListEntry, ListLevel, normalise_login};
+use database::access::{
+	catalogue::{Noun, Verb},
+	principals::{PrincipalKind, normalise_login},
+};
 use database::audit::{Action, Record};
 use database::notes_log::{self, Author, NotesRecord, NotesRevision, Via};
 use database::server_groups::{
@@ -23,26 +22,24 @@ use database::tailscale_users::TailscaleUser as KnownUser;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use commons_servers::tailscale_auth::TailscaleUser;
-
 use crate::fns::audit_notes_change;
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(write, audit_optional(NotesChanged): create))
-		.routes(routes!(write, audit_optional(NotesChanged): update))
-		.routes(routes!(write, audit(GroupProjectDetailsChanged): update_project_details))
-		.routes(routes!(read_only, silent: pm_candidates))
-		.routes(routes!(read_only, silent: projects))
-		.routes(routes!(read_only, silent: notes_history))
-		.routes(routes!(write, silent: delete))
-		.routes(routes!(write, silent: restore))
-		.routes(routes!(read_only, silent: list_archived))
-		.routes(routes!(read_only, silent: server_counts))
-		.routes(routes!(read_only, silent: search))
+		.routes(routes!(read_only, silent, needs(Groups: Read): list))
+		.routes(routes!(read_only, silent, needs(Groups: Read): get))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Groups: Write): create))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Groups: Write): update))
+		.routes(routes!(write, audit(GroupProjectDetailsChanged), needs(Projects: Write): update_project_details))
+		.routes(routes!(read_only, silent, needs(Projects: Write): pm_candidates))
+		.routes(routes!(read_only, silent, needs(Projects: Read): projects))
+		.routes(routes!(read_only, silent, needs(Groups: Read): notes_history))
+		.routes(routes!(write, silent, needs(Groups: Write): delete))
+		.routes(routes!(write, silent, needs(Groups: Write): restore))
+		.routes(routes!(read_only, silent, needs(Groups: Read): list_archived))
+		.routes(routes!(read_only, silent, needs(Groups: Read): server_counts))
+		.routes(routes!(read_only, silent, needs(Groups: Read): search))
 }
 
 /// List all live server groups.
@@ -62,7 +59,6 @@ pub fn routes() -> OpenApiRouter<AppState> {
 )]
 pub async fn list(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<Vec<ServerGroup>>> {
 	let mut conn = state.db.get().await?;
@@ -97,7 +93,6 @@ pub struct GroupServerCount {
 )]
 pub async fn server_counts(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<Vec<GroupServerCount>>> {
 	let mut conn = state.db.get().await?;
@@ -286,7 +281,6 @@ pub struct GroupMachine {
 )]
 pub async fn get(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<GroupIdArgs>,
 ) -> Result<Json<GroupDetail>> {
 	let mut conn = state.db.get().await?;
@@ -444,7 +438,7 @@ pub struct ServerGroupsCreateArgs {
 )]
 pub async fn create(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ServerGroupsCreateArgs>,
 ) -> Result<Json<ServerGroup>> {
 	let mut conn = audit.begin().await?;
@@ -457,7 +451,7 @@ pub async fn create(
 			slack_open_delay: args.slack_open_delay,
 			slack_close_delay: args.slack_close_delay,
 		},
-		Some(Author::operator(&admin.0.login)),
+		Some(Author::operator(&admin.name())),
 	)
 	.await?;
 	audit_notes_change(&mut conn, NotesRecord::Group(group.id), Via::Operator, 0).await?;
@@ -494,7 +488,7 @@ pub struct ServerGroupsUpdateArgs {
 )]
 pub async fn update(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ServerGroupsUpdateArgs>,
 ) -> Result<Json<ServerGroup>> {
 	let mut conn = audit.begin().await?;
@@ -504,7 +498,7 @@ pub async fn update(
 		&mut conn,
 		args.server_group_id,
 		args.data,
-		Some(Author::operator(&admin.0.login)),
+		Some(Author::operator(&admin.name())),
 	)
 	.await?;
 	audit_notes_change(&mut conn, record, Via::Operator, before).await?;
@@ -556,7 +550,6 @@ pub struct UpdateProjectDetailsArgs {
 )]
 pub async fn update_project_details(
 	audit: Audit,
-	_pm: TailscalePm,
 	Json(args): Json<UpdateProjectDetailsArgs>,
 ) -> Result<Json<NamedProjectDetails>> {
 	let mut conn = audit.begin().await?;
@@ -593,6 +586,9 @@ pub struct PmCandidate {
 
 /// List the people to suggest for a group's PM in charge.
 ///
+/// Requires Write on projects: the roster is the people the editing form is
+/// offered to, so it is read by those offered the form and not by everyone.
+///
 /// The people who hold the PM level, through the PM list or a `pm` grant in the
 /// tailnet policy, each once by login ignoring case, in order of display name.
 /// An administrator is among them only where also on the PM list or granted
@@ -610,29 +606,27 @@ pub struct PmCandidate {
 		(status = 200, body = Vec<PmCandidate>),
 	),
 )]
-pub async fn pm_candidates(
-	State(state): State<AppState>,
-	_pm: TailscalePm,
-) -> Result<Json<Vec<PmCandidate>>> {
+pub async fn pm_candidates(State(state): State<AppState>) -> Result<Json<Vec<PmCandidate>>> {
 	let mut conn = state.db.get().await?;
-	let mut pms: std::collections::BTreeSet<String> = AccessListEntry::list(&mut conn)
-		.await?
-		.into_iter()
-		.filter(|entry| entry.level == ListLevel::Pm)
-		.map(|entry| normalise_login(&entry.login))
-		.collect();
+	// The people to suggest are those who hold Write on projects. Making the
+	// people the policy names is the monitor loop's, and the first request each
+	// of them makes: this route is graded read-only and records nothing, so it
+	// writes nothing.
+	// spec: GRP#project-details
+	let pms: std::collections::BTreeSet<String> =
+		crate::fns::principals::sweep(&mut conn, &state, &[PrincipalKind::Person])
+			.await?
+			.into_iter()
+			.filter(|(person, effective)| {
+				person.is_live()
+					&& effective.holds(Noun::Projects, Verb::Write)
+					&& !effective.holds(Noun::Principals, Verb::Write)
+			})
+			.map(|(person, _)| normalise_login(&person.name))
+			.collect();
 	let known = KnownUser::all(&mut conn).await?;
 	let members = match &state.tailnet_directory {
-		Some(directory) => {
-			let members = directory.users().await;
-			let granted = directory.grantees_by_policy(ListLevel::Pm).await;
-			pms.extend(granted.logins);
-			// A grant to everyone makes every member a PM.
-			if granted.everyone {
-				pms.extend(members.iter().map(|member| normalise_login(&member.login)));
-			}
-			members
-		}
+		Some(directory) => directory.users().await,
 		None => Vec::new(),
 	};
 	Ok(Json(merge_candidates(&pms, known, members)))
@@ -884,10 +878,10 @@ pub struct ProjectTamanu {
 )]
 pub async fn projects(
 	State(state): State<AppState>,
-	user: TailscaleUser,
+	user: Caller,
 ) -> Result<Json<Vec<ProjectGroup>>> {
 	let mut conn = state.db.get().await?;
-	let viewer = user.login.to_lowercase();
+	let viewer = user.name().to_lowercase();
 	let groups = ServerGroup::with_production_environment(&mut conn).await?;
 	let ids: Vec<Uuid> = groups.iter().map(|group| group.id).collect();
 	let logins: Vec<&str> = groups
@@ -962,7 +956,6 @@ pub async fn projects(
 )]
 pub async fn notes_history(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<GroupIdArgs>,
 ) -> Result<Json<Vec<NotesRevision>>> {
 	let mut conn = state.db_read.get().await?;
@@ -992,7 +985,6 @@ pub async fn notes_history(
 )]
 pub async fn delete(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<GroupIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -1019,7 +1011,6 @@ pub async fn delete(
 )]
 pub async fn restore(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<GroupIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -1043,7 +1034,6 @@ pub async fn restore(
 )]
 pub async fn list_archived(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	_body: Json<serde_json::Value>,
 ) -> Result<Json<Vec<ServerGroup>>> {
 	let mut conn = state.db.get().await?;
@@ -1074,7 +1064,6 @@ pub struct ServerGroupsSearchArgs {
 )]
 pub async fn search(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<ServerGroupsSearchArgs>,
 ) -> Result<Json<Vec<ServerGroup>>> {
 	let mut conn = state.db.get().await?;

@@ -11,7 +11,7 @@ import {
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { qualifiedSilenceRef, namespaceSegment, type NamespaceRef } from "../types";
 import { GradedAction } from "./GradedAction";
 import InstanceName from "./InstanceName";
@@ -41,7 +41,7 @@ export default function SilencedRefsSection({
 	 * stay stale until the next page-wide refresh. */
 	onChanged?: () => void;
 }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("checks", "write");
 	const [tick, setTick] = useState(0);
 	const reload = () => {
 		setTick((t) => t + 1);

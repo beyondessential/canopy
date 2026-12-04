@@ -1,6 +1,6 @@
 use axum::{Json, extract::State};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::device_auth::ServerDevice;
+use commons_servers::access::Caller;
 
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_types::server::{app_type::ApplicationType, rank::ServerRank};
@@ -19,8 +19,8 @@ use crate::state::AppState;
 // spec: APP, DID
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: list))
-		.routes(routes!(public, silent: self_identity))
+		.routes(routes!(public, silent, needs(anonymous): list))
+		.routes(routes!(public, silent, needs(Machines: Read, bound): self_identity))
 }
 
 /// The self identity route under `/applications`, which is what it is about.
@@ -31,7 +31,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
 /// unreachable one.
 // spec: DID
 pub fn alias_routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: application_self))
+	OpenApiRouter::new()
+		.routes(routes!(public, silent, needs(Machines: Read, bound): application_self))
 }
 
 /// Get the calling identity and the box it is enrolled as.
@@ -50,11 +51,8 @@ pub fn alias_routes() -> OpenApiRouter<AppState> {
 		(status = 412, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn application_self(
-	device: ServerDevice,
-	state: State<Db>,
-) -> Result<Json<SelfResponse>> {
-	self_identity(device, state).await
+pub async fn application_self(caller: Caller, state: State<Db>) -> Result<Json<SelfResponse>> {
+	self_identity(caller, state).await
 }
 
 /// A publicly-listed central server that a client can connect to.
@@ -171,12 +169,9 @@ pub struct SelfResponse {
 		(status = 412, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn self_identity(
-	device: ServerDevice,
-	State(db): State<Db>,
-) -> Result<Json<SelfResponse>> {
+pub async fn self_identity(caller: Caller, State(db): State<Db>) -> Result<Json<SelfResponse>> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 	let machine = database::machines::Machine::get_by_device_id(&mut conn, device_id)
 		.await?
 		.ok_or(AppError::DeviceHasNoServer)?;

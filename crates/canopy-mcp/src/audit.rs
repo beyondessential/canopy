@@ -5,7 +5,7 @@
 use database::audit::{self, Entry, Filter, READ_WINDOW};
 use jiff::{SignedDuration, Timestamp};
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -73,6 +73,7 @@ impl CanopyMcp {
 	)]
 	async fn find_audit_entries(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindAuditEntriesArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let window_days = args.window_days.unwrap_or(DEFAULT_WINDOW_DAYS);

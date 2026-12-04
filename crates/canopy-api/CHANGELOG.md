@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.2](https://github.com/beyondessential/canopy/compare/bes-canopy-api-v3.1.1...bes-canopy-api-v3.1.2) - 2026-12-04
+
+### Other
+
+- Merge origin/main into claude/affectionate-ritchie-57qt4e
+- utoipa 6, utoipa-swagger-ui 10, jsdom 31 and regenerated API documents
+- *(generated)* regenerate the OpenAPI documents and clients after the update from main (A8)
+
+## [3.1.1](https://github.com/beyondessential/canopy/compare/bes-canopy-api-v3.1.0...bes-canopy-api-v3.1.1) - 2026-12-04
+
+### Fixed
+
+- *(public-server)* serve the machine's tags to a box with several applications (B8)
+
+### Other
+
+- Merge pull request #791 from beyondessential/claude/affectionate-ritchie-57qt4e
+- Merge main into dependabot roll-up
+- roll up open dependabot bumps
+- *(generated)* regenerate the public OpenAPI and client for application_key (X7)
+
 ## [3.1.0](https://github.com/beyondessential/canopy/compare/bes-canopy-api-v3.0.1...bes-canopy-api-v3.1.0) - 2026-12-02
 
 ### Added

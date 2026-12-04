@@ -7,9 +7,8 @@ async fn list_issues_for_device_and_server() {
 		let device_id = Uuid::new_v4();
 		let server_id = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role) VALUES ('{device_id}', 'machine');
-			 INSERT INTO device_keys (device_id, key_data, name, is_active) VALUES \
-				('{device_id}', '\\x6b6579'::bytea, 'k', true);
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text);
+			 INSERT INTO credentials (principal_id, kind, key_data, name, revoked_at) VALUES ('{device_id}', 'enrolled_key', '\\x6b6579'::bytea, 'k', NULL);
 			 WITH m AS (INSERT INTO machines (name, id, device_id) VALUES ('box', '{server_id}', '{device_id}') RETURNING id) INSERT INTO applications (id, host, type, rank, machine_id) VALUES \
 				('{server_id}', 'https://example.com', 'tamanu-central', 'production', '{server_id}');
 			 INSERT INTO issues (application_id, device_id, source, \"ref\", check_name, observed_result, effective_result, message, active, first_seen, last_seen, last_degraded_at) VALUES \
@@ -88,9 +87,8 @@ async fn incident_groups_at_server_group() {
 		let server_b_id = Uuid::new_v4();
 		conn.batch_execute(&format!(
 			"INSERT INTO server_groups (id, name) VALUES ('{group_id}', 'cluster');
-			 INSERT INTO devices (id, role) VALUES ('{device_id}', 'machine');
-			 INSERT INTO device_keys (device_id, key_data, name, is_active) VALUES \
-				('{device_id}', '\\x6b6579'::bytea, 'k', true);
+			 INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text);
+			 INSERT INTO credentials (principal_id, kind, key_data, name, revoked_at) VALUES ('{device_id}', 'enrolled_key', '\\x6b6579'::bytea, 'k', NULL);
 			 WITH m AS (INSERT INTO machines (name, id, group_id) VALUES ('box', '{server_a_id}', '{group_id}') RETURNING id) INSERT INTO applications (id, host, type, group_id, rank, machine_id) VALUES \
 				('{server_a_id}', 'https://a.example.com', 'tamanu-central', '{group_id}', 'production', '{server_a_id}');
 			 WITH m AS (INSERT INTO machines (name, id, group_id, device_id) VALUES ('box', '{server_b_id}', '{group_id}', '{device_id}') RETURNING id) INSERT INTO applications (id, host, type, group_id, rank, machine_id) VALUES \
@@ -190,9 +188,6 @@ async fn ungrouped_server_event_skips_incident() {
 #[tokio::test(flavor = "multi_thread")]
 async fn assigning_group_opens_pending_incident() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute("INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')")
-			.await
-			.expect("seed admin");
 
 		let server_id = Uuid::new_v4();
 		let group_id = Uuid::new_v4();
@@ -751,9 +746,6 @@ async fn snooze_leaves_incident_and_blocks_rejoin() {
 #[tokio::test(flavor = "multi_thread")]
 async fn unmonitored_server_event_does_not_open_incident() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute("INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')")
-			.await
-			.expect("seed admin");
 
 		let server_id = Uuid::new_v4();
 		let group_id = Uuid::new_v4();
@@ -804,9 +796,6 @@ async fn unmonitored_server_event_does_not_open_incident() {
 #[tokio::test(flavor = "multi_thread")]
 async fn enabling_monitoring_opens_pending_incident() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute("INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')")
-			.await
-			.expect("seed admin");
 
 		let server_id = Uuid::new_v4();
 		let group_id = Uuid::new_v4();
@@ -853,12 +842,6 @@ async fn enabling_monitoring_opens_pending_incident() {
 #[tokio::test(flavor = "multi_thread")]
 async fn disabling_monitoring_removes_open_contribution() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute(
-			"INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')",
-		)
-		.await
-		.expect("seed admin");
-
 		let server_id = Uuid::new_v4();
 		open_issue(&mut conn, &private, server_id).await;
 
@@ -903,12 +886,6 @@ async fn disabling_monitoring_removes_open_contribution() {
 #[tokio::test(flavor = "multi_thread")]
 async fn silencing_server_ref_closes_only_matching_open_incident() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute(
-			"INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')",
-		)
-		.await
-		.expect("seed admin");
-
 		let server_id = Uuid::new_v4();
 		let _issue_id = open_issue(&mut conn, &private, server_id).await;
 
@@ -957,12 +934,6 @@ async fn silencing_server_ref_closes_only_matching_open_incident() {
 #[tokio::test(flavor = "multi_thread")]
 async fn unsilencing_server_ref_rejoins_open_incident() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute(
-			"INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')",
-		)
-		.await
-		.expect("seed admin");
-
 		let server_id = Uuid::new_v4();
 		let _issue_id = open_issue(&mut conn, &private, server_id).await;
 
@@ -1012,9 +983,6 @@ async fn unsilencing_server_ref_rejoins_open_incident() {
 #[tokio::test(flavor = "multi_thread")]
 async fn group_silence_blocks_events_from_all_members() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute("INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')")
-			.await
-			.expect("seed admin");
 
 		let group_id = Uuid::new_v4();
 		let server_a = Uuid::new_v4();
@@ -1082,9 +1050,6 @@ async fn group_silence_blocks_events_from_all_members() {
 #[tokio::test(flavor = "multi_thread")]
 async fn list_silenced_refs_for_server_and_group() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-		conn.batch_execute("INSERT INTO access_list_entries (level, login) VALUES ('admin', 'admin@example.com')")
-			.await
-			.expect("seed admin");
 
 		let group_id = Uuid::new_v4();
 		let server_id = Uuid::new_v4();
@@ -1178,7 +1143,7 @@ async fn incident_resolve_metadata() {
 
 /// Empty-input validation used `AppError::custom`, which maps to 500 —
 /// though all three endpoints document 400, and the codebase convention for
-/// exactly this check (`mcp_tokens::mint`'s empty-name guard) is
+/// exactly this check (the principals' blank-name guard) is
 /// `AppError::BadRequest`.
 #[tokio::test(flavor = "multi_thread")]
 async fn empty_validation_input_is_a_400_not_a_500() {

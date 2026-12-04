@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::State;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
+use commons_servers::access::Caller;
 use commons_types::server::rank::ServerRank;
 use database::migration_tests::{GroupVerdict, MigrationTestRequest};
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,8 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: for_group))
-		.routes(routes!(write, silent: request))
+		.routes(routes!(read_only, silent, needs(RestoreReplicas: Read): for_group))
+		.routes(routes!(write, silent, needs(RestoreReplicas: Write): request))
 }
 
 /// Request body for asking for an environment's data to be migration-tested.
@@ -49,11 +49,11 @@ pub struct RequestMigrationTestArgs {
 )]
 pub async fn request(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<RequestMigrationTestArgs>,
 ) -> Result<Json<usize>> {
 	let mut conn = state.db.get().await?;
-	let TailscaleAdmin(TailscaleUser { login, .. }) = admin;
+	let login = admin.name().to_owned();
 	// A declaration that builds reporting schemas migrates without testing the
 	// plan, so an ask with nothing else covering the environment would wait for
 	// good.
@@ -124,7 +124,6 @@ pub struct ServerVerdict {
 )]
 pub async fn for_group(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ForGroupArgs>,
 ) -> Result<Json<Vec<ServerVerdict>>> {
 	let mut conn = state.db.get().await?;

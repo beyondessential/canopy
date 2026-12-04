@@ -39,8 +39,8 @@ async fn alpha2(_: Json<AlphaArgs>) {}
 #[should_panic(expected = "schema name collision")]
 fn routes_on_one_router_panics_on_conflict() {
     let _: OpenApiRouter = OpenApiRouter::new()
-        .routes(routes!(read_only, silent: alpha))
-        .routes(routes!(read_only, silent: beta));
+        .routes(routes!(read_only, silent, needs(open): alpha))
+        .routes(routes!(read_only, silent, needs(open): beta));
 }
 
 #[test]
@@ -49,11 +49,11 @@ fn nest_panics_on_conflict() {
     let _: OpenApiRouter = OpenApiRouter::new()
         .nest(
             "/a",
-            OpenApiRouter::new().routes(routes!(read_only, silent: alpha)),
+            OpenApiRouter::new().routes(routes!(read_only, silent, needs(open): alpha)),
         )
         .nest(
             "/b",
-            OpenApiRouter::new().routes(routes!(read_only, silent: beta)),
+            OpenApiRouter::new().routes(routes!(read_only, silent, needs(open): beta)),
         );
 }
 
@@ -61,17 +61,17 @@ fn nest_panics_on_conflict() {
 #[should_panic(expected = "schema name collision")]
 fn merge_panics_on_conflict() {
     let _: OpenApiRouter = OpenApiRouter::new()
-        .merge(OpenApiRouter::new().routes(routes!(read_only, silent: alpha)))
-        .merge(OpenApiRouter::new().routes(routes!(read_only, silent: beta)));
+        .merge(OpenApiRouter::new().routes(routes!(read_only, silent, needs(open): alpha)))
+        .merge(OpenApiRouter::new().routes(routes!(read_only, silent, needs(open): beta)));
 }
 
 #[test]
 fn identical_schema_under_same_name_is_fine() {
     // Same type registered twice: same name, same definition — no panic.
     let _: OpenApiRouter = OpenApiRouter::new()
-        .routes(routes!(read_only, silent: alpha))
+        .routes(routes!(read_only, silent, needs(open): alpha))
         .nest(
             "/again",
-            OpenApiRouter::new().routes(routes!(read_only, silent: alpha2)),
+            OpenApiRouter::new().routes(routes!(read_only, silent, needs(open): alpha2)),
         );
 }

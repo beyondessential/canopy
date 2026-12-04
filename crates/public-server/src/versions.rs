@@ -14,7 +14,7 @@ use axum::{
 };
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::device_auth::{AdminDevice, AuthDevice, ReleaserDevice};
+use commons_servers::access::Caller;
 use commons_types::version::{VersionRange, VersionStr};
 use database::{
 	Db,
@@ -123,11 +123,11 @@ async fn version_named(conn: &mut AsyncPgConnection, named: &str) -> Result<Vers
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: list))
-		.routes(routes!(public, silent: update_for))
-		.routes(routes!(public, audit(VersionPublished): create))
-		.routes(routes!(public, audit(VersionRemoved): remove))
-		.routes(routes!(public, silent: list_artifacts))
+		.routes(routes!(public, silent, needs(open): list))
+		.routes(routes!(public, silent, needs(open): update_for))
+		.routes(routes!(public, audit(VersionPublished), needs(Versions: Write, unbound): create))
+		.routes(routes!(public, audit(VersionRemoved), needs(Versions: Write, unbound): remove))
+		.routes(routes!(public, silent, needs(open): list_artifacts))
 }
 
 /// The routes beside the versions API that are not part of its document.
@@ -318,7 +318,7 @@ async fn releases_rss(
 	),
 )]
 async fn create(
-	device: ReleaserDevice,
+	caller: Caller,
 	Path(version): Path<String>,
 	audit: commons_servers::audit::Audit,
 	data: Bytes,
@@ -326,14 +326,14 @@ async fn create(
 	use commons_types::version::VersionStatus;
 
 	let mut db = audit.begin().await?;
-	audit.acting_as(commons_servers::audit::device_actor(&device.0.0, None));
+	audit.acting_as(caller.actor_for(None));
 	const CHANGELOG_LIMIT: usize = 1024 * 1024; // a MiB, as documented
 
 	let mut stream = data.take(CHANGELOG_LIMIT as u64);
 	let mut changelog = String::with_capacity(data.len().min(CHANGELOG_LIMIT));
 	stream.read_to_string(&mut changelog).await?;
 	let version_str = VersionStr::from_str(&version)?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 
 	// Check if a draft version already exists
 	let version = match Version::get_by_version(&mut db, version_str.clone()).await {
@@ -412,7 +412,7 @@ fn version_record(version: &Version) -> database::audit::Record {
 	),
 )]
 async fn remove(
-	device: AdminDevice,
+	caller: Caller,
 	Path(version): Path<String>,
 	audit: commons_servers::audit::Audit,
 ) -> Result<()> {
@@ -420,7 +420,7 @@ async fn remove(
 	use database::schema::versions::dsl::*;
 
 	let mut db = audit.begin().await?;
-	audit.acting_as(commons_servers::audit::device_actor(&device.0.0, None));
+	audit.acting_as(caller.actor_for(None));
 	let version = VersionStr::from_str(&version)?;
 	let yanked: Option<Version> = diesel::update(versions)
 		.filter(database::versions::predicate_version!(version.0))
@@ -436,7 +436,7 @@ async fn remove(
 		Some(yanked) => {
 			db.record(database::audit::Action::VersionRemoved {
 				version: version_record(&yanked),
-				device: database::audit::Record::device(device.0.0.id),
+				device: database::audit::Record::device(caller.principal.id),
 			})
 			.await?;
 		}
@@ -577,14 +577,14 @@ async fn view_artifacts(
 	),
 )]
 async fn list_artifacts(
-	device: Option<AuthDevice>,
+	caller: Option<Caller>,
 	Path(version): Path<String>,
 	State(db): State<Db>,
 	headers: axum::http::HeaderMap,
 ) -> Result<Json<Vec<Artifact>>> {
 	let mut db = db.get().await?;
 	let version = version_named(&mut db, &version).await?;
-	let scope = caller_scope(&mut db, device).await?;
+	let scope = caller_scope(&mut db, caller).await?;
 
 	Ok(Json(
 		offered_artifacts(&mut db, &version, scope, &headers).await?,
@@ -755,7 +755,7 @@ async fn update_for(
 }
 
 async fn download_artifact(
-	device: Option<AuthDevice>,
+	caller: Option<Caller>,
 	State(state): State<crate::state::AppState>,
 	Path((version, artifact_id)): Path<(String, String)>,
 ) -> Result<impl IntoResponse> {
@@ -763,7 +763,7 @@ async fn download_artifact(
 
 	let mut db = state.db.get().await?;
 	let version = version_named(&mut db, &version).await?;
-	let scope = caller_scope(&mut db, device).await?;
+	let scope = caller_scope(&mut db, caller).await?;
 
 	let artifact_uuid = Uuid::parse_str(&artifact_id)
 		.map_err(|_| AppError::BadRequest("Invalid artifact ID".into()))?;

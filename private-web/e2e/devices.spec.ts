@@ -54,7 +54,7 @@ test.describe("device detail page", () => {
 		await resetSeededTables(sql);
 	});
 
-	test("renders the role for a seeded device", async ({ page, sql }) => {
+	test("renders the kind and roles of a seeded device", async ({ page, sql }) => {
 		const device = await seedDevice(sql, { role: "machine" });
 		await seedDeviceKey(sql, {
 			deviceId: device.id,
@@ -68,6 +68,30 @@ test.describe("device detail page", () => {
 		await expect(
 			page.getByRole("heading", { name: "detail-cert", level: 1 }),
 		).toBeVisible();
+		// A machine holds its access through the machine grants, so it carries
+		// no role of its own.
+		await expect(page.getByText("Machine", { exact: true })).toBeVisible();
+		await expect(page.getByRole("link", { name: "None" })).toBeVisible();
+	});
+
+	test("a service device links to the principal holding its roles", async ({
+		page,
+		sql,
+	}) => {
+		const device = await seedDevice(sql, { role: "releaser" });
+		await seedDeviceKey(sql, {
+			deviceId: device.id,
+			name: "releaser-cert",
+			isActive: true,
+		});
+
+		await page.goto(`/devices/${device.id}`);
+
+		await expect(page.getByText("Service", { exact: true })).toBeVisible();
+		await expect(page.getByRole("link", { name: "releaser" })).toHaveAttribute(
+			"href",
+			`/settings/access/principals/${device.id}`,
+		);
 	});
 });
 

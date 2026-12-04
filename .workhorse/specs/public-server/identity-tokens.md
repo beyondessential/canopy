@@ -19,11 +19,11 @@ A token Canopy signs and issues to a machine, naming the machine or one of its a
 | relying party, audience, issuer | as defined by [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) |
 | JSON Web Token | a signed set of claims, as defined by [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) |
 | registered claim | `iss`, `aud`, `iat`, `nbf`, `exp`, `jti` and `sub`, as defined by RFC 7519 |
-| ES256 | ECDSA over P-256 with SHA-256, as defined by [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) |
+| ES384 | ECDSA over P-384 with SHA-384, as defined by [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) |
 
 ## Requesting
 
-Canopy MUST serve `POST /identity-tokens` to a [device](../private-server/device-trust.md#device) at the `machine` role or the `admin` role, authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
+Canopy MUST serve `POST /identity-tokens` to a [device](../private-server/device-trust.md#device) holding Write on identity tokens (see [ACCROL](../private-server/access/roles.md#the-catalogue)), authenticated as [DTR](../private-server/device-trust.md#authentication) defines.
 
 The request is a JSON object:
 
@@ -82,7 +82,7 @@ A refusal as not placed MUST name the placement missing.
 
 ## The token
 
-An identity token MUST be a JSON Web Token signed with ES256.
+An identity token MUST be a JSON Web Token signed with ES384.
 Its header MUST carry `typ` `JWT`, and MUST name the signing key as `kid`.
 
 It carries these claims:

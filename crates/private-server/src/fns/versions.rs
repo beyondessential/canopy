@@ -6,8 +6,8 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Query, State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
+use commons_servers::access::Caller;
 use commons_servers::artifact_store;
-use commons_servers::tailscale_auth::{TailscaleAdmin, TailscaleUser};
 use commons_types::server::rank::ServerRank;
 use commons_types::version::{VersionStatus, VersionStr};
 use database::{
@@ -227,23 +227,23 @@ pub struct ArtifactData {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: get_grouped_versions))
-		.routes(routes!(read_only, silent: get_version_detail))
-		.routes(routes!(read_only, silent: get_version_artifacts))
-		.routes(routes!(write, silent: update_version_status))
-		.routes(routes!(write, silent: update_version_changelog))
-		.routes(routes!(write, silent: update_artifact))
-		.routes(routes!(write, silent: create_artifact))
+		.routes(routes!(read_only, silent, needs(Versions: Read): get_grouped_versions))
+		.routes(routes!(read_only, silent, needs(Versions: Read): get_version_detail))
+		.routes(routes!(read_only, silent, needs(Versions: Read): get_version_artifacts))
+		.routes(routes!(write, silent, needs(Versions: Write): update_version_status))
+		.routes(routes!(write, silent, needs(Versions: Write): update_version_changelog))
+		.routes(routes!(write, silent, needs(Artifacts: Write): update_artifact))
+		.routes(routes!(write, silent, needs(Artifacts: Write): create_artifact))
 		.merge(
 			OpenApiRouter::new()
-				.routes(routes!(write, silent: upload_artifact))
+				.routes(routes!(write, silent, needs(Artifacts: Write): upload_artifact))
 				.layer(DefaultBodyLimit::max(MAX_UPLOAD_ARTIFACT_BODY_BYTES)),
 		)
-		.routes(routes!(read_only, silent: download_artifact))
-		.routes(routes!(danger(irreversible), silent: delete_artifact))
-		.routes(routes!(read_only, silent: list_known_issues))
-		.routes(routes!(write, silent: add_known_issue))
-		.routes(routes!(write, silent: resolve_known_issue))
+		.routes(routes!(read_only, silent, needs(Artifacts: Read): download_artifact))
+		.routes(routes!(danger(irreversible), silent, needs(Artifacts: Write): delete_artifact))
+		.routes(routes!(read_only, silent, needs(Versions: Read): list_known_issues))
+		.routes(routes!(write, silent, needs(Versions: Write): add_known_issue))
+		.routes(routes!(write, silent, needs(Versions: Write): resolve_known_issue))
 }
 
 /// List all versions, grouped by release line.
@@ -462,8 +462,7 @@ pub async fn get_version_artifacts(
 	// Every group's artifacts, digests and group names, which ART discloses to
 	// an operator and to nobody else. The tagged-device layer above only turns
 	// away a caller that both carries no identity and comes from the tailnet.
-	// spec: ART#caller-scope, ADM
-	_user: TailscaleUser,
+	// spec: ART#caller-scope, ACC#requests
 	Json(args): Json<VersionStringArgs>,
 ) -> Result<Json<Vec<ArtifactData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -537,7 +536,6 @@ pub struct UpdateStatusArgs {
 )]
 pub async fn update_version_status(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<UpdateStatusArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -586,7 +584,6 @@ pub struct UpdateChangelogArgs {
 )]
 pub async fn update_version_changelog(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<UpdateChangelogArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -624,7 +621,6 @@ pub struct UpdateArtifactArgs {
 )]
 pub async fn update_artifact(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<UpdateArtifactArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -677,7 +673,6 @@ pub struct CreateArtifactArgs {
 )]
 pub async fn create_artifact(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<CreateArtifactArgs>,
 ) -> Result<Json<ArtifactData>> {
 	let mut conn = state.db.get().await?;
@@ -756,7 +751,6 @@ pub struct UploadArtifactQuery {
 )]
 pub async fn upload_artifact(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Query(named): Query<UploadArtifactQuery>,
 	headers: axum::http::HeaderMap,
 	body: Bytes,
@@ -918,7 +912,6 @@ pub struct ArtifactIdArgs {
 )]
 pub async fn delete_artifact(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ArtifactIdArgs>,
 ) -> Result<Json<()>> {
 	// Before the row: a store that refuses the drop leaves the artifact
@@ -959,7 +952,6 @@ pub struct VersionIdArgs {
 )]
 pub async fn list_known_issues(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<VersionIdArgs>,
 ) -> Result<Json<Vec<KnownIssueData>>> {
 	let mut conn = state.db_read.get().await?;
@@ -996,7 +988,7 @@ pub struct AddKnownIssueArgs {
 )]
 pub async fn add_known_issue(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<AddKnownIssueArgs>,
 ) -> Result<Json<KnownIssueData>> {
 	let description = args.description.trim();
@@ -1008,7 +1000,7 @@ pub async fn add_known_issue(
 	let row = VersionKnownIssue::add(
 		&mut conn,
 		(v.major, v.minor, v.patch),
-		&admin.0.login,
+		&admin.name(),
 		description,
 		None,
 	)
@@ -1050,7 +1042,7 @@ pub struct ResolveKnownIssueArgs {
 )]
 pub async fn resolve_known_issue(
 	State(state): State<AppState>,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ResolveKnownIssueArgs>,
 ) -> Result<Json<KnownIssueData>> {
 	let resolution = args.resolution_message.trim();
@@ -1066,7 +1058,7 @@ pub async fn resolve_known_issue(
 		&mut conn,
 		args.known_issue_id,
 		fix,
-		&admin.0.login,
+		&admin.name(),
 		resolution,
 	)
 	.await?;
@@ -1113,7 +1105,6 @@ pub struct DownloadArtifactQuery {
 )]
 pub async fn download_artifact(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Query(named): Query<DownloadArtifactQuery>,
 ) -> Result<axum::response::Response> {
 	use axum::response::IntoResponse as _;

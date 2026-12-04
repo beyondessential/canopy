@@ -68,7 +68,7 @@ async fn private_with_directory(url: &str, directory: TailnetDirectory) -> TestS
 async fn insert_device(conn: &mut commons_tests::diesel_async::AsyncPgConnection) -> Uuid {
 	let id = Uuid::new_v4();
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role) VALUES ('{id}', 'machine');"
+		"INSERT INTO principals (id, kind, name) VALUES ('{id}', 'machine', 'test-' || gen_random_uuid()::text);"
 	))
 	.await
 	.expect("insert device");
@@ -160,7 +160,7 @@ async fn attach_tailscale_conflict_when_node_id_already_claimed() {
 		// Pre-attach the node id to one device.
 		let claimer = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_id) VALUES ('{claimer}', 'machine', '{node_id}');"
+			"INSERT INTO principals (id, kind, name) VALUES ('{claimer}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{claimer}', 'tailnet_node', '{node_id}', NULL, NULL);"
 		))
 		.await
 		.expect("seed claimer");
@@ -195,8 +195,7 @@ async fn attach_tailscale_conflicts_when_node_already_claimed() {
 		// conflict the operator must resolve via merge.
 		let claimant = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_id, tailscale_node_name) \
-			 VALUES ('{claimant}', 'server', '{node_id}', 'claimant-name');"
+			"INSERT INTO principals (id, kind, name) VALUES ('{claimant}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{claimant}', 'tailnet_node', '{node_id}', 'claimant-name', NULL);"
 		))
 		.await
 		.expect("seed claimant");
@@ -223,8 +222,7 @@ async fn detach_tailscale_clears_columns() {
 
 		let device_id = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_id, tailscale_node_name) \
-			 VALUES ('{device_id}', 'server', '{node_id}', 'old-name');"
+			"INSERT INTO principals (id, kind, name) VALUES ('{device_id}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{device_id}', 'tailnet_node', '{node_id}', 'old-name', NULL);"
 		))
 		.await
 		.expect("seed device");
@@ -252,12 +250,10 @@ async fn merge_into_reparents_keys_and_the_machine_and_deletes_source() {
 		// Source: tailnet-only, server-role, speaks for a box.
 		// Target: mTLS-only, server-role, has one key.
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_id) \
-			   VALUES ('{source}', 'server', 'nodekey:fromauto'); \
-			 INSERT INTO devices (id, role) VALUES ('{target}', 'machine'); \
+			"INSERT INTO principals (id, kind, name) VALUES ('{source}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{source}', 'tailnet_node', 'nodekey:fromauto', NULL, NULL); \
+			 INSERT INTO principals (id, kind, name) VALUES ('{target}', 'machine', 'test-' || gen_random_uuid()::text); \
 			 INSERT INTO machines (name, id, device_id) VALUES ('box', '{machine}', '{source}'); \
-			 INSERT INTO device_keys (device_id, key_data, name, is_active) \
-			   VALUES ('{target}', '\\x010203', 'mtls', true);"
+			 INSERT INTO credentials (principal_id, kind, key_data, name, revoked_at) VALUES ('{target}', 'enrolled_key', '\\x010203', 'mtls', NULL);"
 		))
 		.await
 		.expect("seed devices");
@@ -292,7 +288,7 @@ async fn merge_into_reparents_keys_and_the_machine_and_deletes_source() {
 
 		// Source row gone.
 		conn.batch_execute(&format!(
-			"DO $$ BEGIN IF EXISTS (SELECT 1 FROM devices WHERE id = '{source}') \
+			"DO $$ BEGIN IF EXISTS (SELECT 1 FROM principals WHERE id = '{source}') \
 			 THEN RAISE EXCEPTION 'source device should have been deleted'; END IF; END $$;"
 		))
 		.await
@@ -309,9 +305,7 @@ async fn merge_into_conflict_when_both_have_tailscale() {
 		let source = Uuid::new_v4();
 		let target = Uuid::new_v4();
 		conn.batch_execute(&format!(
-			"INSERT INTO devices (id, role, tailscale_node_id) VALUES \
-			   ('{source}', 'server', 'nodekey:src'), \
-			   ('{target}', 'server', 'nodekey:tgt');"
+			"INSERT INTO principals (id, kind, name) VALUES ('{source}', 'machine', 'test-' || gen_random_uuid()::text), ('{target}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{source}', 'tailnet_node', 'nodekey:src', NULL, NULL); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{target}', 'tailnet_node', 'nodekey:tgt', NULL, NULL);"
 		))
 		.await
 		.expect("seed devices with both holding tailscale");
@@ -323,8 +317,8 @@ async fn merge_into_conflict_when_both_have_tailscale() {
 				"target_id": target,
 			}))
 			.await;
-		assert_eq!(resp.status_code().as_u16(), 409);
 		let body: serde_json::Value = resp.json();
+		assert_eq!(resp.status_code().as_u16(), 409, "{body}");
 		assert_eq!(body["type"].as_str(), Some("/errors/device-merge-conflict"));
 	})
 	.await

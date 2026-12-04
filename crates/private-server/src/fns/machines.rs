@@ -13,18 +13,14 @@ use axum::extract::State;
 use base64::Engine;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::Audit,
-	backup_jobs::BillingLabels,
-	tailscale_auth::{TailscaleAdmin, TailscaleUser},
-};
+use commons_servers::{access::Caller, audit::Audit, backup_jobs::BillingLabels};
 use commons_types::{
 	Uuid,
-	device::DeviceRole,
 	geo::GeoPoint,
 	server::{TagMap, rank::ServerRank},
 	status::{HealthState, ShortStatus},
 };
+use database::access::principals::PrincipalKind;
 use database::applications::Application;
 use database::devices::{Device, TailscaleIdentity};
 use jiff::Timestamp;
@@ -45,19 +41,19 @@ use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: get))
-		.routes(routes!(read_only, silent: get_detail))
-		.routes(routes!(write, audit_optional(NotesChanged): create))
-		.routes(routes!(write, audit_optional(NotesChanged): update))
-		.routes(routes!(read_only, silent: notes_history))
-		.routes(routes!(danger(invalidates), silent: archive))
-		.routes(routes!(read_only, silent: list_archived))
-		.routes(routes!(write, silent: restore))
-		.routes(routes!(danger(issues), silent: attach_tailscale_device))
-		.routes(routes!(danger(issues), silent: mint_enrollment))
-		.routes(routes!(danger(invalidates), silent: revoke_enrollment))
-		.routes(routes!(read_only, silent: enrollment_status))
+		.routes(routes!(read_only, silent, needs(Machines: Read): list))
+		.routes(routes!(read_only, silent, needs(Machines: Read): get))
+		.routes(routes!(read_only, silent, needs(Machines: Read): get_detail))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Machines: Write): create))
+		.routes(routes!(write, audit_optional(NotesChanged), needs(Machines: Write): update))
+		.routes(routes!(read_only, silent, needs(Machines: Read): notes_history))
+		.routes(routes!(danger(invalidates), silent, needs(Machines: Write): archive))
+		.routes(routes!(read_only, silent, needs(Machines: Read): list_archived))
+		.routes(routes!(write, silent, needs(Machines: Write): restore))
+		.routes(routes!(danger(issues), silent, needs(Machines: Write): attach_tailscale_device))
+		.routes(routes!(danger(issues), silent, needs(Machines: Write): mint_enrollment))
+		.routes(routes!(danger(invalidates), silent, needs(Machines: Write): revoke_enrollment))
+		.routes(routes!(read_only, silent, needs(Machines: Read): enrollment_status))
 }
 
 /// Identifies one machine.
@@ -418,7 +414,7 @@ pub struct MachineCreateArgs {
 pub async fn create(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MachineCreateArgs>,
 ) -> Result<Json<Uuid>> {
 	// Refused before the tailnet bind, so a blank name leaves nothing behind.
@@ -429,7 +425,9 @@ pub async fn create(
 	// no machine behind; the addition itself is one transaction.
 	let device_id = match args.tailscale_identifier.as_deref() {
 		None => None,
-		Some(identifier) => Some(resolve_tailnet_device(&state, &mut conn, identifier).await?),
+		Some(identifier) => {
+			Some(resolve_tailnet_device(&state, &mut conn, identifier, admin.name()).await?)
+		}
 	};
 
 	let machine = Machine::add(
@@ -453,7 +451,7 @@ pub async fn create(
 			},
 			alert_when_unreachable: args.alert_when_unreachable.unwrap_or(true),
 			device_id,
-			by: Some(&admin.0.login),
+			by: Some(&admin.name()),
 		},
 	)
 	.await?;
@@ -521,7 +519,7 @@ pub struct MachineUpdateArgs {
 )]
 pub async fn update(
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<MachineUpdateArgs>,
 ) -> Result<Json<Machine>> {
 	let mut conn = audit.begin().await?;
@@ -560,7 +558,7 @@ pub async fn update(
 			notes: args.notes,
 			tags: args.tags,
 		},
-		Some(Author::operator(&admin.0.login)),
+		Some(Author::operator(&admin.name())),
 	)
 	.await?;
 	audit_notes_change(&mut conn, notes_record, Via::Operator, notes_before).await?;
@@ -568,7 +566,7 @@ pub async fn update(
 		return Ok(Json(updated));
 	};
 	Ok(Json(
-		Machine::set_rank(&mut conn, args.machine_id, rank, Some(&admin.0.login)).await?,
+		Machine::set_rank(&mut conn, args.machine_id, rank, Some(&admin.name())).await?,
 	))
 }
 
@@ -590,7 +588,6 @@ pub async fn update(
 )]
 pub async fn notes_history(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<Vec<NotesRevision>>> {
 	let mut conn = state.db_read.get().await?;
@@ -619,7 +616,6 @@ pub async fn notes_history(
 )]
 pub async fn archive(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -643,10 +639,7 @@ pub async fn archive(
 		(status = 500, body = ProblemDetailsSchema),
 	),
 )]
-pub async fn list_archived(
-	State(state): State<AppState>,
-	_user: TailscaleUser,
-) -> Result<Json<Vec<ArchivedMachine>>> {
+pub async fn list_archived(State(state): State<AppState>) -> Result<Json<Vec<ArchivedMachine>>> {
 	let mut conn = state.db_read.get().await?;
 	let machines = Machine::list_archived(&mut conn).await?;
 	let group_ids: Vec<Uuid> = machines.iter().filter_map(|m| m.group_id).collect();
@@ -695,7 +688,6 @@ pub struct ArchivedMachine {
 )]
 pub async fn restore(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -704,13 +696,14 @@ pub async fn restore(
 }
 
 /// The identity for a tailnet node, reusing the one already on it or minting
-/// one. An identity resolved this way holds the machine role: a tailnet node an
+/// one. An identity resolved this way is a machine principal: a tailnet node an
 /// operator points at is a box.
 // spec: FLT#machine-resolution
 async fn resolve_tailnet_device(
 	state: &AppState,
 	conn: &mut database::diesel_async::AsyncPgConnection,
 	identifier: &str,
+	by: &str,
 ) -> Result<Uuid> {
 	let directory = state
 		.tailnet_directory
@@ -725,10 +718,10 @@ async fn resolve_tailnet_device(
 	Ok(
 		match Device::from_tailscale_node_id(conn, &entry.node_id).await? {
 			// spec: FLT#cardinality
-			Some(existing) if existing.role != DeviceRole::Machine => {
+			Some(existing) if existing.kind != PrincipalKind::Machine => {
 				return Err(AppError::Conflict(format!(
-					"the device on that tailnet node holds the {} role, and only a device at the machine role belongs to a machine",
-					existing.role
+					"the device on that tailnet node is a {} principal, and only a machine principal belongs to a machine",
+					existing.kind
 				)));
 			}
 			Some(existing) => existing.id,
@@ -740,7 +733,7 @@ async fn resolve_tailnet_device(
 						node_name: Some(entry.node_name.clone()),
 						tailnet: Some(entry.tailnet.clone()),
 					},
-					DeviceRole::Machine,
+					by,
 				)
 				.await?
 				.id
@@ -783,12 +776,13 @@ pub struct AttachTailscaleDeviceArgs {
 	),
 )]
 pub async fn attach_tailscale_device(
+	caller: Caller,
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AttachTailscaleDeviceArgs>,
 ) -> Result<Json<Uuid>> {
 	let mut conn = state.db.get().await?;
-	let device_id = resolve_tailnet_device(&state, &mut conn, &args.identifier).await?;
+	let device_id =
+		resolve_tailnet_device(&state, &mut conn, &args.identifier, caller.name()).await?;
 
 	// An identity belongs to at most one machine, so there is one row to check.
 	// An archived machine has already released its identity, so it does not
@@ -845,7 +839,6 @@ pub struct EnrollmentTicket {
 )]
 pub async fn mint_enrollment(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<EnrollmentTicket>> {
 	use algae_cli::{
@@ -916,7 +909,6 @@ pub async fn mint_enrollment(
 )]
 pub async fn revoke_enrollment(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = state.db.get().await?;
@@ -960,7 +952,6 @@ pub struct EnrollmentStatus {
 )]
 pub async fn enrollment_status(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<MachineIdArgs>,
 ) -> Result<Json<EnrollmentStatus>> {
 	let mut conn = state.db.get().await?;

@@ -11,7 +11,7 @@ use database::{
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -476,6 +476,7 @@ impl CanopyMcp {
 	)]
 	async fn find_incidents(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindIncidentsArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -545,6 +546,7 @@ impl CanopyMcp {
 	)]
 	async fn get_incident(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<IncidentIdArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -625,6 +627,7 @@ impl CanopyMcp {
 	)]
 	async fn find_issues(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindIssuesArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -681,6 +684,7 @@ impl CanopyMcp {
 	)]
 	async fn get_issue(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<IssueIdArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -758,6 +762,7 @@ impl CanopyMcp {
 	)]
 	async fn get_check_documentation(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<CheckDocArgs>,
 	) -> Result<CallToolResult, McpError> {
 		use commons_types::namespace::Namespace;
@@ -845,6 +850,7 @@ impl CanopyMcp {
 	)]
 	async fn get_check_stability(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<CheckStabilityArgs>,
 	) -> Result<CallToolResult, McpError> {
 		if args.checks.is_empty() {

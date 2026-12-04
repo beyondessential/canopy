@@ -102,11 +102,28 @@ pub enum AppError {
 	#[error("tailnet directory is unavailable")]
 	AuthTailnetDirectoryUnavailable,
 
-	#[error("tailnet node lacks the required tag")]
-	AuthTailnetNodeNotPermitted,
+	/// The credential the request presented was revoked, and matches no live
+	/// one. Maps to 401.
+	// spec: ACC#requests
+	#[error("the credential presented has been revoked")]
+	AuthCredentialRevoked,
 
-	#[error("tagged-device callers are only allowed on /public/... routes")]
-	TaggedDeviceNotAllowed,
+	/// The request is from a principal that is suspended. Maps to 403.
+	// spec: ACC#suspension
+	#[error("the principal is suspended")]
+	AuthPrincipalSuspended,
+
+	/// The credentials the request presented match more than one principal,
+	/// which are named. Maps to 403.
+	// spec: ACC#requests
+	#[error("the request matches more than one principal: {0}")]
+	AuthPrincipalsAmbiguous(String),
+
+	/// A GitHub Actions identity token the request presented was refused, for
+	/// the reason given. Maps to 401.
+	// spec: ACC#github-actions-claim
+	#[error("the GitHub Actions token was refused: {0}")]
+	AuthGithubTokenRefused(String),
 
 	#[error("source '{0}' is denied ingestion")]
 	IngestDenied(String),
@@ -165,6 +182,16 @@ pub enum AppError {
 	// spec: CRT#revocation
 	#[error("the key in this request was revoked as compromised: {0}")]
 	CertificateKeyCompromised(String),
+
+	/// A certificate was requested for a key that is retired for the DNS name: a
+	/// key Canopy was first asked to certify later has had a certificate issued
+	/// for it. Its own problem type for the same reason as
+	/// [`CertificateKeyCompromised`](Self::CertificateKeyCompromised): an agent
+	/// restored from an old backup can generate a fresh key and ask again without
+	/// anyone reading the refusal. Maps to 409.
+	// spec: CRT#key-replacement
+	#[error("the key in this request is retired for this name: {0}")]
+	CertificateKeyRetired(String),
 
 	/// The server's name management is paused, so Canopy is making no new changes
 	/// on its behalf. Its own problem type so an agent can tell *not now* apart
@@ -284,6 +311,24 @@ impl AppError {
 	pub fn custom(err: impl ToString) -> Self {
 		Self::Custom(err.to_string())
 	}
+
+	/// A problem of its own type, for an outcome a client reads the detail of as
+	/// data, such as a change that asks to be confirmed. `slug` is the problem's
+	/// type as a path, such as `/errors/access-reduction-unconfirmed`.
+	pub fn problem(
+		status: StatusCode,
+		slug: &'static str,
+		title: impl Into<String>,
+		detail: impl Into<String>,
+	) -> Self {
+		Self::Problem(Box::new(
+			ProblemDetails::new()
+				.with_status(status)
+				.with_type(Uri::from_static(slug))
+				.with_title(title)
+				.with_detail(detail),
+		))
+	}
 }
 
 impl From<std::io::Error> for AppError {
@@ -356,8 +401,10 @@ impl AppError {
 			Self::AuthFailed { .. } => StatusCode::UNAUTHORIZED,
 			Self::DeviceHasNoServer => StatusCode::PRECONDITION_FAILED,
 			Self::AuthTailnetDirectoryUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-			Self::AuthTailnetNodeNotPermitted => StatusCode::FORBIDDEN,
-			Self::TaggedDeviceNotAllowed => StatusCode::FORBIDDEN,
+			Self::AuthCredentialRevoked => StatusCode::UNAUTHORIZED,
+			Self::AuthPrincipalSuspended => StatusCode::FORBIDDEN,
+			Self::AuthPrincipalsAmbiguous(_) => StatusCode::FORBIDDEN,
+			Self::AuthGithubTokenRefused(_) => StatusCode::UNAUTHORIZED,
 			Self::IngestDenied(_) => StatusCode::FORBIDDEN,
 			Self::DeviceTailscaleNodeAlreadyClaimed => StatusCode::CONFLICT,
 			Self::DeviceMergeConflict => StatusCode::CONFLICT,
@@ -369,6 +416,7 @@ impl AppError {
 			Self::Conflict(_) => StatusCode::CONFLICT,
 			Self::ConflictStated(_) => StatusCode::CONFLICT,
 			Self::CertificateKeyCompromised(_) => StatusCode::CONFLICT,
+			Self::CertificateKeyRetired(_) => StatusCode::CONFLICT,
 			Self::NameManagementPaused(_) => StatusCode::CONFLICT,
 			Self::NameNotEntitled(_) => StatusCode::FORBIDDEN,
 			Self::DnsNameUndeclared(_) => StatusCode::FORBIDDEN,
@@ -387,8 +435,10 @@ impl AppError {
 			// Everything below is a server-side fault or a non-HTTP context,
 			// and answers 500. Listed rather than wildcarded so a new variant
 			// has to be placed deliberately.
+			// A problem built whole carries its own status.
+			Self::Problem(problem) => problem.status.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+
 			Self::Custom(_)
-			| Self::Problem(_)
 			| Self::Environment(_)
 			| Self::DatabasePool(_)
 			| Self::DatabaseQuery(_)
@@ -437,8 +487,10 @@ impl AppError {
 						Self::DeviceHasNoServer => "device-has-no-server",
 						Self::AuthTailnetDirectoryUnavailable =>
 							"auth-tailnet-directory-unavailable",
-						Self::AuthTailnetNodeNotPermitted => "auth-tailnet-node-not-permitted",
-						Self::TaggedDeviceNotAllowed => "tagged-device-not-allowed",
+						Self::AuthCredentialRevoked => "auth-credential-revoked",
+						Self::AuthPrincipalSuspended => "auth-principal-suspended",
+						Self::AuthPrincipalsAmbiguous(_) => "auth-principals-ambiguous",
+						Self::AuthGithubTokenRefused(_) => "auth-github-token-refused",
 						Self::IngestDenied(_) => "ingest-denied",
 						Self::DeviceTailscaleNodeAlreadyClaimed =>
 							"device-tailscale-node-already-claimed",
@@ -449,6 +501,7 @@ impl AppError {
 						Self::BadRequest(_) => "bad-request",
 						Self::Conflict(_) | Self::ConflictStated(_) => "conflict",
 						Self::CertificateKeyCompromised(_) => "certificate-key-compromised",
+						Self::CertificateKeyRetired(_) => "certificate-key-retired",
 						Self::NameManagementPaused(_) => "name-management-paused",
 						Self::NameNotEntitled(_) => "name-not-entitled",
 						Self::DnsNameUndeclared(_) => "dns-name-undeclared",

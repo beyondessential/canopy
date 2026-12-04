@@ -27,7 +27,7 @@ A status that carries no health checks at all.
 ## Push
 
 A check source pushes a status with `POST /status/{server_id}`, where `server_id` is the identifier of the machine the status describes.
-Canopy MUST accept a status for a machine only from the [device](../overview.md#device) that belongs to that machine, or from a device holding the admin role.
+Canopy MUST accept a status for a machine only from a principal holding Write on status reports (see [ACCROL](../private-server/access/roles.md#the-catalogue)) that is the [device](../overview.md#device) belonging to that machine or is bound to no machine.
 
 The request body is a JSON object:
 

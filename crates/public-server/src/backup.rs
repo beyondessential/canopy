@@ -32,11 +32,7 @@ use aws_sdk_sts::operation::RequestId as _;
 use axum::{Json, extract::State, http::StatusCode};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{
-	audit::{Audit, device_actor},
-	device_auth::ServerDevice,
-	effect::EffectFailed,
-};
+use commons_servers::{access::Caller, audit::Audit, effect::EffectFailed};
 use commons_types::backup::{
 	BackupConfigStatus, BackupPurpose, BackupType, IssuancePurpose, RunOutcome,
 };
@@ -73,13 +69,13 @@ pub(crate) fn instance_default_region() -> String {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: capabilities))
-		.routes(routes!(public, audit(BackupCredentialsIssued): credentials))
-		.routes(routes!(public, audit(BackupCredentialsIssued): wal_archive_credentials))
-		.routes(routes!(public, silent: target))
-		.routes(routes!(public, silent: progress))
-		.routes(routes!(public, silent: report))
-		.routes(routes!(public, silent: wal_archive_target))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): capabilities))
+		.routes(routes!(public, audit(BackupCredentialsIssued), needs(BackupRuns: Write, bound): credentials))
+		.routes(routes!(public, audit(BackupCredentialsIssued), needs(BackupRuns: Write, bound): wal_archive_credentials))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): target))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): progress))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): report))
+		.routes(routes!(public, silent, needs(BackupRuns: Write, bound): wal_archive_target))
 }
 
 /// Where a machine's WAL archives live in its group's bucket: beneath this, the
@@ -283,11 +279,11 @@ pub struct BackupCapabilitiesArgs {
 )]
 async fn capabilities(
 	State(db): State<Db>,
-	device: ServerDevice,
+	caller: Caller,
 	Json(args): Json<BackupCapabilitiesArgs>,
 ) -> Result<StatusCode> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 
 	let machine = resolve_machine(&mut conn, device_id).await?;
 	// A capability is per-server; the group is required so the server is a
@@ -581,13 +577,13 @@ async fn credentials(
 	State(db): State<Db>,
 	State(sts): State<Option<aws_sdk_sts::Client>>,
 	audit: Audit,
-	device: ServerDevice,
+	caller: Caller,
 	Json(args): Json<BackupCredentialsArgs>,
 ) -> Result<Json<CredentialProcessOutput>> {
 	let mut conn = db.get().await?;
-	audit.acting_as(device_actor(&device.0.0, None));
+	audit.acting_as(caller.actor_for(None));
 
-	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
+	let machine = resolve_machine(&mut conn, caller.principal.id).await?;
 	let group_id = require_group(&machine)?;
 	let cfg = require_ready_config(&mut conn, group_id).await?;
 	// Always attach a bucket-scoped session policy so the issued creds can only
@@ -634,7 +630,7 @@ async fn credentials(
 		conn,
 		sts,
 		&audit,
-		&device,
+		&caller,
 		&machine,
 		&cfg,
 		Issue {
@@ -687,13 +683,13 @@ async fn wal_archive_credentials(
 	State(db): State<Db>,
 	State(sts): State<Option<aws_sdk_sts::Client>>,
 	audit: Audit,
-	device: ServerDevice,
+	caller: Caller,
 	Json(args): Json<WalArchiveCredentialsArgs>,
 ) -> Result<Json<CredentialProcessOutput>> {
 	let mut conn = db.get().await?;
-	audit.acting_as(device_actor(&device.0.0, None));
+	audit.acting_as(caller.actor_for(None));
 
-	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
+	let machine = resolve_machine(&mut conn, caller.principal.id).await?;
 	let group_id = require_group(&machine)?;
 	let cfg = require_ready_config(&mut conn, group_id).await?;
 	require_archivable(&mut conn, machine.id, group_id, &args.r#type).await?;
@@ -707,7 +703,7 @@ async fn wal_archive_credentials(
 		conn,
 		sts,
 		&audit,
-		&device,
+		&caller,
 		&machine,
 		&cfg,
 		Issue {
@@ -742,13 +738,13 @@ async fn issue(
 	conn: database::PooledConnection,
 	sts: Option<aws_sdk_sts::Client>,
 	audit: &Audit,
-	device: &ServerDevice,
+	caller: &Caller,
 	machine: &Machine,
 	cfg: &ServerGroupBackupConfig,
 	issue: Issue,
 ) -> Result<Json<CredentialProcessOutput>> {
 	let mut conn = conn;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 	let group_id = cfg.group_id;
 	let Issue {
 		r#type,
@@ -923,10 +919,10 @@ pub struct BackupTarget {
 async fn target(
 	State(db): State<Db>,
 	State(kube): State<Option<BackupSecrets>>,
-	device: ServerDevice,
+	caller: Caller,
 ) -> Result<Json<BackupTarget>> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 
 	let machine = resolve_machine(&mut conn, device_id).await?;
 	let group_id = require_group(&machine)?;
@@ -1023,11 +1019,11 @@ struct WalArchiveTargetQuery {
 )]
 async fn wal_archive_target(
 	State(db): State<Db>,
-	device: ServerDevice,
+	caller: Caller,
 	axum::extract::Query(query): axum::extract::Query<WalArchiveTargetQuery>,
 ) -> Result<Json<WalArchiveTarget>> {
 	let mut conn = db.get().await?;
-	let machine = resolve_machine(&mut conn, device.0.0.id).await?;
+	let machine = resolve_machine(&mut conn, caller.principal.id).await?;
 	let group_id = require_group(&machine)?;
 	let cfg = require_ready_config(&mut conn, group_id).await?;
 
@@ -1182,11 +1178,11 @@ pub struct ProgressArgs {
 async fn progress(
 	State(db): State<Db>,
 	State(rl): State<crate::ratelimit::RateLimiter>,
-	device: ServerDevice,
+	caller: Caller,
 	Json(args): Json<ProgressArgs>,
 ) -> Result<StatusCode> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 
 	if !rl.check(
 		&format!("backup-progress:{device_id}"),
@@ -1310,11 +1306,11 @@ pub struct ReportArgs {
 )]
 async fn report(
 	State(db): State<Db>,
-	device: ServerDevice,
+	caller: Caller,
 	Json(rep): Json<ReportArgs>,
 ) -> Result<StatusCode> {
 	let mut conn = db.get().await?;
-	let device_id = device.0.0.id;
+	let device_id = caller.principal.id;
 
 	let machine = resolve_machine(&mut conn, device_id).await?;
 	// A report need not be `ready`, but the server must be grouped:

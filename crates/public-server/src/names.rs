@@ -17,8 +17,8 @@ use axum::{Json, http::StatusCode};
 use base64::Engine;
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
+use commons_servers::access::Caller;
 use commons_servers::csr::validate_csr;
-use commons_servers::device_auth::ServerDevice;
 use commons_types::Uuid;
 use commons_types::dns::{ManagedZone, is_within, match_zone, normalize_domain};
 use commons_types::server::app_type::ApplicationType;
@@ -37,13 +37,14 @@ use crate::state::AppState;
 /// Mounted at `/names`.
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(public, silent: entitlements))
-		.routes(routes!(public, silent: register_name))
+		.routes(routes!(public, silent, needs(DnsNames: Write, bound): entitlements))
+		.routes(routes!(public, silent, needs(DnsNames: Write, bound): register_name))
 }
 
 /// Mounted at `/certificates`.
 pub fn certificate_routes() -> OpenApiRouter<AppState> {
-	OpenApiRouter::new().routes(routes!(public, silent: request_certificate))
+	OpenApiRouter::new()
+		.routes(routes!(public, silent, needs(TlsCertificates: Write, bound): request_certificate))
 }
 
 /// Which grant a request needs.
@@ -434,12 +435,12 @@ fn held(cert: &ApplicationCertificate) -> HeldCertificate {
 )]
 pub async fn entitlements(
 	State(state): State<AppState>,
-	ServerDevice(auth): ServerDevice,
+	caller: Caller,
 ) -> Result<Json<Entitlements>> {
 	let mut conn = state.db.get().await?;
 	// An identity belongs to a box, so the answer is the box's: every workload
 	// on it, whether that is one, several, or none.
-	let machine = database::machines::Machine::get_by_device_id(&mut conn, auth.0.id)
+	let machine = database::machines::Machine::get_by_device_id(&mut conn, caller.principal.id)
 		.await?
 		.ok_or(AppError::DeviceHasNoServer)?;
 
@@ -601,11 +602,11 @@ pub struct RegisteredName {
 )]
 pub async fn register_name(
 	State(state): State<AppState>,
-	ServerDevice(auth): ServerDevice,
+	caller: Caller,
 	Json(args): Json<RegisterNameArgs>,
 ) -> Result<Json<RegisteredName>> {
 	let mut conn = state.db.get().await?;
-	let machine = asking_machine(&mut conn, auth.0.id).await?;
+	let machine = asking_machine(&mut conn, caller.principal.id).await?;
 	let name = normalize_domain(&args.name)?;
 
 	let outcome = async {
@@ -675,6 +676,13 @@ pub struct CertificateResponse {
 	/// Whether the key must be replaced before asking again, rather than just the
 	/// certificate.
 	pub key_must_be_replaced: bool,
+	/// Whether Canopy advises replacing the certified key with a stronger one:
+	/// an elliptic-curve key on a curve under 384 bits or an RSA key under 3072
+	/// bits, from half the certificate's lifetime or its renewal point, whichever
+	/// is earlier. The chain stays usable and Canopy keeps renewing it; a
+	/// certificate issued for a new key retires this one.
+	// spec: CRT#key-replacement
+	pub key_should_be_replaced: bool,
 	/// Why the last attempt failed, if one did. Present while Canopy is still
 	/// retrying.
 	pub last_error: Option<String>,
@@ -691,6 +699,7 @@ fn certificate_response(cert: &ApplicationCertificate) -> CertificateResponse {
 		usable: cert.is_collectable(),
 		revoked: cert.is_revoked(),
 		key_must_be_replaced: cert.requires_new_key(),
+		key_should_be_replaced: cert.should_replace_key(Timestamp::now()),
 		last_error: cert.last_error.clone(),
 	}
 }
@@ -717,17 +726,17 @@ fn certificate_response(cert: &ApplicationCertificate) -> CertificateResponse {
 		(status = 200, description = "The order as it stands, with the chain if there is one.", body = CertificateResponse),
 		(status = 400, description = "The signing request is unparseable, unsigned, asks for another name, or carries a name besides the one requested.", body = ProblemDetailsSchema),
 		(status = 403, description = "The server lacks the TLS grant, the name is not within its group's domains, the request resolves to no single application on the machine, or the name is denied to the machine.", body = ProblemDetailsSchema),
-		(status = 409, description = "The server is paused, no managed zone covers the name, the request names an application type this machine contradicts, or the key was revoked as compromised and will not be certified again.", body = ProblemDetailsSchema),
+		(status = 409, description = "The server is paused, no managed zone covers the name, the request names an application type this machine contradicts, the key was revoked as compromised and will not be certified again, or the key is retired for the name.", body = ProblemDetailsSchema),
 		(status = 412, description = "The device is not attached to any live server.", body = ProblemDetailsSchema),
 	),
 )]
 pub async fn request_certificate(
 	State(state): State<AppState>,
-	ServerDevice(auth): ServerDevice,
+	caller: Caller,
 	Json(args): Json<RequestCertificateArgs>,
 ) -> Result<(StatusCode, Json<CertificateResponse>)> {
 	let mut conn = state.db.get().await?;
-	let machine = asking_machine(&mut conn, auth.0.id).await?;
+	let machine = asking_machine(&mut conn, caller.principal.id).await?;
 	let name = normalize_domain(&args.name)?;
 
 	let outcome = async {

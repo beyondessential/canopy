@@ -9,7 +9,7 @@ use database::{
 };
 use jiff::Timestamp;
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -76,6 +76,7 @@ impl CanopyMcp {
 	)]
 	async fn list_versions(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<ListVersionsArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -114,6 +115,7 @@ impl CanopyMcp {
 	)]
 	async fn get_version(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<VersionArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;

@@ -34,6 +34,9 @@ impl CanopyMcp {
 		               as an incident note, and how to report it. Read it before triaging an \
 		               alert, and follow it."
 	)]
+	// No permission gates this one: the guidance is Canopy's own triage policy,
+	// kept beside this module, and reading it reaches no record of the fleet.
+	// spec: MCP#reads-and-writes
 	async fn get_alert_triage_guidance(&self) -> Result<CallToolResult, McpError> {
 		ok_json(&GuidanceOut { guidance: GUIDANCE })
 	}

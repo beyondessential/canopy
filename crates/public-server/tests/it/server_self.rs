@@ -155,63 +155,6 @@ async fn machine_self_answers_before_anything_has_reported() {
 	.await
 }
 
-/// A device row written at `server`, the name this role had before the split,
-/// authenticates and reads as the machine role. Every device in the fleet was
-/// written that way, so the read alias is what stops the rename locking them
-/// all out — the migration rewrites the rows, and this is the belt on it.
-///
-/// spec: DTR
-#[tokio::test(flavor = "multi_thread")]
-async fn a_row_stored_as_server_reads_as_the_machine_role() {
-	commons_tests::server::run_with_device_auth(
-		"server",
-		async |mut conn, cert, device_id, public, _| {
-			// The harness writes the role string straight in, so the row says
-			// `server` exactly as a pre-rename one does.
-			#[derive(diesel::QueryableByName)]
-			struct Role {
-				#[diesel(sql_type = sql_types::Text)]
-				role: String,
-			}
-			let row: Role = sql_query("SELECT role FROM devices WHERE id = $1")
-				.bind::<sql_types::Uuid, _>(device_id)
-				.get_result(&mut conn)
-				.await
-				.unwrap();
-			assert_eq!(row.role, "server", "the row is written the old way");
-
-			// The model reads it as the machine role: the column deserialises
-			// through `DeviceRole`, which accepts the older spelling.
-			#[derive(diesel::QueryableByName)]
-			struct StoredRole {
-				#[diesel(sql_type = sql_types::Text)]
-				role: commons_types::device::DeviceRole,
-			}
-			let parsed: StoredRole = sql_query("SELECT role FROM devices WHERE id = $1")
-				.bind::<sql_types::Uuid, _>(device_id)
-				.get_result(&mut conn)
-				.await
-				.unwrap();
-			assert_eq!(parsed.role, commons_types::device::DeviceRole::Machine);
-
-			// And it authenticates: a fielded agent keeps working.
-			let machine_id = Uuid::new_v4();
-			sql_query("INSERT INTO machines (name, id, device_id) VALUES ('box', $1, $2)")
-				.bind::<sql_types::Uuid, _>(machine_id)
-				.bind::<sql_types::Uuid, _>(device_id)
-				.execute(&mut conn)
-				.await
-				.unwrap();
-			public
-				.get("/machines/self")
-				.add_header("x-forwarded-client-cert", &format!("Cert={}", cert))
-				.await
-				.assert_status_ok();
-		},
-	)
-	.await
-}
-
 /// The machine an identity belongs to is resolved where it is needed, and the
 /// resolution is the identity's alone: a machine identity resolves the box it
 /// was enrolled as, whatever else is on the fleet.

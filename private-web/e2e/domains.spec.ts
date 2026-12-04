@@ -1,4 +1,5 @@
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 import {
 	resetSeededTables,
 	seedServer,
@@ -94,9 +95,7 @@ test.describe("group domains", () => {
 			groupId: group.id,
 			domain: "readonly.tamanu.app",
 		});
-		await page.route("**/api/commons/current_user_level", (route) =>
-			route.fulfill({ json: "all" }),
-		);
+		await asLevel(page, "all");
 		let zonesFetched = false;
 		await page.route("**/api/domains/zones", (route) => {
 			zonesFetched = true;

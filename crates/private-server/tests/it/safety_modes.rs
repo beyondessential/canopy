@@ -7,7 +7,8 @@
 //! session. Every test here opts out of it with `CANOPY_TRUST_TAILSCALE_HEADERS`
 //! so the boundary is decided rather than skipped.
 
-use database::access_lists::{AccessListEntry, ListLevel};
+use database::access::roles::Role;
+use database::diesel_async::AsyncPgConnection;
 use serde_json::json;
 
 const TRUST_HEADERS: &str = "CANOPY_TRUST_TAILSCALE_HEADERS";
@@ -24,6 +25,16 @@ fn trust_headers() {
 	unsafe { std::env::set_var(TRUST_HEADERS, "1") };
 }
 
+/// A role nobody holds, which suspending changes nothing for: a danger-graded
+/// request that succeeds wherever the mode lets it through.
+async fn spare_role(conn: &mut AsyncPgConnection) -> String {
+	Role::create(conn, "spare", &Default::default())
+		.await
+		.expect("make a role")
+		.id
+		.to_string()
+}
+
 /// The problem-type slug of a refusal, so the two refusals can be told apart.
 fn problem_type(response: &serde_json::Value) -> String {
 	response
@@ -38,9 +49,7 @@ async fn a_read_only_session_is_refused_a_higher_graded_request() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		// A fresh session begins read-only.
 		let session = private
@@ -56,7 +65,7 @@ async fn a_read_only_session_is_refused_a_higher_graded_request() {
 
 		// A read-only-graded request is answered from it.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
@@ -83,11 +92,11 @@ async fn a_read_only_session_is_refused_a_higher_graded_request() {
 
 		// And so is a danger-graded one.
 		private
-			.post("/api/mcp_tokens/mint")
+			.post("/api/roles/suspend")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
-			.json(&json!({"name": "agent"}))
+			.json(&json!({"id": "00000000-0000-0000-0000-000000000000", "reason": "test"}))
 			.await
 			.assert_status_forbidden();
 	})
@@ -99,9 +108,7 @@ async fn the_ladder_holds_downwards_and_lowering_ends_a_raise() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		let id = new_session(&private, OPERATOR).await;
 
@@ -141,11 +148,11 @@ async fn the_ladder_holds_downwards_and_lowering_ends_a_raise() {
 
 		// A danger-graded request is now answered.
 		private
-			.post("/api/mcp_tokens/mint")
+			.post("/api/roles/suspend")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
-			.json(&json!({"name": "agent"}))
+			.json(&json!({"id": spare_role(&mut conn).await, "reason": "test"}))
 			.await
 			.assert_status_ok();
 
@@ -163,11 +170,11 @@ async fn the_ladder_holds_downwards_and_lowering_ends_a_raise() {
 		assert!(lowered["raise_expires_at"].is_null());
 
 		private
-			.post("/api/mcp_tokens/mint")
+			.post("/api/roles/suspend")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
-			.json(&json!({"name": "agent"}))
+			.json(&json!({"id": "00000000-0000-0000-0000-000000000000", "reason": "test"}))
 			.await
 			.assert_status_forbidden();
 	})
@@ -180,9 +187,7 @@ async fn any_administrator_may_raise_to_danger() {
 
 	commons_tests::server::run(async |mut conn, _public, private| {
 		// A plain allow-list entry: being an administrator is all it takes.
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		let id = new_session(&private, OPERATOR).await;
 		private
@@ -195,11 +200,11 @@ async fn any_administrator_may_raise_to_danger() {
 			.assert_status_ok();
 
 		private
-			.post("/api/mcp_tokens/mint")
+			.post("/api/roles/suspend")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
-			.json(&json!({"name": "agent"}))
+			.json(&json!({"id": spare_role(&mut conn).await, "reason": "test"}))
 			.await
 			.assert_status_ok();
 	})
@@ -212,9 +217,7 @@ async fn a_session_is_usable_only_by_the_login_it_belongs_to() {
 
 	commons_tests::server::run(async |mut conn, _public, private| {
 		for login in [OPERATOR, OTHER] {
-			AccessListEntry::add(&mut conn, ListLevel::Admin, login)
-				.await
-				.expect("add admin");
+			crate::access_support::give(&mut conn, login, "admin").await;
 		}
 
 		let id = new_session(&private, OPERATOR).await;
@@ -230,11 +233,11 @@ async fn a_session_is_usable_only_by_the_login_it_belongs_to() {
 		// The other login presenting that identifier reaches no further than a
 		// caller with no session at all.
 		let refused = private
-			.post("/api/mcp_tokens/mint")
+			.post("/api/roles/suspend")
 			.add_header("Tailscale-User-Login", OTHER)
 			.add_header("Tailscale-User-Name", "Other")
 			.add_header(SESSION_HEADER, &id)
-			.json(&json!({"name": "agent"}))
+			.json(&json!({"id": "00000000-0000-0000-0000-000000000000", "reason": "test"}))
 			.await;
 		refused.assert_status_forbidden();
 		assert!(
@@ -264,16 +267,14 @@ async fn an_unknown_session_reads_as_read_only_rather_than_being_refused() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		let unknown = uuid::Uuid::new_v4().to_string();
 
 		// A read-only-graded request is answered: an unknown identifier is not
 		// itself a refusal, and a client can read before it has a session.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &unknown)
@@ -283,7 +284,7 @@ async fn an_unknown_session_reads_as_read_only_rather_than_being_refused() {
 
 		// With no session header at all, likewise.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.json(&json!({}))
@@ -312,9 +313,7 @@ async fn a_raise_survives_a_restart_because_it_is_a_row() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		let id = new_session(&private, OPERATOR).await;
 		private
@@ -364,9 +363,7 @@ async fn a_raise_lasts_ten_minutes_and_activity_does_not_extend_it() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		let id = new_session(&private, OPERATOR).await;
 		let raised = private
@@ -396,7 +393,7 @@ async fn a_raise_lasts_ten_minutes_and_activity_does_not_extend_it() {
 		// time at the raised grade: the raise runs from when it was made.
 		for _ in 0..3 {
 			private
-				.post("/api/access/list")
+				.post("/api/audit/list")
 				.add_header("Tailscale-User-Login", OPERATOR)
 				.add_header("Tailscale-User-Name", "Operator")
 				.add_header(SESSION_HEADER, &id)
@@ -428,9 +425,7 @@ async fn the_grade_is_honoured_for_a_minute_after_the_raise_lapses() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		let id = new_session(&private, OPERATOR).await;
 		private
@@ -453,11 +448,11 @@ async fn the_grade_is_honoured_for_a_minute_after_the_raise_lapses() {
 		.expect("backdate the expiry");
 
 		private
-			.post("/api/mcp_tokens/mint")
+			.post("/api/roles/suspend")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
-			.json(&json!({"name": "in-flight"}))
+			.json(&json!({"id": spare_role(&mut conn).await, "reason": "test"}))
 			.await
 			.assert_status_ok();
 
@@ -470,11 +465,11 @@ async fn the_grade_is_honoured_for_a_minute_after_the_raise_lapses() {
 		.expect("backdate the expiry");
 
 		let refused = private
-			.post("/api/mcp_tokens/mint")
+			.post("/api/roles/suspend")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
-			.json(&json!({"name": "too-late"}))
+			.json(&json!({"id": "00000000-0000-0000-0000-000000000000", "reason": "test"}))
 			.await;
 		refused.assert_status_forbidden();
 		assert!(problem_type(&refused.json()).ends_with("safety-mode-too-low"));
@@ -487,9 +482,7 @@ async fn a_route_the_boundary_cannot_grade_is_refused_but_the_redirects_are_not(
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		// The compatibility redirects reach no handler and change nothing, so
 		// they answer without a grade. Everything else the boundary cannot
@@ -514,10 +507,10 @@ async fn a_route_the_boundary_cannot_grade_is_refused_but_the_redirects_are_not(
 async fn an_operator_who_is_not_an_administrator_still_has_a_mode() {
 	trust_headers();
 
-	commons_tests::server::run(async |_conn, _public, private| {
-		// On no list: below admin, a caller is graded like any other, so they
-		// need a session and a raise the same way, and only then meet the
-		// handler's own level check.
+	commons_tests::server::run(async |mut conn, _public, private| {
+		// Holding only what the permission needs, not administrator, a caller is
+		// graded like any other, so they need a session and a raise the same way.
+		crate::access_support::give_permission(&mut conn, OTHER, "canopy_settings", "write").await;
 		let session = private
 			.post("/api/safety/session")
 			.add_header("Tailscale-User-Login", OTHER)
@@ -576,9 +569,7 @@ async fn a_session_is_kept_alive_only_by_the_login_it_belongs_to() {
 
 	commons_tests::server::run(async |mut conn, _public, private| {
 		for login in [OPERATOR, OTHER] {
-			AccessListEntry::add(&mut conn, ListLevel::Admin, login)
-				.await
-				.expect("add admin");
+			crate::access_support::give(&mut conn, login, "admin").await;
 		}
 		let id = new_session(&private, OPERATOR).await;
 
@@ -605,7 +596,7 @@ async fn a_session_is_kept_alive_only_by_the_login_it_belongs_to() {
 		// Another login reading while holding that identifier does not refresh
 		// it: an identifier is not something a caller can keep alive by holding.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OTHER)
 			.add_header("Tailscale-User-Name", "Other")
 			.add_header(SESSION_HEADER, &id)
@@ -620,7 +611,7 @@ async fn a_session_is_kept_alive_only_by_the_login_it_belongs_to() {
 
 		// A caller with no identity at all likewise leaves it alone.
 		private
-			.post("/api/commons/current_user_level")
+			.post("/api/commons/current_principal")
 			.add_header(SESSION_HEADER, &id)
 			.json(&json!({}))
 			.await
@@ -633,7 +624,7 @@ async fn a_session_is_kept_alive_only_by_the_login_it_belongs_to() {
 
 		// Its own login does.
 		private
-			.post("/api/access/list")
+			.post("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.add_header(SESSION_HEADER, &id)
@@ -710,16 +701,14 @@ async fn a_path_served_by_another_method_is_the_routers_to_refuse() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 
 		// The boundary grades a method and a path together, so a path it serves
 		// under another method has no grade here. That is the router's to answer
 		// with the method it allows, not the boundary's to report as a route it
 		// does not recognise.
 		let wrong_method = private
-			.get("/api/access/list")
+			.get("/api/audit/list")
 			.add_header("Tailscale-User-Login", OPERATOR)
 			.add_header("Tailscale-User-Name", "Operator")
 			.await;
@@ -740,9 +729,7 @@ async fn backup_schedules_are_write_and_clearing_retention_is_danger() {
 	trust_headers();
 
 	commons_tests::server::run(async |mut conn, _public, private| {
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 		let id = new_session(&private, OPERATOR).await;
 		private
 			.post("/api/safety/raise")
@@ -819,9 +806,7 @@ async fn a_command_that_names_itself_is_not_gated() {
 
 	commons_tests::server::run(async |mut conn, _public, private| {
 		seed(&mut conn).await;
-		AccessListEntry::add(&mut conn, ListLevel::Admin, OPERATOR)
-			.await
-			.expect("add admin");
+		crate::access_support::give(&mut conn, OPERATOR, "admin").await;
 		let take = json!({ "server_group_id": GROUP, "intent": "configure" });
 
 		// The same request from a session that has not been raised is refused.

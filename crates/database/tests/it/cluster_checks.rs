@@ -2,14 +2,12 @@
 //! its reachability swept from their freshness, and its health and silences
 //! read at the cluster alone.
 
-use commons_types::device::DeviceRole;
 use commons_types::namespace::Namespace;
 use commons_types::source::SUBSTRATE_SOURCE;
 use commons_types::status::{CheckResult, HealthState};
 use database::{
 	KubernetesCluster,
 	check_policies::CheckPolicy,
-	devices::Device,
 	issues::{
 		CheckInstance, CheckOutcome, InstancedCheckFiling, Issue, Scope,
 		consolidated_checks_latest_for_cluster, file_check_instances,
@@ -22,14 +20,13 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use uuid::Uuid;
 
 async fn relay_identity(conn: &mut AsyncPgConnection) -> Uuid {
-	Device::create_at_role(
+	commons_tests::access::device_with_key(
 		conn,
 		Uuid::new_v4().as_bytes().to_vec(),
-		DeviceRole::Relay,
+		"relay",
 		Some("relay".into()),
 	)
 	.await
-	.expect("enrol a relay")
 	.id
 }
 

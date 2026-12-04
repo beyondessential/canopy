@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::{Json, extract::State};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
-use commons_servers::{audit::Audit, tailscale_auth::TailscaleAdmin};
+use commons_servers::{access::Caller, audit::Audit};
 use commons_types::{Uuid, server::rank::ServerRank};
 use database::notes_log::{self, Author, NotesRecord, Via};
 use database::{
@@ -28,9 +28,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use super::runs::truthy;
+use database::ansible_variables::MANAGED_BY_ANSIBLE;
+
 use super::{
-	ANSIBLE_HOST, Environment, EnvironmentArgs, MANAGED, host_of, hosts, inventory_file, reach,
+	ANSIBLE_HOST, Environment, EnvironmentArgs, host_of, hosts, inventory_file, reach,
 	resolve_environment,
 };
 use crate::{
@@ -346,12 +347,19 @@ async fn plan(conn: &mut AsyncPgConnection, args: &ImportArgs) -> Result<Plan> {
 	let on_machines = AnsibleVariable::list_for_machines(conn, &machine_ids).await?;
 	let managed_already: BTreeSet<Uuid> = on_machines
 		.iter()
-		.filter(|variable| variable.name == MANAGED)
-		.filter(|variable| variable.value.as_ref().is_some_and(truthy))
+		.filter(|variable| variable.name == MANAGED_BY_ANSIBLE)
+		.filter(|variable| {
+			variable
+				.value
+				.as_ref()
+				.is_some_and(database::ansible_variables::is_truthy)
+		})
 		.filter_map(|variable| variable.machine_id)
 		.collect();
 	if !AnsibleVariable::list_at(conn, scope).await?.is_empty()
-		|| on_machines.iter().any(|variable| variable.name != MANAGED)
+		|| on_machines
+			.iter()
+			.any(|variable| variable.name != MANAGED_BY_ANSIBLE)
 	{
 		return Err(AppError::Conflict(format!(
 			"the {rank} environment of {:?} already carries variables, so an inventory file \
@@ -481,7 +489,7 @@ async fn plan(conn: &mut AsyncPgConnection, args: &ImportArgs) -> Result<Plan> {
 	for (name, value) in &file.environment {
 		// Every machine a host is imported onto is managed, and it is set on
 		// machines alone, so the environment's own adds nothing.
-		if name == MANAGED {
+		if name == MANAGED_BY_ANSIBLE {
 			continue;
 		}
 		if is_reserved(name) {
@@ -575,8 +583,11 @@ async fn plan(conn: &mut AsyncPgConnection, args: &ImportArgs) -> Result<Plan> {
 				vars.insert(name.clone(), (value.clone(), None));
 			}
 		}
-		if vars.get(MANAGED).map(|(value, _)| value) != Some(&Value::Bool(true)) {
-			vars.insert(MANAGED.into(), (Value::Bool(true), Some(Origin::Added)));
+		if vars.get(MANAGED_BY_ANSIBLE).map(|(value, _)| value) != Some(&Value::Bool(true)) {
+			vars.insert(
+				MANAGED_BY_ANSIBLE.into(),
+				(Value::Bool(true), Some(Origin::Added)),
+			);
 		}
 		// Ansible reaches a host by its key where it names no `ansible_host`.
 		if !vars.contains_key(ANSIBLE_HOST) {
@@ -784,7 +795,6 @@ async fn plan(conn: &mut AsyncPgConnection, args: &ImportArgs) -> Result<Plan> {
 )]
 pub async fn import_preview(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<ImportArgs>,
 ) -> Result<Json<ImportPreview>> {
 	let mut conn = state.db.get().await?;
@@ -815,7 +825,7 @@ pub async fn import_preview(
 pub async fn import_apply(
 	State(state): State<AppState>,
 	audit: Audit,
-	admin: TailscaleAdmin,
+	admin: Caller,
 	Json(args): Json<ImportApplyArgs>,
 ) -> Result<Json<ImportApplied>> {
 	let mut conn = audit.begin().await?;
@@ -947,11 +957,11 @@ pub async fn import_apply(
 				write.scope,
 				&write.name,
 				(!write.secret).then_some(&write.value),
-				Some(&admin.0.login),
+				Some(&admin.name()),
 			)
 			.await?;
 		}
-		let author = Some(Author::ansible_import(&admin.0.login));
+		let author = Some(Author::ansible_import(&admin.name()));
 		if notes_added {
 			let record = NotesRecord::Group(group.id);
 			let before = notes_log::current(&mut conn, record).await?.revision;
@@ -1008,7 +1018,7 @@ pub async fn import_apply(
 	}
 
 	tracing::info!(
-		login = %admin.0.login,
+		login = %admin.name(),
 		group = %group.name,
 		rank = %preview.rank,
 		variables = writes.len(),

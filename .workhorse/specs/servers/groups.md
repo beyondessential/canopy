@@ -63,14 +63,14 @@ Where Canopy holds no display name for the login, it MUST name the PM in charge 
 The group's page SHOULD present the project details in a panel of their own, beside the group's notes.
 The operator interface MUST present an empty detail as none.
 
-Canopy MUST offer the editing of any group's project details to an operator at the PM access level or above (see [ADM](../private-server/access-levels.md#the-levels)).
+Canopy MUST offer the editing of any group's project details to an operator holding Write on projects (see [ACCROL](../private-server/access/roles.md#the-catalogue)).
 The operator interface MUST edit the project details in a form of their own, holding only the three details.
-The form SHOULD suggest for the PM in charge each operator who holds the PM access level through the PM list or through a `pm` grant in the tailnet policy, by display name and login (see [ADM](../private-server/access-levels.md#sources-of-a-level)).
+The form SHOULD suggest for the PM in charge each person principal whose effective permissions hold Write on projects without holding Write on principals, by display name and login (see [ACC](../private-server/access/overview.md#principals)).
 The form MUST accept any login or email address typed in.
 
 > [!NOTE]
-> Editing is open to every PM, and not to the PM in charge alone: a group with no PM in charge needs someone to name one, and PMs cover for each other.
-> The form holds nothing a PM cannot change, so editing the details leads a PM to no control of an administrator's.
+> Editing is open to everyone holding Write on projects, and not to the PM in charge alone: a group with no PM in charge needs someone to name one, and PMs cover for each other.
+> The form holds only the project details, so editing them leads to no other control.
 
 Canopy MUST grade the editing of project details as a write (see [SAFE](../private-server/safety-modes.md#handler-grades)).
 Canopy MUST audit a change to a group's project details, and the audit entry's detail MUST hold each detail changed with its value before and after (see [AUD](../platform/audit-log.md)).

@@ -174,12 +174,12 @@ impl ProjectDetails {
 	}
 
 	/// Refuse a PM in charge that doesn't name a person by a login or an
-	/// address (see [`crate::access_lists::is_login_shaped`]).
+	/// address (see [`crate::access::principals::is_login_shaped`]).
 	fn validate(&self) -> Result<()> {
 		let Some(pm) = &self.pm_in_charge else {
 			return Ok(());
 		};
-		if crate::access_lists::is_login_shaped(pm) {
+		if crate::access::principals::is_login_shaped(pm) {
 			return Ok(());
 		}
 		Err(AppError::BadRequest(format!(
@@ -468,7 +468,7 @@ impl ServerGroup {
 		db: &mut AsyncPgConnection,
 		group_ids: &[Uuid],
 	) -> Result<Vec<ProductionTamanu>> {
-		use crate::schema::{applications, devices, machines};
+		use crate::schema::{applications, machines, principals};
 
 		if group_ids.is_empty() {
 			return Ok(Vec::new());
@@ -486,10 +486,10 @@ impl ServerGroup {
 			Option<crate::url_field::UrlField>,
 			Option<Uuid>,
 			Option<String>,
-			Option<String>,
+			Option<Uuid>,
 			bool,
 		)> = applications::table
-			.left_join(machines::table.left_join(devices::table))
+			.left_join(machines::table.left_join(principals::table))
 			.select((
 				applications::id,
 				applications::group_id.assume_not_null(),
@@ -498,7 +498,7 @@ impl ServerGroup {
 				applications::host,
 				applications::machine_id,
 				machines::name.nullable(),
-				devices::tailscale_node_name.nullable(),
+				principals::id.nullable(),
 				machines::deleted_at.nullable().is_not_null(),
 			))
 			.filter(applications::group_id.eq_any(group_ids))
@@ -508,6 +508,8 @@ impl ServerGroup {
 			.load(db)
 			.await
 			.map_err(AppError::from)?;
+		let device_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.7).collect();
+		let node_names = crate::devices::Device::tailscale_names_by_ids(db, &device_ids).await?;
 		Ok(rows
 			.into_iter()
 			.filter_map(
@@ -519,9 +521,10 @@ impl ServerGroup {
 					url,
 					machine_id,
 					machine_name,
-					tailnet,
+					device_id,
 					machine_archived,
 				)| {
+					let tailnet = device_id.and_then(|id| node_names.get(&id).cloned());
 					// A live application can sit on an archived machine, which
 					// names nothing to reach it by any more.
 					let (machine_name, tailnet) = if machine_archived {

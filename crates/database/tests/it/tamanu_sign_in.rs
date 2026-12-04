@@ -16,24 +16,31 @@ use uuid::Uuid;
 
 async fn device(conn: &mut AsyncPgConnection, tailnet: Option<&str>) -> Uuid {
 	let id = Uuid::new_v4();
-	sql_query("INSERT INTO devices (id, role, tailscale_node_name) VALUES ($1, 'machine', $2)")
+	sql_query("INSERT INTO principals (id, kind, name) VALUES ($1, 'machine', 'test-' || gen_random_uuid()::text)")
 		.bind::<sql_types::Uuid, _>(id)
-		.bind::<sql_types::Nullable<sql_types::Text>, _>(tailnet)
 		.execute(conn)
 		.await
 		.unwrap();
+	if let Some(tailnet) = tailnet {
+		sql_query("INSERT INTO credentials (principal_id, kind, node_id, node_name) VALUES ($1, 'tailnet_node', 'nodekey:' || $1::text, $2)")
+			.bind::<sql_types::Uuid, _>(id)
+			.bind::<sql_types::Text, _>(tailnet)
+			.execute(conn)
+			.await
+			.unwrap();
+	}
 	id
 }
 
 async fn key(conn: &mut AsyncPgConnection, device: Uuid, data: &[u8]) -> DeviceKey {
-	DeviceKey::create(conn, device, data.to_vec(), None)
+	DeviceKey::create(conn, device, data.to_vec(), None, "test")
 		.await
 		.unwrap()
 }
 
 /// Stamps `key` as authenticated `ago` in the past, past any throttling.
 async fn authenticated(conn: &mut AsyncPgConnection, key: Uuid, ago: SignedDuration) {
-	sql_query("UPDATE device_keys SET last_authenticated_at = $2 WHERE id = $1")
+	sql_query("UPDATE credentials SET last_matched_at = $2 WHERE id = $1")
 		.bind::<sql_types::Uuid, _>(key)
 		.bind::<sql_types::Timestamptz, _>(jiff_diesel::Timestamp::from(Timestamp::now() - ago))
 		.execute(conn)
@@ -69,48 +76,48 @@ async fn tamanu(
 	id
 }
 
+// spec: ACC#requests
 #[tokio::test(flavor = "multi_thread")]
-async fn authenticating_stamps_a_key_at_most_once_a_minute() {
+async fn matching_a_credential_notes_it_at_most_once_a_minute() {
+	use database::access::credentials::Credential;
+	use std::time::Duration;
+
 	commons_tests::db::TestDb::run(async |mut conn, _url| {
 		let device = device(&mut conn, None).await;
 		let key = key(&mut conn, device, b"spki").await;
-		assert_eq!(key.last_authenticated_at, None);
+		let matched = async |conn: &mut AsyncPgConnection| {
+			Credential::list_for(conn, device)
+				.await
+				.unwrap()
+				.into_iter()
+				.find(|credential| credential.id == key.id)
+				.unwrap()
+				.last_matched_at
+		};
+		assert_eq!(matched(&mut conn).await, None);
 
-		DeviceKey::mark_authenticated(&mut conn, b"spki")
+		let every = Duration::from_secs(60);
+		Credential::stamp_matched(&mut conn, key.id, Timestamp::now(), every)
 			.await
 			.unwrap();
-		let first = DeviceKey::last_authenticated(&mut conn, device)
-			.await
-			.unwrap()
-			.unwrap()
-			.last_authenticated_at
-			.unwrap();
+		let first = matched(&mut conn).await.unwrap();
 
-		DeviceKey::mark_authenticated(&mut conn, b"spki")
+		Credential::stamp_matched(&mut conn, key.id, Timestamp::now(), every)
 			.await
-			.unwrap();
-		let again = DeviceKey::last_authenticated(&mut conn, device)
-			.await
-			.unwrap()
-			.unwrap()
-			.last_authenticated_at
 			.unwrap();
 		assert_eq!(
-			first, again,
-			"a second authentication within the minute writes nothing"
+			first,
+			matched(&mut conn).await.unwrap(),
+			"a second match within the minute writes nothing"
 		);
 
 		authenticated(&mut conn, key.id, SignedDuration::from_mins(2)).await;
-		DeviceKey::mark_authenticated(&mut conn, b"spki")
+		Credential::stamp_matched(&mut conn, key.id, Timestamp::now(), every)
 			.await
 			.unwrap();
-		let later = DeviceKey::last_authenticated(&mut conn, device)
-			.await
-			.unwrap()
-			.unwrap()
-			.last_authenticated_at
-			.unwrap();
-		assert!(later > Timestamp::now() - SignedDuration::from_secs(30));
+		assert!(
+			matched(&mut conn).await.unwrap() > Timestamp::now() - SignedDuration::from_secs(30)
+		);
 	})
 	.await;
 }
@@ -141,7 +148,9 @@ async fn the_key_chosen_is_the_active_one_that_last_authenticated() {
 			Some(newer.id)
 		);
 
-		DeviceKey::deactivate(&mut conn, newer.id).await.unwrap();
+		DeviceKey::deactivate(&mut conn, newer.id, "test")
+			.await
+			.unwrap();
 		assert_eq!(
 			DeviceKey::last_authenticated(&mut conn, device)
 				.await
@@ -151,7 +160,9 @@ async fn the_key_chosen_is_the_active_one_that_last_authenticated() {
 			"an inactive key is never chosen"
 		);
 
-		DeviceKey::deactivate(&mut conn, agent.id).await.unwrap();
+		DeviceKey::deactivate(&mut conn, agent.id, "test")
+			.await
+			.unwrap();
 		assert!(
 			DeviceKey::last_authenticated(&mut conn, device)
 				.await

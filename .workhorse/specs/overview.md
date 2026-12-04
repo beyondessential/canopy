@@ -29,17 +29,27 @@ The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RE
 
 ### Operator
 
-A person who uses Canopy to run the fleet.
+A person who uses Canopy to run the fleet, admitted to an action by holding Read on the noun it falls under (see [ACCROL](private-server/access/roles.md#permissions)).
 
 ### Administrator
 
-An operator at the admin access level.
-Defined in [ADM](private-server/access-levels.md#administrator).
+A caller holding Write on the noun an action falls under.
+Defined in [ACCROL](private-server/access/roles.md#permissions).
 
-### PM
+### Principal
 
-An operator at the PM access level.
-Defined in [ADM](private-server/access-levels.md#pm).
+One identity known to Canopy, which holds credentials and roles and is the actor the audit log names.
+Defined in [ACC](private-server/access/overview.md#principal).
+
+### Role
+
+A named set of permissions, held by principals.
+Defined in [ACCROL](private-server/access/roles.md#role).
+
+### Permission
+
+A verb, Read or Write, on a noun of the catalogue.
+Defined in [ACCROL](private-server/access/roles.md#permission).
 
 ### PGRO
 
@@ -109,12 +119,12 @@ Defined in [APP](servers/application-types.md#type).
 
 ### Device
 
-A record that authenticates to Canopy, holding a role.
+A principal that authenticates to the device API.
 Defined in [DTR](private-server/device-trust.md#device).
 
 ### Identity
 
-The active keys and tailnet identity a device authenticates by.
+The enrolled keys, tailnet node and tailnet tags a device authenticates by.
 Defined in [DTR](private-server/device-trust.md#identity).
 
 ### Tamanu
@@ -244,5 +254,5 @@ Defined in [SAFE](private-server/safety-modes.md#safety-mode).
 
 ### Fleet query access token
 
-A bearer credential an administrator mints to admit a fleet query client from outside the tailnet.
+A bearer token credential of a fleet query agent, which admits a fleet query client from outside the tailnet.
 Defined in [MCP](private-server/mcp.md#fleet-query-access-token).

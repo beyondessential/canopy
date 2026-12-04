@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use commons_errors::{AppError, Result};
-use commons_types::{device::DeviceRole, server::rank::ServerRank};
+use commons_types::server::rank::ServerRank;
 use diesel::{prelude::*, sql_types};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use jiff::{SignedDuration, Timestamp};
@@ -97,6 +97,12 @@ pub enum RecordKind {
 	Note,
 	/// An incident memory entry, by its title.
 	MemoryEntry,
+	/// A principal, by its name.
+	Principal,
+	/// A role, by its name.
+	Role,
+	/// A tailnet grant or a machine grant, by its name.
+	Grant,
 }
 
 /// A record an action acted on: its identifier, and its name as it was when the
@@ -333,11 +339,23 @@ pub enum Actor {
 	Device {
 		id: Uuid,
 		name: Option<String>,
-		role: DeviceRole,
+		role: String,
 		application: Option<Uuid>,
 	},
 	/// A fleet query access token.
 	Token { id: Uuid, name: String },
+	/// A principal other than a person, by its name and kind, with the tailnet
+	/// node that made the request where a tailnet tag credential matched it, and
+	/// the application it acted for where it acted for one.
+	// spec: ACC#requests
+	Principal {
+		id: Uuid,
+		name: String,
+		principal_kind: crate::access::principals::PrincipalKind,
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		node: Option<String>,
+		application: Option<Uuid>,
+	},
 	/// Canopy itself, by the job that acted.
 	Canopy { job: String },
 }
@@ -360,6 +378,7 @@ impl Actor {
 			Self::Operator { .. } => "operator",
 			Self::Device { .. } => "device",
 			Self::Token { .. } => "token",
+			Self::Principal { .. } => "principal",
 			Self::Canopy { .. } => "canopy",
 		}
 	}
@@ -368,7 +387,7 @@ impl Actor {
 		match self {
 			Self::Operator { login, .. } => login.clone(),
 			Self::Device { id, .. } => id.to_string(),
-			Self::Token { id, .. } => id.to_string(),
+			Self::Token { id, .. } | Self::Principal { id, .. } => id.to_string(),
 			Self::Canopy { job } => job.clone(),
 		}
 	}
@@ -376,21 +395,29 @@ impl Actor {
 	fn name(&self) -> Option<String> {
 		match self {
 			Self::Operator { name, .. } | Self::Device { name, .. } => name.clone(),
-			Self::Token { name, .. } => Some(name.clone()),
+			Self::Token { name, .. } | Self::Principal { name, .. } => Some(name.clone()),
 			Self::Canopy { .. } => None,
 		}
 	}
 
 	fn role(&self) -> Option<String> {
 		match self {
-			Self::Device { role, .. } => Some(role.to_string()),
+			Self::Device { role, .. } => Some(role.clone()),
+			Self::Principal { principal_kind, .. } => Some(principal_kind.to_string()),
 			_ => None,
 		}
 	}
 
 	fn application(&self) -> Option<Uuid> {
 		match self {
-			Self::Device { application, .. } => *application,
+			Self::Device { application, .. } | Self::Principal { application, .. } => *application,
+			_ => None,
+		}
+	}
+
+	fn node(&self) -> Option<String> {
+		match self {
+			Self::Principal { node, .. } => node.clone(),
 			_ => None,
 		}
 	}
@@ -401,6 +428,7 @@ impl Actor {
 		name: Option<String>,
 		role: Option<String>,
 		application: Option<Uuid>,
+		node: Option<String>,
 	) -> Self {
 		match kind {
 			"operator" => Self::Operator {
@@ -414,14 +442,21 @@ impl Actor {
 			"device" => Self::Device {
 				id: id.parse().unwrap_or_default(),
 				name,
-				role: role
-					.and_then(|role| role.parse().ok())
-					.unwrap_or(DeviceRole::Machine),
+				role: role.unwrap_or_else(|| "machine".to_owned()),
 				application,
 			},
 			"token" => Self::Token {
 				id: id.parse().unwrap_or_default(),
 				name: name.unwrap_or_default(),
+			},
+			"principal" => Self::Principal {
+				id: id.parse().unwrap_or_default(),
+				name: name.unwrap_or_default(),
+				principal_kind: role
+					.and_then(|kind| crate::access::principals::PrincipalKind::from_name(&kind))
+					.unwrap_or(crate::access::principals::PrincipalKind::Service),
+				node,
+				application,
 			},
 			_ => Self::Canopy { job: id },
 		}
@@ -723,7 +758,7 @@ actions! {
 	/// An operator minted a device credential.
 	DeviceCredentialProvisioned = "device_credential_provisioned", "Provision device credential" {
 		records { device: Record, key: Record }
-		detail { role: String }
+		detail { kind: String }
 	}
 
 	/// An operator added a key to a device.
@@ -980,18 +1015,157 @@ actions! {
 		detail { audience: String, grants_revoked: usize }
 	}
 
-	/// A login was put on a level's list.
-	// spec: ADM#the-permissions-page
+	/// A login was put on a level's list. Nothing records it now that access is
+	/// given by holdings (`RoleHoldingGiven`); it stays so the entries made
+	/// while the lists existed still read in the log.
+	// spec: ACC#principals-list
 	AccessListEntryAdded = "access_list_entry_added", "Add to access list", retention = Year {
 		records { }
-		detail { level: crate::access_lists::ListLevel, login: String }
+		detail { level: String, login: String }
 	}
 
-	/// A login was taken off a level's list.
-	// spec: ADM#the-permissions-page
+	/// A login was taken off a level's list. Kept for the entries made while the
+	/// lists existed, as for `AccessListEntryAdded`.
+	// spec: ACC#principals-list
 	AccessListEntryRemoved = "access_list_entry_removed", "Remove from access list", retention = Year {
 		records { }
-		detail { level: crate::access_lists::ListLevel, login: String }
+		detail { level: String, login: String }
+	}
+
+	/// A principal was created.
+	// spec: ACC#principals
+	PrincipalCreated = "principal_created", "Create principal", retention = Year {
+		records { principal: Record }
+		detail { kind: String }
+	}
+
+	/// A principal was deleted, which revoked its credentials and ended its
+	/// holdings.
+	// spec: ACC#principals
+	PrincipalDeleted = "principal_deleted", "Delete principal", retention = Year {
+		records { principal: Record }
+		detail { kind: String, credentials_revoked: usize, holdings_ended: usize }
+	}
+
+	/// A principal was suspended.
+	// spec: ACC#suspension
+	PrincipalSuspended = "principal_suspended", "Suspend principal", retention = Year {
+		records { principal: Record }
+		detail { reason: String }
+	}
+
+	/// A suspended principal was resumed.
+	// spec: ACC#suspension
+	PrincipalResumed = "principal_resumed", "Resume principal", retention = Year {
+		records { principal: Record }
+		detail { }
+	}
+
+	/// A credential was added to a principal. The credential's secret is never
+	/// part of the entry.
+	// spec: ACC#credentials
+	CredentialAdded = "credential_added", "Add credential", retention = Year {
+		records { principal: Record, credential: Record }
+		detail { kind: String }
+	}
+
+	/// A credential was edited.
+	// spec: ACC#credentials
+	CredentialEdited = "credential_edited", "Edit credential", retention = Year {
+		records { principal: Record, credential: Record }
+		detail { kind: String }
+	}
+
+	/// A credential was revoked.
+	// spec: ACC#credentials
+	CredentialRevoked = "credential_revoked", "Revoke credential", retention = Year {
+		records { principal: Record, credential: Record }
+		detail { kind: String }
+	}
+
+	/// A principal was given a role directly.
+	// spec: ACCROL#holdings
+	RoleHoldingGiven = "role_holding_given", "Give role", retention = Year {
+		records { principal: Record, role: Record }
+		detail { ends_at: Option<String>, reason: Option<String> }
+	}
+
+	/// A principal's direct holding of a role was ended.
+	// spec: ACCROL#holdings
+	RoleHoldingEnded = "role_holding_ended", "End role holding", retention = Year {
+		records { principal: Record, role: Record }
+		detail { }
+	}
+
+	/// A role was created.
+	// spec: ACCROL#roles
+	RoleCreated = "role_created", "Create role", retention = Year {
+		records { role: Record }
+		detail { permissions: Vec<String> }
+	}
+
+	/// A role's name or permissions were edited.
+	// spec: ACCROL#roles
+	RoleEdited = "role_edited", "Edit role", retention = Year {
+		records { role: Record }
+		detail { before: Vec<String>, after: Vec<String> }
+	}
+
+	/// A role was suspended.
+	// spec: ACCROL#roles
+	RoleSuspended = "role_suspended", "Suspend role", retention = Year {
+		records { role: Record }
+		detail { reason: String }
+	}
+
+	/// A suspended role was resumed.
+	// spec: ACCROL#roles
+	RoleResumed = "role_resumed", "Resume role", retention = Year {
+		records { role: Record }
+		detail { }
+	}
+
+	/// A role was deleted, which ended every holding of it and removed it from
+	/// every grant that gave it.
+	// spec: ACCROL#roles
+	RoleDeleted = "role_deleted", "Delete role", retention = Year {
+		records { role: Record }
+		detail { holdings_ended: usize, grants_changed: usize }
+	}
+
+	/// A tailnet grant or a machine grant was created.
+	// spec: ACCGRT#grants-in-common
+	GrantCreated = "grant_created", "Create grant", retention = Year {
+		records { grant: Record }
+		detail { origin: String, condition: String, roles: Vec<String> }
+	}
+
+	/// A grant's name, condition or roles were edited.
+	// spec: ACCGRT#grants-in-common
+	GrantEdited = "grant_edited", "Edit grant", retention = Year {
+		records { grant: Record }
+		detail { origin: String, condition: String, roles: Vec<String> }
+	}
+
+	/// A grant was suspended.
+	// spec: ACCGRT#grants-in-common
+	GrantSuspended = "grant_suspended", "Suspend grant", retention = Year {
+		records { grant: Record }
+		detail { reason: String }
+	}
+
+	/// A suspended grant was resumed.
+	// spec: ACCGRT#grants-in-common
+	GrantResumed = "grant_resumed", "Resume grant", retention = Year {
+		records { grant: Record }
+		detail { }
+	}
+
+	/// A grant was deleted.
+	// spec: ACCGRT#grants-in-common
+	GrantDeleted = "grant_deleted", "Delete grant", retention = Year {
+		records { grant: Record }
+		detail { origin: String, roles: Vec<String> }
 	}
 
 	/// A group's project details were changed. The detail holds each detail
@@ -1072,6 +1246,7 @@ struct EntryRow {
 	outcome: Option<String>,
 	#[diesel(deserialize_as = jiff_diesel::NullableTimestamp)]
 	settled_at: Option<Timestamp>,
+	actor_node: Option<String>,
 }
 
 /// One entry as the log presents it.
@@ -1125,6 +1300,7 @@ impl EntryRow {
 				self.actor_name,
 				self.actor_role,
 				self.actor_application_id,
+				self.actor_node,
 			),
 			action_label: label(&self.action),
 			action: self.action,
@@ -1146,6 +1322,7 @@ struct NewEntry {
 	actor_name: Option<String>,
 	actor_role: Option<String>,
 	actor_application_id: Option<Uuid>,
+	actor_node: Option<String>,
 	action: &'static str,
 	records: Value,
 	detail: Value,
@@ -1162,6 +1339,7 @@ impl NewEntry {
 			actor_name: actor.name(),
 			actor_role: actor.role(),
 			actor_application_id: actor.application(),
+			actor_node: actor.node(),
 			action: action.name(),
 			records: json!(action.records()),
 			detail: action.detail(),
@@ -1564,6 +1742,8 @@ pub async fn actors(conn: &mut AsyncPgConnection, since: Timestamp) -> Result<Ve
 		actor_role: Option<String>,
 		#[diesel(sql_type = sql_types::Nullable<sql_types::Uuid>)]
 		actor_application_id: Option<Uuid>,
+		#[diesel(sql_type = sql_types::Nullable<sql_types::Text>)]
+		actor_node: Option<String>,
 	}
 
 	let rows: Vec<Row> = diesel::sql_query(
@@ -1579,9 +1759,9 @@ pub async fn actors(conn: &mut AsyncPgConnection, since: Timestamp) -> Result<Ve
 		   ) AS next \
 		 ) \
 		 SELECT seen.actor_kind, seen.actor_id, latest.actor_name, latest.actor_role, \
-		        latest.actor_application_id \
+		        latest.actor_application_id, latest.actor_node \
 		 FROM seen, LATERAL ( \
-		   SELECT actor_name, actor_role, actor_application_id FROM audit_entries \
+		   SELECT actor_name, actor_role, actor_application_id, actor_node FROM audit_entries \
 		   WHERE actor_kind = seen.actor_kind AND actor_id = seen.actor_id \
 		     AND recorded_at >= $1 \
 		   ORDER BY recorded_at DESC LIMIT 1 \
@@ -1601,6 +1781,7 @@ pub async fn actors(conn: &mut AsyncPgConnection, since: Timestamp) -> Result<Ve
 				row.actor_name,
 				row.actor_role,
 				row.actor_application_id,
+				row.actor_node,
 			)
 		})
 		.collect();

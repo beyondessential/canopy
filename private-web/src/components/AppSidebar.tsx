@@ -13,7 +13,8 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import type { Noun, Verb } from "../types";
+import { usePermissionsStatus } from "../hooks/usePermissions";
 import { HomeToggle } from "./HomeToggle";
 import { SafetyModeBand } from "./SafetyModeControl";
 
@@ -27,7 +28,8 @@ interface NavPage {
 	label: string;
 	to: string;
 	current: (pathname: string) => boolean;
-	adminOnly?: boolean;
+	/** The permission a caller must hold to be shown the page. */
+	needs?: [Noun, Verb];
 }
 
 interface NavGroup {
@@ -43,8 +45,8 @@ export interface NavSection {
 	needsSql?: boolean;
 }
 
-function page(label: string, to: string, adminOnly?: boolean): NavPage {
-	return { label, to, current: under(to), adminOnly };
+function page(label: string, to: string, needs?: [Noun, Verb]): NavPage {
+	return { label, to, current: under(to), needs };
 }
 
 const SECTIONS: NavSection[] = [
@@ -140,12 +142,15 @@ const SECTIONS: NavSection[] = [
 			{
 				heading: "Access",
 				pages: [
-					page("Permissions", "/settings/permissions", true),
-					page("MCP access", "/settings/mcp-tokens", true),
+					page("Principals", "/settings/access/principals", ["principals", "read"]),
+					page("Roles", "/settings/access/roles", ["roles", "read"]),
+					page("Tailnet grants", "/settings/access/tailnet-grants", ["grants", "read"]),
+					page("Machine grants", "/settings/access/machine-grants", ["grants", "read"]),
+					page("Query permissions", "/settings/access/query", ["principals", "read"]),
 					page("Certificate authority", "/settings/certificate-authority"),
 					page("DNS zones", "/settings/dns-zones"),
 					page("Identity provider", "/settings/identity-provider"),
-					page("Audit log", "/settings/audit-log", true),
+					page("Audit log", "/settings/audit-log", ["audit_log", "read"]),
 				],
 			},
 			{
@@ -175,11 +180,14 @@ export function navSections(sqlAvailable: boolean): NavSection[] {
 
 /** The first of a section's pages the caller is shown, which is where the
  * section itself lands. */
-export function firstPage(sectionTo: string, isAdmin: boolean): string {
+export function firstPage(
+	sectionTo: string,
+	can: (noun: Noun, verb: Verb) => boolean,
+): string {
 	const section = SECTIONS.find((s) => s.to === sectionTo);
 	const visible = section?.groups
 		?.flatMap((group) => group.pages)
-		.find((p) => isAdmin || !p.adminOnly);
+		.find((p) => !p.needs || can(...p.needs));
 	return visible?.to ?? sectionTo;
 }
 
@@ -248,7 +256,7 @@ function SectionPages({
 	onNavigate?: () => void;
 }) {
 	const { pathname } = useLocation();
-	const isAdmin = useIsAdmin() === true;
+	const { can } = usePermissionsStatus();
 
 	return (
 		<Box
@@ -257,7 +265,7 @@ function SectionPages({
 			sx={{ pl: 1.5, mt: 0.25, mb: 1 }}
 		>
 			{section.groups?.map((group, index) => {
-				const pages = group.pages.filter((p) => isAdmin || !p.adminOnly);
+				const pages = group.pages.filter((p) => !p.needs || can(...p.needs));
 				return (
 					<Box key={group.heading ?? index}>
 						{group.heading && (

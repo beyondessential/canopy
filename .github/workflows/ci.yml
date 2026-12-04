@@ -29,7 +29,7 @@ jobs:
         run: |
           rustup toolchain install --profile minimal --no-self-update stable
           rustup default stable
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.6
         with:
           tool: cargo-nextest,just
       - uses: Swatinem/rust-cache@v2
@@ -66,7 +66,7 @@ jobs:
           rustup toolchain install --profile minimal --no-self-update stable
           rustup default stable
           rustup component add clippy
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.6
         with:
           tool: just
       - uses: Swatinem/rust-cache@v2
@@ -86,7 +86,7 @@ jobs:
           rustup toolchain install --profile minimal --no-self-update stable
           rustup default stable
           rustup component add rustfmt
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.6
         with:
           tool: just
       - run: just fmt-check
@@ -190,11 +190,14 @@ jobs:
         run: |
           rustup toolchain install --profile minimal --no-self-update stable
           rustup default stable
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.6
         with:
           tool: just
+      # Shared with the release workflow, which restores it to build the API
+      # client generator when it bumps the version.
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: generated
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just check-generated
       - run: just check-api-deps
@@ -219,7 +222,7 @@ jobs:
         run: |
           rustup toolchain install --profile minimal --no-self-update stable
           rustup default stable
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.6
         with:
           tool: cargo-semver-checks,just
       - uses: Swatinem/rust-cache@v2
@@ -239,7 +242,7 @@ jobs:
         run: |
           rustup toolchain install --profile minimal --no-self-update stable --component clippy,rustfmt
           rustup default stable
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.6
         with:
           tool: just
       - uses: Swatinem/rust-cache@v2

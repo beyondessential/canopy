@@ -5,7 +5,6 @@
 use axum::{Json, extract::State};
 use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{ProblemDetailsSchema, Result};
-use commons_servers::tailscale_auth::TailscaleAdmin;
 use commons_types::Uuid;
 use database::audit::{self, Actor, Cursor, Entry, Filter, READ_WINDOW, Tier};
 use jiff::Timestamp;
@@ -19,8 +18,8 @@ const PAGE: i64 = 50;
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent: list))
-		.routes(routes!(read_only, silent: filters))
+		.routes(routes!(read_only, silent, needs(AuditLog: Read): list))
+		.routes(routes!(read_only, silent, needs(AuditLog: Read): filters))
 }
 
 /// Which entries to list. Everything is optional; the log page reads the last
@@ -80,7 +79,6 @@ pub struct AuditCursor {
 )]
 pub async fn list(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(args): Json<AuditListArgs>,
 ) -> Result<Json<Vec<Entry>>> {
 	let mut conn = state.db_read.get().await?;
@@ -143,7 +141,6 @@ pub struct AuditFilters {
 )]
 pub async fn filters(
 	State(state): State<AppState>,
-	_admin: TailscaleAdmin,
 	Json(_args): Json<serde_json::Value>,
 ) -> Result<Json<AuditFilters>> {
 	let mut conn = state.db_read.get().await?;

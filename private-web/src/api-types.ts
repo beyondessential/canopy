@@ -4,68 +4,6 @@
  */
 
 export interface paths {
-    "/api/access/add": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Put a login on a level's list.
-         * @description Has no effect where the login is already on it, whatever its case.
-         */
-        post: operations["access_add"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/access/list": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * The lists, and what the tailnet policy grants each level.
-         * @description Returns admin then PM, each with the logins on its list and the sources the
-         *     tailnet policy grants it to as the policy writes them, with who each
-         *     covers; and whether and when Canopy last read the policy.
-         */
-        post: operations["access_list"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/access/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Take a login off a level's list.
-         * @description Has no effect where the login is not on it, whatever its case.
-         */
-        post: operations["access_remove"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/ansible/extend_lease": {
         parameters: {
             query?: never;
@@ -848,7 +786,10 @@ export interface paths {
          * @description Assumes the maintenance role and reports what's there: empty, an existing
          *     backup repository, other (non-backup) content, or inaccessible — plus
          *     whether Canopy already has a configuration for this bucket and prefix.
-         *     Read-only; it never creates or modifies anything.
+         *     It never creates or modifies anything in Canopy, but it drives Canopy's own
+         *     cloud identity against a bucket and role ARNs the caller names, so it needs
+         *     Write on backups as the rest of the setup wizard does: reading backups does
+         *     not cover asking what else Canopy's identity can reach.
          */
         post: operations["backups_probe"];
         delete?: never;
@@ -1646,7 +1587,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/commons/current_user_level": {
+    "/api/commons/current_principal": {
         parameters: {
             query?: never;
             header?: never;
@@ -1656,18 +1597,19 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The caller's access level.
-         * @description Reports the level the caller holds on the operator surface: `admin`, `pm`,
-         *     or `all` for a caller holding nothing higher, and `null` for a caller
-         *     bearing no tailnet identity at all. This endpoint intentionally requires no
-         *     level of its own, since it exists so a client can decide which controls to
-         *     offer before doing anything else.
+         * The caller's principal and effective permissions.
+         * @description Reports the principal the request was matched to and the permissions it holds
+         *     as they stand, each with the role it comes through and how that role is held.
+         *     A caller bearing no tailnet identity at all is answered `null`. This endpoint
+         *     intentionally requires no permission of its own, since it exists so a client
+         *     can decide which controls to offer before doing anything else.
          *
-         *     A failure that isn't an authorisation outcome (a database blip while
-         *     reading the access lists, say) is reported as an error, not as a lower
-         *     level, because a caller cannot tell a wrongly-low answer from a real one.
+         *     A failure that isn't an authorisation outcome (a database blip, or a
+         *     tailnet policy that cannot be read) is reported as an error, not as narrower
+         *     permissions, because a caller cannot tell a wrongly-narrow answer from a real
+         *     one.
          */
-        post: operations["current_user_level"];
+        post: operations["current_principal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1952,7 +1894,7 @@ export interface paths {
          * List registered devices, paginated.
          * @description Returns a page of the device registry, newest first, plus the total
          *     count for rendering a pager. Every registered device is included,
-         *     whatever its role.
+         *     whatever its kind.
          */
         post: operations["list_trusted"];
         delete?: never;
@@ -1998,12 +1940,11 @@ export interface paths {
         put?: never;
         /**
          * Generate a new device credential and return the private key once.
-         * @description Generates a keypair, registers its public key as an active key on a new
-         *     or existing device at the chosen role, and returns the private key
-         *     encrypted under a freshly-generated passphrase. Canopy keeps only the
-         *     public key — the private key is never stored or logged after this
-         *     response. Returns 404 if `device_id` is given but doesn't match an
-         *     existing device.
+         * @description Generates a keypair, registers its public key as an active key of the
+         *     principal, and returns the private key encrypted under a
+         *     freshly-generated passphrase. Canopy keeps only the public key — the
+         *     private key is never stored or logged after this response. Returns 404 if
+         *     `device_id` doesn't match an existing principal.
          */
         post: operations["provision_credential"];
         delete?: never;
@@ -2089,26 +2030,6 @@ export interface paths {
          *     when `null` is passed.
          */
         post: operations["update_key_name"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/devices/update_role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Change the role a device is trusted at.
-         * @description Immediately changes what the device is permitted to do system-wide.
-         */
-        post: operations["update_role"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2843,7 +2764,10 @@ export interface paths {
         put?: never;
         /**
          * List the people to suggest for a group's PM in charge.
-         * @description The people who hold the PM level, through the PM list or a `pm` grant in the
+         * @description Requires Write on projects: the roster is the people the editing form is
+         *     offered to, so it is read by those offered the form and not by everyone.
+         *
+         *     The people who hold the PM level, through the PM list or a `pm` grant in the
          *     tailnet policy, each once by login ignoring case, in order of display name.
          *     An administrator is among them only where also on the PM list or granted
          *     `pm`. Each is named as the tailnet knows them, else as Canopy last saw them,
@@ -3278,6 +3202,149 @@ export interface paths {
          *     neither is its rank.
          */
         post: operations["machines_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grants/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a grant.
+         * @description Requires Write on grants. Responds 409 if another grant of its kind has the
+         *     name, ignoring case.
+         */
+        post: operations["grants_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grants/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a grant. A default case cannot be deleted.
+         * @description Requires Write on grants.
+         */
+        post: operations["grants_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grants/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List the grants of one kind, the default case last.
+         * @description Requires Read on grants.
+         */
+        post: operations["grants_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grants/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a suspended grant.
+         * @description Requires Write on grants.
+         */
+        post: operations["grants_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grants/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a grant, ending every holding through it from the next request.
+         * @description Requires Write on grants.
+         */
+        post: operations["grants_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grants/tailnet_policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the tailnet policy gives on Canopy, against the tailnet grants.
+         * @description Requires Read on grants.
+         */
+        post: operations["grants_tailnet_policy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/grants/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a grant.
+         * @description Requires Write on grants. Responds 409 where it would leave nobody able to
+         *     edit principals and roles, or take a permission from the caller who has not
+         *     confirmed losing it.
+         */
+        post: operations["grants_update"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4444,75 +4511,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/mcp_tokens/list": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * List MCP access tokens.
-         * @description Returns every access token that has ever been minted, newest first,
-         *     including ones that have since been revoked — this is the full history
-         *     view. Token secrets are never included, only metadata about each token.
-         */
-        post: operations["mcp_tokens_list"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/mcp_tokens/mint": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Mint a new MCP access token.
-         * @description Creates a new bearer token that can be used to authenticate against the
-         *     public MCP endpoint, and returns its metadata together with the
-         *     plaintext secret. The secret appears only in this response and cannot be
-         *     retrieved again afterwards, so it must be copied out immediately. Tokens
-         *     are valid for one year from minting. Returns 400 if the supplied name is
-         *     empty or only whitespace.
-         */
-        post: operations["mcp_tokens_mint"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/mcp_tokens/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Revoke an MCP access token.
-         * @description Immediately invalidates the token with the given id so it can no longer
-         *     authenticate. Revoking an already-revoked token succeeds without doing
-         *     anything further. Returns 404 if no token with that id exists.
-         */
-        post: operations["mcp_tokens_revoke"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/memory/amend": {
         parameters: {
             query?: never;
@@ -4681,6 +4679,260 @@ export interface paths {
          *     only thing that dispatches a declaration migrating on request.
          */
         post: operations["migration_tests_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/add_credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a credential to a principal.
+         * @description Requires Write on principals. Responds 400 where the principal's kind may not
+         *     hold the credential, and 409 where another principal holds an identical live
+         *     one. A bearer token's secret is in this response alone.
+         */
+        post: operations["principals_add_credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a principal of a kind an administrator creates.
+         * @description Requires Write on principals. Responds 409 if another principal has the
+         *     name, ignoring case.
+         */
+        post: operations["principals_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a principal an administrator created, revoking its credentials and
+         *     ending its holdings.
+         * @description Requires Write on principals. Responds 409 where it would leave nobody able
+         *     to edit principals and roles, or take a permission from the caller who has
+         *     not confirmed losing it.
+         */
+        post: operations["principals_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/edit_credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rename a credential.
+         * @description Requires Write on principals.
+         */
+        post: operations["principals_edit_credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/end_holding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a direct holding of a role.
+         * @description Requires Write on principals.
+         */
+        post: operations["principals_end_holding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One principal, with its credentials, holdings and effective permissions.
+         * @description Requires Read on principals.
+         */
+        post: operations["principals_get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/give_role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a principal a role directly.
+         * @description Requires Write on principals. Giving a role already held directly replaces its
+         *     end date and reason.
+         */
+        post: operations["principals_give_role"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List the principals.
+         * @description Answers the principals the list shows, those needing attention first, and
+         *     how many it holds back; or, with `held_back`, those it holds back. The
+         *     fleet's machines are most of the principals, so the list an operator opens
+         *     does not carry them.
+         *
+         *     Requires Read on principals.
+         */
+        post: operations["principals_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a suspended principal.
+         * @description Requires Write on principals.
+         */
+        post: operations["principals_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/revoke_credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a credential, refusing the next request presented with it.
+         * @description Requires Write on principals. The credential stays on its principal, marked
+         *     revoked.
+         */
+        post: operations["principals_revoke_credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/principals/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a principal, refusing every request it makes from the next.
+         * @description Requires Write on principals. Neither its credentials nor its holdings
+         *     change.
+         */
+        post: operations["principals_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/query_permissions/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Who holds a permission.
+         * @description Requires Read on principals. Machine principals are counted, not listed.
+         */
+        post: operations["query_permissions_ask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4895,6 +5147,170 @@ export interface paths {
          *     the consumer's declarations.
          */
         post: operations["restore_replicas_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The catalogue of nouns a permission is a verb on, in order.
+         * @description Requires Read on roles.
+         */
+        post: operations["roles_catalogue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a role.
+         * @description Requires Write on roles. Responds 409 if another role has the name, ignoring
+         *     case.
+         */
+        post: operations["roles_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a role, ending every holding of it and removing it from every grant
+         *     that gives it.
+         * @description Requires Write on roles.
+         */
+        post: operations["roles_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One role, with its permissions and its members.
+         * @description Requires Read on roles.
+         */
+        post: operations["roles_get"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List the roles.
+         * @description Requires Read on roles.
+         */
+        post: operations["roles_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a suspended role.
+         * @description Requires Write on roles.
+         */
+        post: operations["roles_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a role, withholding its permissions from every member.
+         * @description Requires Write on roles.
+         */
+        post: operations["roles_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a role's name and permissions.
+         * @description Requires Write on roles. Responds 409 where it would leave nobody able to
+         *     edit principals and roles, or take a permission from the caller who has not
+         *     confirmed losing it.
+         */
+        post: operations["roles_update"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6353,19 +6769,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description A level on the operator surface. The levels are a ladder: each includes
-         *     everything the levels below it may do, so they order from all up to admin.
-         * @enum {string}
-         */
-        AccessLevel: "all" | "pm" | "admin";
-        /** @description Who holds the levels above all, and how. */
-        AccessOverview: {
-            /** @description Admin then PM, each with its list and what the policy grants it. */
-            levels: components["schemas"]["LevelHolders"][];
-            /** @description The tailnet policy Canopy reads levels from. */
-            policy: components["schemas"]["PolicyStatus"];
-        };
         /** @description Who took an action. */
         Actor: {
             /** @enum {string} */
@@ -6381,7 +6784,7 @@ export interface components {
             /** @enum {string} */
             kind: "device";
             name?: string | null;
-            role: components["schemas"]["DeviceRole"];
+            role: string;
         } | {
             /** Format: uuid */
             id: string;
@@ -6389,9 +6792,31 @@ export interface components {
             kind: "token";
             name: string;
         } | {
+            /** Format: uuid */
+            application?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "principal";
+            name: string;
+            node?: string | null;
+            principal_kind: components["schemas"]["PrincipalKind"];
+        } | {
             job: string;
             /** @enum {string} */
             kind: "canopy";
+        };
+        /** @description A credential to add. */
+        AddCredentialArgs: {
+            /** @description The credential to add, by kind. */
+            credential: components["schemas"]["CredentialSpec"];
+            /** @description What the credential is called. */
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @description The principal.
+             */
+            principal_id: string;
         };
         /** @description Request to register an existing public key on a device. */
         AddKeyArgs: {
@@ -6434,6 +6859,13 @@ export interface components {
              * @description Whole minutes, from one to sixty. Five when absent.
              */
             token_lifetime_minutes?: number | null;
+        };
+        /** @description A credential added, and its secret where Canopy minted one. */
+        AddedCredential: {
+            /** @description The credential added. */
+            credential: components["schemas"]["Credential"];
+            /** @description A minted bearer token's secret, presented only in this response. */
+            secret?: string | null;
         };
         /**
          * @description Which of a Tamanu's addresses sign-in is chosen beside.
@@ -6484,7 +6916,7 @@ export interface components {
             id: string;
             /** @description A new note. Null clears it; leaving it out keeps the window's own. */
             note?: string | null;
-            target?: null | components["schemas"]["MaintenanceTarget"];
+            target?: components["schemas"]["MaintenanceTarget"] | null;
         };
         /** @description What an archive's listing and its base backups add up to. */
         Analysis: {
@@ -6494,7 +6926,7 @@ export interface components {
             gaps: components["schemas"]["Gap"][];
             /** @description The points the archive can recover to, merged, oldest first. */
             ranges: components["schemas"]["RecoverableRange"][];
-            uncovered_gap?: null | components["schemas"]["Gap"];
+            uncovered_gap?: components["schemas"]["Gap"] | null;
         };
         /** @description One application on a machine, so a run knows what it is configuring there. */
         AnsibleApplication: {
@@ -6510,7 +6942,7 @@ export interface components {
         };
         /** @description Read what an environment serves Ansible, under a lease held on it. */
         AnsibleArgs: {
-            intent?: null | components["schemas"]["RunIntent"];
+            intent?: components["schemas"]["RunIntent"] | null;
             /**
              * Format: uuid
              * @description Identifier of the lease the run holds, from `take_lease`.
@@ -6615,7 +7047,7 @@ export interface components {
             playbook?: string | null;
             /** @description The rank of the environment within it. */
             rank: components["schemas"]["ServerRank"];
-            release_reason?: null | components["schemas"]["ReleaseReason"];
+            release_reason?: components["schemas"]["ReleaseReason"] | null;
             /**
              * Format: date-time
              * @description When it was released, and `None` while it is still held.
@@ -6668,7 +7100,7 @@ export interface components {
             machine_id?: string | null;
             /** @description The variable's name, unique within its scope. */
             name: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Set for a variable belonging to a group or to one of its environments.
@@ -6722,6 +7154,15 @@ export interface components {
              */
             vars: components["schemas"]["VarMap"];
         };
+        /** @description The answer. */
+        Answer: {
+            /** @description The live principals other than machines. */
+            holders: components["schemas"]["Holder"][];
+            /** @description How many live machine principals hold it. */
+            machines: number;
+            /** @description The suspended principals that would otherwise hold it. */
+            suspended: components["schemas"]["Holder"][];
+        };
         /**
          * @description A single application in the fleet: the unit that reports status, files
          *     issues, and is monitored for reachability. An application runs on a
@@ -6756,7 +7197,7 @@ export interface components {
              *     `Machine::archive` is what releases that.
              */
             deleted_at?: string | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The server group this server belongs to, if any.
@@ -6766,7 +7207,7 @@ export interface components {
              *     query reads one column rather than joining through the machine.
              */
             group_id?: string | null;
-            host?: null | components["schemas"]["UrlField"];
+            host?: components["schemas"]["UrlField"] | null;
             /**
              * Format: uuid
              * @description Unique identifier for this server.
@@ -6842,7 +7283,7 @@ export interface components {
              *     the server's group.
              */
             public_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When this application first reported. Enrolment is the machine's, so
@@ -6932,14 +7373,14 @@ export interface components {
         ArchivingScheduleView: {
             /** @description What the addressed group or machine's archiving chain resolves to. */
             effective: components["schemas"]["Schedule"];
-            effective_layer?: null | components["schemas"]["ScheduleLayer"];
+            effective_layer?: components["schemas"]["ScheduleLayer"] | null;
             /** @description The fleet layer: its own setting, or weekly when it has none. */
             fleet: components["schemas"]["Schedule"];
             /** @description Whether the fleet layer is set rather than weekly by default. */
             fleet_set: boolean;
-            follows?: null | components["schemas"]["EffectiveSchedule"];
-            group?: null | components["schemas"]["Schedule"];
-            machine?: null | components["schemas"]["Schedule"];
+            follows?: components["schemas"]["EffectiveSchedule"] | null;
+            group?: components["schemas"]["Schedule"] | null;
+            machine?: components["schemas"]["Schedule"] | null;
             /** @description The base backup type the schedule is for. */
             type: string;
         };
@@ -7008,6 +7449,13 @@ export interface components {
              * @description Id of the artifact to delete.
              */
             artifact_id: string;
+        };
+        /** @description The question: who can `verb` `noun`? */
+        AskArgs: {
+            /** @description The noun asked about. */
+            noun: components["schemas"]["Noun"];
+            /** @description The verb asked about. */
+            verb: components["schemas"]["Verb"];
         };
         /** @description The application type to assign a machine with nothing on it, or none. */
         AssignmentArg: {
@@ -7103,7 +7551,7 @@ export interface components {
             actor_id?: string | null;
             /** @description Entries by this kind of actor: `operator`, `device`, `token` or `canopy`. */
             actor_kind?: string | null;
-            after?: null | components["schemas"]["AuditCursor"];
+            after?: components["schemas"]["AuditCursor"] | null;
             /**
              * @description Include routine actions: those taken at high volume, which are left out
              *     of the log by default.
@@ -7298,7 +7746,7 @@ export interface components {
              *     or a more thorough "full" pass.
              */
             kind: components["schemas"]["MaintenanceKind"];
-            outcome?: null | components["schemas"]["RunOutcome"];
+            outcome?: components["schemas"]["RunOutcome"] | null;
             /**
              * Format: date-time
              * @description When this maintenance run started.
@@ -7402,7 +7850,7 @@ export interface components {
              *     actual monthly S3 traffic.
              */
             s3_month_sent_bytes: number;
-            stats?: null | components["schemas"]["BackupRepoStats"];
+            stats?: components["schemas"]["BackupRepoStats"] | null;
         };
         /** @description Identifies a server group. */
         BackupsGroupArgs: {
@@ -7492,6 +7940,11 @@ export interface components {
             version_id: string;
         };
         /**
+         * @description How a tailnet condition compares a key of the Canopy capability value.
+         * @enum {string}
+         */
+        CapabilityOperator: "equals" | "contains";
+        /**
          * @description What Canopy does for an application of a given type.
          *
          *     Reachability, health checks and backups are deliberately absent: checks are
@@ -7504,7 +7957,7 @@ export interface components {
              *     clients.
              */
             public_listing: boolean;
-            redaction?: null | components["schemas"]["RedactionManifest"];
+            redaction?: components["schemas"]["RedactionManifest"] | null;
             /** @description How this type's application version is treated. */
             version_tracking: components["schemas"]["VersionTracking"];
         };
@@ -7518,7 +7971,7 @@ export interface components {
             intent: components["schemas"]["RunIntent"];
             /** @description The playbook's file name. */
             name: string;
-            preset?: null | components["schemas"]["Preset"];
+            preset?: components["schemas"]["Preset"] | null;
             /** @description The tags it takes. */
             tags: string[];
         };
@@ -7548,7 +8001,7 @@ export interface components {
         CatalogueView: {
             /** @description The playbooks a run can start. */
             playbooks: components["schemas"]["CataloguePlaybook"][];
-            problem?: null | components["schemas"]["Problem"];
+            problem?: components["schemas"]["Problem"] | null;
             /** @description What was wrong with it. */
             problem_detail?: string | null;
             /**
@@ -7638,6 +8091,11 @@ export interface components {
              *     issued, which tells a stalled renewal apart from one that never came up.
              */
             renewing: boolean;
+            /**
+             * @description When the key was retired for this name, by a certificate issued to a
+             *     newer key. A retired certificate is not renewed and carries no risk.
+             */
+            retired_at?: string | null;
             /** @description The reason given for revocation. */
             revocation_reason?: string | null;
             /** @description When an operator revoked it. */
@@ -7662,7 +8120,7 @@ export interface components {
             /**
              * @description Every certificate Canopy holds or has an order in flight for, newest
              *     first. A DNS name may appear more than once: a key rotation leaves the
-             *     previous certificate behind until it expires.
+             *     previous key's certificate behind, retired once the new key's issues.
              */
             certificates: components["schemas"]["CertificateView"][];
             /**
@@ -7677,7 +8135,7 @@ export interface components {
             may_manage_tls: boolean;
             /** @description The DNS names this application holds for certificates, by name. */
             names: components["schemas"]["CertificateNameView"][];
-            pause?: null | components["schemas"]["PauseView"];
+            pause?: components["schemas"]["PauseView"] | null;
         };
         /**
          * @description What a change did to a variable.
@@ -7716,7 +8174,7 @@ export interface components {
             failing_since?: string | null;
             /** @description The check's observed result on its latest filing. */
             result: components["schemas"]["CheckResult"];
-            stability?: null | components["schemas"]["StabilityData"];
+            stability?: components["schemas"]["StabilityData"] | null;
             /**
              * Format: date-time
              * @description When the check state last updated.
@@ -7737,7 +8195,7 @@ export interface components {
              *     passed/skipped tail unless the "show healthy" toggle is on.
              */
             applications: components["schemas"]["CheckDetailServerData"][];
-            canopy?: null | components["schemas"]["CheckDetailCanopyData"];
+            canopy?: components["schemas"]["CheckDetailCanopyData"] | null;
             /**
              * @description The configured policy ceiling for this (source, check), or `None`
              *     if the source has never reported it (so it has no catalog row).
@@ -7783,10 +8241,10 @@ export interface components {
             group_id: string;
             /** @description The group's display name. */
             group_name: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /** @description The check's observed result on its latest filing. */
             result: components["schemas"]["CheckResult"];
-            stability?: null | components["schemas"]["StabilityData"];
+            stability?: components["schemas"]["StabilityData"] | null;
             /**
              * Format: date-time
              * @description When the check state last updated.
@@ -7817,7 +8275,7 @@ export interface components {
             group_id?: string | null;
             /** @description The server's group name, if it belongs to one. */
             group_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description The check's observed result on its latest report. The UI shows
              *     warning/failed/broken applications by default and puts passed/skipped
@@ -7831,7 +8289,7 @@ export interface components {
             server_id: string;
             /** @description The server's display name; empty string when the server has none. */
             server_name: string;
-            stability?: null | components["schemas"]["StabilityData"];
+            stability?: components["schemas"]["StabilityData"] | null;
             /**
              * Format: date-time
              * @description When the check state last updated (the check's latest report).
@@ -8053,7 +8511,7 @@ export interface components {
             name?: string | null;
             /** @description Whether that window names this application in particular. */
             own_window: boolean;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /** @description What the application is. */
             type: components["schemas"]["ApplicationType"];
             /** @description Whether the application is currently reporting, on its own threshold. */
@@ -8205,6 +8663,21 @@ export interface components {
              */
             relay_identity_id: string;
         };
+        /** @description A grant's condition as the API carries it. */
+        ConditionView: {
+            /** @enum {string} */
+            kind: "default";
+        } | {
+            key: string;
+            /** @enum {string} */
+            kind: "tailnet";
+            operator: components["schemas"]["CapabilityOperator"];
+            value: Record<string, never>;
+        } | {
+            condition: components["schemas"]["MachineCondition"];
+            /** @enum {string} */
+            kind: "machine";
+        };
         /**
          * @description A source of a grant conferring a level, as the policy writes it, with who
          *     it covers.
@@ -8217,7 +8690,7 @@ export interface components {
         };
         /** @description Request parameters for listing a device's connection history. */
         ConnectionHistoryArgs: {
-            before?: null | components["schemas"]["HistoryCursor"];
+            before?: components["schemas"]["HistoryCursor"] | null;
             /**
              * Format: uuid
              * @description The device whose connection history to list.
@@ -8347,6 +8820,13 @@ export interface components {
              */
             silenced_on_target: boolean;
         };
+        /** @description A principal to make. */
+        CreateArgs: {
+            /** @description A service, a CI workflow or a fleet query agent. */
+            kind: components["schemas"]["PrincipalKind"];
+            /** @description The name of the principal, unique among principals ignoring case. */
+            name: string;
+        };
         /**
          * @description A new artifact to register against a version, at a location Canopy records.
          *
@@ -8413,6 +8893,24 @@ export interface components {
              */
             target_role_arn: string;
         };
+        /** @description A grant to make. */
+        CreateGrantArgs: {
+            /** @description The condition a principal meets to be covered. */
+            condition: components["schemas"]["ConditionView"];
+            /** @description The name of the grant, unique among the grants of its kind ignoring case. */
+            name: string;
+            /** @description Whom the grant gives roles to: people by the tailnet policy, or machines by their fields. */
+            origin: components["schemas"]["GrantOrigin"];
+            /** @description The roles the grant gives. */
+            role_ids: string[];
+        };
+        /** @description A role to make. */
+        CreateRoleArgs: {
+            /** @description The name of the role, unique among roles ignoring case. */
+            name: string;
+            /** @description The permissions the role holds. */
+            permissions: components["schemas"]["Permission"][];
+        };
         /**
          * @description Request to onboard a group onto Canopy's shared-account backups. Canopy
          *     fills in the bucket name and IAM roles automatically.
@@ -8428,6 +8926,97 @@ export interface components {
              * @description The server group to onboard.
              */
             server_group_id: string;
+        };
+        /** @description One way of authenticating, held by one principal. */
+        Credential: components["schemas"]["CredentialKind"] & {
+            /** @description When the credential was added. */
+            created_at: string;
+            /** @description Who added it. */
+            created_by?: string | null;
+            /**
+             * Format: uuid
+             * @description The credential's identifier.
+             */
+            id: string;
+            /** @description When it last matched a request. */
+            last_matched_at?: string | null;
+            /** @description What the credential is called, such as an enrolled key's name. */
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @description The principal that holds the credential.
+             */
+            principal_id: string;
+            /**
+             * @description When the credential was revoked, which refuses every request presented
+             *     with it from then on.
+             */
+            revoked_at?: string | null;
+            /** @description Who revoked it. */
+            revoked_by?: string | null;
+        };
+        /** @description The kind of credential, and the identifying fields of that kind. */
+        CredentialKind: {
+            key_data: number[];
+            /** @enum {string} */
+            kind: "enrolled_key";
+        } | {
+            /** @enum {string} */
+            kind: "tailnet_node";
+            node_id: string;
+            node_name?: string | null;
+            tailnet?: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "tailnet_tag";
+            tag: string;
+        } | {
+            /** @enum {string} */
+            kind: "tailnet_login";
+            login: string;
+        } | {
+            environment?: string | null;
+            /** @enum {string} */
+            kind: "github_actions";
+            repository: string;
+            workflow_file: string;
+        } | {
+            expires_at: string;
+            /** @enum {string} */
+            kind: "bearer_token";
+            token_digest: number[];
+        };
+        /** @description A credential to add, by kind. */
+        CredentialSpec: {
+            key_data: string;
+            /** @enum {string} */
+            kind: "enrolled_key";
+        } | {
+            /** @enum {string} */
+            kind: "tailnet_node";
+            node_id: string;
+            node_name?: string | null;
+            tailnet?: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "tailnet_tag";
+            tag: string;
+        } | {
+            environment?: string | null;
+            /** @enum {string} */
+            kind: "github_actions";
+            repository: string;
+            workflow_file: string;
+        } | {
+            /** @enum {string} */
+            kind: "bearer_token";
+        };
+        /** @description The principal a request was matched to, and what it may do. */
+        CurrentPrincipal: {
+            /** @description What the principal may do, and the role each permission comes through. */
+            effective: components["schemas"]["EffectivePermissions"];
+            /** @description The principal the request was matched to. */
+            principal: components["schemas"]["Principal"];
         };
         /** @description An application and the DNS name being declared for it, or released from it. */
         DeclarationArgs: {
@@ -8469,6 +9058,26 @@ export interface components {
             namespace?: components["schemas"]["NamespaceRef"];
             /** @description The source whose check to decommission. */
             source: string;
+        };
+        /** @description A grant to delete. */
+        DeleteGrantArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The grant to delete.
+             */
+            id: string;
+        };
+        /** @description A role to delete. */
+        DeleteRoleArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The role to delete.
+             */
+            id: string;
         };
         /** @description A DNS name an operator has denied to the machine for the section's kind. */
         DeniedView: {
@@ -8527,12 +9136,14 @@ export interface components {
              * @description Unique identifier for the device.
              */
             id: string;
+            /** @description What kind of principal the device is: a machine's, or a service. */
+            kind: components["schemas"]["PrincipalKind"];
             /**
-             * @description The device's current role, which determines what it's trusted to
-             *     do (act as a monitored server, publish releases, administer the
-             *     fleet, or perform backup restores).
+             * @description The names of the roles the device holds directly, which decide what it
+             *     is trusted to do. A machine's access also comes through the machine
+             *     grants.
              */
-            role: components["schemas"]["DeviceRole"];
+            roles: string[];
             /**
              * @description The Tailscale node this device is attached to, if any. The live
              *     address and display name for this node, when available, are
@@ -8551,6 +9162,8 @@ export interface components {
         };
         /** @description Identifies a single device by id. */
         DeviceIdArgs: {
+            /** @description Whether the caller has confirmed losing a permission by this change. */
+            confirmed?: boolean;
             /**
              * Format: uuid
              * @description The device to operate on.
@@ -8567,8 +9180,8 @@ export interface components {
             device: components["schemas"]["DeviceData"];
             /** @description Every authentication key ever registered on this device, active or not. */
             keys: components["schemas"]["DeviceKeyInfo"][];
-            latest_connection?: null | components["schemas"]["DeviceConnectionData"];
-            tailnet_live?: null | components["schemas"]["TailnetLiveInfo"];
+            latest_connection?: components["schemas"]["DeviceConnectionData"] | null;
+            tailnet_live?: components["schemas"]["TailnetLiveInfo"] | null;
         };
         /** @description An authentication key registered on a device. */
         DeviceKeyInfo: {
@@ -8597,11 +9210,6 @@ export interface components {
             /** @description The key's public half, PEM-encoded. */
             pem_data: string;
         };
-        /**
-         * @description The role a device is trusted with, which determines what it may do.
-         * @enum {string}
-         */
-        DeviceRole: "admin" | "releaser" | "machine" | "backup-restore" | "relay";
         /** @description Free-text search query for devices. */
         DeviceSearchArgs: {
             /**
@@ -8612,6 +9220,13 @@ export interface components {
              *     connected with yet.
              */
             query: string;
+        };
+        /** @description A direct holding with the role it gives. */
+        DirectHolding: {
+            /** @description The holding. */
+            holding: components["schemas"]["Holding"];
+            /** @description The role's name. */
+            role_name: string;
         };
         /** @description What an application's DNS names section shows. */
         DnsNamesView: {
@@ -8624,7 +9239,7 @@ export interface components {
             may_manage_dns: boolean;
             /** @description The DNS names this application holds for addresses, by name. */
             names: components["schemas"]["NameView"][];
-            pause?: null | components["schemas"]["PauseView"];
+            pause?: components["schemas"]["PauseView"] | null;
         };
         /** @description Whether a DNS name declared for certificates holds a current certificate. */
         DomainCertificateView: {
@@ -8675,7 +9290,7 @@ export interface components {
          *     section carries the first and the TLS certificates section the second.
          */
         DomainNameView: {
-            certificate?: null | components["schemas"]["DomainCertificateView"];
+            certificate?: components["schemas"]["DomainCertificateView"] | null;
             /** @description The DNS name. */
             name: string;
             /**
@@ -8705,6 +9320,16 @@ export interface components {
              */
             observations: number;
         };
+        /** @description A credential to rename. */
+        EditCredentialArgs: {
+            /**
+             * Format: uuid
+             * @description The credential to rename.
+             */
+            id: string;
+            /** @description What to call the credential, or `null` to clear it. */
+            name?: string | null;
+        };
         /** @description A relying party's new name and token lifetime. */
         EditRelyingPartyArgs: {
             /**
@@ -8720,6 +9345,14 @@ export interface components {
              */
             token_lifetime_minutes: number;
         };
+        /**
+         * @description The union of the permissions of every live role a principal holds through a
+         *     live holding.
+         */
+        EffectivePermissions: {
+            /** @description The live roles held, and how each is held. */
+            roles: components["schemas"]["HeldRole"][];
+        };
         /** @description What a machine's schedule for one type resolved to. */
         EffectiveSchedule: {
             /**
@@ -8727,7 +9360,7 @@ export interface components {
              *     from: the ordinary one, or the one used while WAL is archived.
              */
             chain?: components["schemas"]["ScheduleChain"];
-            layer?: null | components["schemas"]["ScheduleLayer"];
+            layer?: components["schemas"]["ScheduleLayer"] | null;
             /**
              * Format: date-time
              * @description When a change to a layer last altered what this resolves to. Unlike
@@ -8747,7 +9380,7 @@ export interface components {
              *     window. None when it has always applied.
              */
             since?: string | null;
-            zone?: null | components["schemas"]["ZoneUsed"];
+            zone?: components["schemas"]["ZoneUsed"] | null;
         };
         /** @description What the switch resolves to for a machine, and the layer that decided it. */
         EffectiveSwitch: {
@@ -8758,6 +9391,18 @@ export interface components {
             enabled: boolean;
             /** @description The layer the value comes from; none when no layer is set, which is off. */
             layer?: string | null;
+        };
+        /** @description No arguments. */
+        EmptyArgs: Record<string, never>;
+        /** @description A direct holding to end. */
+        EndHoldingArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The holding to end.
+             */
+            holding_id: string;
         };
         /**
          * @description A machine's enrollment state: whether a device has registered, and
@@ -8844,7 +9489,7 @@ export interface components {
         EnvironmentArgs: {
             /** @description Name of the server group, matched exactly. */
             group?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Identifier of the server group.
@@ -8935,7 +9580,7 @@ export interface components {
              *     grain, so the dot stays plain.
              */
             own_window: boolean;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /** @description The application the server runs, presented alongside its role. */
             type: components["schemas"]["ApplicationType"];
             /**
@@ -9027,7 +9672,7 @@ export interface components {
             nodejs?: string | null;
             /** @description Reported database engine version. */
             postgres?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Unique identifier for the server.
@@ -9045,7 +9690,7 @@ export interface components {
              *     application-version spread to applications that have one to report.
              */
             type: components["schemas"]["ApplicationType"];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
         };
         /** @description Request body for reading a group's migration-test verdicts. */
         ForGroupArgs: {
@@ -9118,6 +9763,29 @@ export interface components {
              */
             incident_id: string;
         };
+        /** @description A role to give a principal directly. */
+        GiveRoleArgs: {
+            /**
+             * @description Whether the caller has confirmed losing a permission by it: giving a
+             *     role can narrow access, since it replaces the end date of a holding the
+             *     principal already has.
+             */
+            confirmed?: boolean;
+            /** @description When the holding ends, if it does. */
+            ends_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The principal to give it to.
+             */
+            principal_id: string;
+            /** @description Why the role is given. */
+            reason?: string | null;
+            /**
+             * Format: uuid
+             * @description The role to give.
+             */
+            role_id: string;
+        };
         /** @description Where a group stands with respect to granting its applications name management. */
         GrantAvailabilityView: {
             /**
@@ -9141,6 +9809,29 @@ export interface components {
              */
             state: string;
         };
+        /** @description Which grant. */
+        GrantIdArgs: {
+            /**
+             * Format: uuid
+             * @description The grant.
+             */
+            id: string;
+        };
+        /**
+         * @description Whom a grant gives roles to.
+         * @enum {string}
+         */
+        GrantOrigin: "tailnet" | "machine";
+        /** @description The sources the policy writes for the policy grants a tailnet grant covers. */
+        GrantSources: {
+            /**
+             * Format: uuid
+             * @description The tailnet grant.
+             */
+            grant_id: string;
+            /** @description The sources the policy writes for the policy grants the grant covers. */
+            sources: components["schemas"]["ConferringSource"][];
+        };
         /**
          * @description What a grant lets obtain tokens: a machine, for tokens naming itself, or an
          *     application, for tokens naming that application. Neither covers the other.
@@ -9161,6 +9852,36 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "application";
+        };
+        /** @description A grant as the pages present it. */
+        GrantView: {
+            /** @description The condition a principal meets to be covered. */
+            condition: components["schemas"]["ConditionView"];
+            /** @description How many principals hold roles through it. */
+            holders: number;
+            /**
+             * Format: uuid
+             * @description The grant's identifier.
+             */
+            id: string;
+            /** @description Whether this is the default case of its kind. */
+            is_default: boolean;
+            /** @description When a request last used the grant. */
+            last_used_at?: string | null;
+            /** @description `None` for the default case. */
+            name?: string | null;
+            /** @description Whom the grant gives roles to. */
+            origin: components["schemas"]["GrantOrigin"];
+            /** @description The roles the grant gives. */
+            role_ids: string[];
+            /** @description The names of the roles the grant gives. */
+            role_names: string[];
+            /** @description When it was suspended, if it is. */
+            suspended_at?: string | null;
+            /** @description Who suspended it. */
+            suspended_by?: string | null;
+            /** @description Why it was suspended. */
+            suspended_reason?: string | null;
         };
         /** @description A server group together with its member applications and billing labels. */
         GroupDetail: {
@@ -9265,7 +9986,7 @@ export interface components {
          *     failing while its workloads are fine is a state only this can show.
          */
         GroupMachine: {
-            environment_rank?: null | components["schemas"]["ServerRank"];
+            environment_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description The box's own health, from the checks filed against it. What the
              *     applications on it make of their own checks is each application's.
@@ -9341,13 +10062,13 @@ export interface components {
              *     none.
              */
             fleet_schedule: components["schemas"]["Schedule"];
-            group_schedule?: null | components["schemas"]["Schedule"];
+            group_schedule?: components["schemas"]["Schedule"] | null;
             /**
              * @description Whether this group has its own retention override for this type, rather
              *     than inheriting the fleet-wide default.
              */
             has_retention_override: boolean;
-            layer?: null | components["schemas"]["ScheduleLayer"];
+            layer?: components["schemas"]["ScheduleLayer"] | null;
             /**
              * @description What the group's machines without an override of their own follow: the
              *     group's override, else the fleet-wide default.
@@ -9361,7 +10082,7 @@ export interface components {
          *     next.
          */
         GroupVerdict: {
-            latest?: null | components["schemas"]["LatestTest"];
+            latest?: components["schemas"]["LatestTest"] | null;
             /**
              * Format: uuid
              * @description The server the verdict is about.
@@ -9434,7 +10155,7 @@ export interface components {
         HealthcheckSampleResponse: {
             /** @description The healthcheck name that was sampled. */
             check_name: string;
-            sample?: null | components["schemas"]["HealthcheckSample"];
+            sample?: components["schemas"]["HealthcheckSample"] | null;
         };
         /** @description Request body for updating a check's base policy. */
         HealthcheckUpdateArgs: {
@@ -9469,6 +10190,23 @@ export interface components {
             /** @description The source whose check to update. */
             source: string;
         };
+        /** @description How a principal holds a role. */
+        HeldHow: {
+            ends_at?: string | null;
+            /** Format: uuid */
+            holding_id: string;
+            /** @enum {string} */
+            how: "direct";
+            reason?: string | null;
+        } | {
+            /** Format: uuid */
+            grant_id: string;
+            /** @enum {string} */
+            how: "grant";
+            /** @description `None` for a default case. */
+            name?: string | null;
+            origin: components["schemas"]["GrantOrigin"];
+        };
         /** @description What keeps a window over the target it covers. */
         HeldInPlace: {
             /** @enum {string} */
@@ -9483,6 +10221,28 @@ export interface components {
             held_by?: string | null;
             /** @enum {string} */
             kind: "run_lease";
+        };
+        /** @description One live role a principal holds, and how. */
+        HeldRole: components["schemas"]["HeldHow"] & {
+            /** @description The permissions the role holds, with the Read a Write implies. */
+            permissions: components["schemas"]["Permission"][];
+            /**
+             * Format: uuid
+             * @description The role.
+             */
+            role_id: string;
+            /** @description The role's name. */
+            role_name: string;
+        };
+        /** @description How a role is held, as the principals list presents it. */
+        HeldSummary: components["schemas"]["HeldHow"] & {
+            /**
+             * Format: uuid
+             * @description The role.
+             */
+            role_id: string;
+            /** @description The role's name. */
+            role_name: string;
         };
         /** @description Pagination parameters for browsing the shared query history. */
         HistoryArgs: {
@@ -9569,6 +10329,52 @@ export interface components {
              * @description The window, as returned when it was listed.
              */
             id: string;
+        };
+        /** @description A principal that holds the permission. */
+        Holder: {
+            /** @description What the principal is. */
+            kind: components["schemas"]["PrincipalKind"];
+            /** @description When a request last matched the principal. */
+            last_matched_at?: string | null;
+            /** @description The principal's name. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The principal.
+             */
+            principal_id: string;
+            /** @description Why the principal is suspended, where it is. */
+            suspended_reason?: string | null;
+            /** @description The roles it comes through, and how each is held. */
+            ways: components["schemas"]["Way"][];
+        };
+        /** @description One principal's direct holding of one role. */
+        Holding: {
+            /** @description When the role was given. */
+            created_at: string;
+            /** @description When the holding ends, if it does. */
+            ends_at?: string | null;
+            /** @description Who gave it. */
+            given_by?: string | null;
+            /**
+             * Format: uuid
+             * @description The holding's identifier.
+             */
+            id: string;
+            /** @description When a request last used it. */
+            last_used_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The principal that holds the role.
+             */
+            principal_id: string;
+            /** @description Why the role was given. */
+            reason?: string | null;
+            /**
+             * Format: uuid
+             * @description The role held.
+             */
+            role_id: string;
         };
         /** @description The caller's homepage: the page they chose, and their default. */
         Homepage: {
@@ -9712,7 +10518,7 @@ export interface components {
              *     and which are reserved.
              */
             catalogue: boolean;
-            clone_mismatch?: null | components["schemas"]["CloneMismatch"];
+            clone_mismatch?: components["schemas"]["CloneMismatch"] | null;
             /** @description The variables set on the environment itself. */
             environment: components["schemas"]["ImportVariable"][];
             /** @description Name of the group. */
@@ -9748,7 +10554,7 @@ export interface components {
             locked: boolean;
             /** @description The variable's name. */
             name: string;
-            origin?: null | components["schemas"]["Origin"];
+            origin?: components["schemas"]["Origin"] | null;
             /** @description What breaks the rules for setting it by hand. */
             problems: string[];
             /** @description Whether it would be set as a secret. */
@@ -9828,7 +10634,7 @@ export interface components {
              * @description When the incident opened.
              */
             opened_at: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When an operator marked the incident resolved; null if it has not
@@ -10132,7 +10938,7 @@ export interface components {
             machine_name?: string | null;
             /** @description Latest human-readable message describing the issue's state. */
             message: string;
-            namespace?: null | components["schemas"]["NamespaceRef"];
+            namespace?: components["schemas"]["NamespaceRef"] | null;
             /** @description The result the source reported on the latest filing, before policy. */
             observed_result?: string | null;
             /**
@@ -10368,6 +11174,8 @@ export interface components {
         };
         /** @description Identifies a single device key by id. */
         KeyIdArgs: {
+            /** @description Whether the caller has confirmed losing a permission by this change. */
+            confirmed?: boolean;
             /**
              * Format: uuid
              * @description The key to operate on.
@@ -10533,21 +11341,6 @@ export interface components {
              */
             lease_id: string;
         };
-        /** @description The two sources of one level. */
-        LevelHolders: {
-            /**
-             * @description The sources of the policy's grants conferring the level, as the policy
-             *     writes them, with who each covers. Empty where the policy has not been
-             *     read.
-             */
-            granted_to: components["schemas"]["ConferringSource"][];
-            /** @description The key a Canopy capability value sets true to confer the level. */
-            key: string;
-            /** @description The level. */
-            level: components["schemas"]["ListLevel"];
-            /** @description The logins on the level's list, alphabetically. */
-            list: components["schemas"]["ListedLogin"][];
-        };
         /** @description The window to lift. */
         LiftArgs: {
             /**
@@ -10619,12 +11412,25 @@ export interface components {
              */
             limit?: number | null;
         };
-        /** @description A login on a level's list. */
-        ListEntryArgs: {
-            /** @description The level whose list this is. */
-            level: components["schemas"]["ListLevel"];
-            /** @description The tailnet login, in any case. */
-            login: string;
+        /** @description Which principals to list. */
+        ListArgs: {
+            /**
+             * @description Answer with the principals the list holds back instead of the ones it
+             *     shows: the fleet's machines, and the people holding only the default
+             *     role. Read when the operator asks to see them.
+             */
+            held_back?: boolean;
+            /**
+             * Format: int64
+             * @description How many of the held-back principals to answer with. They are the fleet,
+             *     so they come a page at a time; the shown ones are few and come whole.
+             */
+            limit?: number | null;
+            /**
+             * Format: int64
+             * @description Where to start among the held-back principals.
+             */
+            offset?: number | null;
         };
         /** @description Filters for listing the issues raised by one device. */
         ListForDeviceArgs: {
@@ -10658,21 +11464,6 @@ export interface components {
              * @description Identifier of the server group.
              */
             server_group_id: string;
-        };
-        /**
-         * @description A level that has a list, which is every level above all.
-         * @enum {string}
-         */
-        ListLevel: "pm" | "admin";
-        /** @description A login on a list. */
-        ListedLogin: {
-            /**
-             * Format: date-time
-             * @description When it was put on the list.
-             */
-            added_at: string;
-            /** @description The login, lowercased. */
-            login: string;
         };
         /**
          * @description The live state of a run still in flight, from the progress it has reported.
@@ -10825,7 +11616,7 @@ export interface components {
              *     machine, so resolving either from the other is unambiguous.
              */
             device_id?: string | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The group this machine belongs to. The one thing an operator supplies
@@ -10852,7 +11643,7 @@ export interface components {
             name: string;
             /** @description Free-form operator notes about this machine. */
             notes?: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When an identity completed enrolment for this machine. While `None`,
@@ -10916,7 +11707,7 @@ export interface components {
             machine_id: string;
             /** @description The machine's name, as the view labels the row. */
             machine_name: string;
-            setting?: null | components["schemas"]["SwitchSetting"];
+            setting?: components["schemas"]["SwitchSetting"] | null;
         };
         /** @description Identifies a server. */
         MachineArgs: {
@@ -10959,7 +11750,7 @@ export interface components {
              * @description The server this capability belongs to.
              */
             machine_id: string;
-            next_backup?: null | components["schemas"]["NextBackup"];
+            next_backup?: components["schemas"]["NextBackup"] | null;
             /**
              * Format: date-time
              * @description `Some(issued_at)` when a backup of this type appears to be in flight:
@@ -10968,7 +11759,7 @@ export interface components {
              *     show a "backing up…" state.
              */
             processing_since?: string | null;
-            progress?: null | components["schemas"]["LiveProgress"];
+            progress?: components["schemas"]["LiveProgress"] | null;
             /**
              * @description The schedule this machine follows for the type, the layer it comes
              *     from, the zone a cron schedule is read in, and when it took effect.
@@ -10976,6 +11767,31 @@ export interface components {
             schedule: components["schemas"]["EffectiveSchedule"];
             /** @description Backup type this capability describes. */
             type: string;
+        };
+        /** @description What a machine condition tests. */
+        MachineCondition: {
+            /** @enum {string} */
+            field: "group";
+            /**
+             * Format: uuid
+             * @description The machine is in this group.
+             */
+            value: string;
+        } | {
+            /** @enum {string} */
+            field: "rank";
+            /** @description The machine carries this rank. */
+            value: components["schemas"]["ServerRank"];
+        } | {
+            /** @enum {string} */
+            field: "cloud";
+            /** @description The machine is, or is not, cloud-hosted. */
+            value: boolean;
+        } | {
+            /** @enum {string} */
+            field: "managed_by_ansible";
+            /** @description The machine is, or is not, managed by Ansible. */
+            value: boolean;
         };
         /**
          * @description What an operator supplies when adding a machine.
@@ -10999,7 +11815,7 @@ export interface components {
             alert_when_unreachable?: boolean | null;
             /** @description Whether the box is cloud-hosted, if known. */
             cloud?: boolean | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The group this machine belongs to. The applications on it take it.
@@ -11015,8 +11831,8 @@ export interface components {
             name: string;
             /** @description Operator notes shown on the machine's page. */
             notes?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
-            tags?: null | components["schemas"]["TagMap"];
+            rank?: components["schemas"]["ServerRank"] | null;
+            tags?: components["schemas"]["TagMap"] | null;
             /**
              * @description A tailnet node to bind this machine to up front, by address, node key,
              *     or DNS name. Omit to enrol the machine later.
@@ -11040,7 +11856,7 @@ export interface components {
             application_id: string;
             /** @description The declaring application, for display. */
             application_name: string;
-            certificate?: null | components["schemas"]["CertificateView"];
+            certificate?: components["schemas"]["CertificateView"] | null;
             /** @description The DNS name, normalised. */
             name: string;
             /**
@@ -11081,14 +11897,14 @@ export interface components {
             billing_labels: components["schemas"]["BillingTag"][];
             /** @description The machine's own checks across every source, graded and classified. */
             checks: components["schemas"]["ConsolidatedChecks"];
-            device_info?: null | components["schemas"]["DeviceInfo"];
-            environment_rank?: null | components["schemas"]["ServerRank"];
+            device_info?: components["schemas"]["DeviceInfo"] | null;
+            environment_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description What the box reports about itself, resolved across every source
              *     reporting on it: platform, hardware, addresses, uptime.
              */
             figures: Record<string, never>;
-            group?: null | components["schemas"]["ServerGroup"];
+            group?: components["schemas"]["ServerGroup"] | null;
             /**
              * @description Every application in this box's group, for the tree the page ends with.
              *     Empty when the machine is ungrouped. The applications on this box are
@@ -11290,7 +12106,7 @@ export interface components {
             alert_when_down_for?: number | null;
             /** @description New value for whether the box is cloud-hosted, or `null` to clear it. */
             cloud?: boolean | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description New group, or `null` to remove it from its current one. The
@@ -11314,8 +12130,8 @@ export interface components {
             name?: string | null;
             /** @description New free-form operator notes for the box. */
             notes?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
-            tags?: null | components["schemas"]["TagMap"];
+            rank?: components["schemas"]["ServerRank"] | null;
+            tags?: components["schemas"]["TagMap"] | null;
         };
         /**
          * @description Which maintenance cycle a reported backup-repository maintenance run
@@ -11338,7 +12154,7 @@ export interface components {
             machine_id: string;
             /** @description The machine's name. */
             name: string;
-            window?: null | components["schemas"]["MaintenanceWindow"];
+            window?: components["schemas"]["MaintenanceWindow"] | null;
         };
         /**
          * @description A target a window can cover, named the way a declaration names it: exactly
@@ -11363,7 +12179,7 @@ export interface components {
              *     none or the window's own machines until the operator picks.
              */
             machine_ids?: string[] | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description The group, for a window over a whole group or one of its environments.
@@ -11396,20 +12212,20 @@ export interface components {
             machines?: components["schemas"]["MaintenanceMachineChoice"][] | null;
             /** @description The target a window here would cover. */
             target: components["schemas"]["MaintenanceTarget"];
-            window?: null | components["schemas"]["MaintenanceWindow"];
+            window?: components["schemas"]["MaintenanceWindow"] | null;
         };
         /**
          * @description The grains a declaration can cover, nested in the order they contain one
          *     another.
          */
         MaintenanceTargets: {
-            amends?: null | components["schemas"]["MaintenanceWindow"];
+            amends?: components["schemas"]["MaintenanceWindow"] | null;
             /**
              * @description Whatever contains the starting grain and whatever it contains, nested
              *     in the order they contain one another.
              */
             choices: components["schemas"]["MaintenanceTargetChoice"][];
-            held_in_place?: null | components["schemas"]["HeldInPlace"];
+            held_in_place?: components["schemas"]["HeldInPlace"] | null;
         };
         /** @description Where a declaration starts, and what it is read against. */
         MaintenanceTargetsArgs: {
@@ -11500,7 +12316,7 @@ export interface components {
             machine_ids?: string[];
             /** @description What is being done, where the operator said. */
             note?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Set for a window over a group, covering the group's own checks and
@@ -11552,48 +12368,19 @@ export interface components {
              */
             server_group_id?: string | null;
         };
-        /**
-         * @description Metadata about an MCP access token. Never includes the secret value
-         *     itself — that's only ever returned once, at minting time.
-         */
-        McpTokenView: {
-            /**
-             * Format: date-time
-             * @description When the token was minted.
-             */
-            created_at: string;
-            /** @description The login of the admin who minted this token. */
-            created_by: string;
-            /**
-             * Format: date-time
-             * @description When the token stops being accepted. Tokens are valid for one year
-             *     from minting; there is no way to request a different lifetime.
-             */
-            expires_at: string;
-            /**
-             * @description What the token may do beyond reading, chosen at minting and never
-             *     changed: `triage` records, withdraws and edits vulnerability triage
-             *     decisions.
-             */
-            grants: string[];
-            /**
-             * Format: uuid
-             * @description Unique identifier of the token.
-             */
-            id: string;
-            /**
-             * Format: date-time
-             * @description When the token was last used to authenticate, or `null` if it has
-             *     never been used. May lag the true last use by up to a minute.
-             */
-            last_used_at?: string | null;
-            /** @description Operator-chosen label for what the token is used for. */
+        /** @description A principal holding a role, and how. */
+        Member: components["schemas"]["HeldHow"] & {
+            /** @description What the principal is. */
+            kind: components["schemas"]["PrincipalKind"];
+            /** @description The principal's name. */
             name: string;
             /**
-             * Format: date-time
-             * @description When the token was revoked, or `null` if it has not been revoked.
+             * Format: uuid
+             * @description The principal.
              */
-            revoked_at?: string | null;
+            principal_id: string;
+            /** @description Whether the principal is suspended. */
+            suspended: boolean;
         };
         /** @description An amendment, against the revision the caller read. */
         MemoryAmendArgs: {
@@ -11604,7 +12391,7 @@ export interface components {
              * @description The entry to amend.
              */
             id: string;
-            link?: null | components["schemas"]["Link"];
+            link?: components["schemas"]["Link"] | null;
             /**
              * Format: int64
              * @description The revision of the entry the caller read.
@@ -11629,7 +12416,7 @@ export interface components {
              * @description The entry's identifier.
              */
             id: string;
-            link?: null | components["schemas"]["ResolvedLink"];
+            link?: components["schemas"]["ResolvedLink"] | null;
             /**
              * Format: date-time
              * @description When the entry was retired, if it is.
@@ -11703,7 +12490,7 @@ export interface components {
              * @description The most entries to return. Defaults to 100.
              */
             limit?: number | null;
-            link_kind?: null | components["schemas"]["LinkKind"];
+            link_kind?: components["schemas"]["LinkKind"] | null;
             /**
              * Format: uuid
              * @description Only entries relevant to this incident: linked to it, to its target's
@@ -11754,7 +12541,7 @@ export interface components {
             created_at: string;
             /** @description What kind of change it was. */
             kind: components["schemas"]["RevisionKind"];
-            link?: null | components["schemas"]["Link"];
+            link?: components["schemas"]["Link"] | null;
             /** @description Why, for a retirement. */
             reason?: string | null;
             /**
@@ -11774,6 +12561,8 @@ export interface components {
         };
         /** @description Request to merge two device records into one. */
         MergeIntoArgs: {
+            /** @description Whether the caller has confirmed losing a permission by this change. */
+            confirmed?: boolean;
             /**
              * Format: uuid
              * @description The device to merge away — usually the automatically-discovered,
@@ -11849,32 +12638,6 @@ export interface components {
             ready: boolean;
             /** @description All versions in this release line, patch descending. */
             versions: components["schemas"]["VersionData"][];
-        };
-        /** @description Request body for minting a new MCP access token. */
-        MintArgs: {
-            /**
-             * @description What the token may do beyond reading: `triage` to record, withdraw and
-             *     edit vulnerability triage decisions, and `notes` to write notes and
-             *     incident memory. A token minted with none only reads, and cannot gain a
-             *     grant afterwards.
-             */
-            grants?: string[];
-            /**
-             * @description Operator-chosen label, e.g. which agent will hold this token. Cannot
-             *     be empty or only whitespace.
-             */
-            name: string;
-        };
-        /**
-         * @description The result of minting a new MCP access token: its metadata plus the
-         *     one-time secret value. This is the only response that will ever include
-         *     the secret.
-         */
-        MintedToken: {
-            /** @description The bearer token itself. Shown once; never retrievable again. */
-            secret: string;
-            /** @description Metadata about the newly minted token. */
-            token: components["schemas"]["McpTokenView"];
         };
         /**
          * @description A DNS name an application holds for addresses, and how far Canopy has got
@@ -11955,11 +12718,24 @@ export interface components {
              */
             subject?: string | null;
         };
+        /**
+         * @description A change that narrows access, with whether the caller has confirmed losing
+         *     what it takes from them.
+         */
+        NarrowingArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The principal or credential the change acts on.
+             */
+            id: string;
+        };
         /** @description A new entry. */
         NewEntry: {
             /** @description What a later investigator would otherwise rediscover, at most 16,384 characters. */
             body: string;
-            link?: null | components["schemas"]["Link"];
+            link?: components["schemas"]["Link"] | null;
             /** @description What the entry is, in a line, at most 512 characters. */
             title: string;
         };
@@ -12013,6 +12789,24 @@ export interface components {
             via?: string | null;
         };
         /**
+         * @description A thing a permission applies to.
+         * @enum {string}
+         */
+        Noun: "groups" | "projects" | "machines" | "applications" | "status" | "status_reports" | "checks" | "maintenance_windows" | "upgrade_plans" | "ansible_variables" | "secret_ansible_values" | "ansible_runs" | "tamanu_sign_in_tokens" | "kubernetes_clusters" | "cluster_relay_connection" | "domains" | "dns_names" | "tls_certificates" | "backups" | "backup_runs" | "restore_replicas" | "restore_replica_work" | "restore_health_reports" | "reporting_schemas" | "escrow" | "versions" | "artifacts" | "incidents" | "notes" | "incident_memory" | "vulnerabilities" | "vulnerability_reports" | "vulnerability_triage_decisions" | "principals" | "roles" | "grants" | "relying_parties" | "identity_tokens" | "audit_log" | "canopy_settings";
+        /** @description A noun of the catalogue, as the role matrix presents it. */
+        NounInfo: {
+            /** @description What the noun is called. */
+            label: string;
+            /** @description The noun. */
+            noun: components["schemas"]["Noun"];
+            /** @description The section of the catalogue it is in. */
+            section: components["schemas"]["Section"];
+            /** @description What the section is called. */
+            section_label: string;
+            /** @description The verbs the noun accepts. */
+            verbs: components["schemas"]["Verb"][];
+        };
+        /**
          * @description An open window with the target it covers, named so a fleet-wide view
          *     reads without a lookup per row.
          */
@@ -12053,13 +12847,18 @@ export interface components {
          * @enum {string}
          */
         Origin: "added" | "from_host_key";
+        /** @description Which kind of grant. */
+        OriginArgs: {
+            /** @description Which kind of grant. */
+            origin: components["schemas"]["GrantOrigin"];
+        };
         /** @description A package an advisory affects, with the versions and ranges affected. */
         OsvAffected: {
             /** @description Whatever the advisory's database adds about it, such as a severity of its own. */
             database_specific?: Record<string, never>;
             /** @description Whatever the package's ecosystem adds about it, such as a severity of its own. */
             ecosystem_specific?: Record<string, never>;
-            package?: null | components["schemas"]["OsvPackage"];
+            package?: components["schemas"]["OsvPackage"] | null;
             /** @description The ranges of affected versions. */
             ranges?: components["schemas"]["OsvRange"][];
             /** @description Affected versions listed one by one, alongside the ranges. */
@@ -12126,8 +12925,8 @@ export interface components {
                 device: components["schemas"]["DeviceData"];
                 /** @description Every authentication key ever registered on this device, active or not. */
                 keys: components["schemas"]["DeviceKeyInfo"][];
-                latest_connection?: null | components["schemas"]["DeviceConnectionData"];
-                tailnet_live?: null | components["schemas"]["TailnetLiveInfo"];
+                latest_connection?: components["schemas"]["DeviceConnectionData"] | null;
+                tailnet_live?: components["schemas"]["TailnetLiveInfo"] | null;
             }[];
             /**
              * Format: int64
@@ -12157,7 +12956,7 @@ export interface components {
                  *     Tailscale device, else an empty string.
                  */
                 display_host: string;
-                geolocation?: null | components["schemas"]["GeoPoint"];
+                geolocation?: components["schemas"]["GeoPoint"] | null;
                 /**
                  * Format: uuid
                  * @description The group this server belongs to, if any.
@@ -12168,7 +12967,7 @@ export interface components {
                  *     list views don't need a separate lookup. `None` if ungrouped.
                  */
                 group_name?: string | null;
-                health?: null | components["schemas"]["HealthState"];
+                health?: components["schemas"]["HealthState"] | null;
                 /** @description The server's stored URL, if any. May be absent for device-only applications. */
                 host?: string | null;
                 /**
@@ -12223,7 +13022,7 @@ export interface components {
                  *     `None` means the server is not listed publicly.
                  */
                 public_name?: string | null;
-                rank?: null | components["schemas"]["ServerRank"];
+                rank?: components["schemas"]["ServerRank"] | null;
                 /**
                  * Format: date-time
                  * @description When a device completed enrollment for this server. `None` while
@@ -12237,7 +13036,7 @@ export interface components {
                  *     Decides which of Canopy's per-application features apply to it.
                  */
                 type: components["schemas"]["ApplicationType"];
-                up?: null | components["schemas"]["ShortStatus"];
+                up?: components["schemas"]["ShortStatus"] | null;
             }[];
             /**
              * Format: int64
@@ -12374,7 +13173,7 @@ export interface components {
              * @description New incident-opened notification delay, in seconds.
              */
             slack_open_delay?: number | null;
-            tags?: null | components["schemas"]["TagMap"];
+            tags?: components["schemas"]["TagMap"] | null;
         };
         /** @description One plan that has closed, in the fleet's plan history. */
         PastPlan: {
@@ -12433,6 +13232,13 @@ export interface components {
             /** @description Backup type requested. */
             type: string;
         };
+        /** @description A verb on a noun that accepts it. */
+        Permission: {
+            /** @description The noun the permission is on. */
+            noun: components["schemas"]["Noun"];
+            /** @description The verb it allows. */
+            verb: components["schemas"]["Verb"];
+        };
         /**
          * @description How a plan stands: still where the environment is going, or the way it
          *     closed.
@@ -12457,7 +13263,7 @@ export interface components {
         };
         /** @description One row of the planned-upgrades view: one of a group's environments. */
         PlannedUpgrade: {
-            attempt?: null | components["schemas"]["AttemptState"];
+            attempt?: components["schemas"]["AttemptState"] | null;
             /** @description The version the environment runs now, where it has reported one. */
             current_version?: string | null;
             /**
@@ -12472,9 +13278,9 @@ export interface components {
              *     Presentational: a slipping upgrade is normal operational reality.
              */
             late: boolean;
-            maintenance_window?: null | components["schemas"]["MaintenanceWindow"];
-            plan?: null | components["schemas"]["UpgradePlan"];
-            planned_window?: null | components["schemas"]["PlannedWindow"];
+            maintenance_window?: components["schemas"]["MaintenanceWindow"] | null;
+            plan?: components["schemas"]["UpgradePlan"] | null;
+            planned_window?: components["schemas"]["PlannedWindow"] | null;
             /**
              * @description The rank of the environment this concerns: the group's applications at
              *     that rank.
@@ -12482,8 +13288,8 @@ export interface components {
             rank: components["schemas"]["ServerRank"];
             /** @description The plan's target as semver. */
             target_version?: string | null;
-            test_request?: null | components["schemas"]["TestRequest"];
-            testing?: null | components["schemas"]["Testing"];
+            test_request?: components["schemas"]["TestRequest"] | null;
+            testing?: components["schemas"]["Testing"] | null;
             /**
              * @description The environment's applications a testing declaration restores, each with
              *     where it stands against the planned version. Empty without a plan, and
@@ -12520,24 +13326,6 @@ export interface components {
             name: string;
             /** @description Their profile picture's address, where one is known. */
             profile_pic?: string | null;
-        };
-        /** @description Whether and when Canopy read the tailnet policy. */
-        PolicyStatus: {
-            /** @description The capability whose values confer levels. */
-            capability: string;
-            /**
-             * @description Whether Canopy is configured to read the policy. Where it is not, the
-             *     lists alone confer levels.
-             */
-            configured: boolean;
-            /**
-             * Format: date-time
-             * @description When the policy was last read successfully; null where it is not
-             *     configured or no read has succeeded yet.
-             */
-            read_at?: string | null;
-            /** @description The tag a grant's destinations must include to confer a level. */
-            service_tag: string;
         };
         /**
          * @description One step of the work an application does after its migrations, such as
@@ -12589,6 +13377,76 @@ export interface components {
              *     came from. A UTC fallback is flagged by its source.
              */
             zone: components["schemas"]["ZoneUsed"];
+        };
+        /** @description One identity known to Canopy: the actor the audit log names. */
+        Principal: {
+            /** @description When the principal was made. */
+            created_at: string;
+            /**
+             * Format: uuid
+             * @description The principal's identifier.
+             */
+            id: string;
+            /** @description What the principal is. */
+            kind: components["schemas"]["PrincipalKind"];
+            /** @description When a request last matched the principal. */
+            last_matched_at?: string | null;
+            /** @description Unique among principals, ignoring case. */
+            name: string;
+            /** @description When it was suspended, if it is. */
+            suspended_at?: string | null;
+            /** @description Who suspended it. */
+            suspended_by?: string | null;
+            /** @description Why it was suspended. */
+            suspended_reason?: string | null;
+            /** @description When it last changed. */
+            updated_at: string;
+        };
+        /** @description A principal's page. */
+        PrincipalDetail: {
+            /** @description Its credentials, live and revoked. */
+            credentials: components["schemas"]["Credential"][];
+            /** @description The roles it holds directly. */
+            direct: components["schemas"]["DirectHolding"][];
+            /** @description What it may do, and the role each permission comes through. */
+            effective: components["schemas"]["EffectivePermissions"];
+            /** @description The principal. */
+            principal: components["schemas"]["Principal"];
+        };
+        /** @description Which principal. */
+        PrincipalIdArgs: {
+            /**
+             * Format: uuid
+             * @description The principal.
+             */
+            id: string;
+        };
+        /**
+         * @description What a principal is, which decides the credentials it may hold.
+         * @enum {string}
+         */
+        PrincipalKind: "person" | "machine" | "service" | "ci_workflow" | "fleet_query_agent";
+        /** @description One principal as the list presents it. */
+        PrincipalRow: {
+            /** @description The kinds of credential it holds live. */
+            credential_kinds: string[];
+            /** @description Whether any credential of it is revoked. */
+            has_revoked_credential: boolean;
+            /** @description The soonest end of a direct holding, if one ends. */
+            holding_ends_at?: string | null;
+            /** @description The principal. */
+            principal: components["schemas"]["Principal"];
+            /** @description The live roles it holds, and how. */
+            roles: components["schemas"]["HeldSummary"][];
+        };
+        /** @description The principals list: those it shows, and how many it holds back. */
+        PrincipalsList: {
+            /** @description How many machine principals are held back. */
+            held_back_machines: number;
+            /** @description How many people holding only the default role are held back. */
+            held_back_people: number;
+            /** @description The principals to show, those needing attention first. */
+            shown: components["schemas"]["PrincipalRow"][];
         };
         /** @description Request to inspect a bucket/prefix before configuring backups on it. */
         ProbeArgs: {
@@ -12762,15 +13620,12 @@ export interface components {
         ProvisionArgs: {
             /**
              * Format: uuid
-             * @description Attach the new credential to this existing device instead of
-             *     creating a new one. When omitted, a new device is created at
-             *     `role`.
+             * @description The principal to provision the credential for: a machine, service or CI
+             *     workflow principal.
              */
-            device_id?: string | null;
+            device_id: string;
             /** @description Display name for the new key. Defaults to "Provisioned key". */
             key_name?: string | null;
-            /** @description Role to trust the device at. */
-            role: components["schemas"]["DeviceRole"];
         };
         /**
          * @description The one-time result of provisioning a device credential. The plaintext
@@ -12860,8 +13715,8 @@ export interface components {
              *     still reads by name.
              */
             machine_name?: string | null;
-            outcome?: null | components["schemas"]["RunOutcome"];
-            progress?: null | components["schemas"]["LiveProgress"];
+            outcome?: components["schemas"]["RunOutcome"] | null;
+            progress?: components["schemas"]["LiveProgress"] | null;
             /** @description Whether the run was a backup or a restore. */
             purpose: string;
             /**
@@ -12981,7 +13836,7 @@ export interface components {
          * @description The kinds of record an action can act on.
          * @enum {string}
          */
-        RecordKind: "machine" | "group" | "application" | "device" | "maintenance_window" | "upgrade_plan" | "restore_replica" | "reporting_schema" | "check" | "cluster" | "credential" | "variable" | "lease" | "version" | "artifact" | "name" | "certificate" | "relying_party" | "advisory" | "source" | "issue" | "incident" | "note" | "memory_entry";
+        RecordKind: "machine" | "group" | "application" | "device" | "maintenance_window" | "upgrade_plan" | "restore_replica" | "reporting_schema" | "check" | "cluster" | "credential" | "variable" | "lease" | "version" | "artifact" | "name" | "certificate" | "relying_party" | "advisory" | "source" | "issue" | "incident" | "note" | "memory_entry" | "principal" | "role" | "grant";
         /** @description A stretch of time an archive can recover to. */
         RecoverableRange: {
             /**
@@ -13324,7 +14179,7 @@ export interface components {
         };
         /** @description Result of resolving a Tailscale identifier. */
         ResolveTailnetIdentifierResponse: {
-            matched?: null | components["schemas"]["TailnetLiveInfo"];
+            matched?: components["schemas"]["TailnetLiveInfo"] | null;
         };
         /** @description A link with what it names, as it is now. */
         ResolvedLink: components["schemas"]["Link"] & {
@@ -13828,13 +14683,53 @@ export interface components {
          * @enum {string}
          */
         RevocationReason: "unspecified" | "key_compromise" | "superseded" | "cessation_of_operation";
-        /** @description Request body for revoking an MCP access token. */
-        RevokeArgs: {
+        /** @description A named set of permissions, held by principals. */
+        Role: {
+            /** @description When the role was made. */
+            created_at: string;
             /**
              * Format: uuid
-             * @description The id of the token to revoke.
+             * @description The role's identifier.
              */
             id: string;
+            /** @description Unique among roles, ignoring case. */
+            name: string;
+            /** @description When it was suspended, if it is. */
+            suspended_at?: string | null;
+            /** @description Who suspended it. */
+            suspended_by?: string | null;
+            /** @description Why it was suspended. */
+            suspended_reason?: string | null;
+            /** @description When the role last changed. */
+            updated_at: string;
+        };
+        /** @description A role's page. */
+        RoleDetail: {
+            /** @description The principals that hold the role, and how. */
+            members: components["schemas"]["Member"][];
+            /** @description The permissions the role holds. */
+            permissions: components["schemas"]["Permission"][];
+            /** @description The role. */
+            role: components["schemas"]["Role"];
+        };
+        /** @description Which role. */
+        RoleIdArgs: {
+            /**
+             * Format: uuid
+             * @description The role.
+             */
+            id: string;
+        };
+        /** @description A role as the list presents it. */
+        RoleRow: {
+            /** @description How many principals hold it directly. */
+            direct: number;
+            /** @description The permissions the role holds. */
+            permissions: components["schemas"]["Permission"][];
+            /** @description The role. */
+            role: components["schemas"]["Role"];
+            /** @description How many principals hold it through a grant. */
+            through_grants: number;
         };
         /**
          * @description What a run intends to do to the environment it holds.
@@ -13948,7 +14843,7 @@ export interface components {
         };
         /** @description The lease and the maintenance window a run on an environment would meet. */
         RunState: {
-            lease?: null | components["schemas"]["AnsibleLease"];
+            lease?: components["schemas"]["AnsibleLease"] | null;
             /**
              * @description Whether that lease is the caller's own, in which case there is nothing
              *     to take over.
@@ -13956,7 +14851,7 @@ export interface components {
             lease_is_yours: boolean;
             /** @description Whether that window is someone else's, which is what refuses a take. */
             refuses: boolean;
-            window?: null | components["schemas"]["MaintenanceWindow"];
+            window?: components["schemas"]["MaintenanceWindow"] | null;
         };
         /**
          * @description State of an activity row: a device-reported run, or a run inferred from a
@@ -14038,7 +14933,7 @@ export interface components {
             changed_at: string;
             /** @description The operator who made the change, when known. */
             changed_by?: string | null;
-            schedule?: null | components["schemas"]["Schedule"];
+            schedule?: components["schemas"]["Schedule"] | null;
         };
         /** @description Which schedule layer's history to read. */
         ScheduleHistoryArgs: {
@@ -14108,8 +15003,8 @@ export interface components {
              *     minimum retention floor.
              */
             allow_below_floor: boolean;
-            retention?: null | components["schemas"]["RetentionPolicy"];
-            schedule?: null | components["schemas"]["Schedule"];
+            retention?: components["schemas"]["RetentionPolicy"] | null;
+            schedule?: components["schemas"]["Schedule"] | null;
             /** @description Backup type this override applies to. */
             type: string;
         };
@@ -14123,7 +15018,7 @@ export interface components {
              * @description Identifier of the machine, for a variable one machine carries.
              */
             machine_id?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Identifier of the server group, for a variable a whole group carries
@@ -14156,6 +15051,11 @@ export interface components {
             /** @description Whether it is secret. */
             secret: boolean;
         };
+        /**
+         * @description A group of nouns, as the catalogue and the operator interface present them.
+         * @enum {string}
+         */
+        Section: "fleet" | "names_and_certificates" | "backups_and_restores" | "releases" | "monitoring" | "access";
         /**
          * @description A self-alert: a problem with canopy's own operation, such as an
          *     expiring credential or a failed notification delivery — distinct from
@@ -14247,7 +15147,7 @@ export interface components {
              *     Omit to leave unchanged.
              */
             cloud?: boolean | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description New group for the server, or `null` to remove it from its group.
@@ -14283,8 +15183,8 @@ export interface components {
              *     to leave unchanged.
              */
             public_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
-            tags?: null | components["schemas"]["TagMap"];
+            rank?: components["schemas"]["ServerRank"] | null;
+            tags?: components["schemas"]["TagMap"] | null;
         };
         /**
          * @description Full detail view of a server: its own record, its bound device, its most
@@ -14303,8 +15203,8 @@ export interface components {
              *     classified — the live consolidated checks view.
              */
             checks: components["schemas"]["ConsolidatedChecks"];
-            device_info?: null | components["schemas"]["DeviceInfo"];
-            group?: null | components["schemas"]["ServerGroup"];
+            device_info?: components["schemas"]["DeviceInfo"] | null;
+            group?: components["schemas"]["ServerGroup"] | null;
             /**
              * @description Every application in the group, this one included, for the tree the page
              *     ends with. Empty when the application is ungrouped. Each entry carries
@@ -14325,7 +15225,7 @@ export interface components {
             group_machines: components["schemas"]["GroupMachine"][];
             /** @description Current self-reported health, derived from the most recent status report. */
             health: components["schemas"]["HealthState"];
-            last_status?: null | components["schemas"]["ServerLastStatusData"];
+            last_status?: components["schemas"]["ServerLastStatusData"] | null;
             /**
              * @description The name of the box this application runs on, where it has one.
              *
@@ -14335,7 +15235,7 @@ export interface components {
              *     `group_machines`.
              */
             machine_name?: string | null;
-            machine_rank?: null | components["schemas"]["ServerRank"];
+            machine_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description Whether a maintenance window suspends this server, its own or its
              *     group's: its checks are recorded and shown, and raise nothing.
@@ -14348,7 +15248,7 @@ export interface components {
             maintenance_settling: boolean;
             /** @description The server's own record. */
             server: components["schemas"]["ServerInfo"];
-            sign_in?: null | components["schemas"]["SignInOffer"];
+            sign_in?: components["schemas"]["SignInOffer"] | null;
             /** @description Current reachability, derived from the most recent status report. */
             up: components["schemas"]["ShortStatus"];
         };
@@ -14369,7 +15269,7 @@ export interface components {
              *     along with its members, and can be restored.
              */
             deleted_at?: string | null;
-            effective_version?: null | components["schemas"]["VersionStr"];
+            effective_version?: components["schemas"]["VersionStr"] | null;
             /**
              * @description The group's contact on the ground, as free text. Absent when not filled
              *     in.
@@ -14470,7 +15370,7 @@ export interface components {
             notes: string;
             /** @description Of those, the ones serving out the settle period. */
             settling_ranks: components["schemas"]["ServerRank"][];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
             /**
              * Format: int64
              * @description How far the reported `version` lags behind the latest known release,
@@ -14610,7 +15510,7 @@ export interface components {
              *     Tailscale device, else an empty string.
              */
             display_host: string;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The group this server belongs to, if any.
@@ -14621,7 +15521,7 @@ export interface components {
              *     list views don't need a separate lookup. `None` if ungrouped.
              */
             group_name?: string | null;
-            health?: null | components["schemas"]["HealthState"];
+            health?: components["schemas"]["HealthState"] | null;
             /** @description The server's stored URL, if any. May be absent for device-only applications. */
             host?: string | null;
             /**
@@ -14676,7 +15576,7 @@ export interface components {
              *     `None` means the server is not listed publicly.
              */
             public_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When a device completed enrollment for this server. `None` while
@@ -14690,7 +15590,7 @@ export interface components {
              *     Decides which of Canopy's per-application features apply to it.
              */
             type: components["schemas"]["ApplicationType"];
-            up?: null | components["schemas"]["ShortStatus"];
+            up?: components["schemas"]["ShortStatus"] | null;
         };
         /**
          * @description The server's most recently reported status push: version/host info plus
@@ -14747,7 +15647,7 @@ export interface components {
              *     tell a type with no version from one that has yet to report one.
              */
             type: components["schemas"]["ApplicationType"];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
             /**
              * Format: int64
              * @description How many releases behind the latest known version this server's
@@ -14767,7 +15667,7 @@ export interface components {
              * @description Number of items to skip from the start of the result set.
              */
             offset: number;
-            type?: null | components["schemas"]["ApplicationType"];
+            type?: components["schemas"]["ApplicationType"] | null;
         };
         /**
          * @description The environment tier of a server, from `production` down to `dev`.
@@ -14842,7 +15742,7 @@ export interface components {
              *     nothing tests stays at not tested for good.
              */
             set_up: boolean;
-            test_request?: null | components["schemas"]["TestRequest"];
+            test_request?: components["schemas"]["TestRequest"] | null;
         };
         /** @description The state of an operator's session, as the client presents it. */
         SessionState: {
@@ -15440,7 +16340,7 @@ export interface components {
              *     report one.
              */
             type: components["schemas"]["ApplicationType"];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
             /**
              * Format: int64
              * @description How many releases behind the latest published version this push's
@@ -15495,7 +16395,7 @@ export interface components {
              *     isn't wanted.
              */
             ref: string;
-            result?: null | components["schemas"]["CheckResult"];
+            result?: components["schemas"]["CheckResult"] | null;
         };
         /** @description Fleet-wide summary of software versions currently running in production. */
         SummaryData: {
@@ -15517,6 +16417,42 @@ export interface components {
              *     production, in ascending order.
              */
             versions: components["schemas"]["VersionStr"][];
+        };
+        /** @description A principal to suspend. */
+        SuspendArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The principal to suspend.
+             */
+            id: string;
+            /** @description Why it is suspended. */
+            reason: string;
+        };
+        /** @description A grant to suspend. */
+        SuspendGrantArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The grant to suspend.
+             */
+            id: string;
+            /** @description Why it is suspended. */
+            reason: string;
+        };
+        /** @description A role to suspend. */
+        SuspendRoleArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The role to suspend.
+             */
+            id: string;
+            /** @description Why it is suspended. */
+            reason: string;
         };
         /** @description One layer's setting of the switch, and who set it when. */
         SwitchSetting: {
@@ -15563,6 +16499,24 @@ export interface components {
             /** @description The tailnet (Tailscale network) this node belongs to. */
             tailnet: string;
         };
+        /** @description What the tailnet policy gives on Canopy, for the tailnet grants page. */
+        TailnetPolicyView: {
+            /** @description The capability the policy grants Canopy values under. */
+            capability: string;
+            /** @description Whether Canopy is configured to read the policy. */
+            configured: boolean;
+            /** @description The destination those policy grants name. */
+            destination: string;
+            /** @description When the policy was last read, if it has been. */
+            read_at?: string | null;
+            /** @description For each tailnet grant, the sources of the policy grants it covers. */
+            sources: components["schemas"]["GrantSources"][];
+            /**
+             * @description The keys and values the policy gives that meet no grant's condition,
+             *     leaving out `home` and `priority`.
+             */
+            uncovered: components["schemas"]["UncoveredValue"][];
+        };
         /** @description Take the lease on an environment, which a run holds while it runs. */
         TakeLeaseArgs: components["schemas"]["EnvironmentArgs"] & {
             /**
@@ -15596,7 +16550,7 @@ export interface components {
              *     move that brought it here.
              */
             covered_from: string;
-            covered_rank?: null | components["schemas"]["ServerRank"];
+            covered_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When the window moved off this target, for a span that ended that way.
@@ -15653,7 +16607,7 @@ export interface components {
              * @description The application, as the group's migration tests name it.
              */
             id: string;
-            latest?: null | components["schemas"]["TestedRun"];
+            latest?: components["schemas"]["TestedRun"] | null;
             /** @description The application's name, so the view reads without a second lookup. */
             name: string;
             /** @description Where it stands. */
@@ -15686,16 +16640,6 @@ export interface components {
             /** @description Whether it became degraded (true) or healthy (false). */
             degraded: boolean;
         };
-        /** @description Identifies a device and the role to trust it at. */
-        TrustArgs: {
-            /**
-             * Format: uuid
-             * @description The device to update.
-             */
-            device_id: string;
-            /** @description The role to assign to the device. */
-            role: components["schemas"]["DeviceRole"];
-        };
         /** @description Canopy-wide default schedule and retention for a backup type. */
         TypeDefaultView: {
             /** @description Whether this default opts out of the org retention floor (dangerous). */
@@ -15705,11 +16649,20 @@ export interface components {
              *     when first advertised.
              */
             auto_enable: boolean;
-            default_retention?: null | components["schemas"]["RetentionPolicy"];
+            default_retention?: components["schemas"]["RetentionPolicy"] | null;
             /** @description The default schedule; manual-only, an interval, or a cron expression. */
             default_schedule: components["schemas"]["Schedule"];
             /** @description Backup type these defaults apply to. */
             type: string;
+        };
+        /** @description A value the tailnet policy gives that no tailnet grant's condition meets. */
+        UncoveredValue: {
+            /** @description The key of the Canopy capability value. */
+            key: string;
+            /** @description The sources of the policy grant that gives it. */
+            sources: components["schemas"]["ConferringSource"][];
+            /** @description The value the key holds. */
+            value: Record<string, never>;
         };
         /** @description How many undeclared requests one machine has, of each kind. */
         UndeclaredNoticeView: {
@@ -15814,6 +16767,24 @@ export interface components {
             /** @description The source whose check to document. */
             source: string;
         };
+        /**
+         * @description A grant's new name, condition and roles. A default case takes its roles
+         *     alone.
+         */
+        UpdateGrantArgs: {
+            condition?: components["schemas"]["ConditionView"] | null;
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The grant to edit.
+             */
+            id: string;
+            /** @description The grant's new name; omitted for a default case. */
+            name?: string | null;
+            /** @description The roles the grant gives. */
+            role_ids: string[];
+        };
         /** @description Request to rename (or clear the name of) a device key. */
         UpdateKeyNameArgs: {
             /**
@@ -15836,6 +16807,20 @@ export interface components {
              * @description Identifier of the group.
              */
             server_group_id: string;
+        };
+        /** @description A role's new name and permissions. */
+        UpdateRoleArgs: {
+            /** @description Whether the caller confirms losing the permissions the change takes from them. */
+            confirmed?: boolean;
+            /**
+             * Format: uuid
+             * @description The role to edit.
+             */
+            id: string;
+            /** @description The role's new name. */
+            name: string;
+            /** @description The permissions the role holds. */
+            permissions: components["schemas"]["Permission"][];
         };
         /** @description Request body for replacing a check's conditional rules. */
         UpdateRulesArgs: {
@@ -15987,6 +16972,13 @@ export interface components {
              */
             server_group_id: string;
         };
+        /**
+         * @description What a permission may do to a noun.
+         *
+         *     Write implies Read, on a noun that accepts Read: see [`Permission::implied`].
+         * @enum {string}
+         */
+        Verb: "read" | "write";
         /**
          * @description Where a (server, version) pair stands.
          * @enum {string}
@@ -16227,7 +17219,7 @@ export interface components {
             via: components["schemas"]["VulnerabilityVia"];
             /** @description The advisory's OSV identifier. */
             vulnerability_id: string;
-            withdrawal?: null | components["schemas"]["VulnerabilityWithdrawal"];
+            withdrawal?: components["schemas"]["VulnerabilityWithdrawal"] | null;
         };
         /** @description A correction to an entry's reason or issue link. */
         VulnerabilityDecisionEdit: {
@@ -16433,7 +17425,7 @@ export interface components {
             aliases: string[];
             /** @description Whether nothing counts for it any more. */
             closed: boolean;
-            decision?: null | components["schemas"]["VulnerabilityDecision"];
+            decision?: components["schemas"]["VulnerabilityDecision"] | null;
             /** @description Whether the decision that stands was edited. */
             edited: boolean;
             /**
@@ -16443,7 +17435,7 @@ export interface components {
             first_seen_at: string;
             /** @description The advisory's OSV identifier. */
             id: string;
-            lapse?: null | components["schemas"]["VulnerabilityLapse"];
+            lapse?: components["schemas"]["VulnerabilityLapse"] | null;
             /**
              * Format: int64
              * @description For a Linux item, how many machines it exposes.
@@ -16464,7 +17456,7 @@ export interface components {
             source: components["schemas"]["VulnerabilitySource"];
             /** @description Where its triage stands. */
             status: components["schemas"]["VulnerabilityStatus"];
-            suggestion?: null | components["schemas"]["VulnerabilitySuggestion"];
+            suggestion?: components["schemas"]["VulnerabilitySuggestion"] | null;
             /** @description The advisory's one-line summary. */
             summary: string;
             /** @description Whether the item's latest decision was withdrawn. */
@@ -16517,7 +17509,7 @@ export interface components {
             has_suggestion?: boolean | null;
             /** @description Include closed items. */
             include_closed?: boolean;
-            min_severity?: null | components["schemas"]["VulnerabilitySeverity"];
+            min_severity?: components["schemas"]["VulnerabilitySeverity"] | null;
             /** @description Only items affecting a package of this name. */
             package?: string | null;
             /**
@@ -16533,10 +17525,10 @@ export interface components {
              *     and word beginnings over the advisory's details.
              */
             search?: string | null;
-            severity?: null | components["schemas"]["VulnerabilitySeverity"];
-            sort?: null | components["schemas"]["VulnerabilitySort"];
-            source?: null | components["schemas"]["VulnerabilitySource"];
-            status?: null | components["schemas"]["VulnerabilityStatus"];
+            severity?: components["schemas"]["VulnerabilitySeverity"] | null;
+            sort?: components["schemas"]["VulnerabilitySort"] | null;
+            source?: components["schemas"]["VulnerabilitySource"] | null;
+            status?: components["schemas"]["VulnerabilityStatus"] | null;
             /** @description Only items a workspace package of this name reaches. */
             workspace_package?: string | null;
         };
@@ -16545,7 +17537,7 @@ export interface components {
          *     would give.
          */
         VulnerabilityListResponse: {
-            facets?: null | components["schemas"]["VulnerabilityFacets"];
+            facets?: components["schemas"]["VulnerabilityFacets"] | null;
             /** @description The items of the page, in order. */
             items: components["schemas"]["VulnerabilityItem"][];
             /** @description The cursor of the next page, absent on the last. */
@@ -16911,13 +17903,23 @@ export interface components {
         };
         /** @description The switch's layers and the machines they reach. */
         WalArchivingView: {
-            fleet?: null | components["schemas"]["SwitchSetting"];
-            group?: null | components["schemas"]["SwitchSetting"];
+            fleet?: components["schemas"]["SwitchSetting"] | null;
+            group?: components["schemas"]["SwitchSetting"] | null;
             /**
              * @description The machine addressed alone, or each of the group's machines; empty
              *     when only the fleet layer is asked for.
              */
             machines: components["schemas"]["MachineArchiving"][];
+        };
+        /** @description One way a principal holds the permission. */
+        Way: components["schemas"]["HeldHow"] & {
+            /**
+             * Format: uuid
+             * @description The role.
+             */
+            role_id: string;
+            /** @description The role's name. */
+            role_name: string;
         };
         /** @description Request body for withdrawing a plan. */
         WithdrawArgs: {
@@ -16967,125 +17969,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    access_add: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ListEntryArgs"];
-            };
-        };
-        responses: {
-            /** @description On the list. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-        };
-    };
-    access_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccessOverview"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-        };
-    };
-    access_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ListEntryArgs"];
-            };
-        };
-        responses: {
-            /** @description Off the list. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-        };
-    };
     ansible_extend_lease: {
         parameters: {
             query?: never;
@@ -17515,7 +18398,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["CatalogueView"];
+                    "application/json": components["schemas"]["CatalogueView"] | null;
                 };
             };
         };
@@ -18268,7 +19151,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["BackupConfigView"];
+                    "application/json": components["schemas"]["BackupConfigView"] | null;
                 };
             };
             404: {
@@ -19482,7 +20365,7 @@ export interface operations {
             };
         };
     };
-    current_user_level: {
+    current_principal: {
         parameters: {
             query?: never;
             header?: never;
@@ -19491,16 +20374,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The caller's level, or `null` when no tailnet identity is present. */
+            /** @description The caller's principal and effective permissions, or `null` when no identity is present. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["AccessLevel"];
+                    "application/json": components["schemas"]["CurrentPrincipal"] | null;
                 };
             };
-            /** @description The caller's level could not be determined. Distinct from any answer: retry rather than treating the caller as holding a lower level. */
+            /** @description The caller's permissions could not be determined. Distinct from any answer: retry rather than treating the caller as holding fewer permissions. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20045,35 +20928,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    update_role: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrustArgs"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
             };
         };
     };
@@ -21678,6 +22532,223 @@ export interface operations {
             };
         };
     };
+    grants_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGrantArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    grants_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteGrantArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    grants_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OriginArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantView"][];
+                };
+            };
+        };
+    };
+    grants_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantIdArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    grants_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendGrantArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    grants_tailnet_policy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TailnetPolicyView"];
+                };
+            };
+        };
+    };
+    grants_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGrantArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantView"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
     healthcheck_decommission: {
         parameters: {
             query?: never;
@@ -23256,136 +24327,6 @@ export interface operations {
             };
         };
     };
-    mcp_tokens_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description All MCP access tokens, newest first, revoked included. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["McpTokenView"][];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-        };
-    };
-    mcp_tokens_mint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MintArgs"];
-            };
-        };
-        responses: {
-            /** @description Freshly minted token; the secret in this response is shown once. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MintedToken"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-        };
-    };
-    mcp_tokens_revoke: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RevokeArgs"];
-            };
-        };
-        responses: {
-            /** @description Token revoked (idempotent). */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
-            };
-        };
-    };
     memory_amend: {
         parameters: {
             query?: never;
@@ -23698,6 +24639,362 @@ export interface operations {
             };
         };
     };
+    principals_add_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCredentialArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedCredential"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    principals_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Principal"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    principals_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NarrowingArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    principals_edit_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditCredentialArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+        };
+    };
+    principals_end_holding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndHoldingArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    principals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrincipalIdArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrincipalDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    principals_give_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiveRoleArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Holding"];
+                };
+            };
+        };
+    };
+    principals_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrincipalsList"];
+                };
+            };
+        };
+    };
+    principals_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrincipalIdArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Principal"];
+                };
+            };
+        };
+    };
+    principals_revoke_credential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NarrowingArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    principals_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Principal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    query_permissions_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
     reporting_schemas_build: {
         parameters: {
             query?: never;
@@ -23939,6 +25236,238 @@ export interface operations {
                 };
             };
             /** @description The name collides with another of the consumer's declarations. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    roles_catalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NounInfo"][];
+                };
+            };
+        };
+    };
+    roles_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoleArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    roles_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteRoleArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    roles_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleIdArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    roles_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleRow"][];
+                };
+            };
+        };
+    };
+    roles_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleIdArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+        };
+    };
+    roles_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendRoleArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    roles_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRoleArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24759,7 +26288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["StatusSnapshotData"];
+                    "application/json": components["schemas"]["StatusSnapshotData"] | null;
                 };
             };
             500: {
@@ -25509,7 +27038,7 @@ export interface operations {
                  * @description The environment within that group it is for, where it is for one.
                  *     Left off, the artifact is for every environment of the group.
                  */
-                rank?: null | components["schemas"]["ServerRank"];
+                rank?: components["schemas"]["ServerRank"] | null;
                 /**
                  * @description Subresource Integrity digest of the body, e.g. `sha256-LCTbqp…`.
                  *     Canopy checks the bytes against it as they arrive and refuses the
@@ -25787,7 +27316,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["MachinePackageReport"];
+                    "application/json": components["schemas"]["MachinePackageReport"] | null;
                 };
             };
             401: {

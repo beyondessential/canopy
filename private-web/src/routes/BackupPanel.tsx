@@ -37,7 +37,7 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { useApi, useApiAction } from "../api";
 import { useReloadInterval } from "../hooks/useReloadInterval";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { humanDuration, humanSeconds } from "../lib/humanDuration";
 import { formatBytes } from "../lib/formatBytes";
 import {
@@ -80,7 +80,7 @@ import {
 
 export default function BackupPanel() {
 	const { id = "" } = useParams<{ id: string }>();
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("backups", "write");
 	const config = useApi(
 		"backups",
 		"get",

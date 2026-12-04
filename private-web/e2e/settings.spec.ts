@@ -2,14 +2,14 @@ import { expect, test } from "./test-fixtures";
 import { sidebarLink } from "./nav";
 
 test.describe("Settings", () => {
-	test("groups Permissions + Recovery vault under one nav item", async ({ page }) => {
+	test("groups the access pages + Recovery vault under one nav item", async ({ page }) => {
 		await page.goto("/status");
 
-		// The sidebar has a single "Settings" section (no standalone Permissions /
-		// Recovery vault). Following it lands on Permissions (the index).
+		// The sidebar has a single "Settings" section (no standalone access /
+		// Recovery vault). Following it lands on Principals (the index).
 		await sidebarLink(page, "Settings").click();
-		await expect(page).toHaveURL(/\/settings\/permissions$/);
-		await expect(sidebarLink(page, "Permissions")).toHaveAttribute(
+		await expect(page).toHaveURL(/\/settings\/access\/principals$/);
+		await expect(sidebarLink(page, "Principals")).toHaveAttribute(
 			"aria-current",
 			"page",
 		);

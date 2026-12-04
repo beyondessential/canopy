@@ -14,7 +14,7 @@ import { useApi, useApiAction } from "../api";
 import { GradedAction } from "../components/GradedAction";
 import { healthcheckSettingsPath } from "../types";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 function chipColor(result: string | null): "error" | "warning" | "info" | "default" {
 	switch (result) {
 		case "failed":
@@ -98,7 +98,13 @@ function NamedKeys({ detail }: { detail: unknown }) {
 		(detail as { keys_not_configured?: unknown }).keys_not_configured,
 	);
 	const unread = strings((detail as { keys_unread?: unknown }).keys_unread);
-	if (notServed.length === 0 && notConfigured.length === 0 && unread.length === 0) {
+	const notP384 = strings((detail as { keys_not_p384?: unknown }).keys_not_p384);
+	if (
+		notServed.length === 0 &&
+		notConfigured.length === 0 &&
+		unread.length === 0 &&
+		notP384.length === 0
+	) {
 		return null;
 	}
 	const chip = (kid: string, label: string) => (
@@ -117,6 +123,7 @@ function NamedKeys({ detail }: { detail: unknown }) {
 			{notServed.map((kid) => chip(kid, "not served"))}
 			{notConfigured.map((kid) => chip(kid, "not configured"))}
 			{unread.map((key) => chip(key, "unreadable"))}
+			{notP384.map((key) => chip(key, "not P-384"))}
 		</Box>
 	);
 }
@@ -126,7 +133,7 @@ function NamedKeys({ detail }: { detail: unknown }) {
 export default function SelfAlerts() {
 	usePageTitle("Canopy alerts");
 	const list = useApi("self_alerts", "list");
-	const isAdmin = useIsAdmin();
+	const isAdmin = useCan("canopy_settings", "write");
 	// useApiAction (not bare callApi) so the resolve broadcasts
 	// canopy-data-changed and the app-level banner refetches immediately.
 	const resolveAction = useApiAction("self_alerts", "resolve");

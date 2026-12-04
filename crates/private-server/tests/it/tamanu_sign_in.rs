@@ -11,27 +11,16 @@ use database::{
 	tamanu_sign_in,
 };
 use jiff::Timestamp;
-use p256::{
-	SecretKey,
-	ecdsa::{Signature, VerifyingKey, signature::Verifier},
-	pkcs8::{DecodePrivateKey, EncodePublicKey},
-};
+use p384::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+use rcgen::{PKCS_ECDSA_P256_SHA256, PKCS_ECDSA_P384_SHA384, PublicKeyData, SignatureAlgorithm};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-/// A P-256 device key: its PKCS#8 private half and its SPKI public half.
-fn device_key() -> (Vec<u8>, Vec<u8>) {
-	let pkcs8 = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
-		.unwrap()
-		.serialize_der();
-	let spki = SecretKey::from_pkcs8_der(&pkcs8)
-		.unwrap()
-		.public_key()
-		.to_public_key_der()
-		.unwrap()
-		.as_bytes()
-		.to_vec();
-	(pkcs8, spki)
+/// A device key on the curve `alg` names: its PKCS#8 private half and its SPKI
+/// public half.
+fn device_key(alg: &'static SignatureAlgorithm) -> (Vec<u8>, Vec<u8>) {
+	let key = rcgen::KeyPair::generate_for(alg).unwrap();
+	(key.serialize_der(), key.subject_public_key_info())
 }
 
 struct Tamanu {
@@ -40,18 +29,26 @@ struct Tamanu {
 	pkcs8: Vec<u8>,
 }
 
-/// A Tamanu facility on a box whose device has authenticated with its key,
+/// A Tamanu facility on a box whose device has authenticated with a P-256 key,
 /// under one id for the machine and the application.
 async fn tamanu(conn: &mut AsyncPgConnection, url: &str, reported_key: Option<&str>) -> Tamanu {
+	tamanu_keyed(conn, url, reported_key, &PKCS_ECDSA_P256_SHA256).await
+}
+
+/// [`tamanu`], its device's key on the curve `alg` names.
+async fn tamanu_keyed(
+	conn: &mut AsyncPgConnection,
+	url: &str,
+	reported_key: Option<&str>,
+	alg: &'static SignatureAlgorithm,
+) -> Tamanu {
 	let id = Uuid::new_v4();
 	let device = Uuid::new_v4();
-	let (pkcs8, spki) = device_key();
+	let (pkcs8, spki) = device_key(alg);
 	let reported_key = reported_key.map_or("NULL".to_owned(), |k| format!("'{k}'"));
 	conn.batch_execute(&format!(
-		"INSERT INTO devices (id, role, tailscale_node_name) \
-		   VALUES ('{device}', 'machine', 'box.tail.ts.net'); \
-		 INSERT INTO device_keys (device_id, key_data, is_active, last_authenticated_at) \
-		   VALUES ('{device}', '\\x{}', true, now()); \
+		"INSERT INTO principals (id, kind, name) VALUES ('{device}', 'machine', 'test-' || gen_random_uuid()::text); INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES ('{device}', 'tailnet_node', 'nodekey:' || '{device}', 'box.tail.ts.net', NULL); \
+		 INSERT INTO credentials (principal_id, kind, key_data, last_matched_at, revoked_at) VALUES ('{device}', 'enrolled_key', '\\x{}', now(), NULL); \
 		 INSERT INTO machines (id, name, device_id) VALUES ('{id}', 'box', '{device}'); \
 		 INSERT INTO applications (id, name, host, type, machine_id, reported_key) \
 		   VALUES ('{id}', 'Hospital', '{url}', 'tamanu-facility', '{id}', {reported_key})",
@@ -64,6 +61,43 @@ async fn tamanu(conn: &mut AsyncPgConnection, url: &str, reported_key: Option<&s
 
 fn issue(id: Uuid, address: &str) -> Value {
 	json!({ "application_id": id, "address": address })
+}
+
+/// Open `token` with the box's key, check its signature against the identity
+/// provider's key, and return the JWE header, the signed token's header and
+/// its claims.
+fn open(t: &Tamanu, token: &str) -> (Value, Value, Value) {
+	let jwe_header: Value = serde_json::from_slice(
+		&URL_SAFE_NO_PAD
+			.decode(token.split('.').next().unwrap())
+			.unwrap(),
+	)
+	.unwrap();
+	let (cty, signed) = oidc::jwe::decrypt(&t.pkcs8, token).expect("the box's key opens it");
+	assert_eq!(cty, "JWT");
+	let signed = String::from_utf8(signed).unwrap();
+	let mut parts = signed.split('.');
+	let (header, claims, signature) = (
+		parts.next().unwrap(),
+		parts.next().unwrap(),
+		parts.next().unwrap(),
+	);
+	let header: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header).unwrap()).unwrap();
+	let claims: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(claims).unwrap()).unwrap();
+
+	let key = commons_tests::server::identity_key();
+	assert_eq!(header["alg"], "ES384");
+	let mut point = vec![0x04];
+	point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.x).unwrap());
+	point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.y).unwrap());
+	VerifyingKey::from_sec1_bytes(&point)
+		.unwrap()
+		.verify(
+			&signed.as_bytes()[..signed.rfind('.').unwrap()],
+			&Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).unwrap()).unwrap(),
+		)
+		.expect("signed with the identity provider's key");
+	(jwe_header, header, claims)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -87,33 +121,12 @@ async fn a_pm_is_issued_a_token_the_box_alone_can_open() {
 			.strip_prefix("https://hospital.example.org/login?token=")
 			.expect("the sign-in address at the origin chosen");
 
-		let (cty, signed) = oidc::jwe::decrypt(&t.pkcs8, token).expect("the box's key opens it");
-		assert_eq!(cty, "JWT");
-		let signed = String::from_utf8(signed).unwrap();
-		let mut parts = signed.split('.');
-		let (header, claims, signature) = (
-			parts.next().unwrap(),
-			parts.next().unwrap(),
-			parts.next().unwrap(),
-		);
-		let header: Value =
-			serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header).unwrap()).unwrap();
-		let claims: Value =
-			serde_json::from_slice(&URL_SAFE_NO_PAD.decode(claims).unwrap()).unwrap();
+		let (jwe_header, header, claims) = open(&t, token);
+		assert_eq!(jwe_header["epk"]["crv"], "P-256");
 
 		let key = commons_tests::server::identity_key();
 		assert_eq!(header["typ"], "canopy-sign-in+jwt");
 		assert_eq!(header["kid"], key.kid());
-		let mut point = vec![0x04];
-		point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.x).unwrap());
-		point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.y).unwrap());
-		VerifyingKey::from_sec1_bytes(&point)
-			.unwrap()
-			.verify(
-				&signed.as_bytes()[..signed.rfind('.').unwrap()],
-				&Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).unwrap()).unwrap(),
-			)
-			.expect("signed with the identity provider's key");
 
 		assert_eq!(claims["iss"], commons_tests::server::IDENTITY_ISSUER);
 		assert_eq!(claims["sub"], "person:admin@localhost");
@@ -152,6 +165,38 @@ async fn a_pm_is_issued_a_token_the_box_alone_can_open() {
 	.await;
 }
 
+/// A box whose device last authenticated with a P-384 key is sent a token
+/// encrypted on that curve, which its key opens.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_box_with_a_p384_key_opens_its_token() {
+	commons_tests::server::run(async |mut conn, _, private| {
+		let t = tamanu_keyed(
+			&mut conn,
+			"https://hospital.example.org",
+			Some("facility-1"),
+			&PKCS_ECDSA_P384_SHA384,
+		)
+		.await;
+
+		let response = private
+			.post("/api/tamanu_sign_in/issue")
+			.json(&issue(t.id, "public"))
+			.await;
+		response.assert_status_ok();
+		let body: Value = response.json();
+		let token = body["url"]
+			.as_str()
+			.unwrap()
+			.strip_prefix("https://hospital.example.org/login?token=")
+			.expect("the sign-in address");
+
+		let (jwe_header, _, claims) = open(&t, token);
+		assert_eq!(jwe_header["epk"]["crv"], "P-384");
+		assert_eq!(claims["application_key"], "facility-1");
+	})
+	.await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_tailnet_address_carries_its_own_origin() {
 	commons_tests::server::run(async |mut conn, _, private| {
@@ -178,7 +223,7 @@ async fn sign_in_is_refused_where_no_token_can_be_made() {
 		let unkeyed = tamanu(&mut conn, "https://unkeyed.example.org", None).await;
 		let quiet = tamanu(&mut conn, "https://quiet.example.org", Some("k")).await;
 		conn.batch_execute(&format!(
-			"UPDATE device_keys SET last_authenticated_at = NULL WHERE device_id = '{}'",
+			"UPDATE credentials SET last_matched_at = NULL WHERE principal_id = '{}'",
 			quiet.device
 		))
 		.await
@@ -298,8 +343,8 @@ async fn a_tamanu_at_its_limit_is_refused() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caller_below_the_pm_level_is_refused() {
-	crate::access_levels::trust_headers();
-	crate::access_levels::run_with_policy(None, async |mut conn, private, _| {
+	crate::access_support::trust_headers();
+	crate::access_support::run_with_policy(None, async |mut conn, private, _| {
 		let t = tamanu(&mut conn, "https://hospital.example.org", Some("k")).await;
 		private
 			.post("/api/tamanu_sign_in/issue")

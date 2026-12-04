@@ -12,10 +12,10 @@ pub const IDENTITY_TOKEN_TYPE: &str = "JWT";
 // spec: TSI#signed-token
 pub const SIGN_IN_TOKEN_TYPE: &str = "canopy-sign-in+jwt";
 
-/// Encode and sign a JSON Web Token with ES256, naming the signing key and the
+/// Encode and sign a JSON Web Token with ES384, naming the signing key and the
 /// token's type in its header.
 pub async fn encode(key: &SigningKey, typ: &str, claims: &impl Serialize) -> Result<String> {
-	let header = serde_json::json!({ "alg": "ES256", "typ": typ, "kid": key.kid() });
+	let header = serde_json::json!({ "alg": "ES384", "typ": typ, "kid": key.kid() });
 	let mut token = format!(
 		"{}.{}",
 		URL_SAFE_NO_PAD.encode(serde_json::to_vec(&header).expect("a header serialises")),
@@ -29,7 +29,7 @@ pub async fn encode(key: &SigningKey, typ: &str, claims: &impl Serialize) -> Res
 
 #[cfg(test)]
 mod tests {
-	use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+	use ring::signature::{ECDSA_P384_SHA384_FIXED, UnparsedPublicKey};
 
 	use super::*;
 
@@ -49,7 +49,7 @@ mod tests {
 
 		let header: serde_json::Value =
 			serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header).unwrap()).unwrap();
-		assert_eq!(header["alg"], "ES256");
+		assert_eq!(header["alg"], "ES384");
 		assert_eq!(header["typ"], SIGN_IN_TOKEN_TYPE);
 		assert_eq!(header["kid"], key.kid());
 		let claims: serde_json::Value =
@@ -60,7 +60,7 @@ mod tests {
 		point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.x).unwrap());
 		point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.y).unwrap());
 		let signed = &token[..token.rfind('.').unwrap()];
-		UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point)
+		UnparsedPublicKey::new(&ECDSA_P384_SHA384_FIXED, point)
 			.verify(
 				signed.as_bytes(),
 				&URL_SAFE_NO_PAD.decode(signature).unwrap(),

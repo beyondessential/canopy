@@ -7,13 +7,14 @@
 import type { Page } from "@playwright/test";
 import { raiseTo } from "./safety";
 import {
-	resetAccessLists,
+	resetPeople,
 	resetSeededTables,
-	seedAccessListEntry,
+	seedPersonHolding,
 	seedServerGroup,
 	seedTailscaleUser,
 } from "./seed";
 import { expect, test } from "./test-fixtures";
+import { asLevel } from "./access";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Project" });
 const detail = (page: Page, label: string) =>
@@ -21,11 +22,7 @@ const detail = (page: Page, label: string) =>
 const editProject = (page: Page) =>
 	panel(page).getByRole("button", { name: "Edit project" });
 
-function asLevel(page: Page, level: "admin" | "pm" | "all") {
-	return page.route("**/api/commons/current_user_level", (route) =>
-		route.fulfill({ json: level }),
-	);
-}
+
 
 test.describe("project details, in write mode", () => {
 	test.use({ safetyMode: "read-only" });
@@ -68,9 +65,9 @@ test.describe("project details, in write mode", () => {
 		page,
 		sql,
 	}) => {
-		await resetAccessLists(sql);
-		await seedAccessListEntry(sql, "pm", "sam@example.org");
-		await seedAccessListEntry(sql, "pm", "sal@example.org");
+		await resetPeople(sql);
+		await seedPersonHolding(sql, "pm", "sam@example.org");
+		await seedPersonHolding(sql, "pm", "sal@example.org");
 		await seedTailscaleUser(sql, { login: "sam@example.org", name: "Sam Lee" });
 		await seedTailscaleUser(sql, { login: "sal@example.org", name: "Sal Ng" });
 		// Known to Canopy but not a PM, so never suggested.

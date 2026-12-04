@@ -1652,3 +1652,254 @@ async fn lapsed_undeclared_records_are_pruned() {
 	})
 	.await;
 }
+
+// ── Key replacement ─────────────────────────────────────────────────────────
+
+const KEY_C: &str = "cc00000000000000000000000000000000000000000000000000000000000000";
+const KEY_D: &str = "dd00000000000000000000000000000000000000000000000000000000000000";
+
+async fn issue(conn: &mut AsyncPgConnection, id: Uuid, chain: &str) {
+	ApplicationCertificate::record_issued(
+		conn,
+		id,
+		chain,
+		Timestamp::now() + SignedDuration::from_hours(90 * 24),
+		None,
+		None,
+	)
+	.await
+	.expect("issued");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_keys_certificate_retires_the_keys_asked_for_before_it() {
+	TestDb::run(async |mut conn, _url| {
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		let name = "a.fiji.tamanu.app";
+		let held = ApplicationCertificate::request(&mut conn, server, name, KEY_A, b"a")
+			.await
+			.expect("request");
+		ApplicationCertificate::record_issued(
+			&mut conn,
+			held.id,
+			"chain-a",
+			Timestamp::now() + SignedDuration::from_hours(48),
+			None,
+			Some(Timestamp::now() - SignedDuration::from_hours(1)),
+		)
+		.await
+		.expect("issued");
+		ApplicationCertificate::start_renewals(&mut conn)
+			.await
+			.expect("renew");
+		let never = ApplicationCertificate::request(&mut conn, server, name, KEY_D, b"d")
+			.await
+			.expect("request");
+		let newer = ApplicationCertificate::request(&mut conn, server, name, KEY_B, b"b")
+			.await
+			.expect("request");
+		let later = ApplicationCertificate::request(&mut conn, server, name, KEY_C, b"c")
+			.await
+			.expect("request");
+
+		issue(&mut conn, newer.id, "chain-b").await;
+
+		let held = ApplicationCertificate::get(&mut conn, held.id)
+			.await
+			.expect("get");
+		assert!(held.is_retired());
+		assert_eq!(held.order_state(), OrderState::Issued);
+		assert!(!held.renewing, "its renewal stops being worked");
+		assert!(held.revoked_at.is_none(), "retiring revokes nothing");
+		let never = ApplicationCertificate::get(&mut conn, never.id)
+			.await
+			.expect("get");
+		assert!(never.is_retired());
+		assert_eq!(never.order_state(), OrderState::Failed);
+
+		let later = ApplicationCertificate::get(&mut conn, later.id)
+			.await
+			.expect("get");
+		assert!(!later.is_retired(), "a key asked for later is not retired");
+		assert_eq!(later.order_state(), OrderState::Pending);
+
+		let due: Vec<Uuid> = ApplicationCertificate::claim_due(&mut conn, 10)
+			.await
+			.expect("due")
+			.iter()
+			.map(|c| c.id)
+			.collect();
+		assert_eq!(due, vec![later.id]);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retired_certificate_neither_renews_nor_runs_out() {
+	TestDb::run(async |mut conn, _url| {
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		let name = "a.fiji.tamanu.app";
+		let old = ApplicationCertificate::request(&mut conn, server, name, KEY_A, b"a")
+			.await
+			.expect("request");
+		issue(&mut conn, old.id, "chain-a").await;
+		let new = ApplicationCertificate::request(&mut conn, server, name, KEY_B, b"b")
+			.await
+			.expect("request");
+		issue(&mut conn, new.id, "chain-b").await;
+
+		// Past its renewal point and nearly gone.
+		sql_query(
+			"UPDATE application_certificates SET issued_at = now() - interval '88 days', \
+			 not_after = now() + interval '2 days', renew_after = now() - interval '28 days' \
+			 WHERE id = $1",
+		)
+		.bind::<sql_types::Uuid, _>(old.id)
+		.execute(&mut conn)
+		.await
+		.expect("age the old one");
+
+		assert!(
+			ApplicationCertificate::start_renewals(&mut conn)
+				.await
+				.expect("renew")
+				.is_empty()
+		);
+		assert!(
+			ApplicationCertificate::at_risk(&mut conn)
+				.await
+				.expect("at risk")
+				.is_empty()
+		);
+		assert_eq!(
+			ApplicationCertificate::get(&mut conn, old.id)
+				.await
+				.expect("get")
+				.risk(),
+			Risk::None
+		);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retired_keys_request_is_refused_and_restarts_nothing() {
+	TestDb::run(async |mut conn, _url| {
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		let name = "a.fiji.tamanu.app";
+		let old = ApplicationCertificate::request(&mut conn, server, name, KEY_A, b"a")
+			.await
+			.expect("request");
+		issue(&mut conn, old.id, "chain-a").await;
+		let new = ApplicationCertificate::request(&mut conn, server, name, KEY_B, b"b")
+			.await
+			.expect("request");
+		issue(&mut conn, new.id, "chain-b").await;
+
+		// Expired, which for a key not retired would restart the order.
+		sql_query(
+			"UPDATE application_certificates SET not_after = now() - interval '1 day' \
+			 WHERE id = $1",
+		)
+		.bind::<sql_types::Uuid, _>(old.id)
+		.execute(&mut conn)
+		.await
+		.expect("expire the old one");
+
+		let err = ApplicationCertificate::request(&mut conn, server, name, KEY_A, b"a")
+			.await
+			.expect_err("a retired key is not certified again");
+		assert!(
+			matches!(err, commons_errors::AppError::CertificateKeyRetired(_)),
+			"got {err:?}"
+		);
+		let old = ApplicationCertificate::get(&mut conn, old.id)
+			.await
+			.expect("get");
+		assert_eq!(old.order_state(), OrderState::Issued);
+		assert!(
+			ApplicationCertificate::claim_due(&mut conn, 10)
+				.await
+				.expect("due")
+				.is_empty()
+		);
+
+		// Compromise is checked first: it bars the key everywhere, not only here.
+		ApplicationCertificate::record_revoked(
+			&mut conn,
+			old.id,
+			RevocationReason::KeyCompromise,
+			None,
+		)
+		.await
+		.expect("revoke");
+		let err = ApplicationCertificate::request(&mut conn, server, name, KEY_A, b"a")
+			.await
+			.expect_err("refused");
+		assert!(
+			matches!(err, commons_errors::AppError::CertificateKeyCompromised(_)),
+			"got {err:?}"
+		);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_keys_order_replaces_the_current_certificate_of_another_key() {
+	TestDb::run(async |mut conn, _url| {
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		let name = "a.fiji.tamanu.app";
+		let first = ApplicationCertificate::request(&mut conn, server, name, KEY_A, b"a")
+			.await
+			.expect("request");
+		let second = ApplicationCertificate::request(&mut conn, server, name, KEY_B, b"b")
+			.await
+			.expect("request");
+		assert_eq!(
+			ApplicationCertificate::replaced_by(&mut conn, &second)
+				.await
+				.expect("replaced"),
+			None,
+			"nothing issued yet"
+		);
+
+		issue(&mut conn, first.id, "chain-a").await;
+		assert_eq!(
+			ApplicationCertificate::replaced_by(&mut conn, &second)
+				.await
+				.expect("replaced")
+				.as_deref(),
+			Some("chain-a")
+		);
+
+		// Once the second issues, the first is retired and replaced already.
+		issue(&mut conn, second.id, "chain-b").await;
+		let third = ApplicationCertificate::request(&mut conn, server, name, KEY_C, b"c")
+			.await
+			.expect("request");
+		assert_eq!(
+			ApplicationCertificate::replaced_by(&mut conn, &third)
+				.await
+				.expect("replaced")
+				.as_deref(),
+			Some("chain-b")
+		);
+
+		ApplicationCertificate::record_revoked(
+			&mut conn,
+			second.id,
+			RevocationReason::Superseded,
+			None,
+		)
+		.await
+		.expect("revoke");
+		assert_eq!(
+			ApplicationCertificate::replaced_by(&mut conn, &third)
+				.await
+				.expect("replaced"),
+			None,
+			"a revoked certificate is not current"
+		);
+	})
+	.await;
+}

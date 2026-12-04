@@ -10,7 +10,7 @@ use database::{
 };
 use jiff::{Timestamp, Zoned, civil::Date, civil::Time};
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -110,6 +110,7 @@ impl CanopyMcp {
 	)]
 	async fn list_upgrade_plans(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(_): Parameters<EmptyArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -219,6 +220,7 @@ impl CanopyMcp {
 	)]
 	async fn get_upgrade_plan_history(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<GroupIdArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;

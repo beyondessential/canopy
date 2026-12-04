@@ -1,4 +1,4 @@
-# Vendored fork of utoipa-axum 0.2.0 (MIT OR Apache-2.0, upstream
+# Vendored fork of utoipa-axum 0.3.0 (MIT OR Apache-2.0, upstream
 # https://github.com/juhaku/utoipa). Two functional changes, both marked with
 # `// CANOPY FORK:` comments at the source:
 #
@@ -13,6 +13,10 @@
 #    handler reaches the administrative surface ungraded. Upstream's bare form
 #    is gone with it; its multi-handler form survives on the `public:` arm,
 #    where one path serves two methods.
+# 3. `src/lib.rs`: every `routes!` entry also declares the permission its handler
+#    needs of the caller (`needs(Noun: Verb)`, or `needs(open)`), recorded as an
+#    OpenAPI operation extension and read back by the server to enforce it. A
+#    noun the catalogue lacks, or a verb it does not accept, is a compile error.
 #
 # Keep this in sync with upstream when bumping the version.
 [package]
@@ -20,7 +24,7 @@
 publish = false
 name = "canopy-utoipa-axum"
 description = "Utoipa's axum bindings (canopy fork: panics on schema-name collisions)"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/juhaku/utoipa"
@@ -39,10 +43,13 @@ debug = ["utoipa/debug"]
 axum = { workspace = true }
 utoipa = { workspace = true, features = ["macros"] }
 tower-service = "0.3"
-tower-layer = "0.3.2"
-paste = "1.0"
+tower-layer = "0.3.3"
+pastey = "0.2"
 
 [dev-dependencies]
+# `needs(Noun: Verb)` names a noun of the catalogue by its variant, and the
+# macro's expansion refers to it as `::database`.
+database = { path = "../../crates/database" }
 axum = { workspace = true, features = ["json"] }
 utoipa = { workspace = true, features = ["macros"] }
 serde = { workspace = true, features = ["derive"] }

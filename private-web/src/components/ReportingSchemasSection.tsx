@@ -15,7 +15,7 @@ import {
 import DownloadIcon from "@mui/icons-material/Download";
 import HelpIcon from "@mui/icons-material/Help";
 import { useApi, useApiAction } from "../api";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { GradedAction } from "./GradedAction";
 import ServerRankChip from "./ServerRankChip";
 import { versionCompare } from "../lib/valueOrder";
@@ -40,7 +40,7 @@ export default function ReportingSchemasSection({
 		[groupId],
 	);
 	const build = useApiAction("reporting_schemas", "build");
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("reporting_schemas", "write");
 
 	if (pairs.status === "loading" || pairs.status === "idle") return null;
 	if (pairs.status === "error") {

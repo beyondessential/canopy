@@ -14,7 +14,7 @@ import { Link as RouterLink } from "react-router-dom";
 import ServerShorty, { type ServerInfo } from "../components/ServerShorty";
 import { useApi, useApiAction } from "../api";
 import { GradedAction } from "../components/GradedAction";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { compareServersByRankThenType } from "../types";
 
@@ -22,7 +22,7 @@ import { compareServersByRankThenType } from "../types";
 /// find them — every other listing filters archived rows out.
 export default function ArchivedList() {
 	usePageTitle("Archived");
-	const admin = useIsAdmin() === true;
+	const admin = useCan("groups", "write");
 	const groups = useApi("fleet/groups", "list_archived", {}, []);
 	const servers = useApi("fleet/applications", "list_archived", {}, []);
 	const machines = useApi("fleet/machines", "list_archived", {}, []);

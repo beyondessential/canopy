@@ -54,7 +54,7 @@ jobs:
           rustup default stable
           rustup target add "$TARGET"
 
-      - uses: taiki-e/install-action@v2.90.4
+      - uses: taiki-e/install-action@v2.90.6
         with:
           tool: just
 

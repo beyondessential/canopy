@@ -4,7 +4,7 @@
 
 use algae_cli::passphrases::{Passphrase, SecretString};
 use base64::Engine as _;
-use commons_tests::server::{run, spki_from_key_pem};
+use commons_tests::server::{insert_device, run, spki_from_key_pem};
 use serde_json::{Value, json};
 
 /// Decrypt an age/scrypt blob (as returned base64) with `passphrase`.
@@ -36,15 +36,17 @@ fn spki_from_public_pem(pem: &str) -> Vec<u8> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn provisions_new_device_at_role_with_revealable_key() {
-	run(async |_conn, _public, private| {
+async fn provisions_a_principal_a_revealable_key() {
+	run(async |mut conn, _public, private| {
+		let principal = insert_device(&mut conn, "releaser").await;
 		let res: Value = private
 			.post("/api/devices/provision_credential")
-			.json(&json!({ "role": "releaser" }))
+			.json(&json!({ "device_id": principal }))
 			.await
 			.json();
 
 		let device_id = res["device_id"].as_str().unwrap().to_owned();
+		assert_eq!(device_id, principal.to_string());
 		let key_id = res["key_id"].as_str().unwrap().to_owned();
 		let passphrase = res["passphrase"].as_str().unwrap().to_owned();
 		let key_age = res["key_age_base64"].as_str().unwrap().to_owned();
@@ -61,16 +63,16 @@ async fn provisions_new_device_at_role_with_revealable_key() {
 			"revealed material is a PKCS#8 PEM, got: {pem:.40}",
 		);
 
-		// The device now exists at the chosen role with exactly one active key,
-		// and that stored public key corresponds to the revealed private key —
-		// byte-for-byte what the mTLS path would extract from a cert.
+		// The principal now holds exactly one key, and that stored public key
+		// corresponds to the revealed private key — byte-for-byte what the mTLS
+		// path would extract from a cert.
 		let device: Value = private
 			.post("/api/devices/get_device_by_id")
 			.json(&json!({ "device_id": device_id }))
 			.await
 			.json();
 
-		assert_eq!(device["device"]["role"], "releaser");
+		assert_eq!(device["device"]["roles"][0], "releaser");
 		let keys = device["keys"].as_array().unwrap();
 		assert_eq!(keys.len(), 1, "exactly one active key");
 		assert_eq!(keys[0]["id"].as_str().unwrap(), key_id);
@@ -81,42 +83,39 @@ async fn provisions_new_device_at_role_with_revealable_key() {
 			stored_spki, derived_spki,
 			"stored public key must match the revealed private key's SPKI",
 		);
+		// spec: DPK#provisioning
+		assert_eq!(
+			oidc::PublicJwk::from_spki_der(&stored_spki, "provisioned")
+				.unwrap()
+				.curve(),
+			oidc::Curve::P384,
+		);
 	})
 	.await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn provisions_onto_existing_device_and_updates_role() {
-	run(async |_conn, _public, private| {
-		// Create an initial releaser device.
-		let first: Value = private
+async fn a_second_credential_sits_beside_the_first() {
+	run(async |mut conn, _public, private| {
+		let device_id = insert_device(&mut conn, "releaser").await;
+		private
 			.post("/api/devices/provision_credential")
-			.json(&json!({ "role": "releaser", "key_name": "first" }))
+			.json(&json!({ "device_id": device_id, "key_name": "first" }))
 			.await
-			.json();
-		let device_id = first["device_id"].as_str().unwrap().to_owned();
+			.assert_status_ok();
 
-		// Provision a second credential onto it, changing the role.
 		let second: Value = private
 			.post("/api/devices/provision_credential")
-			.json(&json!({
-				"role": "backup-restore",
-				"device_id": device_id,
-				"key_name": "second",
-			}))
+			.json(&json!({ "device_id": device_id, "key_name": "second" }))
 			.await
 			.json();
-		assert_eq!(second["device_id"].as_str().unwrap(), device_id);
+		assert_eq!(second["device_id"].as_str().unwrap(), device_id.to_string());
 
 		let device: Value = private
 			.post("/api/devices/get_device_by_id")
 			.json(&json!({ "device_id": device_id }))
 			.await
 			.json();
-		assert_eq!(
-			device["device"]["role"], "backup-restore",
-			"role updated to match the new provisioning",
-		);
 		let keys = device["keys"].as_array().unwrap();
 		assert_eq!(keys.len(), 2, "prior key kept alongside the new one");
 	})
@@ -128,10 +127,7 @@ async fn missing_device_is_not_found() {
 	run(async |_conn, _public, private| {
 		private
 			.post("/api/devices/provision_credential")
-			.json(&json!({
-				"role": "server",
-				"device_id": "00000000-0000-0000-0000-000000000000",
-			}))
+			.json(&json!({ "device_id": "00000000-0000-0000-0000-000000000000" }))
 			.await
 			.assert_status_not_found();
 	})

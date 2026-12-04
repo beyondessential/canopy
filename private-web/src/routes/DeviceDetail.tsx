@@ -5,7 +5,7 @@ import {
 	Chip,
 	IconButton,
 	LinearProgress,
-	MenuItem,
+	Link as MuiLink,
 	Paper,
 	Stack,
 	TextField,
@@ -14,7 +14,7 @@ import {
 import EditIcon from "@mui/icons-material/Edit";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import ServerShorty, {
 	type ServerInfo as ServerShortyInfo,
 } from "../components/ServerShorty";
@@ -24,6 +24,7 @@ import AddPublicKeyDialog from "../components/AddPublicKeyDialog";
 import { type ApiState, callApi, useApi, useApiAction } from "../api";
 import { GradedAction } from "../components/GradedAction";
 import { deviceLabel, deviceName } from "../components/DeviceShorty";
+import { KIND_LABEL } from "./access/Principals";
 import TimeAgo from "../components/TimeAgo";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { humanDuration } from "../lib/humanDuration";
@@ -32,16 +33,7 @@ import {
 	type DeviceConnectionData,
 	type DeviceInfo,
 	type DeviceKeyInfo,
-	type DeviceRole,
 } from "../types";
-
-const TRUSTABLE_ROLES: DeviceRole[] = [
-	"machine",
-	"releaser",
-	"admin",
-	"backup-restore",
-	"relay",
-];
 
 export default function DeviceDetail() {
 	const { id = "" } = useParams<{ id: string }>();
@@ -87,7 +79,6 @@ function DeviceView({
 			<DeviceInfoBox device={device} />
 			<TailnetIdentitySection device={device} refresh={refresh} />
 			<KeysBox device={device} refresh={refresh} />
-			<RoleControls device={device} refresh={refresh} />
 			<AssociatedServersSection deviceId={device.device.id} />
 			<ConnectionHistory deviceId={device.device.id} />
 		</Stack>
@@ -97,6 +88,23 @@ function DeviceView({
 function DeviceInfoBox({ device }: { device: DeviceInfo }) {
 	const conn = device.latest_connection;
 	const items: Array<{ label: string; value: React.ReactNode; mono?: boolean }> = [];
+	items.push({
+		label: "Kind",
+		value: KIND_LABEL[device.device.kind] ?? device.device.kind,
+	});
+	items.push({
+		label: "Roles",
+		value: (
+			<MuiLink
+				component={RouterLink}
+				to={`/settings/access/principals/${device.device.id}`}
+			>
+				{device.device.roles.length > 0
+					? device.device.roles.join(", ")
+					: "None"}
+			</MuiLink>
+		),
+	});
 	if (conn) items.push({ label: "Address", value: conn.ip, mono: true });
 	items.push({
 		label: "First seen",
@@ -250,7 +258,6 @@ function KeysBox({
 				open={generateOpen}
 				onClose={() => setGenerateOpen(false)}
 				deviceId={device.device.id}
-				role={device.device.role}
 				onProvisioned={refresh}
 			/>
 			<AddPublicKeyDialog
@@ -407,68 +414,6 @@ function KeyRow({
 				{keyData.pem_data}
 			</Box>
 		</Box>
-	);
-}
-
-function RoleControls({
-	device,
-	refresh,
-}: {
-	device: DeviceInfo;
-	refresh: () => void;
-}) {
-	const role = device.device.role;
-	const updateRoleAction = useApiAction("devices", "update_role");
-	const [selected, setSelected] = useState<DeviceRole>(role);
-
-	const onSave = async () => {
-		try {
-			await updateRoleAction.call({
-				device_id: device.device.id,
-				role: selected,
-			});
-			refresh();
-		} catch {
-			/* surfaced via updateRoleAction.error */
-		}
-	};
-
-	return (
-		<Paper variant="outlined" sx={{ p: 2 }}>
-			<Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-				<Typography variant="body2">Role:</Typography>
-				<TextField
-					select
-					size="small"
-					value={selected}
-					onChange={(e) => setSelected(e.target.value as DeviceRole)}
-					disabled={updateRoleAction.pending}
-				>
-					{TRUSTABLE_ROLES.map((r) => (
-						<MenuItem key={r} value={r}>
-							{r}
-						</MenuItem>
-					))}
-				</TextField>
-				<GradedAction
-					calls="devices/update_role"
-					action={`Change role of ${deviceLabel(deviceName(device))} to ${selected}`}
-				>
-					<Button
-						variant="contained"
-						onClick={onSave}
-						disabled={updateRoleAction.pending || selected === role}
-					>
-						{updateRoleAction.pending ? "Saving…" : "Save"}
-					</Button>
-				</GradedAction>
-			</Stack>
-			{updateRoleAction.error && (
-				<Alert severity="error" sx={{ mt: 1 }}>
-					{updateRoleAction.error.message}
-				</Alert>
-			)}
-		</Paper>
 	);
 }
 

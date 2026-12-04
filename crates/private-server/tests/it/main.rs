@@ -3,8 +3,9 @@
 // file, which keeps rebuilds from swamping the machine with I/O.
 // Nextest still runs every #[tokio::test] in parallel as usual.
 
-mod access;
-mod access_levels;
+mod access_admin;
+mod access_requests;
+mod access_support;
 mod ansible;
 mod ansible_import;
 mod ansible_runs;
@@ -45,6 +46,7 @@ mod migration_tests;
 mod notes;
 mod openapi_spec;
 mod operator_presence;
+mod permission_declarations;
 mod private_statuses;
 mod project_details;
 mod projects;
@@ -54,7 +56,6 @@ mod restore_replicas;
 mod safety_modes;
 mod server_version_distance;
 mod sql;
-mod tagged_device_guard;
 mod tailnet_device_auth;
 mod tailnet_key_expiry_sweep;
 mod tailscale_header;

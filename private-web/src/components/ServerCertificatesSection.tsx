@@ -21,7 +21,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
 import { KIND_HEADINGS } from "../dnsNames";
-import { useIsAdmin } from "../hooks/useIsAdmin";
+import { useCan } from "../hooks/usePermissions";
 import type { CertificateNameView, CertificateView } from "../types";
 import CertificateStateChip from "./CertificateStateChip";
 import DeclareField from "./DeclareField";
@@ -56,7 +56,7 @@ export default function ServerCertificatesSection({
 	refreshKey: number;
 	onChanged: () => void;
 }) {
-	const isAdmin = useIsAdmin() === true;
+	const isAdmin = useCan("tls_certificates", "write");
 	const [tick, setTick] = useState(0);
 	const reload = () => {
 		setTick((t) => t + 1);

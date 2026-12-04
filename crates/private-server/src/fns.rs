@@ -1,7 +1,6 @@
 use canopy_utoipa_axum::router::OpenApiRouter;
 use serde::{Deserialize, Serialize};
 
-pub mod access;
 pub mod ansible;
 pub mod ansible_variables;
 pub mod applications;
@@ -14,6 +13,7 @@ pub mod commons;
 pub mod devices;
 pub mod dns_names;
 pub mod domains;
+pub mod grants;
 pub mod healthchecks;
 pub mod homepage;
 pub mod identity;
@@ -22,11 +22,13 @@ pub mod issues;
 pub mod kubernetes_clusters;
 pub mod machines;
 pub mod maintenance;
-pub mod mcp_tokens;
 pub mod memory;
 pub mod migration_tests;
+pub mod principals;
+pub mod query_permissions;
 pub mod reporting_schemas;
 pub mod restore_replicas;
+pub mod roles;
 pub mod safety;
 pub mod self_alerts;
 pub mod server_groups;
@@ -165,7 +167,6 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 	OpenApiRouter::new().nest(
 		"/api",
 		OpenApiRouter::new()
-			.nest("/access", access::routes())
 			// The fleet's own records, under one prefix — the same shape the
 			// SPA browses them at. `servers` used to name the box and the
 			// workload at once, and the listings sat beside the records.
@@ -193,8 +194,11 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 			.nest("/ansible_variables", ansible_variables::routes())
 			.nest("/issues", issues::routes())
 			.nest("/kubernetes_clusters", kubernetes_clusters::routes())
-			.nest("/mcp_tokens", mcp_tokens::routes())
 			.nest("/memory", memory::routes())
+			.nest("/grants", grants::routes())
+			.nest("/principals", principals::routes())
+			.nest("/query_permissions", query_permissions::routes())
+			.nest("/roles", roles::routes())
 			.nest("/migration_tests", migration_tests::routes())
 			.nest("/reporting_schemas", reporting_schemas::routes())
 			.nest("/restore_replicas", restore_replicas::routes())

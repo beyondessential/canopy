@@ -14,11 +14,11 @@ use relay_protocol::{
 	transport::{Identity, client_config, negotiated_version, peer_spki, server_config},
 };
 
-/// A fresh device key, as canopy mints one at provisioning: a P-256 keypair
+/// A fresh device key, as canopy mints one at provisioning: a P-384 keypair
 /// serialised as PKCS#8 PEM.
 fn device_key_pem() -> String {
-	rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
-		.expect("generate a P-256 keypair")
+	rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384)
+		.expect("generate a P-384 keypair")
 		.serialize_pem()
 }
 

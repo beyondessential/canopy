@@ -79,17 +79,14 @@ jobs:
           rustup toolchain install --profile minimal --no-self-update stable
           rustup default stable
 
-      - uses: taiki-e/install-action@v2.90.4
-        with:
-          tool: just
-
+      # The cache CI's generated-files job saves on main, which holds the API
+      # client generator's dependencies. Restore-only: this job runs on every push
+      # to main and usually builds nothing, so saving here could store a near-empty
+      # cache under the shared key before CI saves its full one.
       - uses: Swatinem/rust-cache@v2
-
-      - uses: actions/setup-node@v7.1.0
         with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: private-web/package-lock.json
+          shared-key: generated
+          save-if: false
 
       # release-plz reads the tree through a gitignore-aware walk, so a file that
       # is both tracked and ignored reads to it as deleted: the working copy looks
@@ -114,6 +111,12 @@ jobs:
       #
       # release-plz has no hook at this point in its run, which is why this is
       # steps of this job rather than configuration.
+      #
+      # Only the version changes, so the public document's `info.version` is
+      # rewritten in place rather than the document regenerated: the dump would
+      # compile the servers just to print the same document with one string
+      # changed. CI's `just check-generated` runs on the release PR and fails if
+      # the result differs from a full regeneration.
       - name: Propagate the version into the OpenAPI document
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
@@ -138,14 +141,22 @@ jobs:
           gh pr checkout "$number"
 
           # The document declares the version; openapi.json and the client's
-          # manifest follow from regenerating.
+          # manifest follow from it.
           sed -i "s|^\t\tversion = \".*\",$|\t\tversion = \"$version\",|" \
             crates/public-server/src/openapi.rs
           grep -q "version = \"$version\"," crates/public-server/src/openapi.rs
 
-          (cd private-web && npm ci)
-          just gen-openapi
-          just gen-api
+          document=crates/public-server/openapi.json
+          jq --indent 2 --arg version "$version" '.info.version = $version' "$document" > "$document.new"
+          mv "$document.new" "$document"
+
+          # release-plz has already written the version into the client's
+          # manifest, and the workspace lockfile records it because pgro depends
+          # on the client, so that lockfile is refreshed before the generator's
+          # `--locked` run can read it. The generator stamps the same version.
+          cargo metadata --format-version 1 > /dev/null
+          cargo run --quiet --locked -p canopy-api-codegen
+          cargo metadata --manifest-path crates/canopy-api/Cargo.toml --format-version 1 > /dev/null
 
           if git diff --quiet; then
             echo "regenerating changed nothing; the document already declared $version"

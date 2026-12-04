@@ -20,7 +20,7 @@ use database::{
 };
 use jiff::{SignedDuration, Timestamp};
 use rmcp::{
-	handler::server::wrapper::Parameters,
+	handler::server::{tool::Extension, wrapper::Parameters},
 	model::{CallToolResult, ErrorData as McpError},
 	tool, tool_router,
 };
@@ -118,6 +118,7 @@ impl CanopyMcp {
 	)]
 	async fn fleet_summary(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(_): Parameters<EmptyArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;
@@ -211,6 +212,7 @@ impl CanopyMcp {
 	)]
 	async fn find_backup_problems(
 		&self,
+		_parts: Extension<http::request::Parts>,
 		Parameters(args): Parameters<FindBackupProblemsArgs>,
 	) -> Result<CallToolResult, McpError> {
 		let mut conn = self.conn().await?;

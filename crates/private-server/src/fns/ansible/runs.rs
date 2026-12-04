@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use axum::{Json, extract::State};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use commons_servers::audit::AuditTx;
-use commons_servers::tailscale_auth::TailscaleUser;
 use commons_types::Uuid;
 use database::{
 	Device,
@@ -29,10 +28,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
-use super::{
-	ANSIBLE_HOST, Environment, EnvironmentArgs, MANAGED, hosts, limit, reach, resolve_environment,
-};
+use super::{ANSIBLE_HOST, Environment, EnvironmentArgs, hosts, limit, reach, resolve_environment};
 use crate::state::AppState;
+use database::ansible_variables::MANAGED_BY_ANSIBLE;
 
 const CENTRAL: &str = "tamanu-central";
 
@@ -128,20 +126,6 @@ pub struct Member {
 	pub host_name: String,
 	pub groups: BTreeSet<String>,
 	pub application_types: Vec<String>,
-}
-
-/// Whether a variable's value says its machine is one a run configures, as the
-/// plugin reads it.
-pub(super) fn truthy(value: &Value) -> bool {
-	match value {
-		Value::Bool(flag) => *flag,
-		Value::String(text) => matches!(
-			text.to_lowercase().as_str(),
-			"yes" | "true" | "on" | "1" | "y" | "t"
-		),
-		Value::Number(number) => number.as_i64() == Some(1),
-		_ => false,
-	}
 }
 
 /// The groups the plugin puts a machine in: the product of each application
@@ -243,8 +227,8 @@ pub async fn members(
 			tailnet: tailnet_named,
 			managed: own
 				.get(&machine.id)
-				.and_then(|vars| vars.get(MANAGED))
-				.is_some_and(truthy),
+				.and_then(|vars| vars.get(MANAGED_BY_ANSIBLE))
+				.is_some_and(database::ansible_variables::is_truthy),
 			types: on_machine
 				.iter()
 				.map(|application| application.r#type.to_string())
@@ -505,7 +489,6 @@ pub async fn check(
 )]
 pub async fn run_options(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<EnvironmentArgs>,
 ) -> Result<Json<RunOptions>> {
 	let mut conn = state.db.get().await?;
@@ -552,7 +535,6 @@ pub async fn run_options(
 )]
 pub async fn limit_preview(
 	State(state): State<AppState>,
-	_user: TailscaleUser,
 	Json(args): Json<LimitPreviewArgs>,
 ) -> Result<Json<LimitPreview>> {
 	let mut conn = state.db.get().await?;

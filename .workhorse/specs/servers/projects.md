@@ -10,7 +10,7 @@ These requirements apply to the fleet's projects view: its location, the groups 
 
 The projects view is a listing of the fleet (see [FLT](overview.md#navigation)).
 The operator interface MUST serve the projects view at `/fleet/pm`, and MUST name it "Projects" in its navigation.
-Canopy MUST offer the projects view to every operator who can read the operator interface (see [ADM](../private-server/access-levels.md#the-levels)).
+Canopy MUST offer the projects view to every operator holding Read on projects (see [ACCROL](../private-server/access/roles.md#the-catalogue)).
 
 > [!NOTE]
 > A tailnet policy can name `/fleet/pm` as a default homepage (see [HOME](../private-server/homepage.md#the-default-homepage)), so a policy written against the address depends on it staying where it is.
