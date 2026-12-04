@@ -12,6 +12,7 @@ authors = [
 
 [dependencies]
 base64 = "0.23.0"
+bestool-kopia.workspace = true
 clap = { workspace = true, features = ["derive", "env"] }
 commons-errors = { path = "../commons-errors" }
 commons-types = { path = "../commons-types" }

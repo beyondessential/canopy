@@ -23,8 +23,8 @@ use commons_servers::{
 	effect::EffectFailed,
 };
 use commons_types::backup::{
-	BackupPurpose, BackupType, IntentDescriptor, ParamValues, RedactionOutcome, RestoreIntent,
-	RunOutcome, redaction_params, resolve_params, semantics,
+	BackupType, IntentDescriptor, ParamValues, RedactionOutcome, RestoreIntent, RunOutcome,
+	redaction_params, resolve_params, semantics,
 };
 use commons_types::server::app_type::{ApplicationType, RedactionManifest};
 use commons_types::server::rank::ServerRank;
@@ -835,7 +835,7 @@ async fn credentials(
 			group_id: args.group,
 			r#type: args.r#type.clone(),
 			expires_at,
-			purpose: BackupPurpose::Restore,
+			purpose: commons_types::backup::IssuancePurpose::Restore,
 			sts_assumed_role: cfg.target_role_arn.clone(),
 			sts_request_id,
 			access_key_id: Some(access_key_id.clone()),

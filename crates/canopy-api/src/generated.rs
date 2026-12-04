@@ -3,11 +3,11 @@
 
 /// Version of the OpenAPI document this source was generated from, which is also
 /// this crate's own version.
-pub const OPENAPI_VERSION: &str = "3.0.1";
+pub const OPENAPI_VERSION: &str = "3.1.0";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "2db7e4564d1df80f3faf32045e8cf20cfe87f3aafd96bd5904a24c0850a3df4d";
+pub const OPENAPI_BLAKE3: &str = "7e23bf974be00422fe3fcb718ba8fb4aa469f028e3981f9cfe2d534d04edb044";
 
 ///What one application on the asking machine may act on.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -107,6 +107,89 @@ impl ::std::str::FromStr for ApplicationType {
         Ok(Self(value.to_string()))
     }
 }
+/**A WAL archive, named by the machine whose archive it is and the cluster's
+system identifier.*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::bon::Builder)]
+#[non_exhaustive]
+pub struct ArchiveRef {
+    ///The machine whose archive it is.
+    pub machine_id: ::uuid::Uuid,
+    ///The cluster's postgres system identifier, in decimal.
+    pub system_identifier: ::std::string::String,
+}
+/**Where a postgres cluster stands with WAL archiving, as the agent that
+runs backups reports it.*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ArchiveState {
+    #[serde(rename = "not-ready")]
+    NotReady,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "waiting-restart")]
+    WaitingRestart,
+    #[serde(rename = "archiving")]
+    Archiving,
+}
+impl ::std::fmt::Display for ArchiveState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NotReady => f.write_str("not-ready"),
+            Self::Ready => f.write_str("ready"),
+            Self::WaitingRestart => f.write_str("waiting-restart"),
+            Self::Archiving => f.write_str("archiving"),
+        }
+    }
+}
+impl ::std::str::FromStr for ArchiveState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "not-ready" => Ok(Self::NotReady),
+            "ready" => Ok(Self::Ready),
+            "waiting-restart" => Ok(Self::WaitingRestart),
+            "archiving" => Ok(Self::Archiving),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ArchiveState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for ArchiveState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ArchiveState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 /**A downloadable artifact belonging to a release version: an installer,
 package, or other file published for a given type and platform.*/
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -199,10 +282,14 @@ restore run.*/
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct BackupCredentialsArgs {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub archive: ::std::option::Option<ArchiveRef>,
     /**What the credentials will be used for. `backup` (the default) grants
 write access for uploading backups; `restore` grants strictly read-only
-access. Either way the credentials are scoped to the group's backup
-storage only.*/
+access. Both are scoped to the group's backup storage, and neither
+reaches a WAL archive unless the request is a `restore` naming one.
+Credentials for archiving WAL come from `POST /wal-archive-credentials`
+instead.*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub purpose: ::std::option::Option<BackupPurpose>,
     /**This must be the run-uuid the client minted for this run.
@@ -725,6 +812,10 @@ lands.*/
 #[derive(::bon::Builder)]
 #[non_exhaustive]
 pub struct IdentityTokenArgs {
+    /**The key the application's check source reports it under. Sent with
+`application_type`.*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub application_key: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub application_type: ::std::option::Option<ApplicationType>,
     ///The relying party, by the audience it expects tokens to carry.
@@ -1493,6 +1584,13 @@ their own name. Must be a non-empty string; the names `canopy` and
 `manual` are reserved for canopy itself and are rejected.*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub source: ::std::option::Option<::std::string::String>,
+    /**The machine's postgres clusters that the reporter can archive WAL for,
+and where each stands with archiving. The list is the machine's whole
+set: a cluster left out of a later push is no longer archivable, and a
+push without the field leaves the set as it was. Read only from
+`alertd`, the source that runs backups, and ignored from any other.*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub wal_archives: ::std::option::Option<::std::vec::Vec<WalArchiveReport>>,
     /// Any further keys the schema accepts alongside those above,
     /// carried verbatim.
     #[serde(flatten)]
@@ -1555,6 +1653,10 @@ predate this field can safely ignore it.
 On a push in the current format this is the machine's, the push being
 the machine's; each application's own are under `applications`.*/
     pub tags: TagMap,
+    /**The system identifiers of the postgres clusters the server should
+archive WAL for. A cluster left out should not archive. Only sent to
+`alertd` pushes; other sources always receive an empty list.*/
+    pub wal_archive: ::std::vec::Vec<::std::string::String>,
 }
 ///Free-form key/value tags, as a JSON object whose values are all strings.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -1861,6 +1963,75 @@ pub struct ViewVersion {
     ///Publication status: `draft`, `published`, or `yanked`.
     pub status: VersionStatus,
 }
+///Request body for minting WAL archive credentials.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::bon::Builder)]
+#[non_exhaustive]
+pub struct WalArchiveCredentialsArgs {
+    /**The base backup type of the cluster to archive, which must be named to
+archive in the status response.*/
+    #[serde(rename = "type")]
+    pub type_: ::std::string::String,
+}
+/**One postgres cluster the reporter can archive WAL for.
+
+A field this Canopy does not know is ignored, as everywhere else in the
+push: the device deploys on its own cadence, so a newer agent reporting
+something more must not cost the machine the whole push, health checks and
+all.*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::bon::Builder)]
+#[non_exhaustive]
+pub struct WalArchiveReport {
+    ///The backup type whose runs are this cluster's base backups.
+    pub base_backup_type: ::std::string::String,
+    ///When the cluster archived `last_archived_segment`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_archived_at: ::std::option::Option<::jiff::Timestamp>,
+    ///The name of the last WAL segment the cluster archived.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_archived_segment: ::std::option::Option<::std::string::String>,
+    ///The cluster's postgres major version.
+    pub major_version: i32,
+    ///Why the cluster cannot archive, when it is `not-ready`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub not_ready_reason: ::std::option::Option<::std::string::String>,
+    /**The cluster's WAL segment size in bytes, a power of two from 1MiB to
+1GiB. Absent means postgres's default of 16MiB.*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub segment_size: ::std::option::Option<i64>,
+    ///Where the cluster stands with archiving.
+    pub state: ArchiveState,
+    /**The cluster's postgres system identifier, in decimal as postgres prints
+it. It names the cluster and its archive.*/
+    pub system_identifier: ::std::string::String,
+    ///The cluster's current timeline, while archiving or waiting on a restart.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeline: ::std::option::Option<i64>,
+    ///The name of the WAL segment the cluster is writing.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub writing_segment: ::std::option::Option<::std::string::String>,
+    ///How far the cluster has written WAL, as an LSN (`0/1A2B3C4D`).
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub written_lsn: ::std::option::Option<::std::string::String>,
+}
+/**Where a WAL archive lives: the group's bucket and region, and the prefix of
+the machine whose archive it is. Beneath the prefix the device writes and
+reads barman's WAL layout, with each cluster's system identifier as
+barman's server name.*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[derive(::bon::Builder)]
+#[non_exhaustive]
+pub struct WalArchiveTarget {
+    ///Name of the S3 bucket holding the group's backups.
+    pub bucket: ::std::string::String,
+    ///The archive destination's key prefix within the bucket, ending in `/`.
+    pub prefix: ::std::string::String,
+    ///AWS region of the bucket.
+    pub region: ::std::string::String,
+    ///Kind of storage backend. Always `"s3"`.
+    pub storage: ::std::string::String,
+}
 /**One replica the consumer device should currently maintain: an operator
 declaration expanded against a single server, carrying the snapshot to
 restore and the repository coordinates to find it. S3 credentials and the
@@ -2052,6 +2223,15 @@ for CreateVersionRequest {
         }
     }
 }
+/// Request for `GET /wal-archive-target`.
+#[derive(Clone, Debug)]
+#[derive(::bon::Builder)]
+#[non_exhaustive]
+pub struct WalArchiveTargetRequest {
+    pub machine_id: ::std::option::Option<::uuid::Uuid>,
+    #[builder(into)]
+    pub system_identifier: ::std::option::Option<::std::string::String>,
+}
 /// One method per operation in canopy's OpenAPI document.
 impl<T: crate::CanopyTransport> crate::CanopyClient<T> {
     /// Get the calling identity and the box it is enrolled as.
@@ -2215,18 +2395,21 @@ impl<T: crate::CanopyTransport> crate::CanopyClient<T> {
     /// calling server's group, in the `credential_process` output format. With
     /// `purpose: backup` the credentials can upload and manage backup data but
     /// cannot destroy existing backups; with `purpose: restore` they are strictly
-    /// read-only. They expire after at most one hour, so request a fresh set for
-    /// each run rather than caching them. Every issuance is recorded for audit.
+    /// read-only. Neither reaches any WAL archive. A `restore` naming an `archive`
+    /// instead reads that archive alone. They expire after at most one hour, so
+    /// request a fresh set for each run rather than caching them. Every issuance
+    /// is recorded for audit.
     ///
     /// The storage coordinates the credentials apply to (bucket, prefix, region)
-    /// come from `GET /backup-target`.
+    /// come from `GET /backup-target`, or `GET /wal-archive-target` for an archive.
     ///
-    /// Errors: 409 when the server is not in a group, when the group's backup
-    /// configuration is not ready, when a `backup` type is neither an enabled
-    /// capability of this server nor the subject of a pending "backup now" request,
-    /// or when a `restore` is requested but the server's restore window is not
-    /// open; 412 when the device is not bound to a live server; 502 when the
-    /// credential issuer is unavailable or not configured.
+    /// Errors: 400 when an `archive` is named for a `backup`; 409 when the server
+    /// is not in a group, when the group's backup configuration is not ready, when
+    /// a `backup` type is neither an enabled capability of this server nor the
+    /// subject of a pending "backup now" request, when a `restore` is requested but
+    /// the server's restore window is not open, or when a named archive is not held
+    /// in the server's group; 412 when the device is not bound to a live server;
+    /// 502 when the credential issuer is unavailable or not configured.
     ///
     /// `POST /backup-credentials`
     pub async fn backup_credentials(
@@ -2793,6 +2976,74 @@ impl<T: crate::CanopyTransport> crate::CanopyClient<T> {
         self.call_json(
                 ::http::Method::GET,
                 &format!("/versions/{}/artifacts", version),
+                None::<&()>,
+            )
+            .await
+    }
+    /// Mint short-lived S3 credentials for archiving WAL.
+    ///
+    /// The credentials put and get objects under this machine's own WAL archive
+    /// destination (see `GET /wal-archive-target`) and nothing else: no deletion,
+    /// and no other machine's destination. They are issued for a `type` that is the
+    /// base backup type of a cluster named to archive in the status response, and
+    /// expire after at most one hour. No run is reported for them.
+    ///
+    /// Errors: 409 when the server is not in a group, the group's backup
+    /// configuration is not ready, or no cluster with that base backup type is
+    /// named to archive; 412 when the device is not bound to a live server; 502
+    /// when the credential issuer is unavailable or not configured.
+    ///
+    /// `POST /wal-archive-credentials`
+    pub async fn wal_archive_credentials(
+        &self,
+        body: &WalArchiveCredentialsArgs,
+    ) -> crate::Result<CredentialProcessOutput> {
+        self.call_json(::http::Method::POST, "/wal-archive-credentials", Some(body))
+            .await
+    }
+    /// Fetch where WAL is archived.
+    ///
+    /// Without parameters, returns this machine's own archive destination, for
+    /// archiving the clusters named in the status response. With `machine_id` and
+    /// `system_identifier`, returns the destination of that archive for a restore
+    /// that replays it, which may be another machine's archive in the same group;
+    /// the machine's restore window must be open, as for restore credentials. S3
+    /// credentials are obtained separately: `POST /wal-archive-credentials` to
+    /// archive, or `POST /backup-credentials` with a `restore` naming the same
+    /// archive to read it.
+    ///
+    /// Errors: 400 when only one of `machine_id` and `system_identifier` is given;
+    /// 409 when the machine is not in a group, the group's backup configuration is
+    /// not ready, no cluster is named to archive on this machine, the restore
+    /// window is not open, or the named archive is not held in this machine's
+    /// group; 412 when the device is not bound to a live machine.
+    ///
+    /// `GET /wal-archive-target`
+    pub async fn wal_archive_target(
+        &self,
+        request: WalArchiveTargetRequest,
+    ) -> crate::Result<WalArchiveTarget> {
+        self.call_json(
+                ::http::Method::GET,
+                &crate::query(
+                    "/wal-archive-target",
+                    &[
+                        (
+                            "machine_id",
+                            request
+                                .machine_id
+                                .as_ref()
+                                .map(::std::string::ToString::to_string),
+                        ),
+                        (
+                            "system_identifier",
+                            request
+                                .system_identifier
+                                .as_ref()
+                                .map(::std::string::ToString::to_string),
+                        ),
+                    ],
+                ),
                 None::<&()>,
             )
             .await

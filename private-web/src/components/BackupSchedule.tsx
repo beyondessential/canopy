@@ -218,6 +218,9 @@ export function EffectiveScheduleLine({
 				<ScheduleSummary schedule={effective.schedule} zone={effective.zone} />
 			</Typography>
 			<ScheduleLayerChip layer={effective.layer} />
+			{effective.chain === "archiving" && (
+				<Chip size="small" variant="outlined" label="while WAL is archived" />
+			)}
 			<ZoneFlag zone={effective.zone} />
 		</Stack>
 	);
@@ -527,12 +530,16 @@ export function ScheduleHistory({
 	type,
 	groupId,
 	machineId,
+	chain = "ordinary",
 	reloadKey = 0,
 }: {
 	layer: ScheduleLayer;
 	type: string;
 	groupId?: string;
 	machineId?: string;
+	/** Which of the two chains' layer: the ordinary schedule or the one used
+	 * while WAL is archived. */
+	chain?: "ordinary" | "archiving";
 	/** Change to fetch the history again, after a save. */
 	reloadKey?: number;
 }) {
@@ -544,8 +551,9 @@ export function ScheduleHistory({
 			type,
 			group_id: groupId ?? null,
 			machine_id: machineId ?? null,
+			chain,
 		},
-		[layer, type, groupId, machineId, reloadKey],
+		[layer, type, groupId, machineId, chain, reloadKey],
 		{ skip: type.trim() === "" },
 	);
 	const [all, setAll] = useState(false);

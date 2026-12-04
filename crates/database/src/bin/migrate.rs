@@ -192,7 +192,7 @@ async fn main() -> miette::Result<()> {
 					.has_pending_migration(MIGRATIONS)
 					.map_err(|err| miette!("{err}"))?
 				{
-					bail!("Pending migrations")
+					bail!("Pending migrations");
 				}
 			}
 		}

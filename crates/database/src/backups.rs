@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use commons_errors::{AppError, Result};
 use commons_types::backup::{
 	BackupConfigStatus, BackupPlacement, BackupPurpose, BackupRepoMode, BackupType,
-	MaintenanceKind, RunOutcome, schedule::Schedule,
+	IssuancePurpose, MaintenanceKind, RunOutcome, schedule::Schedule,
 };
 use diesel::{
 	dsl::now,
@@ -755,6 +755,35 @@ impl MachineBackupCapability {
 			.map_err(AppError::from)
 	}
 
+	/// The backup types a machine takes part in.
+	pub async fn enabled_types_for_machine(
+		db: &mut AsyncPgConnection,
+		machine_id: Uuid,
+	) -> Result<HashSet<BackupType>> {
+		Ok(Self::list_for_machine(db, machine_id)
+			.await?
+			.into_iter()
+			.filter(|c| c.enabled)
+			.map(|c| c.r#type)
+			.collect())
+	}
+
+	/// Every capability of some machines, by machine and then type.
+	pub async fn list_for_machines(
+		db: &mut AsyncPgConnection,
+		machines: &[Uuid],
+	) -> Result<Vec<Self>> {
+		use crate::schema::machine_backup_capabilities::dsl;
+
+		dsl::machine_backup_capabilities
+			.filter(dsl::machine_id.eq_any(machines))
+			.order((dsl::machine_id, dsl::type_))
+			.select(Self::as_select())
+			.load(db)
+			.await
+			.map_err(AppError::from)
+	}
+
 	/// All enabled `(machine, type)` capabilities fleet-wide — the candidate set
 	/// the scheduler / staleness scan starts from.
 	pub async fn list_enabled(db: &mut AsyncPgConnection) -> Result<Vec<Self>> {
@@ -1110,9 +1139,10 @@ pub struct BackupCredentialIssuance {
 	/// When the credentials expire and are no longer usable.
 	#[diesel(deserialize_as = jiff_diesel::Timestamp, serialize_as = jiff_diesel::Timestamp)]
 	pub expires_at: Timestamp,
-	/// Whether these credentials were issued for uploading a backup or for
-	/// restoring from one.
-	pub purpose: BackupPurpose,
+	/// Whether these credentials were issued for uploading a backup, for
+	/// restoring from one, or for archiving WAL.
+	#[schema(value_type = String)]
+	pub purpose: IssuancePurpose,
 	/// ARN of the IAM role that was assumed to produce these credentials.
 	pub sts_assumed_role: String,
 	/// Request id AWS STS returned for the AssumeRole call, if available.
@@ -1144,7 +1174,7 @@ pub struct NewBackupCredentialIssuance {
 	pub r#type: BackupType,
 	#[diesel(serialize_as = jiff_diesel::Timestamp)]
 	pub expires_at: Timestamp,
-	pub purpose: BackupPurpose,
+	pub purpose: IssuancePurpose,
 	pub sts_assumed_role: String,
 	pub sts_request_id: Option<String>,
 	pub access_key_id: Option<String>,
@@ -1226,9 +1256,12 @@ impl BackupCredentialIssuance {
 	) -> Result<bool> {
 		use crate::schema::backup_credential_issuances::dsl;
 
+		// Archive credentials reach only WAL archives, which hold nothing the
+		// passphrase opens, and a machine holds them continuously.
 		let n: i64 = dsl::backup_credential_issuances
 			.filter(dsl::group_id.eq(group_id))
 			.filter(dsl::expires_at.gt(jiff_diesel::Timestamp::from(at)))
+			.filter(dsl::purpose.ne(IssuancePurpose::Archive))
 			.count()
 			.get_result(db)
 			.await
@@ -1236,10 +1269,11 @@ impl BackupCredentialIssuance {
 		Ok(n > 0)
 	}
 
-	/// Issuances for a group issued at or after `since`, newest-first. Backs the
-	/// recent-runs view: each issuance is a run *start*, paired with a reported run
-	/// (to derive its duration) or surfaced on its own (an unreported / in-flight
-	/// restore or backup).
+	/// Run issuances for a group issued at or after `since`, newest-first. Backs
+	/// the recent-runs view: each issuance is a run *start*, paired with a
+	/// reported run (to derive its duration) or surfaced on its own (an
+	/// unreported / in-flight restore or backup). Archive issuances start no run
+	/// and are left out.
 	pub async fn list_for_group_since(
 		db: &mut AsyncPgConnection,
 		group_id: Uuid,
@@ -1251,6 +1285,7 @@ impl BackupCredentialIssuance {
 		dsl::backup_credential_issuances
 			.filter(dsl::group_id.eq(group_id))
 			.filter(dsl::issued_at.ge(jiff_diesel::Timestamp::from(since)))
+			.filter(dsl::purpose.ne(IssuancePurpose::Archive))
 			.order(dsl::issued_at.desc())
 			.limit(limit)
 			.load(db)
@@ -1270,7 +1305,7 @@ impl BackupCredentialIssuance {
 
 		let rows: Vec<Self> = dsl::backup_credential_issuances
 			.filter(dsl::group_id.eq(group_id))
-			.filter(dsl::purpose.eq(BackupPurpose::Backup))
+			.filter(dsl::purpose.eq(IssuancePurpose::Backup))
 			.distinct_on((dsl::device_id, dsl::type_))
 			.order_by((dsl::device_id, dsl::type_, dsl::issued_at.desc()))
 			.load(db)
@@ -2461,6 +2496,9 @@ pub struct NewObservedSnapshot {
 	pub snapshot_id: String,
 	pub source: String,
 	pub snapshot_at: Option<Timestamp>,
+	/// Where replay from the snapshot starts, for a base backup of an archived
+	/// cluster whose tags say so.
+	pub replay_start: Option<crate::backup::wal::ReplayStart>,
 }
 
 impl BackupRepoObservedSnapshot {
@@ -2497,6 +2535,13 @@ impl BackupRepoObservedSnapshot {
 						dsl::source.eq(&s.source),
 						dsl::snapshot_at.eq(jiff_diesel::NullableTimestamp::from(s.snapshot_at)),
 						dsl::observed_at.eq(stamp),
+						dsl::system_identifier
+							.eq(s.replay_start.as_ref().map(|r| r.system_identifier.clone())),
+						dsl::wal_timeline
+							.eq(s.replay_start.as_ref().map(|r| i64::from(r.timeline))),
+						dsl::wal_start.eq(s.replay_start.as_ref().map(|r| r.position.to_string())),
+						dsl::wal_segment_size
+							.eq(s.replay_start.as_ref().map(|r| r.size.bytes() as i64)),
 					)
 				})
 				.collect();
@@ -2508,6 +2553,10 @@ impl BackupRepoObservedSnapshot {
 					dsl::source.eq(excluded(dsl::source)),
 					dsl::snapshot_at.eq(excluded(dsl::snapshot_at)),
 					dsl::observed_at.eq(stamp),
+					dsl::system_identifier.eq(excluded(dsl::system_identifier)),
+					dsl::wal_timeline.eq(excluded(dsl::wal_timeline)),
+					dsl::wal_start.eq(excluded(dsl::wal_start)),
+					dsl::wal_segment_size.eq(excluded(dsl::wal_segment_size)),
 				))
 				.execute(db)
 				.await

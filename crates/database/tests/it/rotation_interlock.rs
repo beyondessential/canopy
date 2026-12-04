@@ -57,7 +57,7 @@ async fn issue(conn: &mut AsyncPgConnection, group_id: Uuid, device_id: Uuid, tt
 			group_id,
 			r#type: BackupType::from("tamanu-postgres"),
 			expires_at: now + ttl,
-			purpose: commons_types::backup::BackupPurpose::Backup,
+			purpose: commons_types::backup::IssuancePurpose::Backup,
 			sts_assumed_role: "arn:aws:iam::123456789012:role/t".into(),
 			sts_request_id: None,
 			access_key_id: None,

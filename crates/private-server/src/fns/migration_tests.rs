@@ -219,7 +219,7 @@ pub async fn attempt_state(
 			.await?
 			.into_iter()
 			.filter(|i| {
-				i.purpose == commons_types::backup::BackupPurpose::Restore
+				i.purpose == commons_types::backup::IssuancePurpose::Restore
 					&& !member_devices.contains(&i.device_id)
 			})
 			.collect();
@@ -259,7 +259,7 @@ fn state_from_issuances(
 		let key = crate::run_pairing::run_key(
 			attempt.first.device_id,
 			&attempt.first.r#type,
-			attempt.first.purpose,
+			attempt.purpose,
 		);
 		report_refs
 			.iter()
@@ -307,7 +307,7 @@ mod tests {
 			r#type: BackupType::TamanuPostgres,
 			issued_at: ts(issued),
 			expires_at: ts(expires),
-			purpose: BackupPurpose::Restore,
+			purpose: commons_types::backup::IssuancePurpose::Restore,
 			sts_assumed_role: String::new(),
 			sts_request_id: None,
 			access_key_id: None,

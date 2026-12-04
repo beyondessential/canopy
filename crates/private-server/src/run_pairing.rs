@@ -74,6 +74,8 @@ pub struct ReportRef {
 pub struct Attempt {
 	/// The earliest issuance of the chain (the run's start).
 	pub first: BackupCredentialIssuance,
+	/// What the run was for. Only run issuances form attempts.
+	pub purpose: BackupPurpose,
 	/// The latest credential expiry across the chain.
 	pub latest_expires: Timestamp,
 }
@@ -109,10 +111,14 @@ pub fn pair_issuances(
 	let mut by_run_id: HashMap<Uuid, Vec<BackupCredentialIssuance>> = HashMap::new();
 	let mut by_key: HashMap<RunKey, Vec<(BackupCredentialIssuance, bool)>> = HashMap::new();
 	for iss in issuances {
+		// Archiving is continuous and starts no run.
+		let Some(purpose) = iss.purpose.run_purpose() else {
+			continue;
+		};
 		match iss.run_id {
 			Some(rid) => by_run_id.entry(rid).or_default().push(iss),
 			None => by_key
-				.entry(run_key(iss.device_id, &iss.r#type, iss.purpose))
+				.entry(run_key(iss.device_id, &iss.r#type, purpose))
 				.or_default()
 				.push((iss, false)),
 		}
@@ -145,6 +151,7 @@ pub fn pair_issuances(
 			.expect("non-empty chain");
 		let latest_expires = chain.iter().map(|i| i.expires_at).max().unwrap();
 		attempts.push(Attempt {
+			purpose: first.purpose.run_purpose().unwrap_or_default(),
 			first,
 			latest_expires,
 		});
@@ -171,6 +178,7 @@ pub fn pair_issuances(
 				latest_expires = latest_expires.max(chain[end].0.expires_at);
 			}
 			attempts.push(Attempt {
+				purpose: chain[start].0.purpose.run_purpose().unwrap_or_default(),
 				first: chain[start].0.clone(),
 				latest_expires,
 			});

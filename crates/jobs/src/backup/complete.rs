@@ -109,6 +109,7 @@ pub(crate) async fn complete_inspect(
 				.snapshot_at
 				.as_deref()
 				.and_then(|t| Timestamp::from_str(t).ok()),
+			replay_start: s.replay_start.clone(),
 		})
 		.collect();
 	database::BackupRepoObservedSnapshot::replace_for_group(db, group_id, &observed)
@@ -380,6 +381,7 @@ mod tests {
 				source: "canopy@srv:tamanu-postgres".into(),
 				snapshot_at: Some(at.into()),
 				logical_bytes: size,
+				replay_start: None,
 			}
 		}
 

@@ -255,6 +255,10 @@ pub struct EffectiveSchedule {
 	/// so it bounds which firings count as missed: a zone change moves when
 	/// firings fall, not how many a machine has missed.
 	pub layers_since: Option<Timestamp>,
+	/// Which of the machine's two schedule chains for the type this comes
+	/// from: the ordinary one, or the one used while WAL is archived.
+	#[serde(default)]
+	pub chain: super::ScheduleChain,
 }
 
 impl EffectiveSchedule {
@@ -265,6 +269,7 @@ impl EffectiveSchedule {
 			zone: None,
 			since: None,
 			layers_since: None,
+			chain: super::ScheduleChain::Ordinary,
 		}
 	}
 
@@ -1194,6 +1199,7 @@ mod tests {
 			zone: Some(resolve_zone(Some(zone), None)),
 			since: since.map(ts),
 			layers_since: since.map(ts),
+			chain: Default::default(),
 		}
 	}
 
@@ -1261,6 +1267,7 @@ mod tests {
 			zone: None,
 			since: Some(now),
 			layers_since: Some(now),
+			chain: Default::default(),
 		};
 		assert!(interval.is_due(1, now, None));
 		assert!(!interval.is_due(1, now, Some(now - SignedDuration::from_hours(23))));
@@ -1282,6 +1289,7 @@ mod tests {
 			zone: None,
 			since: None,
 			layers_since: None,
+			chain: Default::default(),
 		};
 		assert_eq!(interval.next_backup(1, now, None), NextBackup::DueNow);
 		let last = now - SignedDuration::from_hours(20);

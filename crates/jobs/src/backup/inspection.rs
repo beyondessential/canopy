@@ -104,6 +104,12 @@ fn spawn_inspect(worker: &Worker, config: ServerGroupBackupConfig) {
 				} else {
 					info!(group = %group_id, "inspection complete (verify_ok={})", outcome.verify_ok);
 				}
+				drop(db);
+				// The archives' base backups are read from the inventory just
+				// recorded, so they are inspected after it.
+				if let Err(e) = super::wal::inspect_group(&worker, &config).await {
+					error!(group = %group_id, "WAL archive inspection failed: {e:#}");
+				}
 			}
 			Err(e) => {
 				// A hard inspect failure means we don't know the verify state, so we
@@ -115,6 +121,27 @@ fn spawn_inspect(worker: &Worker, config: ServerGroupBackupConfig) {
 					.backoffs
 					.failed(group_id, OpKind::Inspection, Timestamp::now());
 				error!(group = %group_id, "inspection failed: {e:#}");
+			}
+		}
+	});
+}
+
+/// Inspect a group's WAL archives alone, between its repository inspections.
+fn spawn_wal_inspect(worker: &Worker, config: ServerGroupBackupConfig) {
+	let Some(guard) = worker.try_claim(config.group_id) else {
+		return;
+	};
+	let worker = worker.clone();
+	task::spawn(async move {
+		let _guard = guard;
+		let group_id = config.group_id;
+		match super::wal::inspect_group(&worker, &config).await {
+			Ok(()) => worker.backoffs.succeeded(group_id, OpKind::WalInspection),
+			Err(e) => {
+				worker
+					.backoffs
+					.failed(group_id, OpKind::WalInspection, Timestamp::now());
+				error!(group = %group_id, "WAL archive inspection failed: {e:#}");
 			}
 		}
 	});
@@ -152,6 +179,9 @@ async fn tick(worker: &Worker) -> Result<(), String> {
 		.collect();
 	let in_flight = worker.in_flight_snapshot();
 	let now = Timestamp::now();
+	let wal_due = super::wal::groups_due_for_inspection(&mut db, now)
+		.await
+		.map_err(|e| e.to_string())?;
 
 	for c in &ready {
 		if in_flight.contains(&c.group_id) {
@@ -186,17 +216,32 @@ async fn tick(worker: &Worker) -> Result<(), String> {
 		// Fallback cadence: fire on the first tick at/after the group's jittered
 		// deadline and keep firing until an inspection lands (catch-up), rather
 		// than only in a single 60s slot that a drifting/slow tick can skip.
-		if !due_after_backup
-			&& !due_after_maint
-			&& !slot_deadline_due(c.group_id, window, last_inspected, now)
-		{
-			continue;
-		}
+		let repo_due = due_after_backup
+			|| due_after_maint
+			|| slot_deadline_due(c.group_id, window, last_inspected, now);
 		// Due, but still cooling off from a failed inspection. A hard inspect
 		// failure deliberately records nothing — not even `last_inspected` —
 		// so every one of these signals stays true and the group is
 		// re-spawned every tick, holding a concurrency permit each time.
-		if worker.backoffs.blocked(c.group_id, OpKind::Inspection, now) {
+		let repo_backing_off = worker.backoffs.blocked(c.group_id, OpKind::Inspection, now);
+
+		// Where the repository inspection is not running this tick, whether
+		// because it is not due or because it is backing off, the group's WAL
+		// archives are inspected on their own daily cadence, so a repository
+		// inspection stuck failing does not take the gap and reconcile
+		// detections with it.
+		if (!repo_due || repo_backing_off)
+			&& wal_due.contains(&c.group_id)
+			&& !worker
+				.backoffs
+				.blocked(c.group_id, OpKind::WalInspection, now)
+		{
+			spawn_wal_inspect(worker, c.clone());
+		}
+		if !repo_due {
+			continue;
+		}
+		if repo_backing_off {
 			debug!(group = %c.group_id, "inspection due but backing off after a failure");
 			continue;
 		}

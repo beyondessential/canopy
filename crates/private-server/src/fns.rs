@@ -37,6 +37,7 @@ pub mod tamanu_sign_in;
 pub mod upgrade_plans;
 pub mod versions;
 pub mod vulnerabilities;
+pub mod wal_archiving;
 
 /// Record a change to a record's notes, if its log moved past `before`, the
 /// revision it was at when the handler began.
@@ -206,7 +207,8 @@ pub fn routes() -> OpenApiRouter<crate::state::AppState> {
 			.nest("/tamanu_sign_in", tamanu_sign_in::routes())
 			.nest("/upgrade_plans", upgrade_plans::routes())
 			.nest("/versions", versions::routes())
-			.nest("/vulnerabilities", vulnerabilities::routes()),
+			.nest("/vulnerabilities", vulnerabilities::routes())
+			.nest("/wal_archiving", wal_archiving::routes()),
 	)
 }
 

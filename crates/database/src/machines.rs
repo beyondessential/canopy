@@ -355,6 +355,8 @@ impl Machine {
 			for group in [before.group_id, after.group_id].into_iter().flatten() {
 				crate::server_groups::ServerGroup::recompute_version(db, group).await?;
 			}
+			// spec: BAK#archivable-clusters
+			crate::backup::wal::WalArchive::machine_moved(db, machine_id, after.group_id).await?;
 			for (group, headline) in headlines {
 				crate::issues::reevaluate_after_headline_change(db, Some(group), headline).await?;
 			}

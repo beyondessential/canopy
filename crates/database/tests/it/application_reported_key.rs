@@ -238,3 +238,52 @@ async fn an_ignored_source_neither_creates_nor_claims() {
 	})
 	.await
 }
+
+/// A token request names an application only by a key Canopy already holds for
+/// it, exactly as given, on the caller's machine, while it is live.
+// spec: IDT#requesting
+#[tokio::test(flavor = "multi_thread")]
+async fn a_held_key_names_only_its_live_application_on_its_machine() {
+	commons_tests::db::TestDb::run(async |mut conn, _url| {
+		let one = machine(&mut conn).await;
+		let two = machine(&mut conn).await;
+		let central = Application::from_report_key(
+			&mut conn,
+			&one,
+			"central",
+			&ApplicationType::TamanuCentral,
+			true,
+		)
+		.await
+		.unwrap()
+		.unwrap();
+
+		let found = Application::by_reported_key(&mut conn, one.id, "central")
+			.await
+			.unwrap();
+		assert_eq!(found.map(|a| a.id), Some(central.id));
+
+		for (machine, key) in [
+			(one.id, "Central"),
+			(one.id, " central"),
+			(two.id, "central"),
+		] {
+			let found = Application::by_reported_key(&mut conn, machine, key)
+				.await
+				.unwrap();
+			assert!(
+				found.is_none(),
+				"{key:?} on another machine or spelt otherwise"
+			);
+		}
+
+		Application::soft_delete(&mut conn, central.id)
+			.await
+			.unwrap();
+		let found = Application::by_reported_key(&mut conn, one.id, "central")
+			.await
+			.unwrap();
+		assert!(found.is_none(), "an archived application holds no key");
+	})
+	.await
+}

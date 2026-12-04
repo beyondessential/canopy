@@ -283,6 +283,11 @@ export const SAFETY_MODES = {
 	"vulnerabilities/rescan": "write",
 	"vulnerabilities/sources": "read-only",
 	"vulnerabilities/withdraw": "write",
+	"wal_archiving/clear_schedule": "write",
+	"wal_archiving/schedules": "read-only",
+	"wal_archiving/set_schedule": "write",
+	"wal_archiving/set_switch": "danger",
+	"wal_archiving/view": "read-only",
 } as const satisfies Record<string, SafetyMode>;
 
 /**
@@ -338,4 +343,5 @@ export const DANGER_REASONS = {
 	"silenced_refs/silence_machine": ["unprotects"],
 	"silenced_refs/silence_server": ["unprotects"],
 	"versions/delete_artifact": ["irreversible"],
+	"wal_archiving/set_switch": ["unprotects"],
 } as const satisfies Partial<Record<GradedEndpoint, readonly DangerReason[]>>;

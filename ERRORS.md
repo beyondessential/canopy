@@ -220,9 +220,11 @@ two are fixed in the right place.
 ## Identity subject not found
 
 Issued when a machine asks for an identity token naming an application
-type that no live application on the machine has. Either the client is
-configured with the wrong type, or the application it means is not on
-this machine in Canopy, or is archived.
+by a key and type that name no live application on the machine. Either
+the client is configured with the wrong key or type, or the application
+it means is not on this machine in Canopy, or is archived, or its check
+source has not yet reported it under that key: only a status push gives
+an application its key.
 
 ## Identity subject unrepresentable
 

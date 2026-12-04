@@ -118,6 +118,25 @@ impl CredsServer {
 		})
 	}
 
+	/// An S3 client acting as `role_arn`, its credentials refreshed as they
+	/// near expiry, for Canopy's own reads and deletes of a group's bucket
+	/// outside kopia (the WAL archives).
+	pub async fn s3_client(&self, role_arn: &str, region: Option<&str>) -> aws_sdk_s3::Client {
+		let mut builder = AssumeRoleProvider::builder(role_arn)
+			.session_name("canopy-wal")
+			.configure(&self.sdk_config);
+		if let Some(r) = region {
+			builder = builder.region(Region::new(r.to_string()));
+		}
+		let provider = SharedCredentialsProvider::new(builder.build().await);
+		let mut conf =
+			aws_sdk_s3::config::Builder::from(&self.sdk_config).credentials_provider(provider);
+		if let Some(r) = region.filter(|r| !r.is_empty()) {
+			conf = conf.region(aws_sdk_s3::config::Region::new(r.to_string()));
+		}
+		aws_sdk_s3::Client::from_conf(conf.build())
+	}
+
 	/// Assume `role_arn` and return its current **static** credentials, for the
 	/// kopia subprocess's `AWS_*` env. kopia's S3 connector requires real keys
 	/// (it can't use the loopback endpoint — its CLI demands `--access-key` at
