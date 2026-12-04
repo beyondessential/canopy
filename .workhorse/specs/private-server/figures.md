@@ -45,6 +45,9 @@ A machine's page MUST present these figures:
 | bestool version | the version of bestool, as bestool reports it |
 | processor count, memory, filesystems, uptime, addresses | as reported |
 
+A machine's page MUST present each filesystem at its mount point with its type and, where the machine reports them, how its storage is encrypted at rest and how that encryption is unlocked at boot.
+A machine's page MUST NOT present an unlock the machine reports as unknown.
+
 Where a machine reports no operating system, Canopy MUST take the platform from the operating system family that the database engine version reported by an application on the machine reveals.
 That fallback distinguishes Windows from every other family, and nothing finer.
 

@@ -76,6 +76,48 @@ test.describe("machine detail", () => {
 		await expect(page.getByText("2.10.5")).toBeVisible();
 	});
 
+	/// spec: FIG#machine-figures
+	test("presents each filesystem with its encryption, where reported", async ({
+		page,
+		sql,
+	}) => {
+		const group = await seedServerGroup(sql, { name: "disk-group" });
+		const machine = await seedMachine(sql, {
+			name: "disk-box",
+			groupId: group.id,
+		});
+		await seedMachineReport(sql, {
+			machineId: machine.id,
+			extra: {
+				filesystems: [
+					{
+						mountpoint: "/",
+						fsType: "btrfs",
+						encryption: "luks",
+						unlock: "tpm",
+					},
+					{ mountpoint: "/srv", fsType: "xfs", encryption: "none" },
+					{
+						mountpoint: "/data",
+						fsType: "ext4",
+						encryption: "luks",
+						unlock: "unknown",
+					},
+					{ mountpoint: "/boot", fsType: "vfat" },
+				],
+			},
+		});
+
+		await page.goto(`/fleet/machines/${machine.id}`);
+
+		await expect(page.getByText("/ btrfs, LUKS, TPM unlock")).toBeVisible();
+		await expect(page.getByText("/srv xfs, not encrypted")).toBeVisible();
+		await expect(
+			page.getByText("/data ext4, LUKS", { exact: true }),
+		).toBeVisible();
+		await expect(page.getByText("/boot vfat", { exact: true })).toBeVisible();
+	});
+
 	test("a box carrying two workloads lists both, and each links to its own page", async ({
 		page,
 		sql,
