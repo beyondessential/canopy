@@ -45,6 +45,8 @@ mod vulnerabilities;
 pub use caller::{AdminCheck, Caller};
 
 use database::diesel_async::AsyncPgConnection;
+use std::sync::LazyLock;
+
 use rmcp::{
 	RoleServer, ServerHandler,
 	handler::server::{
@@ -83,14 +85,17 @@ pub const AUDITED_TOOLS: &[&str] = &[
 ];
 
 /// The name of every tool the interface offers.
-pub fn tool_names() -> Vec<String> {
-	let mut names: Vec<String> = CanopyMcp::tools()
-		.list_all()
-		.into_iter()
-		.map(|tool| tool.name.into_owned())
-		.collect();
-	names.sort();
-	names
+pub fn tool_names() -> &'static [String] {
+	static NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
+		let mut names: Vec<String> = CanopyMcp::tools()
+			.list_all()
+			.into_iter()
+			.map(|tool| tool.name.into_owned())
+			.collect();
+		names.sort();
+		names
+	});
+	&NAMES
 }
 
 #[derive(Clone)]
@@ -129,12 +134,14 @@ impl CanopyMcp {
 			+ Self::alert_triage_router()
 	}
 
-	/// The caller the gate in front of this request identified, where it did.
-	fn caller(context: &RequestContext<RoleServer>) -> Option<&Caller> {
+	/// The caller the gate in front of this request identified. A request that
+	/// arrives unidentified is refused, so a token's tool list cannot lapse.
+	fn caller(context: &RequestContext<RoleServer>) -> Result<&Caller, McpError> {
 		context
 			.extensions
 			.get::<http::request::Parts>()
 			.and_then(|parts| parts.extensions.get::<Caller>())
+			.ok_or_else(|| McpError::invalid_request("the caller could not be identified", None))
 	}
 
 	async fn conn(&self) -> Result<impl std::ops::DerefMut<Target = AsyncPgConnection>, McpError> {
@@ -152,7 +159,7 @@ impl ServerHandler for CanopyMcp {
 	) -> Result<CallToolResponse, McpError> {
 		// A tool outside a token's list is refused as an unknown tool is, so
 		// the refusal does not confirm the tool exists.
-		if Self::caller(&context).is_some_and(|caller| !caller.is_offered(&request.name)) {
+		if !Self::caller(&context)?.is_offered(&request.name) {
 			return Err(McpError::invalid_params("tool not found", None));
 		}
 		self.tool_router
@@ -165,12 +172,12 @@ impl ServerHandler for CanopyMcp {
 		_request: Option<PaginatedRequestParams>,
 		context: RequestContext<RoleServer>,
 	) -> Result<ListToolsResult, McpError> {
-		let caller = Self::caller(&context);
+		let caller = Self::caller(&context)?;
 		Ok(ListToolsResult::with_all_items(
 			self.tool_router
 				.list_all()
 				.into_iter()
-				.filter(|tool| caller.is_none_or(|caller| caller.is_offered(&tool.name)))
+				.filter(|tool| caller.is_offered(&tool.name))
 				.collect(),
 		))
 	}

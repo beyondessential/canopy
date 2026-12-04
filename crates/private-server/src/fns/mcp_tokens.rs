@@ -114,7 +114,7 @@ pub async fn list(
 	),
 )]
 pub async fn tools(_admin: TailscaleAdmin) -> Result<Json<Vec<String>>> {
-	Ok(Json(canopy_mcp::tool_names()))
+	Ok(Json(canopy_mcp::tool_names().to_vec()))
 }
 
 /// Request body for minting a new MCP access token.
