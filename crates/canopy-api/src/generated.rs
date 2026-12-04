@@ -3,11 +3,11 @@
 
 /// Version of the OpenAPI document this source was generated from, which is also
 /// this crate's own version.
-pub const OPENAPI_VERSION: &str = "3.1.1";
+pub const OPENAPI_VERSION: &str = "3.1.2";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "99e53dd8b380d659eda40a11085548a5ee27cd1d77248210c523e4b231bd9643";
+pub const OPENAPI_BLAKE3: &str = "a47cf10b3b7a86792f570f7aaf0da3980b0d93ea2a2df704fc9bc11a4a755946";
 
 ///What one application on the asking machine may act on.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
