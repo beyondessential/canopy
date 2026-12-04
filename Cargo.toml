@@ -65,9 +65,9 @@ tera = "2.0.0"
 timesimp = "1.0.0"
 tokio = "1.52.3"
 tracing = "0.1.44"
-utoipa = { version = "5", features = ["jiff_0_2", "uuid", "axum_extras"] }
+utoipa = { version = "6", features = ["jiff_0_2", "uuid", "axum_extras"] }
 canopy-utoipa-axum = { path = "vendor/canopy-utoipa-axum" }
-utoipa-swagger-ui = { version = "9", default-features = false, features = ["axum", "vendored"] }
+utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
 
 [profile.release]
 lto = "thin"

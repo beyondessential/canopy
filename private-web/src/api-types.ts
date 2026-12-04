@@ -6484,7 +6484,7 @@ export interface components {
             id: string;
             /** @description A new note. Null clears it; leaving it out keeps the window's own. */
             note?: string | null;
-            target?: null | components["schemas"]["MaintenanceTarget"];
+            target?: components["schemas"]["MaintenanceTarget"] | null;
         };
         /** @description What an archive's listing and its base backups add up to. */
         Analysis: {
@@ -6494,7 +6494,7 @@ export interface components {
             gaps: components["schemas"]["Gap"][];
             /** @description The points the archive can recover to, merged, oldest first. */
             ranges: components["schemas"]["RecoverableRange"][];
-            uncovered_gap?: null | components["schemas"]["Gap"];
+            uncovered_gap?: components["schemas"]["Gap"] | null;
         };
         /** @description One application on a machine, so a run knows what it is configuring there. */
         AnsibleApplication: {
@@ -6510,7 +6510,7 @@ export interface components {
         };
         /** @description Read what an environment serves Ansible, under a lease held on it. */
         AnsibleArgs: {
-            intent?: null | components["schemas"]["RunIntent"];
+            intent?: components["schemas"]["RunIntent"] | null;
             /**
              * Format: uuid
              * @description Identifier of the lease the run holds, from `take_lease`.
@@ -6615,7 +6615,7 @@ export interface components {
             playbook?: string | null;
             /** @description The rank of the environment within it. */
             rank: components["schemas"]["ServerRank"];
-            release_reason?: null | components["schemas"]["ReleaseReason"];
+            release_reason?: components["schemas"]["ReleaseReason"] | null;
             /**
              * Format: date-time
              * @description When it was released, and `None` while it is still held.
@@ -6668,7 +6668,7 @@ export interface components {
             machine_id?: string | null;
             /** @description The variable's name, unique within its scope. */
             name: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Set for a variable belonging to a group or to one of its environments.
@@ -6756,7 +6756,7 @@ export interface components {
              *     `Machine::archive` is what releases that.
              */
             deleted_at?: string | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The server group this server belongs to, if any.
@@ -6766,7 +6766,7 @@ export interface components {
              *     query reads one column rather than joining through the machine.
              */
             group_id?: string | null;
-            host?: null | components["schemas"]["UrlField"];
+            host?: components["schemas"]["UrlField"] | null;
             /**
              * Format: uuid
              * @description Unique identifier for this server.
@@ -6842,7 +6842,7 @@ export interface components {
              *     the server's group.
              */
             public_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When this application first reported. Enrolment is the machine's, so
@@ -6932,14 +6932,14 @@ export interface components {
         ArchivingScheduleView: {
             /** @description What the addressed group or machine's archiving chain resolves to. */
             effective: components["schemas"]["Schedule"];
-            effective_layer?: null | components["schemas"]["ScheduleLayer"];
+            effective_layer?: components["schemas"]["ScheduleLayer"] | null;
             /** @description The fleet layer: its own setting, or weekly when it has none. */
             fleet: components["schemas"]["Schedule"];
             /** @description Whether the fleet layer is set rather than weekly by default. */
             fleet_set: boolean;
-            follows?: null | components["schemas"]["EffectiveSchedule"];
-            group?: null | components["schemas"]["Schedule"];
-            machine?: null | components["schemas"]["Schedule"];
+            follows?: components["schemas"]["EffectiveSchedule"] | null;
+            group?: components["schemas"]["Schedule"] | null;
+            machine?: components["schemas"]["Schedule"] | null;
             /** @description The base backup type the schedule is for. */
             type: string;
         };
@@ -7103,7 +7103,7 @@ export interface components {
             actor_id?: string | null;
             /** @description Entries by this kind of actor: `operator`, `device`, `token` or `canopy`. */
             actor_kind?: string | null;
-            after?: null | components["schemas"]["AuditCursor"];
+            after?: components["schemas"]["AuditCursor"] | null;
             /**
              * @description Include routine actions: those taken at high volume, which are left out
              *     of the log by default.
@@ -7298,7 +7298,7 @@ export interface components {
              *     or a more thorough "full" pass.
              */
             kind: components["schemas"]["MaintenanceKind"];
-            outcome?: null | components["schemas"]["RunOutcome"];
+            outcome?: components["schemas"]["RunOutcome"] | null;
             /**
              * Format: date-time
              * @description When this maintenance run started.
@@ -7402,7 +7402,7 @@ export interface components {
              *     actual monthly S3 traffic.
              */
             s3_month_sent_bytes: number;
-            stats?: null | components["schemas"]["BackupRepoStats"];
+            stats?: components["schemas"]["BackupRepoStats"] | null;
         };
         /** @description Identifies a server group. */
         BackupsGroupArgs: {
@@ -7504,7 +7504,7 @@ export interface components {
              *     clients.
              */
             public_listing: boolean;
-            redaction?: null | components["schemas"]["RedactionManifest"];
+            redaction?: components["schemas"]["RedactionManifest"] | null;
             /** @description How this type's application version is treated. */
             version_tracking: components["schemas"]["VersionTracking"];
         };
@@ -7518,7 +7518,7 @@ export interface components {
             intent: components["schemas"]["RunIntent"];
             /** @description The playbook's file name. */
             name: string;
-            preset?: null | components["schemas"]["Preset"];
+            preset?: components["schemas"]["Preset"] | null;
             /** @description The tags it takes. */
             tags: string[];
         };
@@ -7548,7 +7548,7 @@ export interface components {
         CatalogueView: {
             /** @description The playbooks a run can start. */
             playbooks: components["schemas"]["CataloguePlaybook"][];
-            problem?: null | components["schemas"]["Problem"];
+            problem?: components["schemas"]["Problem"] | null;
             /** @description What was wrong with it. */
             problem_detail?: string | null;
             /**
@@ -7677,7 +7677,7 @@ export interface components {
             may_manage_tls: boolean;
             /** @description The DNS names this application holds for certificates, by name. */
             names: components["schemas"]["CertificateNameView"][];
-            pause?: null | components["schemas"]["PauseView"];
+            pause?: components["schemas"]["PauseView"] | null;
         };
         /**
          * @description What a change did to a variable.
@@ -7716,7 +7716,7 @@ export interface components {
             failing_since?: string | null;
             /** @description The check's observed result on its latest filing. */
             result: components["schemas"]["CheckResult"];
-            stability?: null | components["schemas"]["StabilityData"];
+            stability?: components["schemas"]["StabilityData"] | null;
             /**
              * Format: date-time
              * @description When the check state last updated.
@@ -7737,7 +7737,7 @@ export interface components {
              *     passed/skipped tail unless the "show healthy" toggle is on.
              */
             applications: components["schemas"]["CheckDetailServerData"][];
-            canopy?: null | components["schemas"]["CheckDetailCanopyData"];
+            canopy?: components["schemas"]["CheckDetailCanopyData"] | null;
             /**
              * @description The configured policy ceiling for this (source, check), or `None`
              *     if the source has never reported it (so it has no catalog row).
@@ -7783,10 +7783,10 @@ export interface components {
             group_id: string;
             /** @description The group's display name. */
             group_name: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /** @description The check's observed result on its latest filing. */
             result: components["schemas"]["CheckResult"];
-            stability?: null | components["schemas"]["StabilityData"];
+            stability?: components["schemas"]["StabilityData"] | null;
             /**
              * Format: date-time
              * @description When the check state last updated.
@@ -7817,7 +7817,7 @@ export interface components {
             group_id?: string | null;
             /** @description The server's group name, if it belongs to one. */
             group_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description The check's observed result on its latest report. The UI shows
              *     warning/failed/broken applications by default and puts passed/skipped
@@ -7831,7 +7831,7 @@ export interface components {
             server_id: string;
             /** @description The server's display name; empty string when the server has none. */
             server_name: string;
-            stability?: null | components["schemas"]["StabilityData"];
+            stability?: components["schemas"]["StabilityData"] | null;
             /**
              * Format: date-time
              * @description When the check state last updated (the check's latest report).
@@ -8053,7 +8053,7 @@ export interface components {
             name?: string | null;
             /** @description Whether that window names this application in particular. */
             own_window: boolean;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /** @description What the application is. */
             type: components["schemas"]["ApplicationType"];
             /** @description Whether the application is currently reporting, on its own threshold. */
@@ -8217,7 +8217,7 @@ export interface components {
         };
         /** @description Request parameters for listing a device's connection history. */
         ConnectionHistoryArgs: {
-            before?: null | components["schemas"]["HistoryCursor"];
+            before?: components["schemas"]["HistoryCursor"] | null;
             /**
              * Format: uuid
              * @description The device whose connection history to list.
@@ -8567,8 +8567,8 @@ export interface components {
             device: components["schemas"]["DeviceData"];
             /** @description Every authentication key ever registered on this device, active or not. */
             keys: components["schemas"]["DeviceKeyInfo"][];
-            latest_connection?: null | components["schemas"]["DeviceConnectionData"];
-            tailnet_live?: null | components["schemas"]["TailnetLiveInfo"];
+            latest_connection?: components["schemas"]["DeviceConnectionData"] | null;
+            tailnet_live?: components["schemas"]["TailnetLiveInfo"] | null;
         };
         /** @description An authentication key registered on a device. */
         DeviceKeyInfo: {
@@ -8624,7 +8624,7 @@ export interface components {
             may_manage_dns: boolean;
             /** @description The DNS names this application holds for addresses, by name. */
             names: components["schemas"]["NameView"][];
-            pause?: null | components["schemas"]["PauseView"];
+            pause?: components["schemas"]["PauseView"] | null;
         };
         /** @description Whether a DNS name declared for certificates holds a current certificate. */
         DomainCertificateView: {
@@ -8675,7 +8675,7 @@ export interface components {
          *     section carries the first and the TLS certificates section the second.
          */
         DomainNameView: {
-            certificate?: null | components["schemas"]["DomainCertificateView"];
+            certificate?: components["schemas"]["DomainCertificateView"] | null;
             /** @description The DNS name. */
             name: string;
             /**
@@ -8727,7 +8727,7 @@ export interface components {
              *     from: the ordinary one, or the one used while WAL is archived.
              */
             chain?: components["schemas"]["ScheduleChain"];
-            layer?: null | components["schemas"]["ScheduleLayer"];
+            layer?: components["schemas"]["ScheduleLayer"] | null;
             /**
              * Format: date-time
              * @description When a change to a layer last altered what this resolves to. Unlike
@@ -8747,7 +8747,7 @@ export interface components {
              *     window. None when it has always applied.
              */
             since?: string | null;
-            zone?: null | components["schemas"]["ZoneUsed"];
+            zone?: components["schemas"]["ZoneUsed"] | null;
         };
         /** @description What the switch resolves to for a machine, and the layer that decided it. */
         EffectiveSwitch: {
@@ -8844,7 +8844,7 @@ export interface components {
         EnvironmentArgs: {
             /** @description Name of the server group, matched exactly. */
             group?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Identifier of the server group.
@@ -8935,7 +8935,7 @@ export interface components {
              *     grain, so the dot stays plain.
              */
             own_window: boolean;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /** @description The application the server runs, presented alongside its role. */
             type: components["schemas"]["ApplicationType"];
             /**
@@ -9027,7 +9027,7 @@ export interface components {
             nodejs?: string | null;
             /** @description Reported database engine version. */
             postgres?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Unique identifier for the server.
@@ -9045,7 +9045,7 @@ export interface components {
              *     application-version spread to applications that have one to report.
              */
             type: components["schemas"]["ApplicationType"];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
         };
         /** @description Request body for reading a group's migration-test verdicts. */
         ForGroupArgs: {
@@ -9265,7 +9265,7 @@ export interface components {
          *     failing while its workloads are fine is a state only this can show.
          */
         GroupMachine: {
-            environment_rank?: null | components["schemas"]["ServerRank"];
+            environment_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description The box's own health, from the checks filed against it. What the
              *     applications on it make of their own checks is each application's.
@@ -9341,13 +9341,13 @@ export interface components {
              *     none.
              */
             fleet_schedule: components["schemas"]["Schedule"];
-            group_schedule?: null | components["schemas"]["Schedule"];
+            group_schedule?: components["schemas"]["Schedule"] | null;
             /**
              * @description Whether this group has its own retention override for this type, rather
              *     than inheriting the fleet-wide default.
              */
             has_retention_override: boolean;
-            layer?: null | components["schemas"]["ScheduleLayer"];
+            layer?: components["schemas"]["ScheduleLayer"] | null;
             /**
              * @description What the group's machines without an override of their own follow: the
              *     group's override, else the fleet-wide default.
@@ -9361,7 +9361,7 @@ export interface components {
          *     next.
          */
         GroupVerdict: {
-            latest?: null | components["schemas"]["LatestTest"];
+            latest?: components["schemas"]["LatestTest"] | null;
             /**
              * Format: uuid
              * @description The server the verdict is about.
@@ -9434,7 +9434,7 @@ export interface components {
         HealthcheckSampleResponse: {
             /** @description The healthcheck name that was sampled. */
             check_name: string;
-            sample?: null | components["schemas"]["HealthcheckSample"];
+            sample?: components["schemas"]["HealthcheckSample"] | null;
         };
         /** @description Request body for updating a check's base policy. */
         HealthcheckUpdateArgs: {
@@ -9712,7 +9712,7 @@ export interface components {
              *     and which are reserved.
              */
             catalogue: boolean;
-            clone_mismatch?: null | components["schemas"]["CloneMismatch"];
+            clone_mismatch?: components["schemas"]["CloneMismatch"] | null;
             /** @description The variables set on the environment itself. */
             environment: components["schemas"]["ImportVariable"][];
             /** @description Name of the group. */
@@ -9748,7 +9748,7 @@ export interface components {
             locked: boolean;
             /** @description The variable's name. */
             name: string;
-            origin?: null | components["schemas"]["Origin"];
+            origin?: components["schemas"]["Origin"] | null;
             /** @description What breaks the rules for setting it by hand. */
             problems: string[];
             /** @description Whether it would be set as a secret. */
@@ -9828,7 +9828,7 @@ export interface components {
              * @description When the incident opened.
              */
             opened_at: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When an operator marked the incident resolved; null if it has not
@@ -10132,7 +10132,7 @@ export interface components {
             machine_name?: string | null;
             /** @description Latest human-readable message describing the issue's state. */
             message: string;
-            namespace?: null | components["schemas"]["NamespaceRef"];
+            namespace?: components["schemas"]["NamespaceRef"] | null;
             /** @description The result the source reported on the latest filing, before policy. */
             observed_result?: string | null;
             /**
@@ -10825,7 +10825,7 @@ export interface components {
              *     machine, so resolving either from the other is unambiguous.
              */
             device_id?: string | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The group this machine belongs to. The one thing an operator supplies
@@ -10852,7 +10852,7 @@ export interface components {
             name: string;
             /** @description Free-form operator notes about this machine. */
             notes?: string;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When an identity completed enrolment for this machine. While `None`,
@@ -10916,7 +10916,7 @@ export interface components {
             machine_id: string;
             /** @description The machine's name, as the view labels the row. */
             machine_name: string;
-            setting?: null | components["schemas"]["SwitchSetting"];
+            setting?: components["schemas"]["SwitchSetting"] | null;
         };
         /** @description Identifies a server. */
         MachineArgs: {
@@ -10959,7 +10959,7 @@ export interface components {
              * @description The server this capability belongs to.
              */
             machine_id: string;
-            next_backup?: null | components["schemas"]["NextBackup"];
+            next_backup?: components["schemas"]["NextBackup"] | null;
             /**
              * Format: date-time
              * @description `Some(issued_at)` when a backup of this type appears to be in flight:
@@ -10968,7 +10968,7 @@ export interface components {
              *     show a "backing up…" state.
              */
             processing_since?: string | null;
-            progress?: null | components["schemas"]["LiveProgress"];
+            progress?: components["schemas"]["LiveProgress"] | null;
             /**
              * @description The schedule this machine follows for the type, the layer it comes
              *     from, the zone a cron schedule is read in, and when it took effect.
@@ -10999,7 +10999,7 @@ export interface components {
             alert_when_unreachable?: boolean | null;
             /** @description Whether the box is cloud-hosted, if known. */
             cloud?: boolean | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The group this machine belongs to. The applications on it take it.
@@ -11015,8 +11015,8 @@ export interface components {
             name: string;
             /** @description Operator notes shown on the machine's page. */
             notes?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
-            tags?: null | components["schemas"]["TagMap"];
+            rank?: components["schemas"]["ServerRank"] | null;
+            tags?: components["schemas"]["TagMap"] | null;
             /**
              * @description A tailnet node to bind this machine to up front, by address, node key,
              *     or DNS name. Omit to enrol the machine later.
@@ -11040,7 +11040,7 @@ export interface components {
             application_id: string;
             /** @description The declaring application, for display. */
             application_name: string;
-            certificate?: null | components["schemas"]["CertificateView"];
+            certificate?: components["schemas"]["CertificateView"] | null;
             /** @description The DNS name, normalised. */
             name: string;
             /**
@@ -11081,14 +11081,14 @@ export interface components {
             billing_labels: components["schemas"]["BillingTag"][];
             /** @description The machine's own checks across every source, graded and classified. */
             checks: components["schemas"]["ConsolidatedChecks"];
-            device_info?: null | components["schemas"]["DeviceInfo"];
-            environment_rank?: null | components["schemas"]["ServerRank"];
+            device_info?: components["schemas"]["DeviceInfo"] | null;
+            environment_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description What the box reports about itself, resolved across every source
              *     reporting on it: platform, hardware, addresses, uptime.
              */
             figures: Record<string, never>;
-            group?: null | components["schemas"]["ServerGroup"];
+            group?: components["schemas"]["ServerGroup"] | null;
             /**
              * @description Every application in this box's group, for the tree the page ends with.
              *     Empty when the machine is ungrouped. The applications on this box are
@@ -11290,7 +11290,7 @@ export interface components {
             alert_when_down_for?: number | null;
             /** @description New value for whether the box is cloud-hosted, or `null` to clear it. */
             cloud?: boolean | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description New group, or `null` to remove it from its current one. The
@@ -11314,8 +11314,8 @@ export interface components {
             name?: string | null;
             /** @description New free-form operator notes for the box. */
             notes?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
-            tags?: null | components["schemas"]["TagMap"];
+            rank?: components["schemas"]["ServerRank"] | null;
+            tags?: components["schemas"]["TagMap"] | null;
         };
         /**
          * @description Which maintenance cycle a reported backup-repository maintenance run
@@ -11338,7 +11338,7 @@ export interface components {
             machine_id: string;
             /** @description The machine's name. */
             name: string;
-            window?: null | components["schemas"]["MaintenanceWindow"];
+            window?: components["schemas"]["MaintenanceWindow"] | null;
         };
         /**
          * @description A target a window can cover, named the way a declaration names it: exactly
@@ -11363,7 +11363,7 @@ export interface components {
              *     none or the window's own machines until the operator picks.
              */
             machine_ids?: string[] | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description The group, for a window over a whole group or one of its environments.
@@ -11396,20 +11396,20 @@ export interface components {
             machines?: components["schemas"]["MaintenanceMachineChoice"][] | null;
             /** @description The target a window here would cover. */
             target: components["schemas"]["MaintenanceTarget"];
-            window?: null | components["schemas"]["MaintenanceWindow"];
+            window?: components["schemas"]["MaintenanceWindow"] | null;
         };
         /**
          * @description The grains a declaration can cover, nested in the order they contain one
          *     another.
          */
         MaintenanceTargets: {
-            amends?: null | components["schemas"]["MaintenanceWindow"];
+            amends?: components["schemas"]["MaintenanceWindow"] | null;
             /**
              * @description Whatever contains the starting grain and whatever it contains, nested
              *     in the order they contain one another.
              */
             choices: components["schemas"]["MaintenanceTargetChoice"][];
-            held_in_place?: null | components["schemas"]["HeldInPlace"];
+            held_in_place?: components["schemas"]["HeldInPlace"] | null;
         };
         /** @description Where a declaration starts, and what it is read against. */
         MaintenanceTargetsArgs: {
@@ -11500,7 +11500,7 @@ export interface components {
             machine_ids?: string[];
             /** @description What is being done, where the operator said. */
             note?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Set for a window over a group, covering the group's own checks and
@@ -11604,7 +11604,7 @@ export interface components {
              * @description The entry to amend.
              */
             id: string;
-            link?: null | components["schemas"]["Link"];
+            link?: components["schemas"]["Link"] | null;
             /**
              * Format: int64
              * @description The revision of the entry the caller read.
@@ -11629,7 +11629,7 @@ export interface components {
              * @description The entry's identifier.
              */
             id: string;
-            link?: null | components["schemas"]["ResolvedLink"];
+            link?: components["schemas"]["ResolvedLink"] | null;
             /**
              * Format: date-time
              * @description When the entry was retired, if it is.
@@ -11703,7 +11703,7 @@ export interface components {
              * @description The most entries to return. Defaults to 100.
              */
             limit?: number | null;
-            link_kind?: null | components["schemas"]["LinkKind"];
+            link_kind?: components["schemas"]["LinkKind"] | null;
             /**
              * Format: uuid
              * @description Only entries relevant to this incident: linked to it, to its target's
@@ -11754,7 +11754,7 @@ export interface components {
             created_at: string;
             /** @description What kind of change it was. */
             kind: components["schemas"]["RevisionKind"];
-            link?: null | components["schemas"]["Link"];
+            link?: components["schemas"]["Link"] | null;
             /** @description Why, for a retirement. */
             reason?: string | null;
             /**
@@ -11959,7 +11959,7 @@ export interface components {
         NewEntry: {
             /** @description What a later investigator would otherwise rediscover, at most 16,384 characters. */
             body: string;
-            link?: null | components["schemas"]["Link"];
+            link?: components["schemas"]["Link"] | null;
             /** @description What the entry is, in a line, at most 512 characters. */
             title: string;
         };
@@ -12059,7 +12059,7 @@ export interface components {
             database_specific?: Record<string, never>;
             /** @description Whatever the package's ecosystem adds about it, such as a severity of its own. */
             ecosystem_specific?: Record<string, never>;
-            package?: null | components["schemas"]["OsvPackage"];
+            package?: components["schemas"]["OsvPackage"] | null;
             /** @description The ranges of affected versions. */
             ranges?: components["schemas"]["OsvRange"][];
             /** @description Affected versions listed one by one, alongside the ranges. */
@@ -12126,8 +12126,8 @@ export interface components {
                 device: components["schemas"]["DeviceData"];
                 /** @description Every authentication key ever registered on this device, active or not. */
                 keys: components["schemas"]["DeviceKeyInfo"][];
-                latest_connection?: null | components["schemas"]["DeviceConnectionData"];
-                tailnet_live?: null | components["schemas"]["TailnetLiveInfo"];
+                latest_connection?: components["schemas"]["DeviceConnectionData"] | null;
+                tailnet_live?: components["schemas"]["TailnetLiveInfo"] | null;
             }[];
             /**
              * Format: int64
@@ -12157,7 +12157,7 @@ export interface components {
                  *     Tailscale device, else an empty string.
                  */
                 display_host: string;
-                geolocation?: null | components["schemas"]["GeoPoint"];
+                geolocation?: components["schemas"]["GeoPoint"] | null;
                 /**
                  * Format: uuid
                  * @description The group this server belongs to, if any.
@@ -12168,7 +12168,7 @@ export interface components {
                  *     list views don't need a separate lookup. `None` if ungrouped.
                  */
                 group_name?: string | null;
-                health?: null | components["schemas"]["HealthState"];
+                health?: components["schemas"]["HealthState"] | null;
                 /** @description The server's stored URL, if any. May be absent for device-only applications. */
                 host?: string | null;
                 /**
@@ -12223,7 +12223,7 @@ export interface components {
                  *     `None` means the server is not listed publicly.
                  */
                 public_name?: string | null;
-                rank?: null | components["schemas"]["ServerRank"];
+                rank?: components["schemas"]["ServerRank"] | null;
                 /**
                  * Format: date-time
                  * @description When a device completed enrollment for this server. `None` while
@@ -12237,7 +12237,7 @@ export interface components {
                  *     Decides which of Canopy's per-application features apply to it.
                  */
                 type: components["schemas"]["ApplicationType"];
-                up?: null | components["schemas"]["ShortStatus"];
+                up?: components["schemas"]["ShortStatus"] | null;
             }[];
             /**
              * Format: int64
@@ -12374,7 +12374,7 @@ export interface components {
              * @description New incident-opened notification delay, in seconds.
              */
             slack_open_delay?: number | null;
-            tags?: null | components["schemas"]["TagMap"];
+            tags?: components["schemas"]["TagMap"] | null;
         };
         /** @description One plan that has closed, in the fleet's plan history. */
         PastPlan: {
@@ -12457,7 +12457,7 @@ export interface components {
         };
         /** @description One row of the planned-upgrades view: one of a group's environments. */
         PlannedUpgrade: {
-            attempt?: null | components["schemas"]["AttemptState"];
+            attempt?: components["schemas"]["AttemptState"] | null;
             /** @description The version the environment runs now, where it has reported one. */
             current_version?: string | null;
             /**
@@ -12472,9 +12472,9 @@ export interface components {
              *     Presentational: a slipping upgrade is normal operational reality.
              */
             late: boolean;
-            maintenance_window?: null | components["schemas"]["MaintenanceWindow"];
-            plan?: null | components["schemas"]["UpgradePlan"];
-            planned_window?: null | components["schemas"]["PlannedWindow"];
+            maintenance_window?: components["schemas"]["MaintenanceWindow"] | null;
+            plan?: components["schemas"]["UpgradePlan"] | null;
+            planned_window?: components["schemas"]["PlannedWindow"] | null;
             /**
              * @description The rank of the environment this concerns: the group's applications at
              *     that rank.
@@ -12482,8 +12482,8 @@ export interface components {
             rank: components["schemas"]["ServerRank"];
             /** @description The plan's target as semver. */
             target_version?: string | null;
-            test_request?: null | components["schemas"]["TestRequest"];
-            testing?: null | components["schemas"]["Testing"];
+            test_request?: components["schemas"]["TestRequest"] | null;
+            testing?: components["schemas"]["Testing"] | null;
             /**
              * @description The environment's applications a testing declaration restores, each with
              *     where it stands against the planned version. Empty without a plan, and
@@ -12860,8 +12860,8 @@ export interface components {
              *     still reads by name.
              */
             machine_name?: string | null;
-            outcome?: null | components["schemas"]["RunOutcome"];
-            progress?: null | components["schemas"]["LiveProgress"];
+            outcome?: components["schemas"]["RunOutcome"] | null;
+            progress?: components["schemas"]["LiveProgress"] | null;
             /** @description Whether the run was a backup or a restore. */
             purpose: string;
             /**
@@ -13324,7 +13324,7 @@ export interface components {
         };
         /** @description Result of resolving a Tailscale identifier. */
         ResolveTailnetIdentifierResponse: {
-            matched?: null | components["schemas"]["TailnetLiveInfo"];
+            matched?: components["schemas"]["TailnetLiveInfo"] | null;
         };
         /** @description A link with what it names, as it is now. */
         ResolvedLink: components["schemas"]["Link"] & {
@@ -13948,7 +13948,7 @@ export interface components {
         };
         /** @description The lease and the maintenance window a run on an environment would meet. */
         RunState: {
-            lease?: null | components["schemas"]["AnsibleLease"];
+            lease?: components["schemas"]["AnsibleLease"] | null;
             /**
              * @description Whether that lease is the caller's own, in which case there is nothing
              *     to take over.
@@ -13956,7 +13956,7 @@ export interface components {
             lease_is_yours: boolean;
             /** @description Whether that window is someone else's, which is what refuses a take. */
             refuses: boolean;
-            window?: null | components["schemas"]["MaintenanceWindow"];
+            window?: components["schemas"]["MaintenanceWindow"] | null;
         };
         /**
          * @description State of an activity row: a device-reported run, or a run inferred from a
@@ -14038,7 +14038,7 @@ export interface components {
             changed_at: string;
             /** @description The operator who made the change, when known. */
             changed_by?: string | null;
-            schedule?: null | components["schemas"]["Schedule"];
+            schedule?: components["schemas"]["Schedule"] | null;
         };
         /** @description Which schedule layer's history to read. */
         ScheduleHistoryArgs: {
@@ -14108,8 +14108,8 @@ export interface components {
              *     minimum retention floor.
              */
             allow_below_floor: boolean;
-            retention?: null | components["schemas"]["RetentionPolicy"];
-            schedule?: null | components["schemas"]["Schedule"];
+            retention?: components["schemas"]["RetentionPolicy"] | null;
+            schedule?: components["schemas"]["Schedule"] | null;
             /** @description Backup type this override applies to. */
             type: string;
         };
@@ -14123,7 +14123,7 @@ export interface components {
              * @description Identifier of the machine, for a variable one machine carries.
              */
             machine_id?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: uuid
              * @description Identifier of the server group, for a variable a whole group carries
@@ -14247,7 +14247,7 @@ export interface components {
              *     Omit to leave unchanged.
              */
             cloud?: boolean | null;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description New group for the server, or `null` to remove it from its group.
@@ -14283,8 +14283,8 @@ export interface components {
              *     to leave unchanged.
              */
             public_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
-            tags?: null | components["schemas"]["TagMap"];
+            rank?: components["schemas"]["ServerRank"] | null;
+            tags?: components["schemas"]["TagMap"] | null;
         };
         /**
          * @description Full detail view of a server: its own record, its bound device, its most
@@ -14303,8 +14303,8 @@ export interface components {
              *     classified — the live consolidated checks view.
              */
             checks: components["schemas"]["ConsolidatedChecks"];
-            device_info?: null | components["schemas"]["DeviceInfo"];
-            group?: null | components["schemas"]["ServerGroup"];
+            device_info?: components["schemas"]["DeviceInfo"] | null;
+            group?: components["schemas"]["ServerGroup"] | null;
             /**
              * @description Every application in the group, this one included, for the tree the page
              *     ends with. Empty when the application is ungrouped. Each entry carries
@@ -14325,7 +14325,7 @@ export interface components {
             group_machines: components["schemas"]["GroupMachine"][];
             /** @description Current self-reported health, derived from the most recent status report. */
             health: components["schemas"]["HealthState"];
-            last_status?: null | components["schemas"]["ServerLastStatusData"];
+            last_status?: components["schemas"]["ServerLastStatusData"] | null;
             /**
              * @description The name of the box this application runs on, where it has one.
              *
@@ -14335,7 +14335,7 @@ export interface components {
              *     `group_machines`.
              */
             machine_name?: string | null;
-            machine_rank?: null | components["schemas"]["ServerRank"];
+            machine_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * @description Whether a maintenance window suspends this server, its own or its
              *     group's: its checks are recorded and shown, and raise nothing.
@@ -14348,7 +14348,7 @@ export interface components {
             maintenance_settling: boolean;
             /** @description The server's own record. */
             server: components["schemas"]["ServerInfo"];
-            sign_in?: null | components["schemas"]["SignInOffer"];
+            sign_in?: components["schemas"]["SignInOffer"] | null;
             /** @description Current reachability, derived from the most recent status report. */
             up: components["schemas"]["ShortStatus"];
         };
@@ -14369,7 +14369,7 @@ export interface components {
              *     along with its members, and can be restored.
              */
             deleted_at?: string | null;
-            effective_version?: null | components["schemas"]["VersionStr"];
+            effective_version?: components["schemas"]["VersionStr"] | null;
             /**
              * @description The group's contact on the ground, as free text. Absent when not filled
              *     in.
@@ -14470,7 +14470,7 @@ export interface components {
             notes: string;
             /** @description Of those, the ones serving out the settle period. */
             settling_ranks: components["schemas"]["ServerRank"][];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
             /**
              * Format: int64
              * @description How far the reported `version` lags behind the latest known release,
@@ -14610,7 +14610,7 @@ export interface components {
              *     Tailscale device, else an empty string.
              */
             display_host: string;
-            geolocation?: null | components["schemas"]["GeoPoint"];
+            geolocation?: components["schemas"]["GeoPoint"] | null;
             /**
              * Format: uuid
              * @description The group this server belongs to, if any.
@@ -14621,7 +14621,7 @@ export interface components {
              *     list views don't need a separate lookup. `None` if ungrouped.
              */
             group_name?: string | null;
-            health?: null | components["schemas"]["HealthState"];
+            health?: components["schemas"]["HealthState"] | null;
             /** @description The server's stored URL, if any. May be absent for device-only applications. */
             host?: string | null;
             /**
@@ -14676,7 +14676,7 @@ export interface components {
              *     `None` means the server is not listed publicly.
              */
             public_name?: string | null;
-            rank?: null | components["schemas"]["ServerRank"];
+            rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When a device completed enrollment for this server. `None` while
@@ -14690,7 +14690,7 @@ export interface components {
              *     Decides which of Canopy's per-application features apply to it.
              */
             type: components["schemas"]["ApplicationType"];
-            up?: null | components["schemas"]["ShortStatus"];
+            up?: components["schemas"]["ShortStatus"] | null;
         };
         /**
          * @description The server's most recently reported status push: version/host info plus
@@ -14747,7 +14747,7 @@ export interface components {
              *     tell a type with no version from one that has yet to report one.
              */
             type: components["schemas"]["ApplicationType"];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
             /**
              * Format: int64
              * @description How many releases behind the latest known version this server's
@@ -14767,7 +14767,7 @@ export interface components {
              * @description Number of items to skip from the start of the result set.
              */
             offset: number;
-            type?: null | components["schemas"]["ApplicationType"];
+            type?: components["schemas"]["ApplicationType"] | null;
         };
         /**
          * @description The environment tier of a server, from `production` down to `dev`.
@@ -14842,7 +14842,7 @@ export interface components {
              *     nothing tests stays at not tested for good.
              */
             set_up: boolean;
-            test_request?: null | components["schemas"]["TestRequest"];
+            test_request?: components["schemas"]["TestRequest"] | null;
         };
         /** @description The state of an operator's session, as the client presents it. */
         SessionState: {
@@ -15440,7 +15440,7 @@ export interface components {
              *     report one.
              */
             type: components["schemas"]["ApplicationType"];
-            version?: null | components["schemas"]["VersionStr"];
+            version?: components["schemas"]["VersionStr"] | null;
             /**
              * Format: int64
              * @description How many releases behind the latest published version this push's
@@ -15495,7 +15495,7 @@ export interface components {
              *     isn't wanted.
              */
             ref: string;
-            result?: null | components["schemas"]["CheckResult"];
+            result?: components["schemas"]["CheckResult"] | null;
         };
         /** @description Fleet-wide summary of software versions currently running in production. */
         SummaryData: {
@@ -15596,7 +15596,7 @@ export interface components {
              *     move that brought it here.
              */
             covered_from: string;
-            covered_rank?: null | components["schemas"]["ServerRank"];
+            covered_rank?: components["schemas"]["ServerRank"] | null;
             /**
              * Format: date-time
              * @description When the window moved off this target, for a span that ended that way.
@@ -15653,7 +15653,7 @@ export interface components {
              * @description The application, as the group's migration tests name it.
              */
             id: string;
-            latest?: null | components["schemas"]["TestedRun"];
+            latest?: components["schemas"]["TestedRun"] | null;
             /** @description The application's name, so the view reads without a second lookup. */
             name: string;
             /** @description Where it stands. */
@@ -15705,7 +15705,7 @@ export interface components {
              *     when first advertised.
              */
             auto_enable: boolean;
-            default_retention?: null | components["schemas"]["RetentionPolicy"];
+            default_retention?: components["schemas"]["RetentionPolicy"] | null;
             /** @description The default schedule; manual-only, an interval, or a cron expression. */
             default_schedule: components["schemas"]["Schedule"];
             /** @description Backup type these defaults apply to. */
@@ -16227,7 +16227,7 @@ export interface components {
             via: components["schemas"]["VulnerabilityVia"];
             /** @description The advisory's OSV identifier. */
             vulnerability_id: string;
-            withdrawal?: null | components["schemas"]["VulnerabilityWithdrawal"];
+            withdrawal?: components["schemas"]["VulnerabilityWithdrawal"] | null;
         };
         /** @description A correction to an entry's reason or issue link. */
         VulnerabilityDecisionEdit: {
@@ -16433,7 +16433,7 @@ export interface components {
             aliases: string[];
             /** @description Whether nothing counts for it any more. */
             closed: boolean;
-            decision?: null | components["schemas"]["VulnerabilityDecision"];
+            decision?: components["schemas"]["VulnerabilityDecision"] | null;
             /** @description Whether the decision that stands was edited. */
             edited: boolean;
             /**
@@ -16443,7 +16443,7 @@ export interface components {
             first_seen_at: string;
             /** @description The advisory's OSV identifier. */
             id: string;
-            lapse?: null | components["schemas"]["VulnerabilityLapse"];
+            lapse?: components["schemas"]["VulnerabilityLapse"] | null;
             /**
              * Format: int64
              * @description For a Linux item, how many machines it exposes.
@@ -16464,7 +16464,7 @@ export interface components {
             source: components["schemas"]["VulnerabilitySource"];
             /** @description Where its triage stands. */
             status: components["schemas"]["VulnerabilityStatus"];
-            suggestion?: null | components["schemas"]["VulnerabilitySuggestion"];
+            suggestion?: components["schemas"]["VulnerabilitySuggestion"] | null;
             /** @description The advisory's one-line summary. */
             summary: string;
             /** @description Whether the item's latest decision was withdrawn. */
@@ -16517,7 +16517,7 @@ export interface components {
             has_suggestion?: boolean | null;
             /** @description Include closed items. */
             include_closed?: boolean;
-            min_severity?: null | components["schemas"]["VulnerabilitySeverity"];
+            min_severity?: components["schemas"]["VulnerabilitySeverity"] | null;
             /** @description Only items affecting a package of this name. */
             package?: string | null;
             /**
@@ -16533,10 +16533,10 @@ export interface components {
              *     and word beginnings over the advisory's details.
              */
             search?: string | null;
-            severity?: null | components["schemas"]["VulnerabilitySeverity"];
-            sort?: null | components["schemas"]["VulnerabilitySort"];
-            source?: null | components["schemas"]["VulnerabilitySource"];
-            status?: null | components["schemas"]["VulnerabilityStatus"];
+            severity?: components["schemas"]["VulnerabilitySeverity"] | null;
+            sort?: components["schemas"]["VulnerabilitySort"] | null;
+            source?: components["schemas"]["VulnerabilitySource"] | null;
+            status?: components["schemas"]["VulnerabilityStatus"] | null;
             /** @description Only items a workspace package of this name reaches. */
             workspace_package?: string | null;
         };
@@ -16545,7 +16545,7 @@ export interface components {
          *     would give.
          */
         VulnerabilityListResponse: {
-            facets?: null | components["schemas"]["VulnerabilityFacets"];
+            facets?: components["schemas"]["VulnerabilityFacets"] | null;
             /** @description The items of the page, in order. */
             items: components["schemas"]["VulnerabilityItem"][];
             /** @description The cursor of the next page, absent on the last. */
@@ -16911,8 +16911,8 @@ export interface components {
         };
         /** @description The switch's layers and the machines they reach. */
         WalArchivingView: {
-            fleet?: null | components["schemas"]["SwitchSetting"];
-            group?: null | components["schemas"]["SwitchSetting"];
+            fleet?: components["schemas"]["SwitchSetting"] | null;
+            group?: components["schemas"]["SwitchSetting"] | null;
             /**
              * @description The machine addressed alone, or each of the group's machines; empty
              *     when only the fleet layer is asked for.
@@ -17515,7 +17515,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["CatalogueView"];
+                    "application/json": components["schemas"]["CatalogueView"] | null;
                 };
             };
         };
@@ -18268,7 +18268,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["BackupConfigView"];
+                    "application/json": components["schemas"]["BackupConfigView"] | null;
                 };
             };
             404: {
@@ -19497,7 +19497,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["AccessLevel"];
+                    "application/json": components["schemas"]["AccessLevel"] | null;
                 };
             };
             /** @description The caller's level could not be determined. Distinct from any answer: retry rather than treating the caller as holding a lower level. */
@@ -24759,7 +24759,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["StatusSnapshotData"];
+                    "application/json": components["schemas"]["StatusSnapshotData"] | null;
                 };
             };
             500: {
@@ -25509,7 +25509,7 @@ export interface operations {
                  * @description The environment within that group it is for, where it is for one.
                  *     Left off, the artifact is for every environment of the group.
                  */
-                rank?: null | components["schemas"]["ServerRank"];
+                rank?: components["schemas"]["ServerRank"] | null;
                 /**
                  * @description Subresource Integrity digest of the body, e.g. `sha256-LCTbqp…`.
                  *     Canopy checks the bytes against it as they arrive and refuses the
@@ -25787,7 +25787,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": null | components["schemas"]["MachinePackageReport"];
+                    "application/json": components["schemas"]["MachinePackageReport"] | null;
                 };
             };
             401: {

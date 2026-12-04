@@ -66,6 +66,7 @@ impl Modify for SecuritySchemes {
 					"mTLS client certificate for a device with the `{role}` role (or `admin`).",
 				)),
 				extensions: None,
+				deprecated: None,
 			}
 		};
 		components.add_security_scheme("server-device", role_scheme("server"));
@@ -78,6 +79,7 @@ impl Modify for SecuritySchemes {
 					"mTLS client certificate for a device with the `admin` role.".to_string(),
 				),
 				extensions: None,
+				deprecated: None,
 			},
 		);
 	}

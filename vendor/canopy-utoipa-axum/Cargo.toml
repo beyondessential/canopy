@@ -1,4 +1,4 @@
-# Vendored fork of utoipa-axum 0.2.0 (MIT OR Apache-2.0, upstream
+# Vendored fork of utoipa-axum 0.3.0 (MIT OR Apache-2.0, upstream
 # https://github.com/juhaku/utoipa). Two functional changes, both marked with
 # `// CANOPY FORK:` comments at the source:
 #
@@ -20,7 +20,7 @@
 publish = false
 name = "canopy-utoipa-axum"
 description = "Utoipa's axum bindings (canopy fork: panics on schema-name collisions)"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/juhaku/utoipa"
@@ -39,8 +39,8 @@ debug = ["utoipa/debug"]
 axum = { workspace = true }
 utoipa = { workspace = true, features = ["macros"] }
 tower-service = "0.3"
-tower-layer = "0.3.2"
-paste = "1.0"
+tower-layer = "0.3.3"
+pastey = "0.2"
 
 [dev-dependencies]
 axum = { workspace = true, features = ["json"] }
