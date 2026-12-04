@@ -215,10 +215,22 @@ async fn note_matched(conn: &mut diesel_async::AsyncPgConnection, caller: &Calle
 		warn!(credential = %id, "failed to note a credential's match: {err}");
 	}
 
-	// What gave the caller each of its roles is used too, which is what the
-	// grants and roles pages report. A role held both ways notes both.
+	note_permissions_used(conn, &caller.permissions, now).await;
+}
+
+/// Note that the grants and holdings a request's permissions came through were
+/// used, which is what the grants and roles pages report. Not a condition of the
+/// request, so a failure is logged. A role held both ways notes both.
+///
+/// What every surface that decides a request by effective permissions calls, so
+/// the pages read the same whichever surface served it.
+pub async fn note_permissions_used(
+	conn: &mut diesel_async::AsyncPgConnection,
+	permissions: &EffectivePermissions,
+	now: Timestamp,
+) {
 	let (mut grants, mut holdings) = (Vec::new(), Vec::new());
-	for role in &caller.permissions.roles {
+	for role in &permissions.roles {
 		match role.how {
 			HeldHow::Grant { grant_id, .. } => grants.push(grant_id),
 			HeldHow::Direct { holding_id, .. } => holdings.push(holding_id),

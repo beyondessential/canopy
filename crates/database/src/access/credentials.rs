@@ -244,6 +244,15 @@ pub struct Credential {
 	pub kind: CredentialKind,
 }
 
+/// What a list of principals shows of one principal's credentials.
+#[derive(Clone, Debug, Default)]
+pub struct CredentialSummary {
+	/// The kinds of its live credentials, sorted and each once.
+	pub live_kinds: Vec<String>,
+	/// Whether it holds a revoked credential.
+	pub has_revoked: bool,
+}
+
 impl Credential {
 	/// Whether the credential has not been revoked.
 	pub fn is_live(&self) -> bool {
@@ -299,31 +308,36 @@ impl Credential {
 			.collect()
 	}
 
-	/// Every credential each of `principal_ids` holds, by principal, live first,
-	/// oldest first. A principal holding none is absent.
-	pub async fn list_for_many(
+	/// What a list of principals shows of the credentials each of `principal_ids`
+	/// holds: the kinds of its live ones, sorted and each once, and whether it has
+	/// a revoked one. One narrow query, so the rows, key material among them, are
+	/// not read to answer two questions per principal.
+	pub async fn summaries_of(
 		conn: &mut AsyncPgConnection,
 		principal_ids: &[Uuid],
-	) -> Result<HashMap<Uuid, Vec<Self>>> {
+	) -> Result<HashMap<Uuid, CredentialSummary>> {
 		use crate::schema::credentials;
 
-		let mut by_principal: HashMap<Uuid, Vec<Self>> = HashMap::new();
-		for row in credentials::table
+		let rows: Vec<(Uuid, String, bool)> = credentials::table
 			.filter(credentials::principal_id.eq_any(principal_ids))
-			.order((
+			.select((
+				credentials::principal_id,
+				credentials::kind,
 				credentials::revoked_at.is_not_null(),
-				credentials::created_at,
 			))
-			.select(CredentialRow::as_select())
+			.distinct()
+			.order((credentials::principal_id, credentials::kind))
 			.load(conn)
 			.await
-			.map_err(AppError::from)?
-		{
-			let credential = Self::from_row(row)?;
-			by_principal
-				.entry(credential.principal_id)
-				.or_default()
-				.push(credential);
+			.map_err(AppError::from)?;
+		let mut by_principal: HashMap<Uuid, CredentialSummary> = HashMap::new();
+		for (principal, kind, revoked) in rows {
+			let summary = by_principal.entry(principal).or_default();
+			if revoked {
+				summary.has_revoked = true;
+			} else {
+				summary.live_kinds.push(kind);
+			}
 		}
 		Ok(by_principal)
 	}

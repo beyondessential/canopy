@@ -23,7 +23,8 @@ mod resolve;
 pub use caller::{Caller, Matched, refusal};
 pub use github::{AUDIENCE_ENV, GithubVerifier};
 pub use layer::{
-	AccessPath, AccessState, authenticate, enforce, identify, require_operator_identity,
+	AccessPath, AccessState, authenticate, enforce, identify, note_permissions_used,
+	require_operator_identity,
 };
 pub use map::{AccessMap, Binding, Need};
 pub use people::provision_people;

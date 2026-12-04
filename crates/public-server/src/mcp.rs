@@ -112,6 +112,7 @@ async fn require_bearer_token(
 		Credential::stamp_matched(&mut conn, credential_id, now, STAMP_EVERY).await?;
 	}
 	Principal::stamp_matched(&mut conn, resolved.principal.id, now, STAMP_EVERY).await?;
+	commons_servers::access::note_permissions_used(&mut conn, &permissions, now).await;
 	drop(conn);
 
 	tracing::info!(agent = %resolved.principal.name, %ip, "mcp request");

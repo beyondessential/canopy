@@ -64,10 +64,19 @@ pub struct AccessMap(HashMap<(Method, String), Need>);
 
 impl AccessMap {
 	/// Read every operation's declaration out of the built OpenAPI document. An
-	/// operation that declares none, or declares one that is not understood, is
-	/// absent from the map, which the layer refuses.
+	/// operation that declares none is absent from the map, which the layer
+	/// refuses.
+	///
+	/// # Panics
+	///
+	/// On a declaration this does not understand. `routes!` writes the
+	/// declarations and holds them to the grammar [`Need::parse`] reads, so one
+	/// that does not parse means the two have drifted apart; refusing to build
+	/// the map stops the server at startup, where dropping the operation would
+	/// turn that drift into an error on every request to the route.
 	pub fn from_openapi(api: &utoipa::openapi::OpenApi) -> Self {
 		let mut map = HashMap::new();
+		let mut misread = Vec::new();
 		for (path, item) in &api.paths.paths {
 			let operations = [
 				(Method::GET, &item.get),
@@ -80,18 +89,26 @@ impl AccessMap {
 				(Method::TRACE, &item.trace),
 			];
 			for (method, operation) in operations {
-				let Some(need) = operation
+				let Some(declared) = operation
 					.as_ref()
 					.and_then(|operation| operation.extensions.as_ref())
 					.and_then(|ext| ext.get(PERMISSION_EXTENSION))
-					.and_then(|value| value.as_str())
-					.and_then(Need::parse)
 				else {
 					continue;
 				};
-				map.insert((method, path.clone()), need);
+				match declared.as_str().and_then(Need::parse) {
+					Some(need) => {
+						map.insert((method, path.clone()), need);
+					}
+					None => misread.push(format!("{method} {path}: {declared}")),
+				}
 			}
 		}
+		assert!(
+			misread.is_empty(),
+			"permission declarations the access layer does not understand: {}",
+			misread.join(", ")
+		);
 		Self(map)
 	}
 
@@ -168,6 +185,25 @@ mod tests {
 			map.need(&Method::GET, "/secrets"),
 		);
 		assert_eq!(map.need(&Method::POST, "/secrets"), None);
+	}
+
+	/// A declaration the macro wrote and this cannot read must stop the server at
+	/// startup, not become a per-request error on that route.
+	#[test]
+	#[should_panic(expected = "does not understand")]
+	fn a_declaration_it_cannot_read_stops_the_map_being_built() {
+		let mut operation = utoipa::openapi::path::Operation::new();
+		let mut extensions = utoipa::openapi::extensions::Extensions::default();
+		extensions.insert(PERMISSION_EXTENSION.to_owned(), "widgets:read".into());
+		operation.extensions = Some(extensions);
+		let mut item = utoipa::openapi::path::PathItem::default();
+		item.get = Some(operation);
+		let mut api = utoipa::openapi::OpenApi::new(
+			utoipa::openapi::Info::new("test", "0"),
+			utoipa::openapi::path::Paths::new(),
+		);
+		api.paths.paths.insert("/widgets".to_owned(), item);
+		AccessMap::from_openapi(&api);
 	}
 
 	#[test]

@@ -407,7 +407,7 @@ pub use pastey::paste;
 ///  #[utoipa::path(get, path = "")]
 ///  async fn get_user() {}
 ///
-///  let _ = routes!(read_only, silent, needs(open): get_user);
+///  let _ = routes!(read_only, silent: get_user);
 /// ```
 ///
 /// Nor does one that asks a noun for a verb it does not accept:

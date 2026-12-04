@@ -160,17 +160,12 @@ pub async fn list(
 	let mut conn = state.db_read.get().await?;
 	let swept = sweep(&mut conn, &state, &EVERY_KIND).await?;
 	let ids: Vec<Uuid> = swept.iter().map(|(principal, _)| principal.id).collect();
-	let mut by_principal = Credential::list_for_many(&mut conn, &ids).await?;
+	let mut credentials_by_principal = Credential::summaries_of(&mut conn, &ids).await?;
 	let mut rows = Vec::new();
 	for (principal, effective) in swept {
-		let credentials = by_principal.remove(&principal.id).unwrap_or_default();
-		let mut kinds: Vec<String> = credentials
-			.iter()
-			.filter(|credential| credential.is_live())
-			.map(|credential| credential.kind.name().to_owned())
-			.collect();
-		kinds.sort();
-		kinds.dedup();
+		let credentials = credentials_by_principal
+			.remove(&principal.id)
+			.unwrap_or_default();
 		let holding_ends_at = effective
 			.roles
 			.iter()
@@ -180,8 +175,8 @@ pub async fn list(
 			})
 			.min();
 		rows.push(PrincipalRow {
-			has_revoked_credential: credentials.iter().any(|credential| !credential.is_live()),
-			credential_kinds: kinds,
+			has_revoked_credential: credentials.has_revoked,
+			credential_kinds: credentials.live_kinds,
 			roles: effective
 				.roles
 				.iter()
