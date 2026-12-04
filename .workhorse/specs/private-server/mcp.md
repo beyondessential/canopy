@@ -291,7 +291,8 @@ The page MUST leave out the control that calls a tool the operator is not permit
 The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
 The page MUST present a call's result, or the reason the call was refused.
 The page SHOULD present a result as data whose nested parts can be folded away.
-The page MUST present an identifier in a result as a link to its record's page, where the name of the field holding it says which kind of record it names.
+The page MUST present an identifier in a result as a link to its record's page, where the name of the field holding it says which kind of record it names and the operator interface has a page for that kind.
+For a field named `id`, the name of the object or list holding it MUST be taken as the field's name.
 The control that calls a tool MUST carry the tool's [grade](safety-modes.md#handler-grades), presented as [SAFE](safety-modes.md#presenting-graded-controls) defines.
 
 > [!NOTE]
