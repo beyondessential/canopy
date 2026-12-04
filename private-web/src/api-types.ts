@@ -1952,7 +1952,7 @@ export interface paths {
          * List registered devices, paginated.
          * @description Returns a page of the device registry, newest first, plus the total
          *     count for rendering a pager. Every registered device is included,
-         *     whatever its role.
+         *     whatever its kind.
          */
         post: operations["list_trusted"];
         delete?: never;
@@ -1998,12 +1998,11 @@ export interface paths {
         put?: never;
         /**
          * Generate a new device credential and return the private key once.
-         * @description Generates a keypair, registers its public key as an active key on a new
-         *     or existing device at the chosen role, and returns the private key
-         *     encrypted under a freshly-generated passphrase. Canopy keeps only the
-         *     public key — the private key is never stored or logged after this
-         *     response. Returns 404 if `device_id` is given but doesn't match an
-         *     existing device.
+         * @description Generates a keypair, registers its public key as an active key of the
+         *     principal, and returns the private key encrypted under a
+         *     freshly-generated passphrase. Canopy keeps only the public key — the
+         *     private key is never stored or logged after this response. Returns 404 if
+         *     `device_id` doesn't match an existing principal.
          */
         post: operations["provision_credential"];
         delete?: never;
@@ -2089,26 +2088,6 @@ export interface paths {
          *     when `null` is passed.
          */
         post: operations["update_key_name"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/devices/update_role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Change the role a device is trusted at.
-         * @description Immediately changes what the device is permitted to do system-wide.
-         */
-        post: operations["update_role"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6381,7 +6360,7 @@ export interface components {
             /** @enum {string} */
             kind: "device";
             name?: string | null;
-            role: components["schemas"]["DeviceRole"];
+            role: string;
         } | {
             /** Format: uuid */
             id: string;
@@ -8542,12 +8521,14 @@ export interface components {
              * @description Unique identifier for the device.
              */
             id: string;
+            /** @description What kind of principal the device is: a machine's, or a service. */
+            kind: components["schemas"]["PrincipalKind"];
             /**
-             * @description The device's current role, which determines what it's trusted to
-             *     do (act as a monitored server, publish releases, administer the
-             *     fleet, or perform backup restores).
+             * @description The names of the roles the device holds directly, which decide what it
+             *     is trusted to do. A machine's access also comes through the machine
+             *     grants.
              */
-            role: components["schemas"]["DeviceRole"];
+            roles: string[];
             /**
              * @description The Tailscale node this device is attached to, if any. The live
              *     address and display name for this node, when available, are
@@ -8612,11 +8593,6 @@ export interface components {
             /** @description The key's public half, PEM-encoded. */
             pem_data: string;
         };
-        /**
-         * @description The role a device is trusted with, which determines what it may do.
-         * @enum {string}
-         */
-        DeviceRole: "admin" | "releaser" | "machine" | "backup-restore" | "relay";
         /** @description Free-text search query for devices. */
         DeviceSearchArgs: {
             /**
@@ -12782,15 +12758,12 @@ export interface components {
         ProvisionArgs: {
             /**
              * Format: uuid
-             * @description Attach the new credential to this existing device instead of
-             *     creating a new one. When omitted, a new device is created at
-             *     `role`.
+             * @description The principal to provision the credential for: a machine, service or CI
+             *     workflow principal.
              */
-            device_id?: string | null;
+            device_id: string;
             /** @description Display name for the new key. Defaults to "Provisioned key". */
             key_name?: string | null;
-            /** @description Role to trust the device at. */
-            role: components["schemas"]["DeviceRole"];
         };
         /**
          * @description The one-time result of provisioning a device credential. The plaintext
@@ -15705,16 +15678,6 @@ export interface components {
             at: string;
             /** @description Whether it became degraded (true) or healthy (false). */
             degraded: boolean;
-        };
-        /** @description Identifies a device and the role to trust it at. */
-        TrustArgs: {
-            /**
-             * Format: uuid
-             * @description The device to update.
-             */
-            device_id: string;
-            /** @description The role to assign to the device. */
-            role: components["schemas"]["DeviceRole"];
         };
         /** @description Canopy-wide default schedule and retention for a backup type. */
         TypeDefaultView: {
@@ -20065,35 +20028,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    update_role: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrustArgs"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProblemDetailsSchema"];
-                };
             };
         };
     };
