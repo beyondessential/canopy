@@ -286,7 +286,7 @@ The page MUST present the interface's instructions, each tool with its descripti
 
 ### Calling a tool
 
-The page MUST offer to call any tool through the operator path, as the operator, with a form built from the tool's inputs.
+The page MUST offer to call any tool through the operator path, as the operator, with a form built from the tool's inputs, including inputs that are lists or objects of further inputs.
 The page MUST leave out the control that calls a tool the operator is not permitted to call, as [ADM](access-levels.md#presenting-controls-by-level) requires.
 The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
 The page MUST present a call's result, or the reason the call was refused.
