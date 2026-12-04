@@ -211,6 +211,8 @@ pub enum Acme {
 pub struct FakeCa {
 	/// The names it has signed for, oldest first.
 	pub issued: Vec<String>,
+	/// The chain each order said it replaces, in the order the orders came.
+	pub replaced: Vec<Option<String>>,
 	/// The chains it has been asked to revoke.
 	pub revoked: Vec<String>,
 	/// When set, every order and revocation fails with this message, blamed on
@@ -229,6 +231,7 @@ impl Default for FakeCa {
 	fn default() -> Self {
 		Self {
 			issued: Vec::new(),
+			replaced: Vec::new(),
 			revoked: Vec::new(),
 			fail_with: None,
 			lifetime: Duration::from_secs(90 * 24 * 60 * 60),
@@ -382,6 +385,14 @@ impl Acme {
 		}
 	}
 
+	/// The chain each order to an [`Acme::Fake`] said it replaces, oldest first.
+	pub fn replacements(&self) -> Vec<Option<String>> {
+		match self {
+			Self::Real(_) => Vec::new(),
+			Self::Fake(state) => state.lock().expect("fake ca lock").replaced.clone(),
+		}
+	}
+
 	/// The chains an [`Acme::Fake`] has been asked to revoke.
 	pub fn revocations(&self) -> Vec<String> {
 		match self {
@@ -403,9 +414,11 @@ impl Acme {
 
 	/// Obtain a certificate for `name` from the signing request `csr_der`.
 	///
-	/// `replacing` is the chain this order extends, where it extends one: an
-	/// authority that accounts for renewals wants to be told which certificate is
-	/// being replaced, so a renewal is not counted as an additional certificate.
+	/// `replacing` is the chain this order replaces, where it replaces one: the
+	/// one a renewal extends, or another key's certificate for the name that a
+	/// new key's first order supersedes. An authority that accounts for renewals
+	/// wants to be told which, so the order is not counted as an additional
+	/// certificate.
 	/// A `profile` the authority does not advertise is refused by it rather than
 	/// quietly ignored, which is the outcome the spec asks for.
 	// spec: CRT#renewal
@@ -419,7 +432,9 @@ impl Acme {
 		replacing: Option<&str>,
 	) -> AcmeResult<Issued> {
 		match self {
-			Self::Fake(state) => Self::obtain_fake(state, dns, zone, name, profile).await,
+			Self::Fake(state) => {
+				Self::obtain_fake(state, dns, zone, name, profile, replacing).await
+			}
 			Self::Real(account) => {
 				Self::obtain_real(account, dns, zone, name, csr_der, profile, replacing).await
 			}
@@ -748,9 +763,11 @@ impl Acme {
 		zone: &ManagedZone,
 		name: &str,
 		profile: Option<&str>,
+		replacing: Option<&str>,
 	) -> AcmeResult<Issued> {
 		let (fail, lifetime, renew_after) = {
-			let state = state.lock().expect("fake ca lock");
+			let mut state = state.lock().expect("fake ca lock");
+			state.replaced.push(replacing.map(str::to_string));
 			(state.fail_with.clone(), state.lifetime, state.renew_after)
 		};
 

@@ -340,17 +340,25 @@ async fn attempt_order(
 		}
 	}
 
-	// Only a renewal tells the authority what it replaces; a first issuance has
-	// nothing to replace, and the chain of a previous order for a different key
-	// is not what this one extends.
+	// A renewal replaces the chain it extends. A first issuance for a new key
+	// replaces another key's certificate for the name where one is current,
+	// since issuing it retires that key.
+	// spec: CRT#renewal
 	let replacing = if cert.renewing {
-		cert.chain.as_deref()
+		cert.chain.clone()
 	} else {
-		None
+		ApplicationCertificate::replaced_by(db, cert).await?
 	};
 
 	let issued = acme
-		.obtain(dns, zone, &cert.name, &cert.csr, profile, replacing)
+		.obtain(
+			dns,
+			zone,
+			&cert.name,
+			&cert.csr,
+			profile,
+			replacing.as_deref(),
+		)
 		.await?;
 	ApplicationCertificate::record_issued(
 		db,
