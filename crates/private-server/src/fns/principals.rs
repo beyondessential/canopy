@@ -714,6 +714,11 @@ pub struct GiveRoleArgs {
 	pub ends_at: Option<Timestamp>,
 	/// Why the role is given.
 	pub reason: Option<String>,
+	/// Whether the caller has confirmed losing a permission by it: giving a
+	/// role can narrow access, since it replaces the end date of a holding the
+	/// principal already has.
+	#[serde(default)]
+	pub confirmed: bool,
 }
 
 /// Give a principal a role directly.
@@ -730,11 +735,21 @@ pub struct GiveRoleArgs {
 	responses((status = 200, body = Holding)),
 )]
 pub async fn give_role(
+	State(state): State<AppState>,
 	audit: Audit,
 	caller: Caller,
 	Json(args): Json<GiveRoleArgs>,
 ) -> Result<Json<Holding>> {
 	let mut conn = audit.begin().await?;
+	// An end date that has passed would give a holding that is over before it
+	// is made, which is an ending dressed as a giving.
+	if let Some(ends_at) = args.ends_at
+		&& ends_at <= jiff::Timestamp::now()
+	{
+		return Err(AppError::BadRequest(
+			"a holding ends in the future, or does not end".into(),
+		));
+	}
 	let principal = Principal::get(&mut conn, args.principal_id).await?;
 	let role = Role::get(&mut conn, args.role_id).await?;
 	let reason = args
@@ -742,6 +757,10 @@ pub async fn give_role(
 		.as_deref()
 		.map(str::trim)
 		.filter(|reason| !reason.is_empty());
+	// Giving a role replaces the end date of a holding the principal already
+	// has, so it can narrow access and is guarded like every other change that
+	// can. spec: ACC#guards
+	let guard = AccessGuard::begin(&mut conn, state.tailnet_directory.as_ref(), &caller).await?;
 	let holding = Holding::give(
 		&mut conn,
 		principal.id,
@@ -751,6 +770,7 @@ pub async fn give_role(
 		caller.name(),
 	)
 	.await?;
+	guard.finish(&mut conn, args.confirmed).await?;
 	conn.record(Action::RoleHoldingGiven {
 		principal: principal_record(&principal),
 		role: role_record(&role),

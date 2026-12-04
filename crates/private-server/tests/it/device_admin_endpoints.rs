@@ -317,8 +317,8 @@ async fn merge_into_conflict_when_both_have_tailscale() {
 				"target_id": target,
 			}))
 			.await;
-		assert_eq!(resp.status_code().as_u16(), 409);
 		let body: serde_json::Value = resp.json();
+		assert_eq!(resp.status_code().as_u16(), 409, "{body}");
 		assert_eq!(body["type"].as_str(), Some("/errors/device-merge-conflict"));
 	})
 	.await

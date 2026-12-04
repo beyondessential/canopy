@@ -17,6 +17,30 @@ use super::{
 	principals::Principal,
 };
 
+/// The key the access changes serialise on. Arbitrary, and shared by every
+/// caller of [`lock_access`]; nothing else takes it.
+const ACCESS_LOCK: i64 = 0x0acce55_0_9_0a_11;
+
+/// Hold the access lock until the caller's transaction ends.
+///
+/// The guard compares what everyone may do before a change with what they may
+/// after, and two changes at once each read the other's administrator as still
+/// there: each passes, and together they leave nobody. Taking this first makes
+/// the second wait for the first to commit, so its "before" is the other's
+/// "after".
+// spec: ACC#guards
+pub async fn lock_access(conn: &mut AsyncPgConnection) -> Result<()> {
+	use diesel::sql_types::BigInt;
+	use diesel_async::RunQueryDsl;
+
+	diesel::sql_query("SELECT pg_advisory_xact_lock($1)")
+		.bind::<BigInt, _>(ACCESS_LOCK)
+		.execute(conn)
+		.await
+		.map_err(commons_errors::AppError::from)?;
+	Ok(())
+}
+
 /// Every principal and the permissions it holds at one moment.
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {

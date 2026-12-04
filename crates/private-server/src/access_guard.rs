@@ -54,6 +54,10 @@ impl AccessGuard {
 		directory: Option<&TailnetDirectory>,
 		caller: &Caller,
 	) -> Result<Self> {
+		// Every access change takes this before it reads, so two at once cannot
+		// each see the administrator the other is about to take away.
+		// spec: ACC#guards
+		database::access::guards::lock_access(conn).await?;
 		let capabilities = capabilities_by_login(conn, directory).await?;
 		Ok(Self {
 			before: Snapshot::take(conn, Timestamp::now(), &capabilities).await?,

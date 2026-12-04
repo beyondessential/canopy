@@ -4444,6 +4444,10 @@
       "DeviceIdArgs": {
         "description": "Identifies a single device by id.",
         "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by this change.",
+            "type": "boolean"
+          },
           "device_id": {
             "description": "The device to operate on.",
             "format": "uuid",
@@ -5480,6 +5484,10 @@
       "GiveRoleArgs": {
         "description": "A role to give a principal directly.",
         "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by it: giving a\nrole can narrow access, since it replaces the end date of a holding the\nprincipal already has.",
+            "type": "boolean"
+          },
           "ends_at": {
             "description": "When the holding ends, if it does.",
             "type": [
@@ -7941,6 +7949,10 @@
       "KeyIdArgs": {
         "description": "Identifies a single device key by id.",
         "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by this change.",
+            "type": "boolean"
+          },
           "key_id": {
             "description": "The key to operate on.",
             "format": "uuid",
@@ -10442,6 +10454,10 @@
       "MergeIntoArgs": {
         "description": "Request to merge two device records into one.",
         "properties": {
+          "confirmed": {
+            "description": "Whether the caller has confirmed losing a permission by this change.",
+            "type": "boolean"
+          },
           "source_id": {
             "description": "The device to merge away — usually the automatically-discovered,\ntailnet-only device that doesn't yet have its own certificate\nkey. This device is removed once the merge completes.",
             "format": "uuid",
@@ -24531,7 +24547,9 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "principal_deleted"
+        ],
         "x-canopy-danger-reasons": [
           "irreversible"
         ],

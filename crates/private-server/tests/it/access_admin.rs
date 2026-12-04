@@ -6,7 +6,9 @@
 use commons_tests::axum_test::TestServer;
 use serde_json::{Value, json};
 
-use crate::access_support::{give, log, post_in, problem, raised, run_with_policy, trust_headers};
+use crate::access_support::{
+	give, holds, log, post_in, problem, raised, run_with_policy, trust_headers,
+};
 
 async fn call(private: &TestServer, path: &str, body: Value) -> Value {
 	let response = private.post(path).json(&body).await;
@@ -544,6 +546,77 @@ async fn the_principals_list_holds_back_the_fleet_until_it_is_asked_for() {
 		assert!(back_names.contains(&"box-one"), "{back_names:?}");
 		assert!(back_names.contains(&"box-two"), "{back_names:?}");
 		assert!(!back_names.contains(&"ci"), "{back_names:?}");
+	})
+	.await;
+}
+
+/// Giving a role replaces the end date of a holding the principal already has,
+/// so an end that has passed would end it. That is refused, and the guards run
+/// over the change as they do over every other that can narrow access.
+// spec: ACC#guards
+#[tokio::test(flavor = "multi_thread")]
+async fn giving_a_role_is_guarded_and_refuses_an_end_that_has_passed() {
+	trust_headers();
+
+	run_with_policy(None, async |mut conn, private, _| {
+		give(&mut conn, "lee@example.com", "admin").await;
+		let session = raised(&private, "lee@example.com", "danger").await;
+		let act = async |path: &str, body: Value| {
+			post_in(
+				&private,
+				path,
+				Some("lee@example.com"),
+				Some(&session),
+				body,
+			)
+			.await
+		};
+
+		let lee = act("/api/principals/list", json!({})).await;
+		let lee_id = lee["body"]["shown"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|row| row["principal"]["name"] == "lee@example.com")
+			.unwrap()["principal"]["id"]
+			.clone();
+		let admin_role = act("/api/roles/list", json!({})).await;
+		let admin_id = admin_role["body"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|row| row["role"]["name"] == "admin")
+			.unwrap()["role"]["id"]
+			.clone();
+
+		// An end that has already passed is an ending dressed as a giving.
+		let past = act(
+			"/api/principals/give_role",
+			json!({
+				"principal_id": lee_id,
+				"role_id": admin_id,
+				"ends_at": "2020-01-01T00:00:00Z",
+			}),
+		)
+		.await;
+		assert_eq!(past["status"], 400, "{past}");
+
+		// An end still to come takes nothing yet, so it is given, and the
+		// holding it replaced keeps its role live.
+		let given = act(
+			"/api/principals/give_role",
+			json!({
+				"principal_id": lee_id,
+				"role_id": admin_id,
+				"ends_at": "2099-01-01T00:00:00Z",
+			}),
+		)
+		.await;
+		assert_eq!(given["status"], 200, "{given}");
+		assert!(
+			holds(&private, "lee@example.com", "write principals").await,
+			"the holding is still live"
+		);
 	})
 	.await;
 }

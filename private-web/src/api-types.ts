@@ -9162,6 +9162,8 @@ export interface components {
         };
         /** @description Identifies a single device by id. */
         DeviceIdArgs: {
+            /** @description Whether the caller has confirmed losing a permission by this change. */
+            confirmed?: boolean;
             /**
              * Format: uuid
              * @description The device to operate on.
@@ -9763,6 +9765,12 @@ export interface components {
         };
         /** @description A role to give a principal directly. */
         GiveRoleArgs: {
+            /**
+             * @description Whether the caller has confirmed losing a permission by it: giving a
+             *     role can narrow access, since it replaces the end date of a holding the
+             *     principal already has.
+             */
+            confirmed?: boolean;
             /** @description When the holding ends, if it does. */
             ends_at?: string | null;
             /**
@@ -11166,6 +11174,8 @@ export interface components {
         };
         /** @description Identifies a single device key by id. */
         KeyIdArgs: {
+            /** @description Whether the caller has confirmed losing a permission by this change. */
+            confirmed?: boolean;
             /**
              * Format: uuid
              * @description The key to operate on.
@@ -12540,6 +12550,8 @@ export interface components {
         };
         /** @description Request to merge two device records into one. */
         MergeIntoArgs: {
+            /** @description Whether the caller has confirmed losing a permission by this change. */
+            confirmed?: boolean;
             /**
              * Format: uuid
              * @description The device to merge away — usually the automatically-discovered,

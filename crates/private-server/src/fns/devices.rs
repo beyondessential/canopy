@@ -10,6 +10,7 @@ use commons_servers::device_auth::keygen;
 use commons_servers::tailnet_directory::DirectoryEntry;
 use commons_types::Uuid;
 use database::access::credentials::{Credential, CredentialKind};
+use database::access::principals::Principal;
 use database::access::principals::PrincipalKind;
 use database::applications::Application;
 use database::audit::{Action, Record, RecordKind};
@@ -18,6 +19,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::access_guard::AccessGuard;
 use crate::fns::Page;
 use crate::fns::applications::{
 	ServerInfo, decorate_with_status, fill_display_hosts, server_to_info,
@@ -236,7 +238,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 		.routes(routes!(write, audit(CredentialEdited), needs(Principals: Write): update_key_name))
 		.routes(routes!(danger(issues), audit(CredentialAdded), needs(Principals: Write): attach_tailscale))
 		.routes(routes!(danger(invalidates), audit(CredentialRevoked), needs(Principals: Write): detach_tailscale))
-		.routes(routes!(danger(irreversible), silent, needs(Principals: Write): merge_into))
+		.routes(routes!(danger(irreversible), audit(PrincipalDeleted), needs(Principals: Write): merge_into))
 		.routes(routes!(read_only, silent, needs(Principals: Read): resolve_tailnet_identifier))
 }
 
@@ -245,6 +247,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
 pub struct DeviceIdArgs {
 	/// The device to operate on.
 	pub device_id: Uuid,
+	/// Whether the caller has confirmed losing a permission by this change.
+	#[serde(default)]
+	pub confirmed: bool,
 }
 
 /// Look up a single device by id.
@@ -449,11 +454,14 @@ pub async fn list_trusted(
 	),
 )]
 pub async fn disable_all_keys(
+	State(state): State<AppState>,
 	caller: Caller,
 	audit: Audit,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
+	// spec: ACC#guards
+	let guard = AccessGuard::begin(&mut conn, state.tailnet_directory.as_ref(), &caller).await?;
 	let live: Vec<Uuid> = Credential::list_for(&mut conn, args.device_id)
 		.await?
 		.into_iter()
@@ -463,6 +471,7 @@ pub async fn disable_all_keys(
 		.map(|credential| credential.id)
 		.collect();
 	Device::deactivate_keys(&mut conn, args.device_id, caller.name()).await?;
+	guard.finish(&mut conn, args.confirmed).await?;
 	// One entry per key, as revoking each on its own page records.
 	for id in live {
 		record_credential(&mut conn, id, Revoked).await?;
@@ -767,6 +776,9 @@ pub async fn add_key(
 pub struct KeyIdArgs {
 	/// The key to operate on.
 	pub key_id: Uuid,
+	/// Whether the caller has confirmed losing a permission by this change.
+	#[serde(default)]
+	pub confirmed: bool,
 }
 
 /// Disable a single key so it can no longer authenticate.
@@ -783,12 +795,18 @@ pub struct KeyIdArgs {
 	responses((status = 200)),
 )]
 pub async fn deactivate_key(
+	State(state): State<AppState>,
 	caller: Caller,
 	audit: Audit,
 	Json(args): Json<KeyIdArgs>,
 ) -> Result<Json<()>> {
 	let mut conn = audit.begin().await?;
+	// Revoking the key of the only principal that can edit principals and roles
+	// locks everyone out as surely as revoking it from its own page does.
+	// spec: ACC#guards
+	let guard = AccessGuard::begin(&mut conn, state.tailnet_directory.as_ref(), &caller).await?;
 	DeviceKey::deactivate(&mut conn, args.key_id, caller.name()).await?;
+	guard.finish(&mut conn, args.confirmed).await?;
 	record_credential(&mut conn, args.key_id, Revoked).await?;
 	Ok(Json(()))
 }
@@ -1031,6 +1049,9 @@ pub struct MergeIntoArgs {
 	/// device that already owns the server attachment and connection
 	/// history.
 	pub target_id: Uuid,
+	/// Whether the caller has confirmed losing a permission by this change.
+	#[serde(default)]
+	pub confirmed: bool,
 }
 
 /// Merge one device record into another.
@@ -1056,10 +1077,25 @@ pub struct MergeIntoArgs {
 )]
 pub async fn merge_into(
 	State(state): State<AppState>,
+	caller: Caller,
+	audit: Audit,
 	Json(args): Json<MergeIntoArgs>,
 ) -> Result<Json<DeviceInfo>> {
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
+	// The source principal goes, and its holdings with it. spec: ACC#guards
+	let guard = AccessGuard::begin(&mut conn, state.tailnet_directory.as_ref(), &caller).await?;
+	let source = Principal::get(&mut conn, args.source_id).await?;
 	Device::merge_into(&mut conn, args.source_id, args.target_id).await?;
+	guard.finish(&mut conn, args.confirmed).await?;
+	// The merge moves what the source held onto the target and removes it, so
+	// the record is of the principal that went.
+	conn.record(Action::PrincipalDeleted {
+		principal: Record::device(source.id),
+		kind: source.kind.to_string(),
+		credentials_revoked: 0,
+		holdings_ended: 0,
+	})
+	.await?;
 	let device_with_info = Device::get_with_info(&mut conn, args.target_id).await?;
 	let info = DeviceInfo::from_db(device_with_info, &state).await;
 	Ok(Json(info))
