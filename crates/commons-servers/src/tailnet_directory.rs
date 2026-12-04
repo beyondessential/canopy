@@ -261,10 +261,12 @@ impl TailnetDirectory {
 		};
 
 		directory.refresh().await?;
-		// Non-fatal: without the policy read (e.g. the OAuth client lacks the
-		// policy-file read scope) only the default cases of the grants cover anyone.
+		// Non-fatal here, but the operator surface refuses a person's request
+		// until a read succeeds rather than deciding it on a policy it has
+		// never read (see `access::layer::caller_of`), so an OAuth client
+		// lacking the policy-file read scope is worth the loud warning.
 		if let Err(e) = directory.refresh_policy().await {
-			tracing::warn!(error = %e, "initial tailnet policy read failed; only the default grants cover anyone");
+			tracing::warn!(error = %e, "initial tailnet policy read failed; operator requests are refused until one succeeds");
 		}
 		// Non-fatal too: without the users read (e.g. the OAuth client lacks
 		// `users:read`) no tailnet member is suggested.

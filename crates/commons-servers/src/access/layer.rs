@@ -141,10 +141,17 @@ async fn caller_of(
 	} = &resolved.matched
 	{
 		if let Some(directory) = &state.directory {
+			// A configured directory whose policy no read has yet succeeded
+			// against knows nothing, which is not the same as a policy that
+			// gives nothing: deciding the request on empty values would narrow
+			// a policy-granted administrator to the default grant silently.
+			// The permissions probe refuses in this state for the same reason,
+			// and the two must agree.
+			// spec: ACC#reporting-permissions-to-a-caller
 			capabilities = directory
 				.capabilities_by_policy(login)
 				.await
-				.unwrap_or_default();
+				.ok_or(AppError::AuthTailnetDirectoryUnavailable)?;
 		}
 		CachedTailscaleUser::upsert(conn, login, name, profile_pic.as_deref()).await?;
 	}
