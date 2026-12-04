@@ -32,6 +32,7 @@ import QueryPermissions from "./routes/access/QueryPermissions";
 import { RoleDetail, RolesList } from "./routes/access/Roles";
 import NotFound from "./routes/NotFound";
 import Projects from "./routes/Projects";
+import QueryOverview from "./routes/QueryOverview";
 import { HomepageProvider } from "./hooks/useHomepage";
 import { HomeFollowUp, HomeRedirect } from "./routes/Home";
 import BackupConfig from "./routes/BackupConfig";
@@ -458,6 +459,12 @@ export default function App() {
 						/>
 					</Route>
 					<Route path="/query">
+						<Route
+							index
+							element={
+								<QueryOverview sqlAvailable={sqlOn} publicUrl={publicBase} />
+							}
+						/>
 						<Route path="sql" element={<Sql />} />
 						<Route path="mcp" element={<Mcp />} />
 					</Route>
