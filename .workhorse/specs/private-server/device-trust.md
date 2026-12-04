@@ -98,10 +98,13 @@ Canopy answers it with a JSON object:
 | --- | --- | --- | --- |
 | `server_id` | string (UUID) | yes | the identifier of the machine being enrolled, as sent to begin |
 | `nonce` | string | yes | the challenge begin returned |
-| `signature` | string | yes | an ECDSA P-256 signature with SHA-256 over the transcript, DER-encoded, in standard base64 |
+| `signature` | string | yes | an ECDSA signature over the transcript by the key being enrolled, DER-encoded, in standard base64 |
 | `spki` | string | on the tailnet path | the subject public key info sent to begin |
 
 Canopy answers a completed enrolment with a JSON object carrying `server_id`, the machine enrolled, and `device_id`, the device the machine agent authenticates as from then on.
+
+Canopy MUST accept a signature by a P-256 key with SHA-256, and by a P-384 key with SHA-384.
+Canopy MUST refuse to enrol a key on any other curve, or of any other kind.
 
 On the internet-facing path, Canopy MUST take the key to enrol from the client certificate presented over mutual TLS, and MUST ignore `spki`.
 On the tailnet path, Canopy MUST take the key to enrol from `spki`.

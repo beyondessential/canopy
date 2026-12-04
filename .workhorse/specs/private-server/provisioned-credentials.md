@@ -20,7 +20,7 @@ Canopy MUST NOT provision a credential other than at an administrator's request.
 Canopy MUST offer to provision a credential for a new [device](device-trust.md#device) and for an existing device, in either case at a role the administrator chooses.
 Canopy MUST offer every role (see [DTR](device-trust.md#roles)).
 
-On provisioning, Canopy MUST generate a new elliptic-curve P-256 keypair and MUST record its public key as an active key of the device.
+On provisioning, Canopy MUST generate a new elliptic-curve P-384 keypair and MUST record its public key as an active key of the device.
 Canopy MUST hold the public key as the subject public key info that mutual TLS authentication matches (see [DTR](device-trust.md#authentication)).
 Provisioning MUST set the device to the chosen role.
 Canopy MUST accept the credential for authentication from the moment it is provisioned, with no further step.

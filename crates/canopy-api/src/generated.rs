@@ -7,7 +7,7 @@ pub const OPENAPI_VERSION: &str = "3.1.1";
 
 /// BLAKE3 digest of that document, so a document that changed without the
 /// version moving with it can be told from one that did not.
-pub const OPENAPI_BLAKE3: &str = "d4d32d4ee7845213b3bdc6eb98a7b4d4acaabd5cc46052bfd5aa964051474240";
+pub const OPENAPI_BLAKE3: &str = "026b4dbb406e41f2812cf622d0e0c8ab9b9c88b31078b8603fc96226bf9a83f8";
 
 ///What one application on the asking machine may act on.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -436,6 +436,12 @@ under way, the chain in hand staying valid until the new one lands.*/
     /**Whether the key must be replaced before asking again, rather than just the
 certificate.*/
     pub key_must_be_replaced: bool,
+    /**Whether Canopy advises replacing the certified key with a stronger one:
+an elliptic-curve key on a curve under 384 bits or an RSA key under 3072
+bits, from half the certificate's lifetime or its renewal point, whichever
+is earlier. The chain stays usable and Canopy keeps renewing it; a
+certificate issued for a new key retires this one.*/
+    pub key_should_be_replaced: bool,
     /**Why the last attempt failed, if one did. Present while Canopy is still
 retrying.*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -615,9 +621,10 @@ was started.*/
     /**ID of the machine being enrolled. Must match the value used when
 starting enrollment.*/
     pub server_id: ::uuid::Uuid,
-    /**Base64-standard-encoded ASN.1 DER ECDSA (P-256, SHA-256) signature
-over the challenge transcript, proving possession of the device's
-private key. The transcript is the byte concatenation of: the raw
+    /**Base64-standard-encoded ASN.1 DER ECDSA signature over the challenge
+transcript by the key being enrolled, proving possession of the
+device's private key: SHA-256 for a P-256 key, SHA-384 for a P-384
+key. The transcript is the byte concatenation of: the raw
 challenge nonce, the raw 16 bytes of the machine ID, the DER SPKI of
 the device public key, and — only when channel binding was flagged
 as required — the connection's TLS exported keying material.*/

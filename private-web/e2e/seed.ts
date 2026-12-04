@@ -2358,6 +2358,7 @@ export async function seedServerCertificate(
 		lastError?: string;
 		revokedBy?: string;
 		revocationReason?: string;
+		retired?: boolean;
 	},
 ): Promise<{ id: string; name: string }> {
 	await seedCertificateName(sql, { serverId: opts.serverId, name: opts.name });
@@ -2376,8 +2377,8 @@ export async function seedServerCertificate(
 		`INSERT INTO application_certificates
 		   (id, application_id, name, key_fingerprint, csr, state, chain, not_after,
 		    issued_at, renewing, attempts, last_error, profile, renew_after,
-		    revoked_at, revoked_by, revocation_reason)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+		    revoked_at, revoked_by, revocation_reason, retired_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
 		[
 			id,
 			opts.serverId,
@@ -2402,6 +2403,7 @@ export async function seedServerCertificate(
 			state === "revoked" ? new Date() : null,
 			opts.revokedBy ?? null,
 			opts.revocationReason ?? null,
+			opts.retired ? new Date() : null,
 		],
 	);
 	return { id, name: opts.name };

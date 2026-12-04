@@ -703,6 +703,51 @@ async fn a_certificate_due_to_renew_is_reissued_without_being_asked() {
 			"a new chain, not the one it already had"
 		);
 		assert_eq!(acme.signed().len(), 2);
+		assert_eq!(acme.replacements(), vec![None, first.chain]);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_keys_first_order_replaces_the_old_keys_certificate_and_retires_it() {
+	TestDb::run(async |mut conn, url| {
+		let pool = database::init_to(&url);
+		let dns = DnsProvider::fake();
+		let acme = Acme::fake();
+		let server = entitled_server(&mut conn, "fiji.tamanu.app").await;
+		let old =
+			ApplicationCertificate::request(&mut conn, server, "a.fiji.tamanu.app", KEY_A, b"a")
+				.await
+				.expect("request");
+		work_orders(&pool, &dns, &acme, &zones())
+			.await
+			.expect("first key");
+		let old = ApplicationCertificate::get(&mut conn, old.id)
+			.await
+			.expect("read");
+
+		let new =
+			ApplicationCertificate::request(&mut conn, server, "a.fiji.tamanu.app", KEY_B, b"b")
+				.await
+				.expect("request");
+		work_orders(&pool, &dns, &acme, &zones())
+			.await
+			.expect("second key");
+
+		assert_eq!(acme.replacements(), vec![None, old.chain.clone()]);
+		assert_eq!(
+			ApplicationCertificate::get(&mut conn, new.id)
+				.await
+				.expect("read")
+				.order_state(),
+			OrderState::Issued
+		);
+		assert!(
+			ApplicationCertificate::get(&mut conn, old.id)
+				.await
+				.expect("read")
+				.is_retired()
+		);
 	})
 	.await;
 }

@@ -88,6 +88,7 @@ The response is a JSON object:
 | `usable` | boolean | yes | whether the chain can be served: issued, not revoked and not expired |
 | `revoked` | boolean | yes | whether an administrator revoked the certificate |
 | `key_must_be_replaced` | boolean | yes | whether the certificate was revoked for key compromise |
+| `key_should_be_replaced` | boolean | yes | whether Canopy advises replacing the certified key (see [Key replacement](#key-replacement)) |
 | `last_error` | string or null | no | why the last attempt at the order failed, where one did |
 
 Canopy MUST carry a usable chain while a renewal of it is under way, and MUST NOT carry a chain that is revoked or expired.
@@ -95,7 +96,7 @@ Canopy MUST carry a usable chain while a renewal of it is under way, and MUST NO
 Canopy MUST hold at most one certificate or order per DNS name and certified key.
 A request for a DNS name and key Canopy holds a current certificate for MUST be answered with that certificate, without a new order.
 A request for a DNS name and key whose order is pending MUST be answered with the order as it stands.
-A request for a DNS name and key whose certificate expired, whose order failed, or whose certificate was revoked for a reason other than key compromise, MUST restart the order.
+A request for a DNS name and key whose certificate expired, whose order failed, or whose certificate was revoked for a reason other than key compromise, MUST restart the order, unless the key is retired (see [Key replacement](#key-replacement)).
 A request naming a key different from any Canopy holds for the DNS name MUST open a new order.
 
 ## Records kept
@@ -120,8 +121,31 @@ When renewing, Canopy MUST tell the authority which certificate the renewal repl
 > [!NOTE]
 > A fixed interval cannot serve every lifetime: one measured in weeks leaves a certificate that lives days permanently overdue, and one measured in hours renews a long-lived certificate hundreds of times.
 
+When ordering a certificate for a DNS name whose certificate for another key is current, Canopy MUST tell the authority that the order replaces that certificate, as the renewal information extension defines.
+
 Canopy MUST NOT renew, and MUST stop working an order for, a certificate whose application is archived, no longer holds the TLS certificates grant, or no longer declares the DNS name for certificates, or whose DNS name no longer lies within a group domain of the application's group.
 Revoking a grant MUST NOT withdraw a certificate already issued.
+
+## Key replacement
+
+A certified key is weak where it is an elliptic-curve key on a curve of fewer than 384 bits, or an RSA key of fewer than 3072 bits.
+
+Canopy MUST set `key_should_be_replaced` for a certificate of a weak key from the earlier of the moment half its lifetime has passed and its renewal point, and MUST NOT set it before then or for any other key.
+Advising replacement MUST NOT change whether the chain is usable, and MUST NOT stop Canopy renewing the certificate.
+
+> [!NOTE]
+> Advising from half the lifetime spreads replacement over one certificate lifetime rather than prompting every application at once, and leaves time for the new key's certificate to issue before Canopy renews the old one.
+> Holding back Canopy's own renewal instead would raise `certificate-expiry` on every weak key, and leave an application that never replaces its key heading for expiry.
+
+Once Canopy has issued a certificate for a key, every key for the same DNS name that Canopy was first asked to certify before it is retired for that DNS name.
+Canopy MUST stop renewing the certificate of a retired key, and MUST stop working its order.
+Canopy MUST NOT revoke a certificate on retiring its key.
+Canopy MUST NOT certify a retired key again for that DNS name.
+Canopy MUST refuse a request naming a retired key with 409 and problem type `certificate-key-retired`.
+
+> [!NOTE]
+> Retiring only the keys first seen earlier keeps an order for an older key that happens to issue late from retiring the key the application moved to.
+> A key held in an old backup of an application cannot be brought back into use, and the distinct problem type lets a machine agent restored from one generate a fresh key and ask again without anyone reading the refusal.
 
 ## Revocation
 
@@ -157,7 +181,7 @@ Canopy MUST file the following checks under the `canopy` check source against th
 | `certificate-issuance` | failed | an order has failed six or more times without ever producing a certificate |
 
 Each check MUST cover every such certificate or order of the application, graded by the worst, and MUST pass once none remains.
-Canopy MUST NOT count, in the `certificate-expiry` check, a certificate whose application is archived or no longer holds the TLS certificates grant, or whose DNS name the application no longer declares for certificates or no longer lies within a group domain of the application's group.
+Canopy MUST NOT count, in the `certificate-expiry` check, a certificate of a retired key (see [Key replacement](#key-replacement)), or a certificate whose application is archived or no longer holds the TLS certificates grant, or whose DNS name the application no longer declares for certificates or no longer lies within a group domain of the application's group.
 Canopy MUST evaluate that entitlement each time it evaluates the check.
 A paused application raises neither check, and its pause is reported instead (see [DNS](dns-names.md#pausing-an-application)).
 

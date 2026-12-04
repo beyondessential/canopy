@@ -366,6 +366,10 @@
             "description": "Whether the key must be replaced before asking again, rather than just the\ncertificate.",
             "type": "boolean"
           },
+          "key_should_be_replaced": {
+            "description": "Whether Canopy advises replacing the certified key with a stronger one:\nan elliptic-curve key on a curve under 384 bits or an RSA key under 3072\nbits, from half the certificate's lifetime or its renewal point, whichever\nis earlier. The chain stays usable and Canopy keeps renewing it; a\ncertificate issued for a new key retires this one.",
+            "type": "boolean"
+          },
           "last_error": {
             "description": "Why the last attempt failed, if one did. Present while Canopy is still\nretrying.",
             "type": [
@@ -409,7 +413,8 @@
           "state",
           "usable",
           "revoked",
-          "key_must_be_replaced"
+          "key_must_be_replaced",
+          "key_should_be_replaced"
         ],
         "type": "object"
       },
@@ -446,7 +451,7 @@
             "type": "string"
           },
           "signature": {
-            "description": "Base64-standard-encoded ASN.1 DER ECDSA (P-256, SHA-256) signature\nover the challenge transcript, proving possession of the device's\nprivate key. The transcript is the byte concatenation of: the raw\nchallenge nonce, the raw 16 bytes of the machine ID, the DER SPKI of\nthe device public key, and — only when channel binding was flagged\nas required — the connection's TLS exported keying material.",
+            "description": "Base64-standard-encoded ASN.1 DER ECDSA signature over the challenge\ntranscript by the key being enrolled, proving possession of the\ndevice's private key: SHA-256 for a P-256 key, SHA-384 for a P-384\nkey. The transcript is the byte concatenation of: the raw\nchallenge nonce, the raw 16 bytes of the machine ID, the DER SPKI of\nthe device public key, and — only when channel binding was flagged\nas required — the connection's TLS exported keying material.",
             "type": "string"
           },
           "spki": {
@@ -3066,7 +3071,7 @@
                 }
               }
             },
-            "description": "The server is paused, no managed zone covers the name, the request names an application type this machine contradicts, or the key was revoked as compromised and will not be certified again."
+            "description": "The server is paused, no managed zone covers the name, the request names an application type this machine contradicts, the key was revoked as compromised and will not be certified again, or the key is retired for the name."
           },
           "412": {
             "content": {

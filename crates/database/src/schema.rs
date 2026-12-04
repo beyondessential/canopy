@@ -116,6 +116,7 @@ diesel::table! {
 		revoked_at -> Nullable<Timestamptz>,
 		revoked_by -> Nullable<Text>,
 		revocation_reason -> Nullable<Text>,
+		retired_at -> Nullable<Timestamptz>,
 	}
 }
 

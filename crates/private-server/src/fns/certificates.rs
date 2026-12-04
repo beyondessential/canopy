@@ -92,6 +92,11 @@ pub struct CertificateView {
 	pub revoked_by: Option<String>,
 	/// The reason given for revocation.
 	pub revocation_reason: Option<String>,
+	/// When the key was retired for this name, by a certificate issued to a
+	/// newer key. A retired certificate is not renewed and carries no risk.
+	// spec: CRT#key-replacement
+	#[schema(value_type = Option<String>)]
+	pub retired_at: Option<Timestamp>,
 	/// Hex SHA-256 of the certified key, so an operator can tell two
 	/// certificates for the same name apart.
 	pub key_fingerprint: String,
@@ -129,7 +134,7 @@ pub struct CertificatesView {
 	pub names: Vec<CertificateNameView>,
 	/// Every certificate Canopy holds or has an order in flight for, newest
 	/// first. A DNS name may appear more than once: a key rotation leaves the
-	/// previous certificate behind until it expires.
+	/// previous key's certificate behind, retired once the new key's issues.
 	pub certificates: Vec<CertificateView>,
 }
 
@@ -164,6 +169,7 @@ fn certificate_view(cert: ApplicationCertificate) -> CertificateView {
 		revoked_at: cert.revoked_at,
 		revoked_by: cert.revoked_by,
 		revocation_reason: cert.revocation_reason,
+		retired_at: cert.retired_at,
 		key_fingerprint: cert.key_fingerprint,
 	}
 }
@@ -253,13 +259,17 @@ pub async fn for_group(
 			risk: None,
 			not_after: None,
 		};
-		for cert in certificates
-			.iter()
-			.filter(|c| c.application_id == declared.application_id && c.name == declared.name)
-		{
+		for cert in certificates.iter().filter(|c| {
+			c.application_id == declared.application_id
+				&& c.name == declared.name
+				&& !c.is_retired()
+		}) {
 			// The newest usable certificate wins where a name has more than one:
 			// a key rotation leaves the old row behind, and the group's view is
-			// of whether the name is covered rather than of every attempt.
+			// of whether the name is covered rather than of every attempt. A
+			// retired key's certificate covers nothing the application still
+			// serves.
+			// spec: CRT#key-replacement
 			if cert.is_collectable() {
 				summary.current = true;
 			}

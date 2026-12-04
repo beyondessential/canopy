@@ -81,6 +81,13 @@ async fn provisions_new_device_at_role_with_revealable_key() {
 			stored_spki, derived_spki,
 			"stored public key must match the revealed private key's SPKI",
 		);
+		// spec: DPK#provisioning
+		assert_eq!(
+			oidc::PublicJwk::from_spki_der(&stored_spki, "provisioned")
+				.unwrap()
+				.curve(),
+			oidc::Curve::P384,
+		);
 	})
 	.await;
 }

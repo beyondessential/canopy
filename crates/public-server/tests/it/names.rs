@@ -363,6 +363,82 @@ async fn a_certificate_becomes_collectable_once_issued() {
 			assert_eq!(body["chain"], "-----BEGIN CERT-----");
 			assert_eq!(body["usable"], true);
 			assert_eq!(body["profile"], "classic");
+			assert_eq!(body["key_should_be_replaced"], false);
+		},
+	)
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_weak_key_past_half_its_life_is_advised_to_be_replaced() {
+	configure_zones("tamanu.app=Z1");
+
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _private| {
+			entitled(&mut conn, device_id, Some("fiji.tamanu.app"), true, true).await;
+			// A P-256 key, which is weak.
+			let csr = csr_for(&["central.fiji.tamanu.app"]);
+			let args = serde_json::json!({"name": "central.fiji.tamanu.app", "csr": csr});
+			public
+				.post("/certificates/request")
+				.add_header("x-forwarded-client-cert", &format!("Cert={}", cert))
+				.json(&args)
+				.await
+				.assert_status(axum::http::StatusCode::ACCEPTED);
+
+			conn.batch_execute(
+				"UPDATE application_certificates SET state = 'issued', chain = '-----BEGIN CERT-----', \
+				 issued_at = now() - interval '50 days', not_after = now() + interval '40 days', \
+				 renew_after = now() + interval '10 days'",
+			)
+			.await
+			.unwrap();
+
+			let resp = public
+				.post("/certificates/request")
+				.add_header("x-forwarded-client-cert", &format!("Cert={}", cert))
+				.json(&args)
+				.await;
+			resp.assert_status_ok();
+			let body: serde_json::Value = resp.json();
+			assert_eq!(body["key_should_be_replaced"], true);
+			assert_eq!(body["usable"], true, "advice never makes a chain unusable");
+		},
+	)
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retired_key_is_refused_actionably() {
+	configure_zones("tamanu.app=Z1");
+
+	commons_tests::server::run_with_device_auth(
+		"server",
+		async |mut conn, cert, device_id, public, _private| {
+			entitled(&mut conn, device_id, Some("fiji.tamanu.app"), true, true).await;
+			let args = serde_json::json!({
+				"name": "central.fiji.tamanu.app",
+				"csr": csr_for(&["central.fiji.tamanu.app"]),
+			});
+			public
+				.post("/certificates/request")
+				.add_header("x-forwarded-client-cert", &format!("Cert={}", cert))
+				.json(&args)
+				.await
+				.assert_status(axum::http::StatusCode::ACCEPTED);
+
+			conn.batch_execute("UPDATE application_certificates SET retired_at = now()")
+				.await
+				.unwrap();
+
+			let resp = public
+				.post("/certificates/request")
+				.add_header("x-forwarded-client-cert", &format!("Cert={}", cert))
+				.json(&args)
+				.await;
+			resp.assert_status(axum::http::StatusCode::CONFLICT);
+			assert_eq!(problem_type(&resp.json()), "certificate-key-retired");
 		},
 	)
 	.await;

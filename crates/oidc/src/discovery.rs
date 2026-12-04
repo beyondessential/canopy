@@ -37,7 +37,7 @@ pub fn discovery_document(issuer: &str) -> Value {
 		"jwks_uri": jwks_uri(issuer),
 		"response_types_supported": ["id_token"],
 		"subject_types_supported": ["public"],
-		"id_token_signing_alg_values_supported": ["ES256"],
+		"id_token_signing_alg_values_supported": ["ES384"],
 		"claims_supported": CLAIMS,
 	})
 }

@@ -1903,6 +1903,7 @@ dependencies = [
  "kube",
  "node-semver",
  "oidc",
+ "p384",
  "percent-encoding",
  "rcgen",
  "reqwest",
@@ -2399,6 +2400,7 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "x509-parser",
 ]
 
 [[package]]
@@ -5337,6 +5339,7 @@ dependencies = [
  "base64 0.23.1",
  "jiff 0.2.46",
  "p256 0.13.2",
+ "p384",
  "ring",
  "serde",
  "serde_json",
@@ -5409,7 +5412,6 @@ dependencies = [
  "ecdsa 0.16.9",
  "elliptic-curve 0.13.8",
  "primeorder 0.13.6",
- "sha2 0.10.9",
 ]
 
 [[package]]
@@ -5423,6 +5425,18 @@ dependencies = [
  "primefield",
  "primeorder 0.14.0",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "p384"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe42f1670a52a47d448f14b6a5c61dd78fce51856e68edaa38f7ae3a46b8d6b6"
+dependencies = [
+ "ecdsa 0.16.9",
+ "elliptic-curve 0.13.8",
+ "primeorder 0.13.6",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -5907,7 +5921,7 @@ dependencies = [
  "miette",
  "mime_guess",
  "oidc",
- "p256 0.13.2",
+ "p384",
  "public-server",
  "rcgen",
  "regex",

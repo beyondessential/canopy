@@ -2317,6 +2317,13 @@
             "description": "Whether the order in flight is extending a certificate that already\nissued, which tells a stalled renewal apart from one that never came up.",
             "type": "boolean"
           },
+          "retired_at": {
+            "description": "When the key was retired for this name, by a certificate issued to a\nnewer key. A retired certificate is not renewed and carries no risk.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "revocation_reason": {
             "description": "The reason given for revocation.",
             "type": [
@@ -2370,7 +2377,7 @@
             ]
           },
           "certificates": {
-            "description": "Every certificate Canopy holds or has an order in flight for, newest\nfirst. A DNS name may appear more than once: a key rotation leaves the\nprevious certificate behind until it expires.",
+            "description": "Every certificate Canopy holds or has an order in flight for, newest\nfirst. A DNS name may appear more than once: a key rotation leaves the\nprevious key's certificate behind, retired once the new key's issues.",
             "items": {
               "$ref": "#/components/schemas/CertificateView"
             },

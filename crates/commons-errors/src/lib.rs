@@ -166,6 +166,16 @@ pub enum AppError {
 	#[error("the key in this request was revoked as compromised: {0}")]
 	CertificateKeyCompromised(String),
 
+	/// A certificate was requested for a key that is retired for the DNS name: a
+	/// key Canopy was first asked to certify later has had a certificate issued
+	/// for it. Its own problem type for the same reason as
+	/// [`CertificateKeyCompromised`](Self::CertificateKeyCompromised): an agent
+	/// restored from an old backup can generate a fresh key and ask again without
+	/// anyone reading the refusal. Maps to 409.
+	// spec: CRT#key-replacement
+	#[error("the key in this request is retired for this name: {0}")]
+	CertificateKeyRetired(String),
+
 	/// The server's name management is paused, so Canopy is making no new changes
 	/// on its behalf. Its own problem type so an agent can tell *not now* apart
 	/// from *not you* — a withheld grant is permanent until an operator grants it,
@@ -369,6 +379,7 @@ impl AppError {
 			Self::Conflict(_) => StatusCode::CONFLICT,
 			Self::ConflictStated(_) => StatusCode::CONFLICT,
 			Self::CertificateKeyCompromised(_) => StatusCode::CONFLICT,
+			Self::CertificateKeyRetired(_) => StatusCode::CONFLICT,
 			Self::NameManagementPaused(_) => StatusCode::CONFLICT,
 			Self::NameNotEntitled(_) => StatusCode::FORBIDDEN,
 			Self::DnsNameUndeclared(_) => StatusCode::FORBIDDEN,
@@ -449,6 +460,7 @@ impl AppError {
 						Self::BadRequest(_) => "bad-request",
 						Self::Conflict(_) | Self::ConflictStated(_) => "conflict",
 						Self::CertificateKeyCompromised(_) => "certificate-key-compromised",
+						Self::CertificateKeyRetired(_) => "certificate-key-retired",
 						Self::NameManagementPaused(_) => "name-management-paused",
 						Self::NameNotEntitled(_) => "name-not-entitled",
 						Self::DnsNameUndeclared(_) => "dns-name-undeclared",

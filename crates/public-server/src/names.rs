@@ -675,6 +675,13 @@ pub struct CertificateResponse {
 	/// Whether the key must be replaced before asking again, rather than just the
 	/// certificate.
 	pub key_must_be_replaced: bool,
+	/// Whether Canopy advises replacing the certified key with a stronger one:
+	/// an elliptic-curve key on a curve under 384 bits or an RSA key under 3072
+	/// bits, from half the certificate's lifetime or its renewal point, whichever
+	/// is earlier. The chain stays usable and Canopy keeps renewing it; a
+	/// certificate issued for a new key retires this one.
+	// spec: CRT#key-replacement
+	pub key_should_be_replaced: bool,
 	/// Why the last attempt failed, if one did. Present while Canopy is still
 	/// retrying.
 	pub last_error: Option<String>,
@@ -691,6 +698,7 @@ fn certificate_response(cert: &ApplicationCertificate) -> CertificateResponse {
 		usable: cert.is_collectable(),
 		revoked: cert.is_revoked(),
 		key_must_be_replaced: cert.requires_new_key(),
+		key_should_be_replaced: cert.should_replace_key(Timestamp::now()),
 		last_error: cert.last_error.clone(),
 	}
 }
@@ -717,7 +725,7 @@ fn certificate_response(cert: &ApplicationCertificate) -> CertificateResponse {
 		(status = 200, description = "The order as it stands, with the chain if there is one.", body = CertificateResponse),
 		(status = 400, description = "The signing request is unparseable, unsigned, asks for another name, or carries a name besides the one requested.", body = ProblemDetailsSchema),
 		(status = 403, description = "The server lacks the TLS grant, the name is not within its group's domains, the request resolves to no single application on the machine, or the name is denied to the machine.", body = ProblemDetailsSchema),
-		(status = 409, description = "The server is paused, no managed zone covers the name, the request names an application type this machine contradicts, or the key was revoked as compromised and will not be certified again.", body = ProblemDetailsSchema),
+		(status = 409, description = "The server is paused, no managed zone covers the name, the request names an application type this machine contradicts, the key was revoked as compromised and will not be certified again, or the key is retired for the name.", body = ProblemDetailsSchema),
 		(status = 412, description = "The device is not attached to any live server.", body = ProblemDetailsSchema),
 	),
 )]

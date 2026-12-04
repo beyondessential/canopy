@@ -22,9 +22,9 @@ mod sign_in;
 pub use config::{ISSUER_ENV, IdentityConfig, KEYS_ENV};
 pub use discovery::{CLAIMS, DISCOVERY_PATH, JWKS_PATH, discovery_document, jwks_uri};
 pub use issuer::{IdentityProvider, Issuer};
-pub use jwk::{Jwks, PublicJwk};
+pub use jwk::{Curve, Jwks, PublicJwk};
 pub use jwt::{IDENTITY_TOKEN_TYPE, SIGN_IN_TOKEN_TYPE, encode};
-pub use keyring::{Keyring, SigningKey};
+pub use keyring::{KeyStatus, Keyring, SigningKey};
 pub use sign_in::{SIGN_IN_LIFETIME, SignInClaims};
 
 /// What can go wrong building or signing with the identity provider's keys.
@@ -34,8 +34,10 @@ pub enum Error {
 	Config(String),
 	#[error("key service: {0}")]
 	KeyService(String),
-	#[error("key {0} is not a P-256 public key")]
-	NotP256(String),
+	#[error("key {0} is not a P-256 or P-384 public key")]
+	UnsupportedKey(String),
+	#[error("key {0} is not a P-384 key")]
+	NotP384(String),
 	#[error("malformed signature from the key service")]
 	MalformedSignature,
 	#[error("encryption failed: {0}")]
