@@ -11900,6 +11900,11 @@ export interface components {
             device_info?: components["schemas"]["DeviceInfo"] | null;
             environment_rank?: components["schemas"]["ServerRank"] | null;
             /**
+             * @description Every field the box's check sources report, each from the source that
+             *     most recently reported it, ordered by source and field.
+             */
+            facts: components["schemas"]["ReportedFact"][];
+            /**
              * @description What the box reports about itself, resolved across every source
              *     reporting on it: platform, hardware, addresses, uptime.
              */
@@ -14123,6 +14128,18 @@ export interface components {
             /** @description The variable's name. */
             name: string;
         };
+        /**
+         * @description One field a target's check sources report, as resolved across them, with
+         *     the source its value came from.
+         */
+        ReportedFact: {
+            /** @description The field's name as the check source reports it. */
+            field: string;
+            /** @description The check source whose report the value was taken from. */
+            source: string;
+            /** @description The value as reported. */
+            value: Record<string, never>;
+        };
         /** @description Identifies a one-off backup request for a machine. */
         RequestArgs: {
             /**
@@ -15204,6 +15221,11 @@ export interface components {
              */
             checks: components["schemas"]["ConsolidatedChecks"];
             device_info?: components["schemas"]["DeviceInfo"] | null;
+            /**
+             * @description Every field the application's check sources report, each from the
+             *     source that most recently reported it, ordered by source and field.
+             */
+            facts: components["schemas"]["ReportedFact"][];
             group?: components["schemas"]["ServerGroup"] | null;
             /**
              * @description Every application in the group, this one included, for the tree the page
@@ -15613,8 +15635,6 @@ export interface components {
              * @description When this status was reported.
              */
             created_at: string;
-            /** @description Additional endpoint-defined data included with this status push. */
-            extra: components["schemas"]["Value"];
             /**
              * Format: uuid
              * @description Unique identifier for this status report.
