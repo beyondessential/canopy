@@ -78,6 +78,7 @@ The catalogue MUST hold these nouns, in these sections:
 | Access | Relying parties | Read, Write | reading relying parties and identity grants | registering, editing and removing relying parties, and granting and revoking identity grants | [IDP](../identity-provider.md) |
 | Access | Identity tokens | Write | | requesting an identity token, as the subject's identity grants allow | [IDT](../../public-server/identity-tokens.md) |
 | Access | Audit log | Read | reading the audit log | | [AUD](../../platform/audit-log.md) |
+| Access | SQL playground | Read | running queries in the SQL playground and reading its history | | [QRY](../query.md#sql-playground) |
 | Access | Canopy settings | Read, Write | reading Canopy's own settings | changing any setting of Canopy's no other noun covers | |
 
 A permission admits a principal to an action, and the per-subject grants of [DOM](../../servers/domains.md#permission-for-an-application-to-manage-its-own-dns-names) and [IDP](../identity-provider.md#grants) decide which application or machine it acts for.
@@ -117,7 +118,7 @@ A Canopy instance MUST start with these roles:
 | --- | --- |
 | `admin` | every verb on every noun |
 | `pm` | Write on projects and on Tamanu sign-in tokens |
-| `everyone` | Read on every noun accepting Read, other than secret Ansible values, reporting schemas, principals, roles, grants, relying parties and the audit log |
+| `everyone` | Read on every noun accepting Read, other than secret Ansible values, reporting schemas, principals, roles, grants, relying parties, the audit log and the SQL playground |
 | `fleet-machine` | Read on machines, and Write on status reports, backup runs, vulnerability reports, DNS names, TLS certificates and identity tokens |
 | `releaser` | Write on versions and on artifacts |
 | `restore-consumer` | Read on backups and restore replicas, and Write on restore replica work and restore-health reports |

@@ -11,9 +11,16 @@ These requirements apply to the Query section of the operator interface, which g
 The operator interface MUST present the Query section in the sidebar, to every operator, and SHOULD place it after Settings.
 The Query section MUST hold the overview page, the SQL playground, the [fleet query interface page](mcp.md#in-the-operator-interface), a link to the private API's documentation, and a link to the public API's documentation, which documents the device API.
 The Query section SHOULD hold them in that order.
-The operator interface MUST present the SQL playground only where Canopy is configured with a read-only database connection.
+The operator interface MUST present the SQL playground only where Canopy is configured with a read-only database connection and the operator holds Read on the SQL playground.
 The operator interface MUST present the link to the public API's documentation only where the [internet-facing address](../overview.md#internet-facing-address) is configured.
 The operator interface SHOULD open each documentation link in a new tab.
+
+## SQL playground
+
+Canopy MUST admit a caller to the SQL playground, its queries and its history alike, only where the caller's effective permissions hold Read on the SQL playground (see [ACCROL](access/roles.md#the-catalogue)).
+
+> [!NOTE]
+> The playground's read-only connection reads every table, those of nouns the caller may not otherwise read included, so the playground has a permission of its own.
 
 ## Overview page
 
