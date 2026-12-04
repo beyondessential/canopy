@@ -193,8 +193,11 @@ jobs:
       - uses: taiki-e/install-action@v2.90.6
         with:
           tool: just
+      # Shared with the release workflow, which restores it to build the API
+      # client generator when it bumps the version.
       - uses: Swatinem/rust-cache@v2
         with:
+          shared-key: generated
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just check-generated
       - run: just check-api-deps
