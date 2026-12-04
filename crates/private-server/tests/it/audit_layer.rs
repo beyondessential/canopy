@@ -177,7 +177,12 @@ async fn optional_none(audit: Audit) -> Result<Json<()>> {
 #[utoipa::path(post, path = "/optional_undeclared", responses((status = 200)))]
 async fn optional_undeclared(audit: Audit) -> Result<Json<()>> {
 	let mut tx = audit.begin().await?;
-	Principal::create(&mut tx, PrincipalKind::Service, "optional-undeclared@example.com").await?;
+	Principal::create(
+		&mut tx,
+		PrincipalKind::Service,
+		"optional-undeclared@example.com",
+	)
+	.await?;
 	tx.record(lifted("undeclared")).await?;
 	Ok(Json(()))
 }
@@ -574,5 +579,8 @@ async fn a_handler_can_declare_that_it_changed_nothing_but_not_while_recording()
 
 /// Whether a principal of the name exists, which is what the routes here write.
 async fn has_principal(conn: &mut database::diesel_async::AsyncPgConnection, login: &str) -> bool {
-	Principal::find_by_name(conn, login).await.unwrap().is_some()
+	Principal::find_by_name(conn, login)
+		.await
+		.unwrap()
+		.is_some()
 }

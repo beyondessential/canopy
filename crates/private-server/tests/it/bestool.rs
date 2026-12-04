@@ -31,7 +31,7 @@ mod levels {
 	//! Spec: `.workhorse/specs/private-server/access-levels.md` (id `ADM`).
 
 	use commons_tests::axum_test::TestServer;
-		use serde_json::{Value, json};
+	use serde_json::{Value, json};
 
 	use crate::access_support::{run_with_policy, trust_headers};
 

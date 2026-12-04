@@ -844,7 +844,6 @@ async fn enabling_monitoring_opens_pending_incident() {
 #[tokio::test(flavor = "multi_thread")]
 async fn disabling_monitoring_removes_open_contribution() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-
 		let server_id = Uuid::new_v4();
 		open_issue(&mut conn, &private, server_id).await;
 
@@ -889,7 +888,6 @@ async fn disabling_monitoring_removes_open_contribution() {
 #[tokio::test(flavor = "multi_thread")]
 async fn silencing_server_ref_closes_only_matching_open_incident() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-
 		let server_id = Uuid::new_v4();
 		let _issue_id = open_issue(&mut conn, &private, server_id).await;
 
@@ -938,7 +936,6 @@ async fn silencing_server_ref_closes_only_matching_open_incident() {
 #[tokio::test(flavor = "multi_thread")]
 async fn unsilencing_server_ref_rejoins_open_incident() {
 	commons_tests::server::run(async |mut conn, _public, private| {
-
 		let server_id = Uuid::new_v4();
 		let _issue_id = open_issue(&mut conn, &private, server_id).await;
 

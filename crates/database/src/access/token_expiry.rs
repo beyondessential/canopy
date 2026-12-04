@@ -46,17 +46,21 @@ pub async fn expiring_soon(db: &mut AsyncPgConnection) -> Result<Vec<ExpiringTok
 	let horizon = Timestamp::now()
 		.checked_add(EXPIRY_ALERT_LEAD)
 		.map_err(|e| AppError::custom(format!("bad alert lead: {e}")))?;
-	let rows: Vec<(String, Option<String>, Option<String>, Option<jiff_diesel::Timestamp>)> =
-		c::table
-			.inner_join(p::table)
-			.filter(c::kind.eq("bearer_token"))
-			.filter(c::revoked_at.is_null())
-			.filter(c::expires_at.lt(jiff_diesel::Timestamp::from(horizon)))
-			.order(c::expires_at.asc())
-			.select((p::name, c::name, c::created_by, c::expires_at))
-			.load(db)
-			.await
-			.map_err(AppError::from)?;
+	let rows: Vec<(
+		String,
+		Option<String>,
+		Option<String>,
+		Option<jiff_diesel::Timestamp>,
+	)> = c::table
+		.inner_join(p::table)
+		.filter(c::kind.eq("bearer_token"))
+		.filter(c::revoked_at.is_null())
+		.filter(c::expires_at.lt(jiff_diesel::Timestamp::from(horizon)))
+		.order(c::expires_at.asc())
+		.select((p::name, c::name, c::created_by, c::expires_at))
+		.load(db)
+		.await
+		.map_err(AppError::from)?;
 	rows.into_iter()
 		.map(|(principal, name, minted_by, expires_at)| {
 			Ok(ExpiringToken {

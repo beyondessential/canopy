@@ -3,9 +3,7 @@
 //! text (specs `MEM`, `FLT`).
 
 use commons_tests::diesel_async::SimpleAsyncConnection;
-use database::{
-	audit::{self, Entry, Filter},
-};
+use database::audit::{self, Entry, Filter};
 use serde_json::{Value, json};
 use uuid::Uuid;
 

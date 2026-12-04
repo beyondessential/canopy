@@ -12,11 +12,7 @@ use commons_servers::{access::GithubVerifier, router};
 use commons_tests::{axum_test::TestServer, db::TestDb};
 use diesel_async::SimpleAsyncConnection as _;
 use oidc::github::{ISSUER, Keys};
-use ring::{
-	rand::SystemRandom,
-	rsa::KeyPair,
-	signature::RSA_PKCS1_SHA256,
-};
+use ring::{rand::SystemRandom, rsa::KeyPair, signature::RSA_PKCS1_SHA256};
 use serde_json::{Value, json};
 
 /// A throwaway key, only for these tests.
