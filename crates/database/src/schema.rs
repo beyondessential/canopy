@@ -2,23 +2,8 @@
 
 pub mod sql_types {
 	#[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
-	#[diesel(postgres_type(name = "access_level"))]
-	pub struct AccessLevel;
-
-	#[derive(diesel::query_builder::QueryId, diesel::sql_types::SqlType)]
 	#[diesel(postgres_type(name = "tsvector", schema = "pg_catalog"))]
 	pub struct Tsvector;
-}
-
-diesel::table! {
-	use diesel::sql_types::*;
-	use super::sql_types::AccessLevel;
-
-	access_list_entries (level, login) {
-		level -> AccessLevel,
-		login -> Text,
-		created_at -> Timestamptz,
-	}
 }
 
 diesel::table! {
@@ -554,19 +539,6 @@ diesel::table! {
 }
 
 diesel::table! {
-	device_keys (id) {
-		id -> Uuid,
-		created_at -> Timestamptz,
-		updated_at -> Timestamptz,
-		device_id -> Uuid,
-		key_data -> Bytea,
-		name -> Nullable<Text>,
-		is_active -> Bool,
-		last_authenticated_at -> Nullable<Timestamptz>,
-	}
-}
-
-diesel::table! {
 	grant_roles (grant_id, role_id) {
 		grant_id -> Uuid,
 		role_id -> Uuid,
@@ -914,20 +886,6 @@ diesel::table! {
 }
 
 diesel::table! {
-	mcp_tokens (id) {
-		id -> Uuid,
-		name -> Text,
-		token_hash -> Bytea,
-		created_by -> Text,
-		created_at -> Timestamptz,
-		expires_at -> Timestamptz,
-		revoked_at -> Nullable<Timestamptz>,
-		last_used_at -> Nullable<Timestamptz>,
-		grants -> Array<Nullable<Text>>,
-	}
-}
-
-diesel::table! {
 	use diesel::sql_types::*;
 	use super::sql_types::Tsvector;
 
@@ -1049,10 +1007,6 @@ diesel::table! {
 		id -> Uuid,
 		created_at -> Timestamptz,
 		updated_at -> Timestamptz,
-		role -> Nullable<Text>,
-		tailscale_node_id -> Nullable<Text>,
-		tailscale_node_name -> Nullable<Text>,
-		tailscale_tailnet -> Nullable<Text>,
 		kind -> Text,
 		name -> Text,
 		suspended_at -> Nullable<Timestamptz>,
@@ -1615,7 +1569,6 @@ diesel::joinable!(compromised_keys -> application_certificates (certificate_id))
 diesel::joinable!(credentials -> principals (principal_id));
 diesel::joinable!(denied_dns_names -> machines (machine_id));
 diesel::joinable!(device_connections -> principals (device_id));
-diesel::joinable!(device_keys -> principals (device_id));
 diesel::joinable!(grant_roles -> grants (grant_id));
 diesel::joinable!(grant_roles -> roles (role_id));
 diesel::joinable!(grants -> server_groups (group_id));
@@ -1713,7 +1666,6 @@ diesel::joinable!(wal_archiving_switch -> machines (machine_id));
 diesel::joinable!(wal_archiving_switch -> server_groups (server_group_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
-	access_list_entries,
 	ansible_catalogue,
 	ansible_leases,
 	ansible_secret_values_held,
@@ -1746,7 +1698,6 @@ diesel::allow_tables_to_appear_in_same_query!(
 	credentials,
 	denied_dns_names,
 	device_connections,
-	device_keys,
 	grant_roles,
 	grants,
 	holdings,
@@ -1773,7 +1724,6 @@ diesel::allow_tables_to_appear_in_same_query!(
 	machines,
 	maintenance_window_moves,
 	maintenance_windows,
-	mcp_tokens,
 	memory_entries,
 	memory_entry_revisions,
 	migration_test_requests,

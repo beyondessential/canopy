@@ -17,6 +17,10 @@ const MIRROR_UP: &str =
 	include_str!("../../../../migrations/2026-12-02-215510-0000_mirror_old_access_tables/up.sql");
 const MIRROR_DOWN: &str =
 	include_str!("../../../../migrations/2026-12-02-215510-0000_mirror_old_access_tables/down.sql");
+const DROP_UP: &str =
+	include_str!("../../../../migrations/2026-12-04-120357-0000_drop_access_levels/up.sql");
+const DROP_DOWN: &str =
+	include_str!("../../../../migrations/2026-12-04-120357-0000_drop_access_levels/down.sql");
 
 #[derive(diesel::QueryableByName)]
 struct Text {
@@ -86,9 +90,12 @@ async fn each_old_identity_keeps_the_access_it_had() {
 		] = std::array::from_fn::<_, 6, _>(|_| Uuid::new_v4());
 		let machine = Uuid::new_v4();
 
-		// The mirror of the old tables sits over the model, so it goes first and
-		// returns last: the upgrade copies the old tables, which the mirror
-		// otherwise would copy again.
+		// The removal of the old tables, and before it the mirror over them, sit
+		// on the model, so they go first and return after it: the upgrade copies
+		// the old tables, which the mirror otherwise would copy again.
+		conn.batch_execute(DROP_DOWN)
+			.await
+			.expect("revert the removal of the old tables");
 		conn.batch_execute(MIRROR_DOWN)
 			.await
 			.expect("revert the mirror");
@@ -232,4 +239,112 @@ fn the_seeded_grants_file_is_the_migration_text() {
 		migration.contains(statements.trim_end()),
 		"seeded_grants.sql no longer matches the grants the migration seeds"
 	);
+}
+
+/// The removal of the old tables can be reverted without losing who could do
+/// what: each identity of the new model comes back as the row the old model held
+/// for it, and removing the tables again leaves none of them.
+// spec: ACC#principals
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_the_old_tables_reverts_to_what_each_identity_held() {
+	commons_tests::db::TestDb::run(async |mut conn, _| {
+		conn.batch_execute(
+			"INSERT INTO principals (id, kind, name) VALUES \
+			 ('00000000-0000-0000-0000-0000000000a1', 'person', 'alice@example.com'), \
+			 ('00000000-0000-0000-0000-0000000000a2', 'machine', 'box'), \
+			 ('00000000-0000-0000-0000-0000000000a3', 'service', 'ci'), \
+			 ('00000000-0000-0000-0000-0000000000a4', 'fleet_query_agent', 'agent'); \
+			 INSERT INTO credentials (principal_id, kind, login) VALUES \
+			 ('00000000-0000-0000-0000-0000000000a1', 'tailnet_login', 'alice@example.com'); \
+			 INSERT INTO credentials (principal_id, kind, name, key_data, revoked_at, revoked_by) VALUES \
+			 ('00000000-0000-0000-0000-0000000000a2', 'enrolled_key', 'live', '\\x01', NULL, NULL), \
+			 ('00000000-0000-0000-0000-0000000000a2', 'enrolled_key', 'old', '\\x02', now(), 'test'); \
+			 INSERT INTO credentials (principal_id, kind, node_id, node_name, tailnet) VALUES \
+			 ('00000000-0000-0000-0000-0000000000a2', 'tailnet_node', 'nodekey:box', 'box.ts.net', 'example.ts.net'); \
+			 INSERT INTO credentials (principal_id, kind, name, token_digest, expires_at) VALUES \
+			 ('00000000-0000-0000-0000-0000000000a4', 'bearer_token', 'agent token', '\\x10', now() + interval '1 day'); \
+			 INSERT INTO holdings (principal_id, role_id, reason) \
+			 SELECT '00000000-0000-0000-0000-0000000000a1', id, 'test' FROM roles WHERE name = 'admin'; \
+			 INSERT INTO holdings (principal_id, role_id, reason) \
+			 SELECT '00000000-0000-0000-0000-0000000000a3', id, 'test' FROM roles WHERE name = 'releaser'; \
+			 INSERT INTO holdings (principal_id, role_id, reason) \
+			 SELECT '00000000-0000-0000-0000-0000000000a4', id, 'test' FROM roles WHERE name = 'triage';",
+		)
+		.await
+		.expect("seed");
+
+		conn.batch_execute(DROP_DOWN)
+			.await
+			.expect("revert the removal of the old tables");
+
+		assert_eq!(
+			column(
+				&mut conn,
+				"SELECT level::text || ' ' || login AS value FROM access_list_entries"
+			)
+			.await,
+			["admin alice@example.com"]
+		);
+		assert_eq!(
+			column(
+				&mut conn,
+				"SELECT name || ' ' || is_active::text AS value FROM device_keys ORDER BY name"
+			)
+			.await,
+			["live true", "old false"]
+		);
+		assert_eq!(
+			column(
+				&mut conn,
+				"SELECT name || ' ' || role AS value FROM principals \
+				 WHERE kind IN ('machine', 'service') ORDER BY name"
+			)
+			.await,
+			["box machine", "ci releaser"]
+		);
+		assert_eq!(
+			column(
+				&mut conn,
+				"SELECT tailscale_node_id || ' ' || tailscale_node_name AS value \
+				 FROM principals WHERE name = 'box'"
+			)
+			.await,
+			["nodekey:box box.ts.net"]
+		);
+		assert_eq!(
+			column(
+				&mut conn,
+				"SELECT name || ' ' || grants::text AS value FROM mcp_tokens"
+			)
+			.await,
+			["agent token {triage}"]
+		);
+
+		// Taking them away again leaves the new model as it was.
+		conn.batch_execute(DROP_UP).await.expect("remove them again");
+		assert_eq!(
+			column(
+				&mut conn,
+				"SELECT table_name::text AS value FROM information_schema.tables \
+				 WHERE table_name IN ('access_list_entries', 'device_keys', 'mcp_tokens')"
+			)
+			.await,
+			Vec::<String>::new()
+		);
+		assert_eq!(
+			column(
+				&mut conn,
+				"SELECT column_name::text AS value FROM information_schema.columns \
+				 WHERE table_name = 'principals' \
+				 AND column_name IN ('role', 'tailscale_node_id')"
+			)
+			.await,
+			Vec::<String>::new()
+		);
+		assert_eq!(
+			credentials_of(&mut conn, "box").await,
+			["enrolled_key", "enrolled_key (revoked)", "tailnet_node"]
+		);
+	})
+	.await;
 }

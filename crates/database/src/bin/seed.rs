@@ -444,7 +444,7 @@ struct SeededDevices {
 
 async fn seed_devices(conn: &mut AsyncPgConnection) -> Result<SeededDevices> {
 	// Deterministic fake key material: not real cryptographic keys, just stable
-	// bytes so the device_keys rows differ and search-by-key has something to
+	// bytes so the enrolled key credentials differ and search-by-key has something to
 	// match. The seeder never authenticates, so validity doesn't matter.
 	fn fake_key(tag: u8) -> Vec<u8> {
 		let mut k = vec![0x30, 0x59, 0x30, 0x13]; // SPKI-ish prefix so it reads as DER-y
