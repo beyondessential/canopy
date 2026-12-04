@@ -38,7 +38,7 @@ aws-sdk-sts = { version = "1.107.0", default-features = false, features = [
 aws-smithy-mocks = "0.3.0"
 axum = "0.8.9"
 axum-test = "21.0.0"
-bestool-kopia = { version = "0.7.0", features = ["barman"] }
+bestool-kopia = { version = "0.8.0", features = ["barman"] }
 clap = "4.6.1"
 diesel = "2.3.9"
 diesel-async = "0.9.0"

@@ -1261,9 +1261,9 @@ dependencies = [
 
 [[package]]
 name = "bestool-kopia"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "affa98e13741246f5e2c94493783cdf9b6850c0e8f1e870b91cc39dd9be075bb"
+checksum = "118b3210543aef6f2cb6d2c21cd8523b16d64e6fe291d6c69684ec42ed50f217"
 dependencies = [
  "age",
  "age-core",

@@ -9,7 +9,7 @@
 //! deletes what replay from the archive's oldest retained base backup does not
 //! need.
 
-use std::{collections::HashSet, io::Read, path::Path, time::Duration};
+use std::{collections::HashSet, path::Path, time::Duration};
 
 use anyhow::{Context, Result};
 use commons_servers::backup_secrets::{BackupSecrets, ExposeSecret as _};
@@ -252,9 +252,16 @@ async fn latest_history(
 	};
 	let dir = tempfile::tempdir().context("a place to read the history file to")?;
 	let dest = dir.path().join("history");
-	let outcome = fetch(client, server, &file, identities, &dest)
-		.await
-		.with_context(|| format!("get {}", object.key))?;
+	let outcome = fetch(
+		client,
+		server,
+		&file,
+		identities,
+		&dest,
+		Some(HISTORY_LIMIT),
+	)
+	.await
+	.with_context(|| format!("get {}", object.key))?;
 	match outcome {
 		FetchOutcome::Fetched { key } => Ok(read_history(target, &dest)
 			.inspect_err(|e| warn!(%key, "unreadable timeline history file: {e:#}"))
@@ -262,6 +269,10 @@ async fn latest_history(
 		FetchOutcome::NotFound => Ok(None),
 		FetchOutcome::Unopenable { key } => {
 			warn!(%key, "no base key of the archive opens its timeline history file");
+			Ok(None)
+		}
+		FetchOutcome::OverLimit { key, limit } => {
+			warn!(%key, limit, "timeline history file is too large to read");
 			Ok(None)
 		}
 		FetchOutcome::Corrupt { key, cause } => {
@@ -308,18 +319,13 @@ async fn archive_identities(
 /// The archive is written by the machine agent, under credentials Canopy
 /// issued it, so what it holds is the agent's to choose: a history file of a
 /// few lines per branch point is what postgres writes, and one far larger is
-/// not read into memory.
+/// not read. The library stops writing past it, so a file that decompresses
+/// without bound fills nothing.
 const HISTORY_LIMIT: u64 = 1024 * 1024;
 
-/// Parse a fetched history file, refusing one past [`HISTORY_LIMIT`].
+/// Parse a fetched history file.
 fn read_history(target: Timeline, path: &Path) -> Result<TimelineHistory> {
-	let mut content = String::new();
-	std::fs::File::open(path)?
-		.take(HISTORY_LIMIT + 1)
-		.read_to_string(&mut content)?;
-	if content.len() as u64 > HISTORY_LIMIT {
-		anyhow::bail!("timeline history file holds more than {HISTORY_LIMIT} bytes");
-	}
+	let content = std::fs::read_to_string(path)?;
 	Ok(TimelineHistory::parse(target, &content)?)
 }
 
@@ -1261,15 +1267,26 @@ mod tests {
 		.await;
 	}
 
-	/// The agent writes what the archive holds, so a history file far larger
-	/// than postgres writes is refused rather than read into memory.
+	/// The agent writes what the archive holds, so a history file that
+	/// decompresses past the cap from a small object is refused, with nothing
+	/// written past the cap.
 	// spec: BKJ#inspection
-	#[test]
-	fn a_history_file_past_the_cap_is_refused() {
-		let dir = tempfile::tempdir().unwrap();
-		let path = dir.path().join("history");
-		std::fs::write(&path, vec![b'\n'; (HISTORY_LIMIT + 1) as usize]).unwrap();
-		let err = read_history(Timeline::new(2).unwrap(), &path).expect_err("refused");
-		assert!(format!("{err:#}").contains("more than"));
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_history_file_past_the_cap_is_unreadable() {
+		let held = wal_keys::generate();
+		let bomb = vec![b'\n'; (HISTORY_LIMIT + 1) as usize];
+		let fixture = HistoryFixture::new(stand_in_store::write(&bomb, &[&held.recipient])).await;
+		assert!(fixture.read(&[&held.identity]).await.is_none());
+
+		let at_cap = format!(
+			"{HISTORY}{}",
+			"\n".repeat(HISTORY_LIMIT as usize - HISTORY.len())
+		);
+		let fixture =
+			HistoryFixture::new(stand_in_store::write(at_cap.as_bytes(), &[&held.recipient])).await;
+		assert!(
+			fixture.read(&[&held.identity]).await.is_some(),
+			"a file exactly at the cap is read"
+		);
 	}
 }
