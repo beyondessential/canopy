@@ -8411,6 +8411,16 @@
         },
         "type": "object"
       },
+      "ListArgs": {
+        "description": "Which principals to list.",
+        "properties": {
+          "held_back": {
+            "description": "Answer with the principals the list holds back instead of the ones it\nshows: the fleet's machines, and the people holding only the default\nrole. Read when the operator asks to see them.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ListForDeviceArgs": {
         "description": "Filters for listing the issues raised by one device.",
         "properties": {
@@ -12240,6 +12250,34 @@
           "credential_kinds",
           "has_revoked_credential",
           "roles"
+        ],
+        "type": "object"
+      },
+      "PrincipalsList": {
+        "description": "The principals list: those it shows, and how many it holds back.",
+        "properties": {
+          "held_back_machines": {
+            "description": "How many machine principals are held back.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "held_back_people": {
+            "description": "How many people holding only the default role are held back.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shown": {
+            "description": "The principals to show, those needing attention first.",
+            "items": {
+              "$ref": "#/components/schemas/PrincipalRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "shown",
+          "held_back_machines",
+          "held_back_people"
         ],
         "type": "object"
       },
@@ -30795,13 +30833,13 @@
     },
     "/api/principals/list": {
       "post": {
-        "description": "Requires Read on principals.",
+        "description": "Answers the principals the list shows, those needing attention first, and\nhow many it holds back; or, with `held_back`, those it holds back. The\nfleet's machines are most of the principals, so the list an operator opens\ndoes not carry them.\n\nRequires Read on principals.",
         "operationId": "principals_list",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmptyArgs"
+                "$ref": "#/components/schemas/ListArgs"
               }
             }
           },
@@ -30812,10 +30850,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PrincipalRow"
-                  },
-                  "type": "array"
+                  "$ref": "#/components/schemas/PrincipalsList"
                 }
               }
             }

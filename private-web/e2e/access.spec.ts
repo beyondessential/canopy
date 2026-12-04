@@ -60,6 +60,32 @@ test.describe("principals", () => {
 		await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
 	});
 
+	test("the fleet's machines are held back until asked for", async ({
+		page,
+		sql,
+	}) => {
+		await resetSeededTables(sql);
+		const machine = await seedDevice(sql, { role: "machine" });
+		const service = await seedDevice(sql, { role: "releaser" });
+		await page.goto("/settings/access/principals");
+
+		// A service is shown; the machine is counted, not listed.
+		await expect(
+			page.getByRole("row", { name: `seed-${service.id}` }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("row", { name: `seed-${machine.id}` }),
+		).toHaveCount(0);
+
+		const show = page.getByRole("button", { name: /Show 1 machine/ });
+		await expect(show).toBeVisible();
+		await show.click();
+
+		await expect(
+			page.getByRole("row", { name: `seed-${machine.id}` }),
+		).toBeVisible();
+	});
+
 	test("a suspended principal is marked, and resumes", async ({ page, sql }) => {
 		await resetSeededTables(sql);
 		const principal = await seedDevice(sql, { role: "releaser" });

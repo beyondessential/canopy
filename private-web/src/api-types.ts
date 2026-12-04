@@ -4837,7 +4837,12 @@ export interface paths {
         put?: never;
         /**
          * List the principals.
-         * @description Requires Read on principals.
+         * @description Answers the principals the list shows, those needing attention first, and
+         *     how many it holds back; or, with `held_back`, those it holds back. The
+         *     fleet's machines are most of the principals, so the list an operator opens
+         *     does not carry them.
+         *
+         *     Requires Read on principals.
          */
         post: operations["principals_list"];
         delete?: never;
@@ -11391,6 +11396,15 @@ export interface components {
              */
             limit?: number | null;
         };
+        /** @description Which principals to list. */
+        ListArgs: {
+            /**
+             * @description Answer with the principals the list holds back instead of the ones it
+             *     shows: the fleet's machines, and the people holding only the default
+             *     role. Read when the operator asks to see them.
+             */
+            held_back?: boolean;
+        };
         /** @description Filters for listing the issues raised by one device. */
         ListForDeviceArgs: {
             /**
@@ -13395,6 +13409,15 @@ export interface components {
             principal: components["schemas"]["Principal"];
             /** @description The live roles it holds, and how. */
             roles: components["schemas"]["HeldSummary"][];
+        };
+        /** @description The principals list: those it shows, and how many it holds back. */
+        PrincipalsList: {
+            /** @description How many machine principals are held back. */
+            held_back_machines: number;
+            /** @description How many people holding only the default role are held back. */
+            held_back_people: number;
+            /** @description The principals to show, those needing attention first. */
+            shown: components["schemas"]["PrincipalRow"][];
         };
         /** @description Request to inspect a bucket/prefix before configuring backups on it. */
         ProbeArgs: {
@@ -24813,7 +24836,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EmptyArgs"];
+                "application/json": components["schemas"]["ListArgs"];
             };
         };
         responses: {
@@ -24822,7 +24845,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PrincipalRow"][];
+                    "application/json": components["schemas"]["PrincipalsList"];
                 };
             };
         };

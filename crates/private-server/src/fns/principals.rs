@@ -17,7 +17,7 @@ use database::{
 	access::{
 		credentials::{Credential, CredentialKind},
 		effective::{EffectivePermissions, HeldHow},
-		grants::CapabilityValues,
+		grants::{CapabilityValues, GrantOrigin},
 		holdings::Holding,
 		principals::{Principal, PrincipalKind},
 		roles::Role,
@@ -141,22 +141,81 @@ pub struct PrincipalRow {
 	pub holding_ends_at: Option<Timestamp>,
 }
 
+/// Whether the row is one the list holds back: a machine, or a person whose
+/// only role comes through the default tailnet grant. The fleet's machines are
+/// most of the principals and say nothing an operator reads this list for.
+// spec: ACC#principals-list
+fn held_back(row: &PrincipalRow) -> bool {
+	match row.principal.kind {
+		PrincipalKind::Machine => true,
+		PrincipalKind::Person => {
+			!row.roles.is_empty()
+				&& row.roles.iter().all(|held| {
+					matches!(
+						&held.how,
+						HeldHow::Grant {
+							name: None, origin, ..
+						} if *origin == GrantOrigin::Tailnet
+					)
+				})
+		}
+		_ => false,
+	}
+}
+
+/// Whether the row is one the list puts first.
+// spec: ACC#principals-list
+fn needs_attention(row: &PrincipalRow, now: Timestamp) -> bool {
+	row.principal.suspended_at.is_some()
+		|| row.has_revoked_credential
+		|| row
+			.holding_ends_at
+			.is_some_and(|ends| ends < now + jiff::SignedDuration::from_hours(24 * 7))
+}
+
+/// The principals list: those it shows, and how many it holds back.
+#[derive(Serialize, ToSchema)]
+pub struct PrincipalsList {
+	/// The principals to show, those needing attention first.
+	pub shown: Vec<PrincipalRow>,
+	/// How many machine principals are held back.
+	pub held_back_machines: usize,
+	/// How many people holding only the default role are held back.
+	pub held_back_people: usize,
+}
+
+/// Which principals to list.
+#[derive(Deserialize, ToSchema)]
+pub struct ListArgs {
+	/// Answer with the principals the list holds back instead of the ones it
+	/// shows: the fleet's machines, and the people holding only the default
+	/// role. Read when the operator asks to see them.
+	#[serde(default)]
+	pub held_back: bool,
+}
+
 /// List the principals.
 ///
+/// Answers the principals the list shows, those needing attention first, and
+/// how many it holds back; or, with `held_back`, those it holds back. The
+/// fleet's machines are most of the principals, so the list an operator opens
+/// does not carry them.
+///
 /// Requires Read on principals.
+// spec: ACC#principals-list
 #[utoipa::path(
 	post,
 	path = "/list",
 	operation_id = "principals_list",
 	tag = "access",
 	security(("tailscale-user" = [])),
-	request_body = EmptyArgs,
-	responses((status = 200, body = Vec<PrincipalRow>)),
+	request_body = ListArgs,
+	responses((status = 200, body = PrincipalsList)),
 )]
 pub async fn list(
 	State(state): State<AppState>,
-	_args: Json<EmptyArgs>,
-) -> Result<Json<Vec<PrincipalRow>>> {
+	Json(args): Json<ListArgs>,
+) -> Result<Json<PrincipalsList>> {
 	let mut conn = state.db_read.get().await?;
 	let swept = sweep(&mut conn, &state, &EVERY_KIND).await?;
 	let ids: Vec<Uuid> = swept.iter().map(|(principal, _)| principal.id).collect();
@@ -190,7 +249,32 @@ pub async fn list(
 			principal,
 		});
 	}
-	Ok(Json(rows))
+
+	let now = Timestamp::now();
+	let (back, mut shown): (Vec<PrincipalRow>, Vec<PrincipalRow>) = rows
+		.into_iter()
+		.partition(|row| held_back(row) && !needs_attention(row, now));
+	if args.held_back {
+		return Ok(Json(PrincipalsList {
+			shown: back,
+			held_back_machines: 0,
+			held_back_people: 0,
+		}));
+	}
+	// Those needing attention first, each group keeping the order the sweep
+	// gave it.
+	shown.sort_by_key(|row| !needs_attention(row, now));
+	Ok(Json(PrincipalsList {
+		held_back_machines: back
+			.iter()
+			.filter(|row| row.principal.kind == PrincipalKind::Machine)
+			.count(),
+		held_back_people: back
+			.iter()
+			.filter(|row| row.principal.kind == PrincipalKind::Person)
+			.count(),
+		shown,
+	}))
 }
 
 /// No arguments.

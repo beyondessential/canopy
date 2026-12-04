@@ -431,7 +431,7 @@ async fn a_change_that_takes_the_callers_own_access_asks_and_one_that_leaves_nob
 		};
 
 		let lee = act("/api/principals/list", json!({})).await;
-		let lee_id = lee["body"]
+		let lee_id = lee["body"]["shown"]
 			.as_array()
 			.unwrap()
 			.iter()
@@ -482,6 +482,68 @@ async fn a_change_that_takes_the_callers_own_access_asks_and_one_that_leaves_nob
 		)
 		.await;
 		assert_eq!(done["status"], 200, "{done}");
+	})
+	.await;
+}
+
+/// The list an operator opens carries the principals it shows, those needing
+/// attention first, and the number of the rest. The fleet's machines, and the
+/// people holding only the default role, are read when they are asked for.
+// spec: ACC#principals-list
+#[tokio::test(flavor = "multi_thread")]
+async fn the_principals_list_holds_back_the_fleet_until_it_is_asked_for() {
+	commons_tests::server::run(async |mut conn, _public, private| {
+		use database::diesel_async::SimpleAsyncConnection as _;
+
+		conn.batch_execute(
+			"INSERT INTO principals (kind, name) VALUES \
+			 ('machine', 'box-one'), ('machine', 'box-two'), ('service', 'ci'); \
+			 INSERT INTO principals (kind, name, suspended_at, suspended_by, suspended_reason) \
+			 VALUES ('service', 'retired', now(), 'test', 'done'); \
+			 INSERT INTO holdings (principal_id, role_id, reason) \
+			 SELECT p.id, r.id, 'test' FROM principals p, roles r \
+			 WHERE p.name = 'ci' AND r.name = 'releaser'",
+		)
+		.await
+		.expect("seed");
+
+		let shown: Value = private
+			.post("/api/principals/list")
+			.json(&json!({}))
+			.await
+			.json();
+		let names: Vec<&str> = shown["shown"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|row| row["principal"]["name"].as_str().unwrap())
+			.collect();
+		assert!(
+			!names.contains(&"box-one"),
+			"a machine is held back: {names:?}"
+		);
+		assert_eq!(shown["held_back_machines"], 2);
+		assert_eq!(
+			names.first(),
+			Some(&"retired"),
+			"the suspended principal comes first: {names:?}"
+		);
+		assert!(names.contains(&"ci"), "a service is shown: {names:?}");
+
+		let back: Value = private
+			.post("/api/principals/list")
+			.json(&json!({ "held_back": true }))
+			.await
+			.json();
+		let back_names: Vec<&str> = back["shown"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.map(|row| row["principal"]["name"].as_str().unwrap())
+			.collect();
+		assert!(back_names.contains(&"box-one"), "{back_names:?}");
+		assert!(back_names.contains(&"box-two"), "{back_names:?}");
+		assert!(!back_names.contains(&"ci"), "{back_names:?}");
 	})
 	.await;
 }
