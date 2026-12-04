@@ -66,14 +66,16 @@ export default function IncidentDetail() {
 		{ incident_id: id },
 		[id, refreshTick],
 	);
-	const isAdmin = useCan("incidents", "write");
+	// The note endpoints declare Notes, not Incidents, so the controls follow
+	// them; resolving and declaring maintenance stay with Incidents.
+	const canNote = useCan("notes", "write");
 	// Administrators can ask for the notes that were deleted too.
 	const [showDeleted, setShowDeleted] = useState(false);
 	const notes = useApi(
 		"incidents",
 		"list_notes",
-		{ incident_id: id, include_deleted: isAdmin && showDeleted },
-		[id, refreshTick, showDeleted, isAdmin],
+		{ incident_id: id, include_deleted: canNote && showDeleted },
+		[id, refreshTick, showDeleted, canNote],
 	);
 	const memory = useApi(
 		"memory",
@@ -127,7 +129,7 @@ export default function IncidentDetail() {
 					onClick={() => setFilter("notes")}
 					clickable
 				/>
-				{isAdmin && (
+				{canNote && (
 					<FormControlLabel
 						control={
 							<Switch
@@ -183,6 +185,7 @@ function Header({
 	// the held countdown would be wrong — the recovery state wins.
 	const held = open && heldUntilActive && !lingering;
 	const isAdmin = useCan("incidents", "write");
+	const canNote = useCan("notes", "write");
 	const resolve = useApiAction("incidents", "resolve");
 	const unresolve = useApiAction("incidents", "unresolve");
 
@@ -381,7 +384,7 @@ function Header({
 						</Button>
 					</GradedAction>
 				))}
-				{isAdmin && (
+				{canNote && (
 					<>
 						<AddNoteButton
 							apiModule="incidents"
@@ -584,7 +587,7 @@ function NoteEntry({
 	note: IncidentNoteData;
 	onChanged: () => void;
 }) {
-	const isAdmin = useCan("incidents", "write");
+	const canNote = useCan("notes", "write");
 	const del = useApiAction("incidents", "delete_note");
 	const remove = async () => {
 		try {
@@ -623,7 +626,7 @@ function NoteEntry({
 					<Typography variant="caption" color="text.secondary">
 						<TimeAgo timestamp={note.created_at} />
 					</Typography>
-					{isAdmin && !note.deleted_at && (
+					{canNote && !note.deleted_at && (
 						<GradedAction
 							calls="incidents/delete_note"
 							action={`Delete note by ${note.author} from this incident`}

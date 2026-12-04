@@ -22152,7 +22152,7 @@
     },
     "/api/backups/probe": {
       "post": {
-        "description": "Assumes the maintenance role and reports what's there: empty, an existing\nbackup repository, other (non-backup) content, or inaccessible — plus\nwhether Canopy already has a configuration for this bucket and prefix.\nRead-only; it never creates or modifies anything.",
+        "description": "Assumes the maintenance role and reports what's there: empty, an existing\nbackup repository, other (non-backup) content, or inaccessible — plus\nwhether Canopy already has a configuration for this bucket and prefix.\nIt never creates or modifies anything in Canopy, but it drives Canopy's own\ncloud identity against a bucket and role ARNs the caller names, so it needs\nWrite on backups as the rest of the setup wizard does: reading backups does\nnot cover asking what else Canopy's identity can reach.",
         "operationId": "backups_probe",
         "requestBody": {
           "content": {
@@ -22185,7 +22185,7 @@
           "backups"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "backups:read",
+        "x-canopy-permission": "backups:write",
         "x-canopy-safety-mode": "read-only"
       }
     },
@@ -26176,7 +26176,7 @@
     },
     "/api/fleet/groups/pm_candidates": {
       "post": {
-        "description": "The people who hold the PM level, through the PM list or a `pm` grant in the\ntailnet policy, each once by login ignoring case, in order of display name.\nAn administrator is among them only where also on the PM list or granted\n`pm`. Each is named as the tailnet knows them, else as Canopy last saw them,\nelse by their login. Without a tailnet API configured, or before the policy\nhas been read, the PM list alone gives them.",
+        "description": "Requires Write on projects: the roster is the people the editing form is\noffered to, so it is read by those offered the form and not by everyone.\n\nThe people who hold the PM level, through the PM list or a `pm` grant in the\ntailnet policy, each once by login ignoring case, in order of display name.\nAn administrator is among them only where also on the PM list or granted\n`pm`. Each is named as the tailnet knows them, else as Canopy last saw them,\nelse by their login. Without a tailnet API configured, or before the policy\nhas been read, the PM list alone gives them.",
         "operationId": "server_groups_pm_candidates",
         "responses": {
           "200": {
@@ -26202,7 +26202,7 @@
           "server_groups"
         ],
         "x-canopy-audit": [],
-        "x-canopy-permission": "projects:read",
+        "x-canopy-permission": "projects:write",
         "x-canopy-safety-mode": "read-only"
       }
     },

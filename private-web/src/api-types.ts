@@ -786,7 +786,10 @@ export interface paths {
          * @description Assumes the maintenance role and reports what's there: empty, an existing
          *     backup repository, other (non-backup) content, or inaccessible — plus
          *     whether Canopy already has a configuration for this bucket and prefix.
-         *     Read-only; it never creates or modifies anything.
+         *     It never creates or modifies anything in Canopy, but it drives Canopy's own
+         *     cloud identity against a bucket and role ARNs the caller names, so it needs
+         *     Write on backups as the rest of the setup wizard does: reading backups does
+         *     not cover asking what else Canopy's identity can reach.
          */
         post: operations["backups_probe"];
         delete?: never;
@@ -2761,7 +2764,10 @@ export interface paths {
         put?: never;
         /**
          * List the people to suggest for a group's PM in charge.
-         * @description The people who hold the PM level, through the PM list or a `pm` grant in the
+         * @description Requires Write on projects: the roster is the people the editing form is
+         *     offered to, so it is read by those offered the form and not by everyone.
+         *
+         *     The people who hold the PM level, through the PM list or a `pm` grant in the
          *     tailnet policy, each once by login ignoring case, in order of display name.
          *     An administrator is among them only where also on the PM list or granted
          *     `pm`. Each is named as the tailnet knows them, else as Canopy last saw them,

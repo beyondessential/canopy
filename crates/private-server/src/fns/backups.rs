@@ -63,7 +63,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 		.routes(routes!(write, silent, needs(Backups: Write): create))
 		.routes(routes!(write, silent, needs(Backups: Write): create_shared))
 		.routes(routes!(danger(issues, unprotects), silent, needs(Backups: Write): upsert))
-		.routes(routes!(read_only, silent, needs(Backups: Read): probe))
+		.routes(routes!(read_only, silent, needs(Backups: Write): probe))
 		.routes(routes!(write, silent, needs(Backups: Write): update))
 		.routes(routes!(write, silent, needs(Backups: Write): set_schedule))
 		.routes(routes!(write, silent, needs(Backups: Write): clear_schedule))
@@ -1485,7 +1485,10 @@ pub struct ProbeResponse {
 /// Assumes the maintenance role and reports what's there: empty, an existing
 /// backup repository, other (non-backup) content, or inaccessible — plus
 /// whether Canopy already has a configuration for this bucket and prefix.
-/// Read-only; it never creates or modifies anything.
+/// It never creates or modifies anything in Canopy, but it drives Canopy's own
+/// cloud identity against a bucket and role ARNs the caller names, so it needs
+/// Write on backups as the rest of the setup wizard does: reading backups does
+/// not cover asking what else Canopy's identity can reach.
 #[utoipa::path(
 	post,
 	path = "/probe",

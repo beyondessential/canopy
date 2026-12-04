@@ -32,7 +32,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 		.routes(routes!(write, audit_optional(NotesChanged), needs(Groups: Write): create))
 		.routes(routes!(write, audit_optional(NotesChanged), needs(Groups: Write): update))
 		.routes(routes!(write, audit(GroupProjectDetailsChanged), needs(Projects: Write): update_project_details))
-		.routes(routes!(read_only, silent, needs(Projects: Read): pm_candidates))
+		.routes(routes!(read_only, silent, needs(Projects: Write): pm_candidates))
 		.routes(routes!(read_only, silent, needs(Projects: Read): projects))
 		.routes(routes!(read_only, silent, needs(Groups: Read): notes_history))
 		.routes(routes!(write, silent, needs(Groups: Write): delete))
@@ -585,6 +585,9 @@ pub struct PmCandidate {
 }
 
 /// List the people to suggest for a group's PM in charge.
+///
+/// Requires Write on projects: the roster is the people the editing form is
+/// offered to, so it is read by those offered the form and not by everyone.
 ///
 /// The people who hold the PM level, through the PM list or a `pm` grant in the
 /// tailnet policy, each once by login ignoring case, in order of display name.
