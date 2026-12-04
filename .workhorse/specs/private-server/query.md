@@ -29,7 +29,7 @@ The overview MUST present each interface through which Canopy can be queried: th
 For each interface, the overview MUST present what it is for, the addresses it is reached at, and the kinds of credential it authenticates by.
 In place of an address, the overview MUST present the SQL playground as reached in the operator interface, and the device API's tailnet path as reached on the tailnet.
 The overview MUST link each interface to its page, or to its documentation where the Query section holds a link to it.
-The overview MUST name each kind of credential as the access section of Canopy's settings names it.
+The overview MUST name each kind of credential as [ACC](access/overview.md#credentials) names it.
 The overview MUST present the address of an internet-facing path only where the internet-facing address is configured.
 
 The overview MUST say that every credential belongs to a principal, whose roles decide what the principal may read and write.

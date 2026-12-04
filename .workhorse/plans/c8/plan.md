@@ -2,7 +2,6 @@
 
 ## Notes
 
-- Depends on P6 (access unification): the Query overview names credential kinds, principals and effective permissions as P6's access settings define them, and access tokens become fleet query agent bearer tokens under P6's Principals.
-  The Query section spec carries no links into P6's specs while they are not on this branch, since the citation check would fail; add them once P6 has merged.
-- The MCP access tokens settings page (`/settings/mcp-tokens`) goes with P6's credentials model, not with this card.
-- Writes from the MCP page are graded by the SPA as any other page's writes are; the operator path does not check the session's safety mode itself.
+- P6 (access unification) has merged: access tokens are fleet query agent bearer tokens under Principals, and the Query overview names credential kinds as ACC does.
+- The SQL playground is held to its own catalogue noun, Read on SQL playground, which the seeded `everyone` role leaves out. Existing instances need the noun added to the seeded `admin` role's permissions, as a seeding change alongside the catalogue's code.
+- Writes from the MCP page are graded on the page's controls only; the fleet query interface holds no sessions, so the operator path admits writes by the caller's permissions alone.
