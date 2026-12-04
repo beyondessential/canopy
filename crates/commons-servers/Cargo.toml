@@ -72,3 +72,4 @@ aws-sdk-route53 = { version = "1.118.0", default-features = false, features = ["
 aws-sdk-s3 = { workspace = true, features = ["test-util"] }
 aws-smithy-mocks.workspace = true
 axum-test = { workspace = true }
+p384 = { version = "0.13.1", default-features = false, features = ["ecdsa", "pkcs8", "std"] }

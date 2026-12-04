@@ -1895,6 +1895,7 @@ dependencies = [
  "kube",
  "node-semver",
  "oidc",
+ "p384",
  "percent-encoding",
  "rcgen",
  "reqwest",

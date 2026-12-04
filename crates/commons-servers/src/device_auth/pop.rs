@@ -51,8 +51,8 @@ mod tests {
 	use ring::{
 		rand::SystemRandom,
 		signature::{
-			ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P384_SHA256_ASN1_SIGNING,
-			ECDSA_P384_SHA384_ASN1_SIGNING, EcdsaKeyPair, EcdsaSigningAlgorithm,
+			ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P384_SHA256_ASN1, ECDSA_P384_SHA384_ASN1_SIGNING,
+			EcdsaKeyPair, EcdsaSigningAlgorithm,
 		},
 	};
 
@@ -87,8 +87,26 @@ mod tests {
 
 	#[test]
 	fn p384_with_sha256_is_refused() {
-		let (spki, signature) = signed(&PKCS_ECDSA_P384_SHA384, &ECDSA_P384_SHA256_ASN1_SIGNING);
-		assert!(verify_pop(&spki, MESSAGE, &signature).is_err());
+		use p384::{
+			ecdsa::{Signature, SigningKey, signature::hazmat::PrehashSigner},
+			pkcs8::DecodePrivateKey,
+		};
+
+		let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384).unwrap();
+		let spki = key.subject_public_key_info();
+		let prehash = ring::digest::digest(&ring::digest::SHA256, MESSAGE);
+		let signature: Signature = SigningKey::from_pkcs8_der(&key.serialize_der())
+			.unwrap()
+			.sign_prehash(prehash.as_ref())
+			.unwrap();
+		let signature = signature.to_der();
+		signature::UnparsedPublicKey::new(
+			&ECDSA_P384_SHA256_ASN1,
+			&spki[spki.len() - 97..],
+		)
+		.verify(MESSAGE, signature.as_bytes())
+		.expect("the signature is a valid P-384 signature over SHA-256");
+		assert!(verify_pop(&spki, MESSAGE, signature.as_bytes()).is_err());
 	}
 
 	#[test]
