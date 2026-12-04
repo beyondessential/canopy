@@ -1059,7 +1059,10 @@ mod tests {
 					reply
 				} else {
 					let mut reply = Message::response(request.metadata.id, OpCode::Query);
-					let txt = RData::TXT(TXT::try_new([b"expected".as_slice()].into_iter()).expect("a short TXT value"));
+					let txt = RData::TXT(
+						TXT::try_new([b"expected".as_slice()].into_iter())
+							.expect("a short TXT value"),
+					);
 					reply.add_answer(Record::from_rdata(query.name().clone(), 60, txt));
 					reply.add_query(query);
 					reply
