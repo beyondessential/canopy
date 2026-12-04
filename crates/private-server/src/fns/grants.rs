@@ -387,15 +387,14 @@ pub struct CreateGrantArgs {
 	pub role_ids: Vec<Uuid>,
 }
 
+/// The names of `ids`, in the order given, in one read. A role the id does not
+/// name is left out, as reading each on its own would have failed on.
 async fn role_names(
 	conn: &mut database::diesel_async::AsyncPgConnection,
 	ids: &[Uuid],
 ) -> Result<Vec<String>> {
-	let mut names = Vec::new();
-	for id in ids {
-		names.push(Role::get(conn, *id).await?.name);
-	}
-	Ok(names)
+	let by_id: HashMap<Uuid, String> = Role::named_by_id(conn, ids).await?;
+	Ok(ids.iter().filter_map(|id| by_id.get(id).cloned()).collect())
 }
 
 /// Create a grant.

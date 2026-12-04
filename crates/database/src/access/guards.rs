@@ -49,12 +49,19 @@ pub struct Snapshot {
 
 impl Snapshot {
 	/// Take the effective permissions of every principal.
-	pub async fn take(
+	/// Take the effective permissions of every principal, with `capabilities`
+	/// built from the principals this read, so the caller does not list them
+	/// again to work out what the tailnet policy gives each person.
+	pub async fn take_with<F, Fut>(
 		conn: &mut AsyncPgConnection,
 		now: Timestamp,
-		capabilities: &CapabilitiesByLogin,
-	) -> Result<Self> {
-		use crate::schema::{credentials, principals};
+		capabilities: F,
+	) -> Result<Self>
+	where
+		F: FnOnce(Vec<Principal>) -> Fut,
+		Fut: Future<Output = (Vec<Principal>, CapabilitiesByLogin)>,
+	{
+		use crate::schema::principals;
 		use diesel::prelude::*;
 		use diesel_async::RunQueryDsl;
 
@@ -63,6 +70,38 @@ impl Snapshot {
 			.load(conn)
 			.await
 			.map_err(commons_errors::AppError::from)?;
+		let (all, capabilities) = capabilities(all).await;
+		Self::of(conn, now, all, &capabilities).await
+	}
+
+	pub async fn take(
+		conn: &mut AsyncPgConnection,
+		now: Timestamp,
+		capabilities: &CapabilitiesByLogin,
+	) -> Result<Self> {
+		use crate::schema::principals;
+		use diesel::prelude::*;
+		use diesel_async::RunQueryDsl;
+
+		let all: Vec<Principal> = principals::table
+			.select(Principal::as_select())
+			.load(conn)
+			.await
+			.map_err(commons_errors::AppError::from)?;
+		Self::of(conn, now, all, capabilities).await
+	}
+
+	/// The snapshot of the principals already read.
+	async fn of(
+		conn: &mut AsyncPgConnection,
+		now: Timestamp,
+		all: Vec<Principal>,
+		capabilities: &CapabilitiesByLogin,
+	) -> Result<Self> {
+		use crate::schema::credentials;
+		use diesel::prelude::*;
+		use diesel_async::RunQueryDsl;
+
 		let mut effective = EffectivePermissions::of_many(conn, &all, now, capabilities).await?;
 
 		// Effective permissions leave out what refuses a request before they

@@ -101,8 +101,10 @@ pub(crate) async fn sweep(
 	for kind in kinds {
 		principals.extend(Principal::list_by_kind(conn, *kind).await?);
 	}
+	// The principals are in hand, so the capability values are built from them
+	// rather than listing every person again.
 	let capabilities =
-		crate::access_guard::capabilities_by_login(conn, state.tailnet_directory.as_ref()).await?;
+		crate::access_guard::capabilities_of(&principals, state.tailnet_directory.as_ref()).await;
 	let mut effective =
 		EffectivePermissions::of_many(conn, &principals, Timestamp::now(), &capabilities).await?;
 	Ok(principals

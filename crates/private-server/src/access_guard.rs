@@ -33,18 +33,49 @@ pub async fn capabilities_by_login(
 	conn: &mut AsyncPgConnection,
 	directory: Option<&TailnetDirectory>,
 ) -> Result<CapabilitiesByLogin> {
+	let people = match directory {
+		Some(_) => Principal::list_by_kind(conn, PrincipalKind::Person).await?,
+		None => Vec::new(),
+	};
+	Ok(capabilities_of(&people, directory).await)
+}
+
+/// As [`capabilities_by_login`], for a caller that already holds the principals:
+/// the sweep and the guard's snapshot each list them, so they do not list them
+/// again here.
+pub async fn capabilities_of(
+	principals: &[Principal],
+	directory: Option<&TailnetDirectory>,
+) -> CapabilitiesByLogin {
 	let mut by_login = CapabilitiesByLogin::default();
-	if let Some(directory) = directory {
-		for person in Principal::list_by_kind(conn, PrincipalKind::Person).await? {
-			if let Some(values) = directory.capabilities_by_policy(&person.name).await {
-				by_login.0.insert(
-					database::access::principals::normalise_login(&person.name),
-					values,
-				);
-			}
+	let Some(directory) = directory else {
+		return by_login;
+	};
+	for person in principals
+		.iter()
+		.filter(|principal| principal.kind == PrincipalKind::Person)
+	{
+		if let Some(values) = directory.capabilities_by_policy(&person.name).await {
+			by_login.0.insert(
+				database::access::principals::normalise_login(&person.name),
+				values,
+			);
 		}
 	}
-	Ok(by_login)
+	by_login
+}
+
+/// What everyone may do now, with the tailnet policy's values for each person
+/// taken from the principals the snapshot itself reads.
+async fn snapshot(
+	conn: &mut AsyncPgConnection,
+	directory: Option<&TailnetDirectory>,
+) -> Result<Snapshot> {
+	Snapshot::take_with(conn, Timestamp::now(), async |all| {
+		let capabilities = capabilities_of(&all, directory).await;
+		(all, capabilities)
+	})
+	.await
 }
 
 impl AccessGuard {
@@ -58,9 +89,8 @@ impl AccessGuard {
 		// each see the administrator the other is about to take away.
 		// spec: ACC#guards
 		database::access::guards::lock_access(conn).await?;
-		let capabilities = capabilities_by_login(conn, directory).await?;
 		Ok(Self {
-			before: Snapshot::take(conn, Timestamp::now(), &capabilities).await?,
+			before: snapshot(conn, directory).await?,
 			caller: (!caller.matched_dev()).then_some(caller.principal.id),
 			directory: directory.cloned(),
 		})
@@ -71,8 +101,7 @@ impl AccessGuard {
 	/// leave nobody able to edit principals and roles, or would take from the
 	/// caller a permission it has not confirmed losing.
 	pub async fn finish(self, conn: &mut AsyncPgConnection, confirmed: bool) -> Result<Comparison> {
-		let capabilities = capabilities_by_login(conn, self.directory.as_ref()).await?;
-		let after = Snapshot::take(conn, Timestamp::now(), &capabilities).await?;
+		let after = snapshot(conn, self.directory.as_ref()).await?;
 		let comparison = Comparison::of(&self.before, &after, self.caller);
 
 		if comparison.lockout {

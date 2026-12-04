@@ -172,6 +172,23 @@ impl Role {
 	/// once and the index refused the loser, which is a conflict, not a fault.
 	const NAME_TAKEN: &str = "a role already has this name";
 
+	/// The names of `ids`, by id, in one read.
+	pub async fn named_by_id(
+		conn: &mut AsyncPgConnection,
+		ids: &[Uuid],
+	) -> Result<std::collections::HashMap<Uuid, String>> {
+		use crate::schema::roles;
+
+		Ok(roles::table
+			.filter(roles::id.eq_any(ids))
+			.select((roles::id, roles::name))
+			.load::<(Uuid, String)>(conn)
+			.await
+			.map_err(AppError::from)?
+			.into_iter()
+			.collect())
+	}
+
 	pub async fn create(
 		conn: &mut AsyncPgConnection,
 		name: &str,
