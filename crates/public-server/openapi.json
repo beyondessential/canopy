@@ -3950,7 +3950,7 @@
     },
     "/tags": {
       "get": {
-        "description": "Returns the effective set of tags for the server the calling device is\nregistered as: any tags set on the server itself, overlaid onto any tags\ninherited from its server group (a tag set on the server takes precedence\nover a group tag with the same key). If the server isn't in a group,\nthis returns just its own tags.\n\nThe result also includes a few read-only, synthetic tags describing the\nserver, under the reserved `canopy:` key prefix: `canopy:kind`,\n`canopy:rank` (if the server has one set), and `canopy:group-id` /\n`canopy:group-name` (if the server belongs to a group). Operators cannot\nset tags under that prefix, so these never collide with tags you set\nyourself.\n\nWhen the server belongs to a group, the effective `billing.*` labels are\nalso included, matching the labels canopy attributes to cloud resources:\n`billing.product`, `billing.deployment`, and `billing.stage` (the last\nderived from *this* server's own rank, and omitted when the server has no\nrank). The stage is per-server, not the group's highest rank, so a `clone`\nserver reports `billing.stage=clone` rather than the group's `prod`.\n\nThese are only defaults: a stored `billing.*` tag is honoured over the\ncomputed value — the server's own tag first, then the group's. So an\noperator can pin any billing label on a specific server or the whole group.\n\n- **401**: the request has no client certificate, or the certificate\n  doesn't match a known device.\n- **409**: the calling device is attached to more than one server, which\n  should not normally happen; contact support if you see this.\n- **412**: the device is registered but has not yet been attached to a\n  server.",
+        "description": "Where the machine holds exactly one live application, returns that\napplication's effective tags: any tags set on the application itself,\noverlaid onto any tags inherited from its group (a tag set on the\napplication takes precedence over a group tag with the same key). If it\nisn't in a group, this returns just its own tags.\n\nThe result also includes a few read-only, synthetic tags describing the\napplication, under the reserved `canopy:` key prefix: `canopy:type`,\n`canopy:kind`, `canopy:rank` (if it has one set), and `canopy:group-id` /\n`canopy:group-name` (if it belongs to a group). Operators cannot set tags\nunder that prefix, so these never collide with tags you set yourself.\n\nWhen the application belongs to a group, the effective `billing.*` labels\nare also included, matching the labels canopy attributes to cloud\nresources: `billing.product`, `billing.deployment`, and `billing.stage`\n(the last derived from *this* application's own rank, and omitted when it\nhas no rank). The stage is per-application, not the group's highest rank,\nso a `clone` application reports `billing.stage=clone` rather than the\ngroup's `prod`.\n\nThese are only defaults: a stored `billing.*` tag is honoured over the\ncomputed value — the application's own tag first, then the group's. So an\noperator can pin any billing label on a specific application or the whole\ngroup.\n\nWhere the machine holds no live application, or several, returns the\nmachine's own effective tags instead: its tags overlaid on its group's,\nplus `canopy:group-id` / `canopy:group-name` when grouped. These are the\nsame tags a status push about the machine is answered with.\n\n- **401**: the request has no client certificate, or the certificate\n  doesn't match a known device.\n- **412**: the device is registered but does not belong to a machine.",
         "operationId": "get_self",
         "responses": {
           "200": {
@@ -3964,16 +3964,6 @@
             "description": ""
           },
           "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsSchema"
-                }
-              }
-            },
-            "description": ""
-          },
-          "409": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3999,7 +3989,7 @@
             "server-device": []
           }
         ],
-        "summary": "Get the tags for the calling device's own server.",
+        "summary": "Get the tags for the calling device's own machine.",
         "tags": [
           "tags"
         ],
