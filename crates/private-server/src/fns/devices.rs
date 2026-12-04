@@ -517,15 +517,13 @@ pub async fn provision_credential(
 		.key_name
 		.filter(|n| !n.trim().is_empty())
 		.unwrap_or_else(|| "Provisioned key".to_string());
-	let credential = mint_provisioned_credential(
-		&mut conn,
-		args.device_id,
-		&key_name,
-		false,
-		caller.name(),
-	)
-	.await?;
-	let kind = Device::get_with_info(&mut conn, args.device_id).await?.device.kind;
+	let credential =
+		mint_provisioned_credential(&mut conn, args.device_id, &key_name, false, caller.name())
+			.await?;
+	let kind = Device::get_with_info(&mut conn, args.device_id)
+		.await?
+		.device
+		.kind;
 	conn.record(Action::DeviceCredentialProvisioned {
 		device: Record::device(credential.device_id),
 		key: Record::new(RecordKind::Credential, credential.key_id, key_name),

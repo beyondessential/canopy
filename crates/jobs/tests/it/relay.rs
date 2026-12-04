@@ -117,7 +117,13 @@ where
 async fn an_enrolled_relay_connects_and_is_registered() {
 	commons_tests::db::TestDb::run(|mut conn, url| async move {
 		let relay_key = provision();
-		let device = commons_tests::access::device_with_key(&mut conn, relay_key.spki_der.clone(), "relay", Some("relay".into())).await;
+		let device = commons_tests::access::device_with_key(
+			&mut conn,
+			relay_key.spki_der.clone(),
+			"relay",
+			Some("relay".into()),
+		)
+		.await;
 
 		let (addr, pin, registry) = hub(database::init_to(&url)).await;
 		let _connection = connect_relay(&relay_key.private_key_pem, addr, pin, build())
@@ -186,7 +192,13 @@ async fn a_key_canopy_never_enrolled_is_refused() {
 async fn a_deactivated_key_stops_authenticating() {
 	commons_tests::db::TestDb::run(|mut conn, url| async move {
 		let relay_key = provision();
-		let device = commons_tests::access::device_with_key(&mut conn, relay_key.spki_der.clone(), "relay", Some("relay".into())).await;
+		let device = commons_tests::access::device_with_key(
+			&mut conn,
+			relay_key.spki_der.clone(),
+			"relay",
+			Some("relay".into()),
+		)
+		.await;
 		Device::deactivate_keys(&mut conn, device.id, "test")
 			.await
 			.expect("revoke the key");
@@ -216,7 +228,13 @@ async fn a_deactivated_key_stops_authenticating() {
 async fn a_device_at_another_role_is_refused() {
 	commons_tests::db::TestDb::run(|mut conn, url| async move {
 		let server_key = provision();
-		commons_tests::access::device_with_key(&mut conn, server_key.spki_der.clone(), "machine", Some("a server, not a relay".into())).await;
+		commons_tests::access::device_with_key(
+			&mut conn,
+			server_key.spki_der.clone(),
+			"machine",
+			Some("a server, not a relay".into()),
+		)
+		.await;
 
 		let (addr, pin, registry) = hub(database::init_to(&url)).await;
 		let connection = connect_relay(&server_key.private_key_pem, addr, pin, build())
@@ -243,7 +261,13 @@ async fn a_device_at_another_role_is_refused() {
 async fn an_unplaceable_filing_does_not_break_the_connection() {
 	commons_tests::db::TestDb::run(|mut conn, url| async move {
 		let relay_key = provision();
-		let device = commons_tests::access::device_with_key(&mut conn, relay_key.spki_der.clone(), "relay", Some("relay".into())).await;
+		let device = commons_tests::access::device_with_key(
+			&mut conn,
+			relay_key.spki_der.clone(),
+			"relay",
+			Some("relay".into()),
+		)
+		.await;
 
 		let (addr, pin, registry) = hub(database::init_to(&url)).await;
 		let connection = connect_relay(&relay_key.private_key_pem, addr, pin, build())

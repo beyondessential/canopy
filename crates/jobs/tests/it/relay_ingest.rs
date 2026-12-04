@@ -3,7 +3,7 @@
 
 use commons_types::status::CheckResult;
 use database::{
-	KubernetesCluster, devices::Device, diesel_async::AsyncPgConnection, issues::Issue,
+	KubernetesCluster, diesel_async::AsyncPgConnection, issues::Issue,
 	silenced_refs::ClusterSilencedRef,
 };
 use jobs::relay::ingest::{self, Placement};
@@ -35,7 +35,13 @@ fn pool(key: &str, label: Option<&str>, observed: CheckResult) -> SubstrateInsta
 
 /// A registered cluster, with the relay identity that files for it.
 async fn registered(conn: &mut AsyncPgConnection) -> (uuid::Uuid, uuid::Uuid) {
-	let relay = commons_tests::access::device_with_key(conn, uuid::Uuid::new_v4().as_bytes().to_vec(), "relay", None).await;
+	let relay = commons_tests::access::device_with_key(
+		conn,
+		uuid::Uuid::new_v4().as_bytes().to_vec(),
+		"relay",
+		None,
+	)
+	.await;
 	let draft = KubernetesCluster::create_draft(conn, "ops-main", relay.id)
 		.await
 		.unwrap();
@@ -55,7 +61,13 @@ async fn state(conn: &mut AsyncPgConnection, cluster: uuid::Uuid, check: &str) -
 #[tokio::test(flavor = "multi_thread")]
 async fn a_drafts_relay_places_nothing_and_a_registered_ones_places_the_cluster() {
 	commons_tests::db::TestDb::run(async |mut conn, _| {
-		let relay = commons_tests::access::device_with_key(&mut conn, uuid::Uuid::new_v4().as_bytes().to_vec(), "relay", None).await;
+		let relay = commons_tests::access::device_with_key(
+			&mut conn,
+			uuid::Uuid::new_v4().as_bytes().to_vec(),
+			"relay",
+			None,
+		)
+		.await;
 		let draft = KubernetesCluster::create_draft(&mut conn, "ops-main", relay.id)
 			.await
 			.unwrap();

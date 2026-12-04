@@ -8,7 +8,6 @@ use commons_types::status::{CheckResult, HealthState};
 use database::{
 	KubernetesCluster,
 	check_policies::CheckPolicy,
-	devices::Device,
 	issues::{
 		CheckInstance, CheckOutcome, InstancedCheckFiling, Issue, Scope,
 		consolidated_checks_latest_for_cluster, file_check_instances,
@@ -21,7 +20,13 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use uuid::Uuid;
 
 async fn relay_identity(conn: &mut AsyncPgConnection) -> Uuid {
-	commons_tests::access::device_with_key(conn, Uuid::new_v4().as_bytes().to_vec(), "relay", Some("relay".into())).await
+	commons_tests::access::device_with_key(
+		conn,
+		Uuid::new_v4().as_bytes().to_vec(),
+		"relay",
+		Some("relay".into()),
+	)
+	.await
 	.id
 }
 

@@ -157,7 +157,7 @@ async fn device(audit: Audit) -> Result<Json<()>> {
 	audit.acting_as(Actor::Device {
 		id,
 		name: None,
-		role: commons_types::device::DeviceRole::Machine,
+		role: "machine".into(),
 		application: None,
 	});
 	let mut tx = audit.begin().await?;
@@ -482,7 +482,7 @@ async fn a_device_handler_names_its_own_actor() {
 		assert_eq!(log.len(), 1);
 		assert!(matches!(
 			&log[0].actor,
-			Actor::Device { role, .. } if *role == commons_types::device::DeviceRole::Machine
+			Actor::Device { role, .. } if role == "machine"
 		));
 	})
 	.await

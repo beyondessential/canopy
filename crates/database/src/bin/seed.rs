@@ -216,7 +216,11 @@ async fn give_role(conn: &mut AsyncPgConnection, login: &str, role: &str) -> Res
 }
 
 /// Give a principal a seeded role directly.
-async fn give_principal_role(conn: &mut AsyncPgConnection, principal: Uuid, role: &str) -> Result<()> {
+async fn give_principal_role(
+	conn: &mut AsyncPgConnection,
+	principal: Uuid,
+	role: &str,
+) -> Result<()> {
 	let role = Role::find_by_name(conn, role)
 		.await?
 		.ok_or_else(|| AppError::custom(format!("the {role} role is seeded by a migration")))?;

@@ -214,11 +214,7 @@ impl Device {
 		if live {
 			query = query.filter(c::revoked_at.is_null());
 		}
-		query
-			.first(db)
-			.await
-			.optional()
-			.map_err(AppError::from)
+		query.first(db).await.optional().map_err(AppError::from)
 	}
 
 	/// Create a machine device with an initial key. This is the enrollment path,
@@ -234,7 +230,14 @@ impl Device {
 			.await
 			.map_err(AppError::from)?;
 
-		DeviceKey::create(db, device.id, key, Some("Initial Key".to_string()), "enrolment").await?;
+		DeviceKey::create(
+			db,
+			device.id,
+			key,
+			Some("Initial Key".to_string()),
+			"enrolment",
+		)
+		.await?;
 
 		Ok(device)
 	}
@@ -685,8 +688,14 @@ impl Device {
 		match previous {
 			Some(previous) => DeviceKey::reactivate(db, previous.id).await?,
 			None => {
-				DeviceKey::create(db, device_id, key, Some("Enrollment key".to_string()), "enrolment")
-					.await?;
+				DeviceKey::create(
+					db,
+					device_id,
+					key,
+					Some("Enrollment key".to_string()),
+					"enrolment",
+				)
+				.await?;
 			}
 		}
 		Ok(())
@@ -712,7 +721,11 @@ impl Device {
 	/// Deactivate all of a device's keys. Used on machine archival so a
 	/// decommissioned box's key cannot silently re-authenticate; re-enrollment
 	/// must go through the gated token + proof-of-possession flow.
-	pub async fn deactivate_keys(db: &mut AsyncPgConnection, device_id: Uuid, by: &str) -> Result<()> {
+	pub async fn deactivate_keys(
+		db: &mut AsyncPgConnection,
+		device_id: Uuid,
+		by: &str,
+	) -> Result<()> {
 		use crate::schema::credentials as c;
 
 		diesel::update(
@@ -1138,7 +1151,6 @@ impl DeviceKey {
 		Ok(())
 	}
 }
-
 
 #[derive(Clone, Debug, Insertable)]
 #[diesel(table_name = crate::schema::device_connections)]

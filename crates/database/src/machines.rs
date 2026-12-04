@@ -401,7 +401,8 @@ impl Machine {
 			if let Some(previous) = machine.device_id
 				&& previous != device_id
 			{
-				crate::devices::Device::revoke(conn, previous, "replaced by another device").await?;
+				crate::devices::Device::revoke(conn, previous, "replaced by another device")
+					.await?;
 			}
 			Self::bind_device(conn, machine_id, device_id).await
 		})

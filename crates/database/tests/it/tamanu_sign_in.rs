@@ -148,7 +148,9 @@ async fn the_key_chosen_is_the_active_one_that_last_authenticated() {
 			Some(newer.id)
 		);
 
-		DeviceKey::deactivate(&mut conn, newer.id).await.unwrap();
+		DeviceKey::deactivate(&mut conn, newer.id, "test")
+			.await
+			.unwrap();
 		assert_eq!(
 			DeviceKey::last_authenticated(&mut conn, device)
 				.await
@@ -158,7 +160,9 @@ async fn the_key_chosen_is_the_active_one_that_last_authenticated() {
 			"an inactive key is never chosen"
 		);
 
-		DeviceKey::deactivate(&mut conn, agent.id).await.unwrap();
+		DeviceKey::deactivate(&mut conn, agent.id, "test")
+			.await
+			.unwrap();
 		assert!(
 			DeviceKey::last_authenticated(&mut conn, device)
 				.await

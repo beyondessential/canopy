@@ -111,6 +111,7 @@ async fn multiple_keys_per_device() {
 				device_id,
 				additional_key_data.to_vec(),
 				Some("Additional Application Key".to_string()),
+				"test",
 			)
 			.await
 			.unwrap();
@@ -154,7 +155,7 @@ async fn inactive_keys_not_used_for_auth() {
 		use database::devices::DeviceKey;
 		let keys = DeviceKey::find_by_device(&mut conn, device_id).await.unwrap();
 		for key in keys {
-			DeviceKey::deactivate(&mut conn, key.id).await.unwrap();
+			DeviceKey::deactivate(&mut conn, key.id, "test").await.unwrap();
 		}
 
 		// Now authentication should fail
@@ -226,6 +227,7 @@ async fn multiple_keys_authenticate_same_device() {
 			device_id,
 			backup_key_data.to_vec(),
 			Some("Backup Admin Key".to_string()),
+			"test",
 		)
 		.await
 		.unwrap();
@@ -235,6 +237,7 @@ async fn multiple_keys_authenticate_same_device() {
 			device_id,
 			emergency_key_data.to_vec(),
 			Some("Emergency Admin Key".to_string()),
+			"test",
 		)
 		.await
 		.unwrap();
@@ -255,10 +258,9 @@ async fn multiple_keys_authenticate_same_device() {
 		assert_eq!(device_backup.id, device_id);
 		assert_eq!(device_emergency.id, device_id);
 
-		// All should have the same role
-		use commons_types::device::DeviceRole;
-		assert_eq!(device_backup.role, DeviceRole::Admin);
-		assert_eq!(device_emergency.role, DeviceRole::Admin);
+		// Every key reaches the one principal, so they share the roles it holds.
+		let roles = Device::get_with_info(&mut conn, device_id).await.unwrap().roles;
+		assert!(roles.contains(&"admin".to_string()), "the device holds admin, holding {roles:?}");
 
 		// Test actual HTTP authentication with the certificate
 		conn.batch_execute(
@@ -318,7 +320,9 @@ async fn key_deactivation_works() {
 				.unwrap();
 			assert!(!keys.is_empty());
 
-			DeviceKey::deactivate(&mut conn, keys[0].id).await.unwrap();
+			DeviceKey::deactivate(&mut conn, keys[0].id, "test")
+				.await
+				.unwrap();
 
 			// Verify authentication now fails
 			let response_after = public
@@ -346,6 +350,7 @@ async fn device_key_management() {
 			device_id,
 			key2_data.to_vec(),
 			Some("Secondary Releaser Key".to_string()),
+			"test",
 		)
 		.await
 		.unwrap();
@@ -355,6 +360,7 @@ async fn device_key_management() {
 			device_id,
 			key3_data.to_vec(),
 			Some("Tertiary Releaser Key".to_string()),
+			"test",
 		)
 		.await
 		.unwrap();
@@ -427,6 +433,7 @@ async fn key_rotation_scenario() {
 				device_id,
 				new_key_data,
 				Some("Rotated Key".to_string()),
+				"test",
 			)
 			.await
 			.unwrap();
@@ -454,7 +461,7 @@ async fn key_rotation_scenario() {
 				.iter()
 				.find(|k| k.name.as_ref().map(|n| n == "Test Key").unwrap_or(false))
 				.unwrap();
-			DeviceKey::deactivate(&mut conn, initial_key_record.id)
+			DeviceKey::deactivate(&mut conn, initial_key_record.id, "test")
 				.await
 				.unwrap();
 

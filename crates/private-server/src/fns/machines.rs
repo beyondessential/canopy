@@ -781,7 +781,8 @@ pub async fn attach_tailscale_device(
 	Json(args): Json<AttachTailscaleDeviceArgs>,
 ) -> Result<Json<Uuid>> {
 	let mut conn = state.db.get().await?;
-	let device_id = resolve_tailnet_device(&state, &mut conn, &args.identifier, caller.name()).await?;
+	let device_id =
+		resolve_tailnet_device(&state, &mut conn, &args.identifier, caller.name()).await?;
 
 	// An identity belongs to at most one machine, so there is one row to check.
 	// An archived machine has already released its identity, so it does not

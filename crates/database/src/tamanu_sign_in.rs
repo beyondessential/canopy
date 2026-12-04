@@ -188,16 +188,7 @@ pub async fn targets(
 	Ok(rows
 		.into_iter()
 		.filter_map(
-			|(
-				id,
-				r#type,
-				name,
-				url,
-				reported_key,
-				machine_id,
-				machine_name,
-				device_id,
-			)| {
+			|(id, r#type, name, url, reported_key, machine_id, machine_name, device_id)| {
 				let tailnet = node_names.get(&device_id);
 				let parsed: ApplicationType = r#type.parse().ok()?;
 				Some((
