@@ -23,6 +23,7 @@ import { useApi, useApiAction } from "../api";
 import ActionButton from "../components/ActionButton";
 import ActiveIncidentCard from "../components/ActiveIncidentCard";
 import { ChecksTable, HealthIndicator } from "../components/ChecksTable";
+import ReportedFacts from "../components/ReportedFacts";
 import IncidentsLink from "../components/IncidentsLink";
 import MachineBackupSection from "../components/MachineBackupSection";
 import MachineNamesSection from "../components/MachineNamesSection";
@@ -273,6 +274,7 @@ export default function MachineDetail() {
 					refreshTick={refreshTick}
 					onSilenced={bumpRefresh}
 				/>
+				<ReportedFacts facts={data.facts} />
 			</Paper>
 
 			<ApplicationsOnThisBox

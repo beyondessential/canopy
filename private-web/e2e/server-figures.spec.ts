@@ -3,6 +3,8 @@ import {
 	resetSeededTables,
 	seedDevice,
 	seedDeviceConnection,
+	seedMachine,
+	seedMachineReport,
 	seedServer,
 	seedStatus,
 } from "./seed";
@@ -178,5 +180,79 @@ test.describe("reported server figures", () => {
 		await expect(page.getByText("Node.js", { exact: true })).toBeVisible();
 		await expect(page.getByText("22.3.0", { exact: true })).toBeVisible();
 		await expect(page.getByText("14.21.3", { exact: true })).toHaveCount(0);
+	});
+
+	test("lists every field a machine reports, closed until opened, each linking to its spread", async ({
+		page,
+		sql,
+	}) => {
+		const machine = await seedMachine(sql, { name: "reports-facts" });
+		await seedMachineReport(sql, {
+			machineId: machine.id,
+			source: "alertd",
+			extra: { kernel: "6.8.0-49-generic", lanIps: ["10.0.1.12", "172.17.0.1"] },
+		});
+		await seedMachineReport(sql, {
+			machineId: machine.id,
+			source: "other",
+			extra: { services: { caddy: "active" } },
+		});
+
+		await page.goto(`/fleet/machines/${machine.id}`);
+
+		const facts = page.getByTestId("reported-facts");
+		const toggle = facts.getByRole("button", { name: "Facts (3)" });
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await expect(facts.getByRole("row")).toHaveCount(0);
+
+		await toggle.click();
+		const rows = facts.getByRole("row");
+		await expect(rows).toHaveText([
+			/Source\s*Field\s*Value/,
+			/alertd\s*kernel\s*6\.8\.0-49-generic/,
+			/alertd\s*lanIps\s*10\.0\.1\.12\s*172\.17\.0\.1/,
+			/other\s*services\s*caddy=active/,
+		]);
+
+		await facts.getByRole("link", { name: "kernel" }).click();
+		await expect(page).toHaveURL(/\/fleet\/figures\?field=kernel$/);
+		const lookup = page.getByTestId("field-lookup");
+		await expect(lookup.getByRole("combobox", { name: "Field" })).toHaveValue(
+			"kernel",
+		);
+		await expect(lookup).toBeInViewport();
+	});
+
+	test("shows no facts heading for a machine that has never reported", async ({
+		page,
+		sql,
+	}) => {
+		const machine = await seedMachine(sql, { name: "silent-box" });
+
+		await page.goto(`/fleet/machines/${machine.id}`);
+
+		await expect(page.getByRole("heading", { name: /silent-box/ })).toBeVisible();
+		await expect(page.getByTestId("reported-facts")).toHaveCount(0);
+	});
+
+	test("lists an application's reported fields in place of the raw payload", async ({
+		page,
+		sql,
+	}) => {
+		const server = await seedServer(sql, { name: "app-facts" });
+		await seedStatus(sql, {
+			serverId: server.id,
+			source: "alertd",
+			extra: { ...BESTOOL_EXTRA, syncQueueLength: 4 },
+		});
+
+		await page.goto(`/fleet/applications/${server.id}`);
+
+		const facts = page.getByTestId("reported-facts");
+		await facts.getByRole("button", { name: /^Facts \(\d+\)$/ }).click();
+		await expect(
+			facts.getByRole("row").filter({ hasText: "syncQueueLength" }),
+		).toHaveText(/alertd\s*syncQueueLength\s*4/);
+		await expect(page.getByText("Extra data")).toHaveCount(0);
 	});
 });

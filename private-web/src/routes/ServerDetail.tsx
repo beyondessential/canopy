@@ -26,6 +26,7 @@ import ActiveIncidentCard from "../components/ActiveIncidentCard";
 import { ChecksTable, HealthIndicator } from "../components/ChecksTable";
 import IncidentsLink from "../components/IncidentsLink";
 import ManualEventButton from "../components/ManualEventButton";
+import ReportedFacts from "../components/ReportedFacts";
 import ServerCertificatesSection from "../components/ServerCertificatesSection";
 import ServerDnsNamesSection from "../components/ServerDnsNamesSection";
 import MaintenanceHeaderButton from "../components/MaintenanceHeaderButton";
@@ -53,6 +54,7 @@ import {
 	type ConsolidatedChecks,
 	incidentTargetName,
 	type HealthState,
+	type ReportedFact,
 	type ServerDetailData,
 	type ServerGroup,
 	type ServerInfo,
@@ -159,6 +161,7 @@ export default function ServerDetail() {
 				status={data.last_status}
 				health={data.health}
 				checks={data.checks}
+				facts={data.facts}
 				onSilenced={bumpRefresh}
 				up={data.up}
 				maintained={data.maintained}
@@ -497,6 +500,7 @@ function InfoSection({
 	status,
 	health,
 	checks,
+	facts,
 	onSilenced,
 	up,
 	maintained,
@@ -507,6 +511,7 @@ function InfoSection({
 	status: ServerLastStatusData | null;
 	health: HealthState;
 	checks: ConsolidatedChecks;
+	facts: ReportedFact[];
 	onSilenced: () => void;
 	up: ShortStatus;
 	maintained: boolean;
@@ -588,26 +593,7 @@ function InfoSection({
 				refreshTick={refreshTick}
 				onSilenced={onSilenced}
 			/>
-			{status && Object.keys((status.extra ?? {}) as Record<string, unknown>).length > 0 && (
-				<Box sx={{ mt: 2 }}>
-					<details>
-						<summary>Extra data</summary>
-						<Box
-							component="pre"
-							sx={{
-								mt: 1,
-								p: 1.5,
-								borderRadius: 1,
-								bgcolor: "action.hover",
-								overflow: "auto",
-								fontSize: "0.85em",
-							}}
-						>
-							{JSON.stringify(status.extra, null, 2)}
-						</Box>
-					</details>
-				</Box>
-			)}
+			<ReportedFacts facts={facts} />
 		</Paper>
 	);
 }

@@ -74,6 +74,14 @@ Where no check source reports the runtime version, Canopy MUST take it from the 
 The operator interface MUST present a reported count of active mobile devices of zero as zero.
 The operator interface MUST NOT present a count, zero included, for an application whose check sources report none.
 
+## Every reported field
+
+A machine's page and an application's page MUST present every field the target's check sources report, the figures' own fields included.
+Each field MUST be presented once, at the value the resolution in [sourcing](#sourcing) gives it, with the check source that value was taken from.
+Each field MUST link to its spread in the [fleet view](#fleet-spread).
+The list SHOULD be ordered by check source, then by field name.
+The list SHOULD sit beneath the target's checks, collapsed until the operator opens it, under a heading counting its fields.
+
 ## Fleet spread
 
 The fleet view MUST present the spread of each figure across the fleet: each distinct value, the count of targets reporting it, and those targets.
@@ -96,6 +104,7 @@ Values MUST compare as numbers where they are numbers, component by component wh
 The group of targets reporting no value SHOULD stay last in either order.
 
 The fleet view MUST offer the spread of any field a check source reports, named by the operator.
+The fleet view MUST have an address naming a field, which opens on that field's spread.
 The fleet view SHOULD suggest the fields the fleet currently reports.
 For a field whose values are near-unique across the fleet, the fleet view SHOULD present the largest groups and collapse the remainder.
 
