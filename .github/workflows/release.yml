@@ -150,11 +150,13 @@ jobs:
           jq --indent 2 --arg version "$version" '.info.version = $version' "$document" > "$document.new"
           mv "$document.new" "$document"
 
-          # The generator stamps the version into the client's manifest; both
-          # lockfiles record it, the workspace's because pgro depends on the client.
+          # release-plz has already written the version into the client's
+          # manifest, and the workspace lockfile records it because pgro depends
+          # on the client, so that lockfile is refreshed before the generator's
+          # `--locked` run can read it. The generator stamps the same version.
+          cargo metadata --format-version 1 > /dev/null
           cargo run --quiet --locked -p canopy-api-codegen
           cargo metadata --manifest-path crates/canopy-api/Cargo.toml --format-version 1 > /dev/null
-          cargo metadata --format-version 1 > /dev/null
 
           if git diff --quiet; then
             echo "regenerating changed nothing; the document already declared $version"
