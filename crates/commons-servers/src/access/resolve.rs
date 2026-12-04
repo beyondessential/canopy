@@ -155,26 +155,38 @@ async fn pick(
 pub async fn operator(parts: &Parts, conn: &mut AsyncPgConnection) -> Result<Resolved> {
 	let user = user_identity(&parts.headers)?;
 	let held = Credential::matching(conn, Presented::Login(&user.login)).await?;
-	let principal = if held.is_empty() {
-		Principal::person_for_login(conn, &user.login).await?
+	let (credential_id, principal) = if held.is_empty() {
+		// The person is made on their first request, with the login credential
+		// that matches every one after it.
+		let principal = Principal::person_for_login(conn, &user.login).await?;
+		let made = Credential::matching(conn, Presented::Login(&user.login))
+			.await?
+			.into_iter()
+			.find(Credential::is_live)
+			.map(|credential| credential.id);
+		(made, principal)
 	} else {
-		let (_, principal) = pick(
+		let (credential, principal) = pick(
 			conn,
 			held,
 			AppError::AuthMissingHeader(TAILSCALE_USER_LOGIN),
 		)
 		.await?;
-		principal
+		(Some(credential.id), principal)
 	};
 	if !principal.is_live() {
 		return Err(AppError::AuthPrincipalSuspended);
 	}
+	let Some(credential_id) = credential_id else {
+		return Err(AppError::AuthMissingHeader(TAILSCALE_USER_LOGIN));
+	};
 	Ok(Resolved {
 		principal,
 		matched: Matched::Person {
 			login: user.login,
 			name: user.name,
 			profile_pic: user.profile_pic,
+			credential_id,
 		},
 	})
 }

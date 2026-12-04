@@ -334,7 +334,7 @@ pub async fn tailnet_policy(
 	if let Some(summary) = &summary {
 		for policy_value in &summary.values {
 			for (key, value) in &policy_value.value {
-				if key == "home" || key == "priority" {
+				if database::access::grants::HOMEPAGE_KEYS.contains(&key.as_str()) {
 					continue;
 				}
 				let single =

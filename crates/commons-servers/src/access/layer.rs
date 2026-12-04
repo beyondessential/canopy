@@ -139,6 +139,7 @@ async fn caller_of(
 		login,
 		name,
 		profile_pic,
+		..
 	} = &resolved.matched
 	{
 		if let Some(directory) = &state.directory {
@@ -204,10 +205,10 @@ async fn note_matched(conn: &mut diesel_async::AsyncPgConnection, caller: &Calle
 		warn!(principal = %caller.principal.id, "failed to note a principal's match: {err}");
 	}
 	let credential = match &caller.matched {
-		Matched::Credential { credential_id } | Matched::Tag { credential_id, .. } => {
-			Some(*credential_id)
-		}
-		_ => None,
+		Matched::Credential { credential_id }
+		| Matched::Tag { credential_id, .. }
+		| Matched::Person { credential_id, .. } => Some(*credential_id),
+		Matched::DevShortcut => None,
 	};
 	if let Some(id) = credential
 		&& let Err(err) = Credential::stamp_matched(conn, id, now, STAMP_EVERY).await

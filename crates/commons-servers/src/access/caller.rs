@@ -23,6 +23,9 @@ pub enum Matched {
 		login: String,
 		name: String,
 		profile_pic: Option<String>,
+		/// The tailnet login credential that matched, so it is noted as having
+		/// matched like every other kind.
+		credential_id: Uuid,
 	},
 	/// The fixed administrator of a debug build.
 	DevShortcut,

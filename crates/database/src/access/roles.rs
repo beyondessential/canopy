@@ -218,7 +218,13 @@ impl Role {
 			.returning(Self::as_select())
 			.get_result(conn)
 			.await
-			.map_err(AppError::from)?;
+			.map_err(|err| match err {
+				diesel::result::Error::DatabaseError(
+					diesel::result::DatabaseErrorKind::UniqueViolation,
+					_,
+				) => AppError::ConflictStated(Self::NAME_TAKEN.into()),
+				other => AppError::from(other),
+			})?;
 		Self::set_permissions(conn, id, permissions).await?;
 		Ok((role, before))
 	}

@@ -277,6 +277,11 @@ pub struct Grant {
 	pub last_used_at: Option<Timestamp>,
 }
 
+/// The capability value keys that set a default homepage rather than conferring
+/// anything, so a grant neither matches on them nor counts them uncovered.
+// spec: ACCGRT#the-tailnet-grants
+pub const HOMEPAGE_KEYS: [&str; 2] = ["home", "priority"];
+
 impl Grant {
 	/// Whether the grant gives its roles: it is not suspended.
 	pub fn is_live(&self) -> bool {
@@ -410,6 +415,11 @@ impl Grant {
 				if key.trim().is_empty() {
 					return refuse(
 						"a tailnet condition names a key of the Canopy capability value",
+					);
+				}
+				if HOMEPAGE_KEYS.contains(&key.trim()) {
+					return refuse(
+						"`home` and `priority` set a default homepage and are not conditions of a grant",
 					);
 				}
 				match value {
@@ -572,7 +582,13 @@ impl Grant {
 					.set(grants::name.eq(name.trim()))
 					.execute(conn)
 					.await
-					.map_err(AppError::from)?;
+					.map_err(|err| match err {
+						diesel::result::Error::DatabaseError(
+							diesel::result::DatabaseErrorKind::UniqueViolation,
+							_,
+						) => AppError::ConflictStated(Self::NAME_TAKEN.into()),
+						other => AppError::from(other),
+					})?;
 			}
 		}
 		Self::set_roles(conn, id, roles).await?;
