@@ -298,8 +298,10 @@ The control that calls a tool MUST carry the tool's [grade](safety-modes.md#hand
 > [!NOTE]
 > The fleet query interface holds no sessions, so a tool's grade governs the page's control and not the call it makes.
 
-The page MUST hold the chosen tool and the form's arguments in its address.
-Opening the address MUST choose that tool and fill its form with those arguments, and MUST NOT call the tool.
+The page MUST hold the chosen tool or prompt and the form's arguments in its address.
+Opening the address MUST choose that tool or prompt and fill its form with those arguments, and MUST NOT call the tool or render the prompt.
+Where the address names a tool or prompt the operator path does not offer, the page MUST say so.
+Where the address holds arguments the form cannot hold, the page MUST say which, and MUST leave them out of the form.
 
 > [!NOTE]
 > A shared address that called the tool on opening would let a link make a write as whoever opens it.
