@@ -289,7 +289,7 @@ The page MUST present the interface's instructions, each tool with its descripti
 The page MUST offer to call any tool through the operator path, as the operator, with a form built from the tool's inputs, including inputs that are lists or objects of further inputs.
 The page MUST leave out the control that calls a tool the operator is not permitted to call, as [ADM](access-levels.md#presenting-controls-by-level) requires.
 The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
-The page MUST present a call's result, or the reason the call was refused.
+The page MUST present a call's result, or the reason the call was refused with whatever the refusal returns.
 The page SHOULD present a result as data whose nested parts can be folded away.
 The page MUST present an identifier in a result as a link to its record's page, where the name of the field holding it says which kind of record it names and the operator interface has a page for that kind.
 For a field named `id`, the name of the object or list holding it MUST be taken as the field's name.
