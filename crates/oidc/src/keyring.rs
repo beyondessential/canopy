@@ -344,7 +344,9 @@ mod tests {
 
 	use super::*;
 
-	use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, ECDSA_P384_SHA384_FIXED, UnparsedPublicKey};
+	use ring::signature::{
+		ECDSA_P256_SHA256_FIXED_SIGNING, ECDSA_P384_SHA384_FIXED, UnparsedPublicKey,
+	};
 
 	#[tokio::test]
 	async fn an_unreadable_key_waits_before_it_is_tried_again() {

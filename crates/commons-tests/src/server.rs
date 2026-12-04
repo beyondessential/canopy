@@ -62,8 +62,8 @@ pub fn make_signing_certificate_on(
 ) -> (Vec<u8>, String, ring::signature::EcdsaKeyPair) {
 	let rng = ring::rand::SystemRandom::new();
 	let pkcs8 = ring::signature::EcdsaKeyPair::generate_pkcs8(alg, &rng).expect("keygen");
-	let signing_key = ring::signature::EcdsaKeyPair::from_pkcs8(alg, pkcs8.as_ref(), &rng)
-		.expect("ring key");
+	let signing_key =
+		ring::signature::EcdsaKeyPair::from_pkcs8(alg, pkcs8.as_ref(), &rng).expect("ring key");
 
 	let key = KeyPair::try_from(pkcs8.as_ref()).expect("rcgen key from pkcs8");
 

@@ -205,8 +205,16 @@ impl Secret {
 	fn public_point(&self) -> Vec<u8> {
 		use p256::elliptic_curve::sec1::ToEncodedPoint;
 		match self {
-			Self::P256(secret) => secret.public_key().to_encoded_point(false).as_bytes().to_vec(),
-			Self::P384(secret) => secret.public_key().to_encoded_point(false).as_bytes().to_vec(),
+			Self::P256(secret) => secret
+				.public_key()
+				.to_encoded_point(false)
+				.as_bytes()
+				.to_vec(),
+			Self::P384(secret) => secret
+				.public_key()
+				.to_encoded_point(false)
+				.as_bytes()
+				.to_vec(),
 		}
 	}
 

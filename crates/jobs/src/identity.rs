@@ -395,7 +395,10 @@ mod tests {
 			);
 			let detail = alert.detail.expect("the alert carries its detail");
 			assert_eq!(detail["keys_not_p384"], serde_json::json!(["ref-a"]));
-			assert_eq!(detail["keys_not_configured"], serde_json::json!(["kid-old"]));
+			assert_eq!(
+				detail["keys_not_configured"],
+				serde_json::json!(["kid-old"])
+			);
 		})
 		.await;
 	}

@@ -100,12 +100,9 @@ mod tests {
 			.sign_prehash(prehash.as_ref())
 			.unwrap();
 		let signature = signature.to_der();
-		signature::UnparsedPublicKey::new(
-			&ECDSA_P384_SHA256_ASN1,
-			&spki[spki.len() - 97..],
-		)
-		.verify(MESSAGE, signature.as_bytes())
-		.expect("the signature is a valid P-384 signature over SHA-256");
+		signature::UnparsedPublicKey::new(&ECDSA_P384_SHA256_ASN1, &spki[spki.len() - 97..])
+			.verify(MESSAGE, signature.as_bytes())
+			.expect("the signature is a valid P-384 signature over SHA-256");
 		assert!(verify_pop(&spki, MESSAGE, signature.as_bytes()).is_err());
 	}
 
