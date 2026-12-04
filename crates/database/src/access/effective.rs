@@ -130,57 +130,47 @@ impl MachineFacts {
 	) -> Result<BTreeMap<Uuid, MachineFacts>> {
 		use crate::schema::{ansible_variables, machines};
 
+		// One read: the box's own fields, and whether it carries the variable
+		// that says Ansible manages it, which is a left join rather than a
+		// second query because this runs on every request a machine makes.
 		let rows: Vec<(
-			Uuid,
 			Uuid,
 			Option<Uuid>,
 			Option<commons_types::server::rank::ServerRank>,
 			Option<bool>,
+			Option<serde_json::Value>,
 		)> = machines::table
+			.left_join(
+				ansible_variables::table.on(ansible_variables::machine_id
+					.eq(machines::id.nullable())
+					.and(ansible_variables::name.eq(crate::ansible_variables::MANAGED_BY_ANSIBLE))
+					.and(ansible_variables::is_secret.eq(false))),
+			)
 			.filter(machines::device_id.eq_any(principal_ids.iter().map(|id| Some(*id))))
 			.filter(machines::deleted_at.is_null())
 			.select((
-				machines::id,
 				machines::device_id.assume_not_null(),
 				machines::group_id,
 				machines::rank,
 				machines::cloud,
+				ansible_variables::value.nullable(),
 			))
 			.load(conn)
 			.await
 			.map_err(AppError::from)?;
 
-		let machine_ids: Vec<Uuid> = rows.iter().map(|row| row.0).collect();
-		let managed: BTreeSet<Uuid> = ansible_variables::table
-			.filter(ansible_variables::machine_id.eq_any(machine_ids.iter().map(|id| Some(*id))))
-			.filter(ansible_variables::name.eq(crate::ansible_variables::MANAGED_BY_ANSIBLE))
-			.filter(ansible_variables::is_secret.eq(false))
-			.select((
-				ansible_variables::machine_id.assume_not_null(),
-				ansible_variables::value,
-			))
-			.load::<(Uuid, Option<serde_json::Value>)>(conn)
-			.await
-			.map_err(AppError::from)?
-			.into_iter()
-			.filter(|(_, value)| {
-				value
-					.as_ref()
-					.is_some_and(crate::ansible_variables::is_truthy)
-			})
-			.map(|(machine_id, _)| machine_id)
-			.collect();
-
 		Ok(rows
 			.into_iter()
-			.map(|(machine_id, principal_id, group_id, rank, cloud)| {
+			.map(|(principal_id, group_id, rank, cloud, managed)| {
 				(
 					principal_id,
 					MachineFacts {
 						group_id,
 						rank,
 						cloud,
-						managed_by_ansible: managed.contains(&machine_id),
+						managed_by_ansible: managed
+							.as_ref()
+							.is_some_and(crate::ansible_variables::is_truthy),
 					},
 				)
 			})
