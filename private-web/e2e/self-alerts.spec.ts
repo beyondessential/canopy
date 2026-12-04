@@ -97,12 +97,14 @@ test.describe("self-alerts", () => {
 				keys_not_served: ["kid-new"],
 				keys_not_configured: ["kid-stray"],
 				keys_unread: ["arn:mistyped"],
+				keys_not_p384: ["alias/p256"],
 			},
 		});
 
 		await page.goto("/alerts");
 		await expect(page.getByRole("link", { name: "not served: kid-new" })).toBeVisible();
 		await expect(page.getByRole("link", { name: "not configured: kid-stray" })).toBeVisible();
+		await expect(page.getByRole("link", { name: "not P-384: alias/p256" })).toBeVisible();
 		const unread = page.getByRole("link", { name: "unreadable: arn:mistyped" });
 		await expect(unread).toBeVisible();
 		await unread.click();

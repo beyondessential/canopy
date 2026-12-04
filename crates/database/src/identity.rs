@@ -783,12 +783,14 @@ impl IdentityKey {
 	}
 }
 
-/// A configured signing key: its reference in the configuration, and its `kid`
-/// when its public half is known.
+/// A configured signing key: its reference in the configuration, its `kid`
+/// when its public half is known, and whether the key service holds it as a
+/// key other than P-384, which never signs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConfiguredKey<'a> {
 	pub key_ref: &'a str,
 	pub kid: Option<&'a str>,
+	pub not_p384: bool,
 }
 
 impl ConfiguredKey<'_> {
@@ -817,6 +819,9 @@ pub enum CannotSign {
 	/// The key that would sign, `key_ref`, cannot be read, and no newer key has
 	/// matured.
 	Unreadable { key_ref: String },
+	/// The key that would sign, `key_ref`, is not a P-384 key, and no newer key
+	/// has matured.
+	NotP384 { key_ref: String },
 	/// The key that last signed is not configured. Keys are placed against it
 	/// by their order in the configuration, so none can be while it is absent,
 	/// and signing never risks moving back to an older key.
@@ -830,6 +835,7 @@ impl CannotSign {
 			Self::Unreadable { key_ref } => {
 				format!("the signing key {key_ref} cannot be read from the key service")
 			}
+			Self::NotP384 { key_ref } => format!("the signing key {key_ref} is not a P-384 key"),
 			Self::Unconfigured { kid, key_ref } => format!(
 				"the key that last signed, {kid} ({key_ref}), is not configured, so no other key can be placed against it"
 			),
@@ -882,8 +888,13 @@ pub fn signing(
 			.is_some_and(|served| served + MATURITY <= now)
 	};
 	let readable = |i: usize| keys[i].kid.is_some();
-	let unreadable = |i: usize| CannotSign::Unreadable {
-		key_ref: keys[i].key_ref.to_owned(),
+	let unreadable = |i: usize| {
+		let key_ref = keys[i].key_ref.to_owned();
+		if keys[i].not_p384 {
+			CannotSign::NotP384 { key_ref }
+		} else {
+			CannotSign::Unreadable { key_ref }
+		}
 	};
 
 	match floor(keys, observed) {
@@ -1161,18 +1172,21 @@ mod tests {
 	}
 
 	/// Configured keys by `kid`, oldest first, each referenced as `ref-<kid>`;
-	/// a `kid` written `!b` is configured but its public half cannot be read.
+	/// a `kid` written `!b` is configured but its public half cannot be read,
+	/// and one written `?b` is configured but is not a P-384 key.
 	fn cfg(kids: &[&str]) -> Vec<ConfiguredKey<'static>> {
 		kids.iter()
-			.map(|kid| match kid.strip_prefix('!') {
-				Some(kid) => ConfiguredKey {
+			.map(|kid| {
+				let (unread, not_p384, kid) = match (kid.strip_prefix('!'), kid.strip_prefix('?')) {
+					(Some(kid), _) => (true, false, kid),
+					(_, Some(kid)) => (true, true, kid),
+					_ => (false, false, *kid),
+				};
+				ConfiguredKey {
 					key_ref: Box::leak(format!("ref-{kid}").into_boxed_str()),
-					kid: None,
-				},
-				None => ConfiguredKey {
-					key_ref: Box::leak(format!("ref-{kid}").into_boxed_str()),
-					kid: Some(Box::leak(kid.to_string().into_boxed_str())),
-				},
+					kid: (!unread).then(|| &*Box::leak(kid.to_string().into_boxed_str())),
+					not_p384,
+				}
 			})
 			.collect()
 	}
@@ -1190,6 +1204,35 @@ mod tests {
 			signing(&cfg(&[]), &HashMap::new(), now()),
 			Err(CannotSign::NoKeys)
 		);
+	}
+
+	#[test]
+	fn a_key_not_on_p384_never_signs() {
+		assert_eq!(
+			signing(&cfg(&["?a"]), &HashMap::new(), now()),
+			Err(CannotSign::NotP384 {
+				key_ref: "ref-a".into()
+			})
+		);
+		// A key that signed before it was found to be on another curve still
+		// holds signing back to the keys after it, which sign once matured.
+		let observed: HashMap<_, _> = [
+			key("a", Some(at(900)), Some(at(900))),
+			key("b", Some(at(10)), None),
+		]
+		.into();
+		assert_eq!(
+			signing(&cfg(&["?a", "b"]), &observed, now()),
+			Err(CannotSign::NotP384 {
+				key_ref: "ref-a".into()
+			})
+		);
+		let observed: HashMap<_, _> = [
+			key("a", Some(at(900)), Some(at(900))),
+			key("b", Some(at(31)), None),
+		]
+		.into();
+		assert_eq!(signing(&cfg(&["?a", "b"]), &observed, now()), Ok(1));
 	}
 
 	#[test]

@@ -13,7 +13,7 @@ use diesel_async::RunQueryDsl;
 use percent_encoding::utf8_percent_encode;
 use rcgen::{
 	CertificateParams, DistinguishedName, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
-	PKCS_ECDSA_P256_SHA256,
+	PKCS_ECDSA_P384_SHA384,
 };
 use uuid::Uuid;
 use x509_parser::prelude::*;
@@ -27,7 +27,7 @@ struct Device {
 }
 
 pub fn make_certificate() -> (Vec<u8>, String) {
-	let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).expect("keygen");
+	let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384).expect("keygen");
 	let mut cert = CertificateParams::default();
 	cert.is_ca = IsCa::NoCa;
 	cert.not_before = OffsetDateTime::now_utc();
@@ -49,21 +49,21 @@ pub fn make_certificate() -> (Vec<u8>, String) {
 
 /// Like [`make_certificate`] but also returns a ring ECDSA key pair that can
 /// sign arbitrary messages with the same key as the certificate — for testing
-/// the enrollment proof-of-possession handshake. Returns
-/// `(spki_der, percent_encoded_pem, signing_key)`.
+/// the enrollment proof-of-possession handshake. The key is P-384, signing with
+/// SHA-384. Returns `(spki_der, percent_encoded_pem, signing_key)`.
 pub fn make_signing_certificate() -> (Vec<u8>, String, ring::signature::EcdsaKeyPair) {
-	use ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING;
+	make_signing_certificate_on(&ring::signature::ECDSA_P384_SHA384_ASN1_SIGNING)
+}
 
+/// [`make_signing_certificate`] with a key on the curve, and signing with the
+/// hash, `alg` names.
+pub fn make_signing_certificate_on(
+	alg: &'static ring::signature::EcdsaSigningAlgorithm,
+) -> (Vec<u8>, String, ring::signature::EcdsaKeyPair) {
 	let rng = ring::rand::SystemRandom::new();
-	let pkcs8 =
-		ring::signature::EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
-			.expect("keygen");
-	let signing_key = ring::signature::EcdsaKeyPair::from_pkcs8(
-		&ECDSA_P256_SHA256_ASN1_SIGNING,
-		pkcs8.as_ref(),
-		&rng,
-	)
-	.expect("ring key");
+	let pkcs8 = ring::signature::EcdsaKeyPair::generate_pkcs8(alg, &rng).expect("keygen");
+	let signing_key = ring::signature::EcdsaKeyPair::from_pkcs8(alg, pkcs8.as_ref(), &rng)
+		.expect("ring key");
 
 	let key = KeyPair::try_from(pkcs8.as_ref()).expect("rcgen key from pkcs8");
 

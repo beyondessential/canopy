@@ -824,9 +824,9 @@ fn leaf_expiry(chain_pem: &str) -> Result<Timestamp> {
 /// discarded: nothing verifies this chain, and what a test reads from it is the
 /// name and the expiry.
 fn self_signed(name: &str, lifetime: Duration) -> Result<(String, Timestamp)> {
-	use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, PKCS_ECDSA_P256_SHA256};
+	use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, PKCS_ECDSA_P384_SHA384};
 
-	let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)
+	let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384)
 		.map_err(|e| AppError::Custom(format!("fake ca keygen: {e}")))?;
 	let mut params = CertificateParams::new(vec![name.to_string()])
 		.map_err(|e| AppError::Custom(format!("fake ca params: {e}")))?;

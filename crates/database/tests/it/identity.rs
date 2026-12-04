@@ -93,7 +93,7 @@ async fn the_discovery_alert_raises_and_clears() {
 	commons_tests::db::TestDb::run(async |mut conn, _url| {
 		let configured = database::self_alerts::KeysConfigured {
 			known: vec!["a".to_owned()],
-			unread: Vec::new(),
+			..Default::default()
 		};
 		sweep_identity_discovery(
 			&mut conn,

@@ -5254,6 +5254,7 @@ dependencies = [
  "base64 0.23.1",
  "jiff 0.2.46",
  "p256",
+ "p384",
  "ring",
  "serde",
  "serde_json",
@@ -5322,6 +5323,18 @@ name = "p256"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9863ad85fa8f4460f9c48cb909d38a0d689dba1f6f6988a5e3e0d31071bcd4b"
+dependencies = [
+ "ecdsa",
+ "elliptic-curve",
+ "primeorder",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "p384"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe42f1670a52a47d448f14b6a5c61dd78fce51856e68edaa38f7ae3a46b8d6b6"
 dependencies = [
  "ecdsa",
  "elliptic-curve",
@@ -5760,7 +5773,7 @@ dependencies = [
  "miette",
  "mime_guess",
  "oidc",
- "p256",
+ "p384",
  "public-server",
  "rcgen",
  "regex",

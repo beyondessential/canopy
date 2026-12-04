@@ -1,7 +1,8 @@
 import { expect, test } from "./test-fixtures";
 import { resetSeededTables, seedDevice, seedDeviceKey } from "./seed";
 
-// A throwaway P-256 public key (SubjectPublicKeyInfo PEM) for the add-from-key flow.
+// A throwaway P-256 public key (SubjectPublicKeyInfo PEM) for the add-from-key flow:
+// a key minted elsewhere on the older curve is still accepted.
 const PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEv6HzSyPiyx1o98LE8fiIkFQ5u5pv
 dvabF1OOXhPzbKHPpoRAQsJQ3XecL2ONQ1NBco65X7QT82vr7m13i156jQ==

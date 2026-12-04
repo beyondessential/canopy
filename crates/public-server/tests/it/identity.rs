@@ -12,7 +12,7 @@ use database::{
 };
 use diesel::{sql_query, sql_types};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
-use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+use ring::signature::{ECDSA_P384_SHA384_FIXED, UnparsedPublicKey};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -111,7 +111,7 @@ fn verified_claims(token: &str) -> Value {
 	let mut point = vec![0x04];
 	point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.x).unwrap());
 	point.extend(URL_SAFE_NO_PAD.decode(&key.jwk.y).unwrap());
-	UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point)
+	UnparsedPublicKey::new(&ECDSA_P384_SHA384_FIXED, point)
 		.verify(
 			signed.as_bytes(),
 			&URL_SAFE_NO_PAD.decode(signature).unwrap(),
@@ -121,7 +121,7 @@ fn verified_claims(token: &str) -> Value {
 	let mut parts = signed.split('.');
 	let header: Value =
 		serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts.next().unwrap()).unwrap()).unwrap();
-	assert_eq!(header["alg"], "ES256");
+	assert_eq!(header["alg"], "ES384");
 	assert_eq!(header["kid"], key.kid());
 	serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts.next().unwrap()).unwrap()).unwrap()
 }

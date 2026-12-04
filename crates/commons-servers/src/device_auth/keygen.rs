@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use commons_errors::{AppError, Result};
 use rcgen::{
 	CertificateParams, DistinguishedName, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
-	PKCS_ECDSA_P256_SHA256,
+	PKCS_ECDSA_P384_SHA384,
 };
 use x509_parser::prelude::*;
 
@@ -26,14 +26,15 @@ pub struct GeneratedDeviceKey {
 	pub fingerprint: String,
 }
 
-/// Generate a P-256 device keypair.
+/// Generate a P-384 device keypair.
+// spec: DPK#provisioning
 ///
 /// The SPKI is derived exactly as the auth path derives it — by self-signing a
 /// throwaway certificate and reading `subject_pki.raw` — so the bytes stored
 /// against the device are guaranteed to match what `spki_from_headers` would
 /// extract from a certificate this key later presents.
 pub fn generate_device_key() -> Result<GeneratedDeviceKey> {
-	let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)
+	let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384)
 		.map_err(|e| AppError::custom(format!("generating device key: {e}")))?;
 	let private_key_pem = key.serialize_pem();
 
