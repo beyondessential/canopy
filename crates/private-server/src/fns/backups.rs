@@ -2949,9 +2949,15 @@ pub async fn delete(
 pub struct RecoveryStatusResponse {
 	/// Whether recovery recipients are configured on this server at all.
 	pub configured: bool,
+	/// Why the configured recipients could not be read, where they are set but
+	/// malformed or mix post-quantum and classic keys.
+	pub problem: Option<String>,
 	/// Fingerprints of the currently configured recovery recipients (age
 	/// public keys).
 	pub recipients: Vec<String>,
+	/// Whether the configured recipients are post-quantum rather than classic
+	/// X25519. False when none are configured.
+	pub post_quantum: bool,
 	/// When the recovery ceremony was last completed successfully, if ever.
 	pub last_verified_at: Option<Timestamp>,
 	/// The recipient set the last verification covered.
@@ -3052,7 +3058,12 @@ pub async fn recovery_status(
 	let last_write = RecoveryVaultWrite::latest(&mut conn).await?;
 	Ok(Json(RecoveryStatusResponse {
 		configured: state.recovery_recipients.is_some(),
+		problem: state.recovery_recipients_problem.clone(),
 		recipients,
+		post_quantum: state
+			.recovery_recipients
+			.as_ref()
+			.is_some_and(|r| r.is_post_quantum()),
 		last_verified_at: latest.as_ref().map(|v| v.verified_at),
 		last_verified_recipients: latest.map(|v| v.recipient_list()).unwrap_or_default(),
 		due,

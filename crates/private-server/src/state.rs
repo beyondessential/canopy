@@ -61,6 +61,11 @@ pub struct AppState {
 	/// verification ceremony. `None` ⇒ the ceremony endpoints 502 (the backups
 	/// pod is what hard-requires them, not this admin server).
 	pub recovery_recipients: Option<Recipients>,
+	/// Why `CANOPY_RECOVERY_VAULT_KEYS` could not be read, where it is set but
+	/// could not be: the Recovery vault page says why rather than presenting a
+	/// malformed or mixed set as an unset one.
+	#[from_ref(skip)]
+	pub recovery_recipients_problem: Option<String>,
 	/// The single in-flight recovery verification challenge, if any.
 	pub recovery_challenge: RecoveryChallengeStore,
 	/// The DNS zones Canopy may write records in, from its instance
@@ -160,17 +165,17 @@ fn dns_zones_from_env() -> (Vec<ManagedZone>, Option<String>) {
 }
 
 /// Read the recovery recipients from the environment, logging (not failing) a malformed
-/// list — the admin server should still come up; the ceremony endpoints surface
-/// the misconfiguration.
-fn recovery_recipients_from_env() -> Option<Recipients> {
+/// or mixed list — the admin server should still come up; the Recovery vault
+/// page surfaces the problem kept beside it.
+fn recovery_recipients_from_env() -> (Option<Recipients>, Option<String>) {
 	match Recipients::from_env() {
-		Ok(r) => r,
+		Ok(r) => (r, None),
 		Err(e) => {
 			tracing::warn!(
 				"ignoring malformed {}: {e}",
 				commons_servers::recovery_vault::RECIPIENTS_ENV
 			);
-			None
+			(None, Some(e.to_string()))
 		}
 	}
 }
@@ -222,6 +227,7 @@ impl AppState {
 		let db_read = database::init_ro().unwrap_or_else(|| db.clone());
 		seed_own_checks(&db).await;
 		let (dns_zones, dns_zones_problem) = dns_zones_from_env();
+		let (recovery_recipients, recovery_recipients_problem) = recovery_recipients_from_env();
 
 		Ok(Self {
 			client_cert_header: commons_servers::device_auth::mtls::ClientCertHeader::from_env(),
@@ -233,7 +239,8 @@ impl AppState {
 			sts,
 			prober,
 			artifacts,
-			recovery_recipients: recovery_recipients_from_env(),
+			recovery_recipients,
+			recovery_recipients_problem,
 			recovery_challenge: Arc::new(Mutex::new(None)),
 			dns_zones,
 			dns_zones_problem,
@@ -251,6 +258,7 @@ impl AppState {
 		let db = database::init_to(url);
 		seed_own_checks(&db).await;
 		let (dns_zones, dns_zones_problem) = dns_zones_from_env();
+		let (recovery_recipients, recovery_recipients_problem) = recovery_recipients_from_env();
 		Ok(Self {
 			client_cert_header: commons_servers::device_auth::mtls::ClientCertHeader::from_env(),
 			db_read: db.clone(),
@@ -270,7 +278,8 @@ impl AppState {
 			// tests and the e2e fixture without a bucket.
 			artifacts: Some(ArtifactStore::memory()),
 			// Read from env so the e2e fixture can exercise the recovery ceremony.
-			recovery_recipients: recovery_recipients_from_env(),
+			recovery_recipients,
+			recovery_recipients_problem,
 			recovery_challenge: Arc::new(Mutex::new(None)),
 			dns_zones,
 			dns_zones_problem,

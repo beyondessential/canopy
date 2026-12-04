@@ -91,4 +91,5 @@ A proof MUST name the recipient set it was made against.
 A proof made against one recipient set MUST NOT count as a proof of another.
 The operator interface MUST present the time since the last successful proof.
 The operator interface MUST present whether the current recipient set is post-quantum.
+Where a recipient set is configured but cannot be read, the operator interface MUST present why.
 Canopy MUST NOT raise an alert for a recipient set of classic recipients.

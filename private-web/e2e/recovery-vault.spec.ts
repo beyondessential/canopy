@@ -1,13 +1,13 @@
 import { resetSeededTables, seedRecoveryVaultWrite } from "./seed";
 import { expect, test } from "./test-fixtures";
 
-// The fixture configures CANOPY_RECOVERY_VAULT_KEYS with a throwaway age public
-// key, so the recovery vault page reports as configured. The full decrypt round-trip
-// (correct answer → recorded verification) is covered by the Rust endpoint
-// tests; here we exercise the page, the challenge issuance, and the
-// wrong-answer rejection.
-const RECIPIENT =
-	"age1uy3nqmdxf4lc3sc4p32c2cp9dlqwk868gjh002gysullrgvp0cjsdg03dn";
+// The fixture configures CANOPY_RECOVERY_VAULT_KEYS with a throwaway
+// post-quantum age public key (from scripts/fake-deps.env), so the recovery
+// vault page reports as configured. The full decrypt round-trip (correct
+// answer → recorded verification) is covered by the Rust endpoint tests; here
+// we exercise the page, the challenge issuance, and the wrong-answer rejection.
+const RECIPIENT_HEAD = "age1pq1juumnufvp3mek";
+const RECIPIENT_TAIL = "5czw55md2a5x8u5jeg7e";
 
 test.describe("Recovery vault ceremony", () => {
 	test("shows status, lists the recipient, and runs a challenge", async ({
@@ -20,8 +20,14 @@ test.describe("Recovery vault ceremony", () => {
 		).toBeVisible();
 		// Never verified yet → due.
 		await expect(page.getByText("Verification due")).toBeVisible();
-		// The configured recipient is listed.
-		await expect(page.getByText(RECIPIENT)).toBeVisible();
+		// The configured recipient is listed by its ends, as post-quantum.
+		await expect(page.getByText("Post-quantum")).toBeVisible();
+		await expect(
+			page.getByText(`${RECIPIENT_HEAD}…${RECIPIENT_TAIL}`),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Copy recipient" }),
+		).toBeVisible();
 
 		// Issue a challenge → the download button appears.
 		await page.getByRole("button", { name: /issue challenge/i }).click();

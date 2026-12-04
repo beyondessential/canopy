@@ -13894,6 +13894,16 @@ export interface components {
              * @description Size (bytes) of the ciphertext from the last successful write.
              */
             last_write_bytes?: number | null;
+            /**
+             * @description Whether the configured recipients are post-quantum rather than classic
+             *     X25519. False when none are configured.
+             */
+            post_quantum: boolean;
+            /**
+             * @description Why the configured recipients could not be read, where they are set but
+             *     malformed or mix post-quantum and classic keys.
+             */
+            problem?: string | null;
             /** @description Human-readable reason for the `due` value. */
             reason: string;
             /**
