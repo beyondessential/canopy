@@ -75,6 +75,7 @@ Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-ex
 ## Reads and writes
 
 Every tool MUST only read, except the tools this spec names as writes.
+Canopy MUST mark each tool, in the tools it lists, as only reading or not.
 Canopy MUST refuse a write, without effect, to a caller not permitted it: on the operator path, a caller who is not an administrator; on the internet-facing path, a token without the grant that holds the write.
 Canopy MUST audit each write as the action it takes, as when the action is taken in the operator interface (see [AUD](../platform/audit-log.md)), with the caller as its actor.
 
@@ -286,6 +287,7 @@ The page MUST present the interface's instructions, each tool with its descripti
 ### Calling a tool
 
 The page MUST offer to call any tool through the operator path, as the operator, with a form built from the tool's inputs.
+The page MUST leave out the control that calls a tool the operator is not permitted to call, as [ADM](access-levels.md#presenting-controls-by-level) requires.
 The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
 The page MUST present a call's result, or the reason the call was refused.
 The page SHOULD present a result as data whose nested parts can be folded away.
