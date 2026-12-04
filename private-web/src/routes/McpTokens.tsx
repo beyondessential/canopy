@@ -1,5 +1,6 @@
 import {
 	Alert,
+	Autocomplete,
 	Box,
 	Button,
 	Checkbox,
@@ -41,6 +42,7 @@ type TokenRow = {
 	created_at: string;
 	expires_at: string;
 	grants: string[];
+	tools: string[];
 	revoked_at?: string | null;
 	last_used_at?: string | null;
 };
@@ -48,9 +50,11 @@ type TokenRow = {
 export default function McpTokens() {
 	usePageTitle("MCP access");
 	const list = useApi("mcp_tokens", "list");
+	const offered = useApi("mcp_tokens", "tools");
 	const [name, setName] = useState("");
 	const [triage, setTriage] = useState(false);
 	const [notes, setNotes] = useState(false);
+	const [tools, setTools] = useState<string[]>([]);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [toast, setToast] = useState<string | null>(null);
@@ -69,10 +73,12 @@ export default function McpTokens() {
 			const res = await callApi("mcp_tokens", "mint", {
 				name: trimmed,
 				grants: [...(triage ? ["triage"] : []), ...(notes ? ["notes"] : [])],
+				tools,
 			});
 			setName("");
 			setTriage(false);
 			setNotes(false);
+			setTools([]);
 			setMinted({ name: res.token.name, secret: res.secret });
 			list.reload();
 		} catch (err) {
@@ -150,6 +156,23 @@ export default function McpTokens() {
 							</Button>
 						</GradedAction>
 					</Stack>
+					<Autocomplete
+						multiple
+						size="small"
+						sx={{ mt: 2 }}
+						options={offered.status === "ok" ? offered.data : []}
+						value={tools}
+						onChange={(_, value) => setTools(value)}
+						disabled={pending}
+						disableCloseOnSelect
+						renderInput={(params) => (
+							<TextField
+								{...params}
+								label="Limit to tools"
+								helperText="Leave empty to offer every tool. A write still needs its grant."
+							/>
+						)}
+					/>
 					{error && (
 						<Alert severity="error" sx={{ mt: 2 }}>
 							{error}
@@ -175,6 +198,7 @@ export default function McpTokens() {
 								<TableCell>Name</TableCell>
 								<TableCell>Minted by</TableCell>
 								<TableCell>Grants</TableCell>
+								<TableCell>Tools</TableCell>
 								<TableCell>Expires</TableCell>
 								<TableCell>Last used</TableCell>
 								<TableCell>Status</TableCell>
@@ -199,6 +223,15 @@ export default function McpTokens() {
 														label={grant}
 													/>
 												))}
+									</TableCell>
+									<TableCell>
+										{token.tools.length === 0 ? (
+											"all"
+										) : (
+											<Tooltip title={token.tools.join(", ")}>
+												<span>{token.tools.length} only</span>
+											</Tooltip>
+										)}
 									</TableCell>
 									<TableCell>{formatDate(token.expires_at)}</TableCell>
 									<TableCell>

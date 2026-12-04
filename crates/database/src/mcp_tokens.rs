@@ -53,6 +53,10 @@ pub struct McpToken {
 	/// What the token may do beyond reading, fixed at minting.
 	#[diesel(deserialize_as = Grants)]
 	pub grants: Vec<String>,
+	/// The tools the token may list and call, fixed at minting. Empty admits
+	/// every tool.
+	#[diesel(deserialize_as = Grants)]
+	pub tools: Vec<String>,
 }
 
 /// A `TEXT[]` column read as the strings it holds. Diesel types an array's
@@ -105,6 +109,7 @@ impl McpToken {
 		name: &str,
 		created_by: &str,
 		grants: &[String],
+		tools: &[String],
 	) -> Result<(Self, String)> {
 		use crate::schema::mcp_tokens::dsl;
 
@@ -126,6 +131,7 @@ impl McpToken {
 				dsl::created_by.eq(created_by),
 				dsl::expires_at.eq(jiff_diesel::Timestamp::from(expires_at)),
 				dsl::grants.eq(grants),
+				dsl::tools.eq(tools),
 			))
 			.returning(Self::as_select())
 			.get_result(db)

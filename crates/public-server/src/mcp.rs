@@ -104,6 +104,7 @@ async fn require_bearer_token(
 		id: token.id,
 		name: token.name,
 		grants: token.grants,
+		tools: token.tools,
 	});
 
 	Ok(next.run(req).await)

@@ -4482,7 +4482,7 @@ export interface paths {
          *     plaintext secret. The secret appears only in this response and cannot be
          *     retrieved again afterwards, so it must be copied out immediately. Tokens
          *     are valid for one year from minting. Returns 400 if the supplied name is
-         *     empty or only whitespace.
+         *     empty or only whitespace, or if a grant or tool is not one that exists.
          */
         post: operations["mcp_tokens_mint"];
         delete?: never;
@@ -4507,6 +4507,27 @@ export interface paths {
          *     anything further. Returns 404 if no token with that id exists.
          */
         post: operations["mcp_tokens_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp_tokens/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List the tools a token can be limited to.
+         * @description Returns the name of every tool the MCP interface offers, sorted, for
+         *     choosing a token's tools at minting.
+         */
+        post: operations["mcp_tokens_tools"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11599,6 +11620,11 @@ export interface components {
              * @description When the token was revoked, or `null` if it has not been revoked.
              */
             revoked_at?: string | null;
+            /**
+             * @description The tools the token may list and call, chosen at minting and never
+             *     changed. Empty means every tool.
+             */
+            tools: string[];
         };
         /** @description An amendment, against the revision the caller read. */
         MemoryAmendArgs: {
@@ -11869,6 +11895,12 @@ export interface components {
              *     be empty or only whitespace.
              */
             name: string;
+            /**
+             * @description The tools the token may list and call. Left empty, the token is
+             *     offered every tool. A grant still decides whether a write among them
+             *     is permitted.
+             */
+            tools?: string[];
         };
         /**
          * @description The result of minting a new MCP access token: its metadata plus the
@@ -23382,6 +23414,42 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+        };
+    };
+    mcp_tokens_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every tool name, sorted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetailsSchema"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -20,6 +20,10 @@ A bearer credential an administrator mints to admit a fleet query client to the 
 
 A write a fleet query access token is permitted, fixed when the token is minted.
 
+### Tool list
+
+The tools a fleet query access token is limited to, fixed when the token is minted.
+
 ## Borrowed terms
 
 | term | meaning |
@@ -50,7 +54,7 @@ Canopy MUST attribute each request to its caller: the operator on the operator p
 ## Access tokens
 
 Canopy MUST offer an administrator to mint, list and revoke [fleet query access tokens](#fleet-query-access-token).
-A token carries an administrator-chosen name, the administrator who minted it, when it was minted, its grants, and when it was last used.
+A token carries an administrator-chosen name, the administrator who minted it, when it was minted, its grants, its tool list, and when it was last used.
 Canopy MUST refuse a blank name.
 A token MUST expire one year after it is minted, and Canopy MUST NOT offer a means of choosing or extending a token's lifetime.
 
@@ -69,6 +73,16 @@ A token carries the [grants](#grant) chosen when it is minted, out of:
 A token MUST be minted with no grant unless the administrator chooses one.
 Canopy MUST NOT change a token's grants after minting.
 The token list MUST present each token's grants.
+
+A token MAY be minted with a [tool list](#tool-list), chosen out of the tools this spec names.
+Canopy MUST refuse to mint a token whose tool list names a tool the interface does not offer.
+A token MUST be minted with no tool list unless the administrator chooses one.
+Canopy MUST NOT change a token's tool list after minting.
+The token list MUST present whether each token has a tool list, and the tools on it.
+
+To a token with a tool list, Canopy MUST offer only the tools on it, and MUST refuse a call to any other tool as it refuses a call to a tool that does not exist.
+To a token without one, and to every caller on the operator path, Canopy MUST offer every tool.
+A tool list MUST NOT permit a write: a write on the list is still held by its grant.
 
 Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-expiry` under the `canopy` check source, as a failure, from fifteen days before an unrevoked token expires until the token is revoked.
 

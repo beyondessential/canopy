@@ -42,9 +42,15 @@ fn refused(envelope: &Value) -> bool {
 }
 
 async fn noting(conn: &mut AsyncPgConnection) -> (McpToken, String) {
-	McpToken::mint(conn, "scribe", "test@example.com", &["notes".to_owned()])
-		.await
-		.unwrap()
+	McpToken::mint(
+		conn,
+		"scribe",
+		"test@example.com",
+		&["notes".to_owned()],
+		&[],
+	)
+	.await
+	.unwrap()
 }
 
 async fn logged(conn: &mut AsyncPgConnection, action: &str) -> Vec<audit::Entry> {
@@ -99,7 +105,7 @@ async fn seed(conn: &mut AsyncPgConnection) -> Seeded {
 async fn a_token_without_the_notes_grant_is_refused_every_write_with_no_effect() {
 	commons_tests::server::run(async |mut conn, public, _private| {
 		let s = seed(&mut conn).await;
-		let (_, token) = McpToken::mint(&mut conn, "reader", "test@example.com", &[])
+		let (_, token) = McpToken::mint(&mut conn, "reader", "test@example.com", &[], &[])
 			.await
 			.unwrap();
 		let note = IncidentNote::add(&mut conn, s.incident, "bot", AuthorKind::Agent, "x")

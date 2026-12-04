@@ -145,6 +145,69 @@ async fn initialize_and_list_tools() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_operator_is_offered_every_tool() {
+	commons_tests::server::run(async |_conn, _public, private| {
+		let list = private
+			.post("/api/mcp")
+			.add_header("accept", ACCEPT)
+			.add_header("mcp-protocol-version", PROTO)
+			.json(&serde_json::json!({
+				"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}
+			}))
+			.await;
+		let env = parse_envelope(&list.text());
+		let mut names: Vec<String> = env["result"]["tools"]
+			.as_array()
+			.expect("tools")
+			.iter()
+			.map(|tool| tool["name"].as_str().unwrap().to_owned())
+			.collect();
+		names.sort();
+		assert_eq!(names, canopy_mcp::tool_names());
+	})
+	.await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_is_minted_with_the_tools_chosen_and_no_unknown_one() {
+	commons_tests::server::run(async |_conn, _public, private| {
+		let offered: Vec<String> = private
+			.post("/api/mcp_tokens/tools")
+			.json(&serde_json::json!({}))
+			.await
+			.json();
+		assert_eq!(offered, canopy_mcp::tool_names());
+
+		let minted: serde_json::Value = private
+			.post("/api/mcp_tokens/mint")
+			.json(&serde_json::json!({
+				"name": "triage",
+				"tools": ["get_incident", "find_incidents", "get_incident"],
+			}))
+			.await
+			.json();
+		assert_eq!(
+			minted["token"]["tools"],
+			serde_json::json!(["find_incidents", "get_incident"])
+		);
+
+		let unrestricted: serde_json::Value = private
+			.post("/api/mcp_tokens/mint")
+			.json(&serde_json::json!({ "name": "claude" }))
+			.await
+			.json();
+		assert_eq!(unrestricted["token"]["tools"], serde_json::json!([]));
+
+		private
+			.post("/api/mcp_tokens/mint")
+			.json(&serde_json::json!({ "name": "typo", "tools": ["find_incident"] }))
+			.await
+			.assert_status_bad_request();
+	})
+	.await
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn tools_call_needs_no_session() {
 	// Regression: the endpoint is stateless, so a `tools/call` must succeed on
 	// its own — no `initialize` handshake and no session id. (The default

@@ -208,6 +208,7 @@ export const SAFETY_MODES = {
 	"mcp_tokens/list": "read-only",
 	"mcp_tokens/mint": "danger",
 	"mcp_tokens/revoke": "danger",
+	"mcp_tokens/tools": "read-only",
 	"memory/amend": "write",
 	"memory/get": "read-only",
 	"memory/list": "read-only",

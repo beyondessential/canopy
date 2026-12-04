@@ -160,4 +160,45 @@ test.describe("mcp tokens page", () => {
 		expect(mine?.grants).toEqual(["notes"]);
 		await request.post("/api/mcp_tokens/revoke", { data: { id: mine?.id } });
 	});
+
+	test("mints a token limited to chosen tools and lists the limit", async ({
+		page,
+		request,
+	}) => {
+		const name = uniqueName("limited");
+		const plain = uniqueName("open");
+		const open = await request.post("/api/mcp_tokens/mint", {
+			data: { name: plain },
+		});
+
+		await page.goto("/settings/mcp-tokens");
+		await page.getByLabel("Token name").fill(name);
+		const picker = page.getByRole("combobox", { name: "Limit to tools" });
+		await picker.fill("get_incident");
+		await page.getByRole("option", { name: "get_incident" }).click();
+		await picker.fill("find_incidents");
+		await page.getByRole("option", { name: "find_incidents" }).click();
+		await page.getByRole("button", { name: "Mint token" }).click();
+		await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+
+		await expect(
+			page.getByRole("row").filter({ hasText: name }),
+		).toContainText("2 only");
+		await expect(
+			page.getByRole("row").filter({ hasText: plain }),
+		).toContainText("all");
+
+		const list = await request.post("/api/mcp_tokens/list", { data: {} });
+		const tokens = (await list.json()) as Array<{
+			id: string;
+			name: string;
+			tools: string[];
+		}>;
+		const mine = tokens.find((t) => t.name === name);
+		expect(mine?.tools).toEqual(["find_incidents", "get_incident"]);
+		await request.post("/api/mcp_tokens/revoke", { data: { id: mine?.id } });
+		await request.post("/api/mcp_tokens/revoke", {
+			data: { id: (await open.json()).token.id },
+		});
+	});
 });

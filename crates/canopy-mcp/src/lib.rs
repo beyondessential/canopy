@@ -46,10 +46,18 @@ pub use caller::{AdminCheck, Caller};
 
 use database::diesel_async::AsyncPgConnection;
 use rmcp::{
-	ServerHandler,
-	handler::server::router::{prompt::PromptRouter, tool::ToolRouter},
-	model::{ErrorData as McpError, ServerCapabilities, ServerConfig},
-	prompt_handler, tool_handler,
+	RoleServer, ServerHandler,
+	handler::server::{
+		router::{prompt::PromptRouter, tool::ToolRouter},
+		tool::ToolCallContext,
+	},
+	model::{
+		CallToolRequestParams, CallToolResponse, ErrorData as McpError, ListToolsResult,
+		PaginatedRequestParams, ServerCapabilities, ServerConfig,
+	},
+	prompt_handler,
+	service::RequestContext,
+	tool_handler,
 	transport::streamable_http_server::{
 		StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
 	},
@@ -74,6 +82,17 @@ pub const AUDITED_TOOLS: &[&str] = &[
 	"restore_memory_entry",
 ];
 
+/// The name of every tool the interface offers.
+pub fn tool_names() -> Vec<String> {
+	let mut names: Vec<String> = CanopyMcp::tools()
+		.list_all()
+		.into_iter()
+		.map(|tool| tool.name.into_owned())
+		.collect();
+	names.sort();
+	names
+}
+
 #[derive(Clone)]
 pub struct CanopyMcp {
 	db: database::Db,
@@ -88,22 +107,34 @@ impl CanopyMcp {
 		Self {
 			db,
 			db_write,
-			tool_router: Self::applications_router()
-				+ Self::audit_router()
-				+ Self::machines_router()
-				+ Self::groups_router()
-				+ Self::versions_router()
-				+ Self::fleet_router()
-				+ Self::backups_router()
-				+ Self::restore_router()
-				+ Self::incidents_router()
-				+ Self::upgrade_plans_router()
-				+ Self::vulnerabilities_router()
-				+ Self::notes_router()
-				+ Self::memory_router()
-				+ Self::alert_triage_router(),
+			tool_router: Self::tools(),
 			prompt_router: Self::vulnerabilities_prompts(),
 		}
+	}
+
+	fn tools() -> ToolRouter<Self> {
+		Self::applications_router()
+			+ Self::audit_router()
+			+ Self::machines_router()
+			+ Self::groups_router()
+			+ Self::versions_router()
+			+ Self::fleet_router()
+			+ Self::backups_router()
+			+ Self::restore_router()
+			+ Self::incidents_router()
+			+ Self::upgrade_plans_router()
+			+ Self::vulnerabilities_router()
+			+ Self::notes_router()
+			+ Self::memory_router()
+			+ Self::alert_triage_router()
+	}
+
+	/// The caller the gate in front of this request identified, where it did.
+	fn caller(context: &RequestContext<RoleServer>) -> Option<&Caller> {
+		context
+			.extensions
+			.get::<http::request::Parts>()
+			.and_then(|parts| parts.extensions.get::<Caller>())
 	}
 
 	async fn conn(&self) -> Result<impl std::ops::DerefMut<Target = AsyncPgConnection>, McpError> {
@@ -114,6 +145,36 @@ impl CanopyMcp {
 #[tool_handler(router = self.tool_router.clone())]
 #[prompt_handler(router = self.prompt_router.clone())]
 impl ServerHandler for CanopyMcp {
+	async fn call_tool(
+		&self,
+		request: CallToolRequestParams,
+		context: RequestContext<RoleServer>,
+	) -> Result<CallToolResponse, McpError> {
+		// A tool outside a token's list is refused as an unknown tool is, so
+		// the refusal does not confirm the tool exists.
+		if Self::caller(&context).is_some_and(|caller| !caller.is_offered(&request.name)) {
+			return Err(McpError::invalid_params("tool not found", None));
+		}
+		self.tool_router
+			.call(ToolCallContext::new(self, request, context))
+			.await
+	}
+
+	async fn list_tools(
+		&self,
+		_request: Option<PaginatedRequestParams>,
+		context: RequestContext<RoleServer>,
+	) -> Result<ListToolsResult, McpError> {
+		let caller = Self::caller(&context);
+		Ok(ListToolsResult::with_all_items(
+			self.tool_router
+				.list_all()
+				.into_iter()
+				.filter(|tool| caller.is_none_or(|caller| caller.is_offered(&tool.name)))
+				.collect(),
+		))
+	}
+
 	fn get_info(&self) -> ServerConfig {
 		let mut info = ServerConfig::default();
 		info.instructions = Some(

@@ -59,6 +59,8 @@ pub enum Caller {
 		id: Uuid,
 		name: String,
 		grants: Vec<String>,
+		/// The tools it is limited to. Empty admits every tool.
+		tools: Vec<String>,
 	},
 }
 
@@ -96,6 +98,15 @@ impl Caller {
 		match self {
 			Self::Operator { login, .. } => Author::operator(login),
 			Self::Token { name, .. } => Author::token(name),
+		}
+	}
+
+	/// Whether the caller is offered the tool at all: an operator every tool, a
+	/// token every tool unless it was minted with a list.
+	pub fn is_offered(&self, tool: &str) -> bool {
+		match self {
+			Self::Operator { .. } => true,
+			Self::Token { tools, .. } => tools.is_empty() || tools.iter().any(|name| name == tool),
 		}
 	}
 
