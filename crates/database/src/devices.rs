@@ -544,6 +544,7 @@ impl Device {
 		let held: Vec<(Uuid, String)> = holdings::table
 			.inner_join(roles::table)
 			.filter(holdings::principal_id.eq_any(&ids))
+			.filter(roles::suspended_at.is_null())
 			.filter(
 				holdings::ends_at
 					.is_null()
@@ -603,10 +604,19 @@ impl Device {
 	pub async fn list_holding(db: &mut AsyncPgConnection, role: &str) -> Result<Vec<Self>> {
 		use crate::schema::{holdings, principals, roles};
 
+		// A holding is live while its role is and its end has not passed, so a
+		// suspended role or a lapsed holding takes the principal off the list
+		// rather than offering one the access layer refuses.
 		principals::table
 			.inner_join(holdings::table.on(holdings::principal_id.eq(principals::id)))
 			.inner_join(roles::table.on(roles::id.eq(holdings::role_id)))
 			.filter(roles::name.eq(role))
+			.filter(roles::suspended_at.is_null())
+			.filter(
+				holdings::ends_at
+					.is_null()
+					.or(holdings::ends_at.gt(Some(jiff_diesel::Timestamp::from(Timestamp::now())))),
+			)
 			.select(Self::as_select())
 			.distinct()
 			.order(principals::created_at.desc())

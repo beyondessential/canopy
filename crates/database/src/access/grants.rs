@@ -473,6 +473,34 @@ impl Grant {
 		Self::get(conn, id).await
 	}
 
+	/// Note that these grants gave the caller a role on a request, unless each
+	/// was noted within `every`, so the request path does not write every time.
+	// spec: ACCGRT#the-tailnet-grants-page
+	pub async fn stamp_used(
+		conn: &mut AsyncPgConnection,
+		ids: &[Uuid],
+		now: Timestamp,
+		every: std::time::Duration,
+	) -> Result<()> {
+		use crate::schema::grants as g;
+
+		if ids.is_empty() {
+			return Ok(());
+		}
+		let stale = now - jiff::SignedDuration::try_from(every).unwrap_or_default();
+		diesel::update(g::table.filter(g::id.eq_any(ids)))
+			.filter(
+				g::last_used_at
+					.is_null()
+					.or(g::last_used_at.lt(Some(jiff_diesel::Timestamp::from(stale)))),
+			)
+			.set(g::last_used_at.eq(Some(jiff_diesel::Timestamp::from(now))))
+			.execute(conn)
+			.await
+			.map_err(AppError::from)?;
+		Ok(())
+	}
+
 	/// Edit a grant. A default case takes only its roles: it has no name or
 	/// condition to change.
 	// spec: ACCGRT#grants-in-common

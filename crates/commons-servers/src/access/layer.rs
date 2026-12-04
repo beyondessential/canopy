@@ -14,7 +14,8 @@ use database::{
 		catalogue::Permission,
 		credentials::Credential,
 		effective::{EffectivePermissions, HeldHow, HeldRole},
-		grants::CapabilityValues,
+		grants::{CapabilityValues, Grant},
+		holdings::Holding,
 		principals::{Principal, PrincipalKind},
 	},
 	devices::NewDeviceConnection,
@@ -212,6 +213,26 @@ async fn note_matched(conn: &mut diesel_async::AsyncPgConnection, caller: &Calle
 		&& let Err(err) = Credential::stamp_matched(conn, id, now, STAMP_EVERY).await
 	{
 		warn!(credential = %id, "failed to note a credential's match: {err}");
+	}
+
+	// What gave the caller each of its roles is used too, which is what the
+	// grants and roles pages report. A role held both ways notes both.
+	let (mut grants, mut holdings) = (Vec::new(), Vec::new());
+	for role in &caller.permissions.roles {
+		match role.how {
+			HeldHow::Grant { grant_id, .. } => grants.push(grant_id),
+			HeldHow::Direct { holding_id, .. } => holdings.push(holding_id),
+		}
+	}
+	grants.sort_unstable();
+	grants.dedup();
+	holdings.sort_unstable();
+	holdings.dedup();
+	if let Err(err) = Grant::stamp_used(conn, &grants, now, STAMP_EVERY).await {
+		warn!("failed to note the grants a request was held through: {err}");
+	}
+	if let Err(err) = Holding::stamp_used(conn, &holdings, now, STAMP_EVERY).await {
+		warn!("failed to note the holdings a request was held through: {err}");
 	}
 }
 

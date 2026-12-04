@@ -49,6 +49,36 @@ impl Holding {
 	/// principal holds a role directly once: giving it again replaces the end
 	/// date and reason.
 	// spec: ACCROL#holdings
+	/// Note that these holdings gave the caller a role on a request, unless each
+	/// was noted within `every`, so the request path does not write every time.
+	// spec: ACCROL#holdings
+	pub async fn stamp_used(
+		conn: &mut diesel_async::AsyncPgConnection,
+		ids: &[Uuid],
+		now: Timestamp,
+		every: std::time::Duration,
+	) -> commons_errors::Result<()> {
+		use crate::schema::holdings as h;
+		use diesel::prelude::*;
+		use diesel_async::RunQueryDsl;
+
+		if ids.is_empty() {
+			return Ok(());
+		}
+		let stale = now - jiff::SignedDuration::try_from(every).unwrap_or_default();
+		diesel::update(h::table.filter(h::id.eq_any(ids)))
+			.filter(
+				h::last_used_at
+					.is_null()
+					.or(h::last_used_at.lt(Some(jiff_diesel::Timestamp::from(stale)))),
+			)
+			.set(h::last_used_at.eq(Some(jiff_diesel::Timestamp::from(now))))
+			.execute(conn)
+			.await
+			.map_err(commons_errors::AppError::from)?;
+		Ok(())
+	}
+
 	pub async fn give(
 		conn: &mut diesel_async::AsyncPgConnection,
 		principal_id: Uuid,
