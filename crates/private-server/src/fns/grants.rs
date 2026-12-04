@@ -15,12 +15,12 @@ use commons_servers::{
 };
 use database::{
 	access::{
-		effective::{EffectivePermissions, HeldHow},
+		effective::HeldHow,
 		grants::{
 			CapabilityOperator, CapabilityValues, Grant, GrantCondition, GrantOrigin,
 			MachineCondition,
 		},
-		principals::{Principal, PrincipalKind},
+		principals::PrincipalKind,
 		roles::Role,
 	},
 	audit::{Action, Record, RecordKind},
@@ -31,7 +31,7 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::principals::capabilities_of;
+use super::principals::sweep;
 use crate::{access_guard::AccessGuard, state::AppState};
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -167,11 +167,8 @@ async fn holders_by_grant(
 		GrantOrigin::Tailnet => PrincipalKind::Person,
 		GrantOrigin::Machine => PrincipalKind::Machine,
 	};
-	let now = Timestamp::now();
 	let mut counts = HashMap::<Uuid, usize>::new();
-	for principal in Principal::list_by_kind(conn, kind).await? {
-		let capabilities = capabilities_of(state, &principal).await;
-		let effective = EffectivePermissions::of(conn, &principal, now, &capabilities).await?;
+	for (_, effective) in sweep(conn, state, &[kind]).await? {
 		let mut seen = std::collections::HashSet::new();
 		for held in effective.roles {
 			if let HeldHow::Grant { grant_id, .. } = held.how

@@ -5,8 +5,11 @@
 use std::collections::BTreeSet;
 
 use database::access::{
-	catalogue::Permission, effective::EffectivePermissions, grants::CapabilityValues,
-	principals::Principal, roles::Role,
+	catalogue::Permission,
+	effective::{CapabilitiesByLogin, EffectivePermissions},
+	grants::CapabilityValues,
+	principals::Principal,
+	roles::Role,
 };
 use diesel_async::{AsyncPgConnection, RunQueryDsl, SimpleAsyncConnection as _};
 use jiff::Timestamp;
@@ -281,6 +284,119 @@ async fn a_machine_grant_covers_the_principal_of_a_live_machine_that_meets_its_c
 		.expect("move");
 		let after = permissions(&mut conn, &bound, &none()).await;
 		assert!(after.contains("write versions"), "the ansible grant still covers it");
+	})
+	.await
+}
+
+// spec: ACC#effective-permissions
+#[tokio::test(flavor = "multi_thread")]
+async fn one_sweep_resolves_every_principal_as_resolving_each_alone_does() {
+	commons_tests::db::TestDb::run(async |mut conn, _| {
+		let group = Uuid::new_v4();
+		let machine = Uuid::new_v4();
+		let held = principal(&mut conn, "service", "releases").await;
+		let lapsed = principal(&mut conn, "service", "lapsed").await;
+		let suspended = principal(&mut conn, "service", "suspended").await;
+		let covered = principal(&mut conn, "machine", "box-1").await;
+		let empty = principal(&mut conn, "service", "nothing").await;
+		hold(&mut conn, &held, "releaser", "NULL").await;
+		hold(
+			&mut conn,
+			&lapsed,
+			"releaser",
+			"now() - interval '1 second'",
+		)
+		.await;
+		hold(&mut conn, &suspended, "releaser", "NULL").await;
+		conn.batch_execute(&format!(
+			"UPDATE principals SET suspended_at = now(), suspended_by = 'x', suspended_reason = 'y' \
+			 WHERE id = '{}'; \
+			 INSERT INTO server_groups (id, name) VALUES ('{group}', 'g'); \
+			 INSERT INTO machines (id, name, device_id, group_id) \
+			 VALUES ('{machine}', 'box-1', '{}', '{group}'); \
+			 INSERT INTO grants (origin, name, machine_field, group_id) \
+			 VALUES ('machine', 'by-group', 'group', '{group}'); \
+			 INSERT INTO grant_roles (grant_id, role_id) SELECT g.id, r.id FROM grants g, roles r \
+			 WHERE g.name = 'by-group' AND r.name = 'releaser'",
+			suspended.id, covered.id
+		))
+		.await
+		.expect("seed");
+
+		let all = [&held, &lapsed, &suspended, &covered, &empty];
+		let now = Timestamp::now();
+		let swept = EffectivePermissions::of_many(
+			&mut conn,
+			&all.iter().map(|&p| p.clone()).collect::<Vec<_>>(),
+			now,
+			&CapabilitiesByLogin::default(),
+		)
+		.await
+		.expect("sweep");
+
+		let of_sweep = async |id: Uuid| -> BTreeSet<String> {
+			swept[&id]
+				.set()
+				.into_iter()
+				.map(|permission| format!("{} {}", permission.verb, permission.noun))
+				.collect()
+		};
+		let releaser = BTreeSet::from(
+			[
+				"read versions",
+				"write versions",
+				"read artifacts",
+				"write artifacts",
+			]
+			.map(String::from),
+		);
+		assert_eq!(of_sweep(held.id).await, releaser);
+		assert!(
+			of_sweep(lapsed.id).await.is_empty(),
+			"the holding has ended"
+		);
+		assert_eq!(
+			of_sweep(suspended.id).await,
+			releaser,
+			"a suspended principal's own permissions resolve; its suspension refuses the request"
+		);
+		let by_machine = of_sweep(covered.id).await;
+		assert!(
+			by_machine.contains("write versions"),
+			"the machine grant covers it"
+		);
+		assert!(
+			by_machine.contains("write status_reports"),
+			"so does the default case"
+		);
+		assert!(of_sweep(empty.id).await.is_empty());
+
+		let held_as_sorted = |effective: &EffectivePermissions| {
+			let mut rows: Vec<(Uuid, String, BTreeSet<Permission>)> = effective
+				.roles
+				.iter()
+				.map(|held| {
+					(
+						held.role_id,
+						serde_json::to_string(&held.how).expect("how"),
+						held.permissions.clone(),
+					)
+				})
+				.collect();
+			rows.sort();
+			rows
+		};
+		for principal in all {
+			let alone = EffectivePermissions::of(&mut conn, principal, now, &none())
+				.await
+				.expect("alone");
+			assert_eq!(
+				held_as_sorted(&alone),
+				held_as_sorted(&swept[&principal.id]),
+				"{} resolves the same either way",
+				principal.name
+			);
+		}
 	})
 	.await
 }

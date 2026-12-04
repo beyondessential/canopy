@@ -8,15 +8,15 @@ use canopy_utoipa_axum::{router::OpenApiRouter, routes};
 use commons_errors::{AppError, ProblemDetailsSchema, Result};
 use database::access::{
 	catalogue::{Noun, Permission, Verb},
-	effective::{EffectivePermissions, HeldHow},
-	principals::{Principal, PrincipalKind},
+	effective::HeldHow,
+	principals::PrincipalKind,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::principals::capabilities_of;
+use super::principals::{EVERY_KIND, sweep};
 use crate::state::AppState;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -93,53 +93,41 @@ pub async fn ask(State(state): State<AppState>, Json(args): Json<AskArgs>) -> Re
 		))
 	})?;
 	let mut conn = state.db_read.get().await?;
-	let now = Timestamp::now();
 	let mut answer = Answer {
 		holders: Vec::new(),
 		suspended: Vec::new(),
 		machines: 0,
 	};
-	for kind in [
-		PrincipalKind::Person,
-		PrincipalKind::Machine,
-		PrincipalKind::Service,
-		PrincipalKind::CiWorkflow,
-		PrincipalKind::FleetQueryAgent,
-	] {
-		for principal in Principal::list_by_kind(&mut conn, kind).await? {
-			let capabilities = capabilities_of(&state, &principal).await;
-			let effective =
-				EffectivePermissions::of(&mut conn, &principal, now, &capabilities).await?;
-			let ways: Vec<Way> = effective
-				.roles
-				.into_iter()
-				.filter(|held| held.permissions.contains(&permission))
-				.map(|held| Way {
-					role_id: held.role_id,
-					role_name: held.role_name,
-					how: held.how,
-				})
-				.collect();
-			if ways.is_empty() {
-				continue;
-			}
-			if principal.is_live() && principal.kind == PrincipalKind::Machine {
-				answer.machines += 1;
-				continue;
-			}
-			let holder = Holder {
-				principal_id: principal.id,
-				name: principal.name.clone(),
-				kind: principal.kind,
-				ways,
-				last_matched_at: principal.last_matched_at,
-				suspended_reason: principal.suspended_reason.clone(),
-			};
-			if principal.is_live() {
-				answer.holders.push(holder);
-			} else {
-				answer.suspended.push(holder);
-			}
+	for (principal, effective) in sweep(&mut conn, &state, &EVERY_KIND).await? {
+		let ways: Vec<Way> = effective
+			.roles
+			.into_iter()
+			.filter(|held| held.permissions.contains(&permission))
+			.map(|held| Way {
+				role_id: held.role_id,
+				role_name: held.role_name,
+				how: held.how,
+			})
+			.collect();
+		if ways.is_empty() {
+			continue;
+		}
+		if principal.is_live() && principal.kind == PrincipalKind::Machine {
+			answer.machines += 1;
+			continue;
+		}
+		let holder = Holder {
+			principal_id: principal.id,
+			name: principal.name.clone(),
+			kind: principal.kind,
+			ways,
+			last_matched_at: principal.last_matched_at,
+			suspended_reason: principal.suspended_reason.clone(),
+		};
+		if principal.is_live() {
+			answer.holders.push(holder);
+		} else {
+			answer.suspended.push(holder);
 		}
 	}
 	Ok(Json(answer))

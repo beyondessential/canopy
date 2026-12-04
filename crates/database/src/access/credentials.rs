@@ -7,6 +7,8 @@
 //! enum, mapped to and from the columns by [`CredentialKind::to_columns`] and
 //! [`CredentialKind::from_columns`], never matched over the columns by hand.
 
+use std::collections::HashMap;
+
 use commons_errors::{AppError, Result};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
@@ -295,6 +297,35 @@ impl Credential {
 			.into_iter()
 			.map(Self::from_row)
 			.collect()
+	}
+
+	/// Every credential each of `principal_ids` holds, by principal, live first,
+	/// oldest first. A principal holding none is absent.
+	pub async fn list_for_many(
+		conn: &mut AsyncPgConnection,
+		principal_ids: &[Uuid],
+	) -> Result<HashMap<Uuid, Vec<Self>>> {
+		use crate::schema::credentials;
+
+		let mut by_principal: HashMap<Uuid, Vec<Self>> = HashMap::new();
+		for row in credentials::table
+			.filter(credentials::principal_id.eq_any(principal_ids))
+			.order((
+				credentials::revoked_at.is_not_null(),
+				credentials::created_at,
+			))
+			.select(CredentialRow::as_select())
+			.load(conn)
+			.await
+			.map_err(AppError::from)?
+		{
+			let credential = Self::from_row(row)?;
+			by_principal
+				.entry(credential.principal_id)
+				.or_default()
+				.push(credential);
+		}
+		Ok(by_principal)
 	}
 
 	/// Every credential, live or revoked, that `presented` identifies.

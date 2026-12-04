@@ -3,7 +3,7 @@
 //!
 //! Spec: `ACC#guards`.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use commons_errors::Result;
 use diesel_async::AsyncPgConnection;
@@ -13,28 +13,9 @@ use uuid::Uuid;
 
 use super::{
 	catalogue::{Noun, Permission, Verb},
-	effective::EffectivePermissions,
-	grants::CapabilityValues,
-	principals::{Principal, PrincipalKind, normalise_login},
+	effective::{CapabilitiesByLogin, EffectivePermissions},
+	principals::Principal,
 };
-
-/// What each person's tailnet policy values are, by lowercased login.
-#[derive(Clone, Debug, Default)]
-pub struct CapabilitiesByLogin(pub HashMap<String, CapabilityValues>);
-
-impl CapabilitiesByLogin {
-	/// The values of a principal: its login's where it is a person, none else.
-	pub fn of(&self, principal: &Principal) -> CapabilityValues {
-		if principal.kind == PrincipalKind::Person {
-			self.0
-				.get(&normalise_login(&principal.name))
-				.cloned()
-				.unwrap_or_default()
-		} else {
-			CapabilityValues::default()
-		}
-	}
-}
 
 /// Every principal and the permissions it holds at one moment.
 #[derive(Clone, Debug, Default)]
@@ -58,13 +39,14 @@ impl Snapshot {
 			.load(conn)
 			.await
 			.map_err(commons_errors::AppError::from)?;
-		let mut held = BTreeMap::new();
-		for principal in all {
-			let effective =
-				EffectivePermissions::of(conn, &principal, now, &capabilities.of(&principal))
-					.await?;
-			held.insert(principal.id, (principal, effective.set()));
-		}
+		let mut effective = EffectivePermissions::of_many(conn, &all, now, capabilities).await?;
+		let held = all
+			.into_iter()
+			.map(|principal| {
+				let set = effective.remove(&principal.id).unwrap_or_default().set();
+				(principal.id, (principal, set))
+			})
+			.collect();
 		Ok(Self { held })
 	}
 

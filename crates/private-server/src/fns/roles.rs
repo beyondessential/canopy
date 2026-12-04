@@ -11,18 +11,17 @@ use commons_servers::{access::Caller, audit::Audit};
 use database::{
 	access::{
 		catalogue::{Noun, Permission, Section, Verb},
-		effective::{EffectivePermissions, HeldHow},
-		principals::{Principal, PrincipalKind},
+		effective::HeldHow,
+		principals::PrincipalKind,
 		roles::Role,
 	},
 	audit::{Action, Record, RecordKind},
 };
-use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::principals::{EmptyArgs, capabilities_of};
+use super::principals::{EVERY_KIND, EmptyArgs, sweep};
 use crate::{access_guard::AccessGuard, state::AppState};
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -86,31 +85,20 @@ async fn members_of(
 	state: &AppState,
 	role: Uuid,
 ) -> Result<Vec<Member>> {
-	let now = Timestamp::now();
 	let mut members = Vec::new();
-	for kind in [
-		PrincipalKind::Person,
-		PrincipalKind::Machine,
-		PrincipalKind::Service,
-		PrincipalKind::CiWorkflow,
-		PrincipalKind::FleetQueryAgent,
-	] {
-		for principal in Principal::list_by_kind(conn, kind).await? {
-			let capabilities = capabilities_of(state, &principal).await;
-			let effective = EffectivePermissions::of(conn, &principal, now, &capabilities).await?;
-			for held in effective
-				.roles
-				.into_iter()
-				.filter(|held| held.role_id == role)
-			{
-				members.push(Member {
-					principal_id: principal.id,
-					name: principal.name.clone(),
-					kind: principal.kind,
-					suspended: !principal.is_live(),
-					how: held.how,
-				});
-			}
+	for (principal, effective) in sweep(conn, state, &EVERY_KIND).await? {
+		for held in effective
+			.roles
+			.into_iter()
+			.filter(|held| held.role_id == role)
+		{
+			members.push(Member {
+				principal_id: principal.id,
+				name: principal.name.clone(),
+				kind: principal.kind,
+				suspended: !principal.is_live(),
+				how: held.how,
+			});
 		}
 	}
 	Ok(members)
@@ -192,27 +180,15 @@ pub async fn list(
 	let ids: Vec<Uuid> = roles.iter().map(|role| role.id).collect();
 	let mut stored = Role::permissions_of(&mut conn, &ids).await?;
 
-	let now = Timestamp::now();
 	let mut direct = std::collections::HashMap::<Uuid, usize>::new();
 	let mut granted = std::collections::HashMap::<Uuid, usize>::new();
-	for kind in [
-		PrincipalKind::Person,
-		PrincipalKind::Machine,
-		PrincipalKind::Service,
-		PrincipalKind::CiWorkflow,
-		PrincipalKind::FleetQueryAgent,
-	] {
-		for principal in Principal::list_by_kind(&mut conn, kind).await? {
-			let capabilities = capabilities_of(&state, &principal).await;
-			let effective =
-				EffectivePermissions::of(&mut conn, &principal, now, &capabilities).await?;
-			for held in effective.roles {
-				let counts = match held.how {
-					HeldHow::Direct { .. } => &mut direct,
-					HeldHow::Grant { .. } => &mut granted,
-				};
-				*counts.entry(held.role_id).or_default() += 1;
-			}
+	for (_, effective) in sweep(&mut conn, &state, &EVERY_KIND).await? {
+		for held in effective.roles {
+			let counts = match held.how {
+				HeldHow::Direct { .. } => &mut direct,
+				HeldHow::Grant { .. } => &mut granted,
+			};
+			*counts.entry(held.role_id).or_default() += 1;
 		}
 	}
 	Ok(Json(

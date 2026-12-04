@@ -8,7 +8,8 @@ use axum::http::StatusCode;
 use commons_errors::{AppError, Result};
 use commons_servers::{access::Caller, tailnet_directory::TailnetDirectory};
 use database::access::{
-	guards::{CapabilitiesByLogin, Comparison, Snapshot},
+	effective::CapabilitiesByLogin,
+	guards::{Comparison, Snapshot},
 	principals::{Principal, PrincipalKind},
 };
 use database::diesel_async::AsyncPgConnection;
@@ -26,7 +27,9 @@ pub struct AccessGuard {
 	directory: Option<TailnetDirectory>,
 }
 
-async fn capabilities(
+/// What the tailnet policy gives each person principal, by normalised login,
+/// for resolving every principal's permissions in one sweep.
+pub async fn capabilities_by_login(
 	conn: &mut AsyncPgConnection,
 	directory: Option<&TailnetDirectory>,
 ) -> Result<CapabilitiesByLogin> {
@@ -51,7 +54,7 @@ impl AccessGuard {
 		directory: Option<&TailnetDirectory>,
 		caller: &Caller,
 	) -> Result<Self> {
-		let capabilities = capabilities(conn, directory).await?;
+		let capabilities = capabilities_by_login(conn, directory).await?;
 		Ok(Self {
 			before: Snapshot::take(conn, Timestamp::now(), &capabilities).await?,
 			caller: (!caller.matched_dev()).then_some(caller.principal.id),
@@ -64,7 +67,7 @@ impl AccessGuard {
 	/// leave nobody able to edit principals and roles, or would take from the
 	/// caller a permission it has not confirmed losing.
 	pub async fn finish(self, conn: &mut AsyncPgConnection, confirmed: bool) -> Result<Comparison> {
-		let capabilities = capabilities(conn, self.directory.as_ref()).await?;
+		let capabilities = capabilities_by_login(conn, self.directory.as_ref()).await?;
 		let after = Snapshot::take(conn, Timestamp::now(), &capabilities).await?;
 		let comparison = Comparison::of(&self.before, &after, self.caller);
 

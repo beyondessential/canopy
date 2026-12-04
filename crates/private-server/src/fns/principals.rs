@@ -78,6 +78,42 @@ pub(crate) async fn capabilities_of(state: &AppState, principal: &Principal) -> 
 	}
 }
 
+/// Every kind of principal, in the order the pages list them.
+pub(crate) const EVERY_KIND: [PrincipalKind; 5] = [
+	PrincipalKind::Person,
+	PrincipalKind::Machine,
+	PrincipalKind::Service,
+	PrincipalKind::CiWorkflow,
+	PrincipalKind::FleetQueryAgent,
+];
+
+/// Every principal of `kinds`, in list order, with what it may do now.
+///
+/// The permissions of the whole fleet are resolved in one set-based sweep, so a
+/// page that needs them all costs a handful of queries rather than five per
+/// principal.
+pub(crate) async fn sweep(
+	conn: &mut database::diesel_async::AsyncPgConnection,
+	state: &AppState,
+	kinds: &[PrincipalKind],
+) -> Result<Vec<(Principal, EffectivePermissions)>> {
+	let mut principals = Vec::new();
+	for kind in kinds {
+		principals.extend(Principal::list_by_kind(conn, *kind).await?);
+	}
+	let capabilities =
+		crate::access_guard::capabilities_by_login(conn, state.tailnet_directory.as_ref()).await?;
+	let mut effective =
+		EffectivePermissions::of_many(conn, &principals, Timestamp::now(), &capabilities).await?;
+	Ok(principals
+		.into_iter()
+		.map(|principal| {
+			let held = effective.remove(&principal.id).unwrap_or_default();
+			(principal, held)
+		})
+		.collect())
+}
+
 /// How a role is held, as the principals list presents it.
 #[derive(Serialize, ToSchema)]
 pub struct HeldSummary {
@@ -122,51 +158,42 @@ pub async fn list(
 	_args: Json<EmptyArgs>,
 ) -> Result<Json<Vec<PrincipalRow>>> {
 	let mut conn = state.db_read.get().await?;
-	let now = Timestamp::now();
+	let swept = sweep(&mut conn, &state, &EVERY_KIND).await?;
+	let ids: Vec<Uuid> = swept.iter().map(|(principal, _)| principal.id).collect();
+	let mut by_principal = Credential::list_for_many(&mut conn, &ids).await?;
 	let mut rows = Vec::new();
-	for kind in [
-		PrincipalKind::Person,
-		PrincipalKind::Machine,
-		PrincipalKind::Service,
-		PrincipalKind::CiWorkflow,
-		PrincipalKind::FleetQueryAgent,
-	] {
-		for principal in Principal::list_by_kind(&mut conn, kind).await? {
-			let credentials = Credential::list_for(&mut conn, principal.id).await?;
-			let capabilities = capabilities_of(&state, &principal).await;
-			let effective =
-				EffectivePermissions::of(&mut conn, &principal, now, &capabilities).await?;
-			let mut kinds: Vec<String> = credentials
-				.iter()
-				.filter(|credential| credential.is_live())
-				.map(|credential| credential.kind.name().to_owned())
-				.collect();
-			kinds.sort();
-			kinds.dedup();
-			let holding_ends_at = effective
+	for (principal, effective) in swept {
+		let credentials = by_principal.remove(&principal.id).unwrap_or_default();
+		let mut kinds: Vec<String> = credentials
+			.iter()
+			.filter(|credential| credential.is_live())
+			.map(|credential| credential.kind.name().to_owned())
+			.collect();
+		kinds.sort();
+		kinds.dedup();
+		let holding_ends_at = effective
+			.roles
+			.iter()
+			.filter_map(|held| match &held.how {
+				HeldHow::Direct { ends_at, .. } => *ends_at,
+				HeldHow::Grant { .. } => None,
+			})
+			.min();
+		rows.push(PrincipalRow {
+			has_revoked_credential: credentials.iter().any(|credential| !credential.is_live()),
+			credential_kinds: kinds,
+			roles: effective
 				.roles
 				.iter()
-				.filter_map(|held| match &held.how {
-					HeldHow::Direct { ends_at, .. } => *ends_at,
-					HeldHow::Grant { .. } => None,
+				.map(|held| HeldSummary {
+					role_id: held.role_id,
+					role_name: held.role_name.clone(),
+					how: held.how.clone(),
 				})
-				.min();
-			rows.push(PrincipalRow {
-				has_revoked_credential: credentials.iter().any(|credential| !credential.is_live()),
-				credential_kinds: kinds,
-				roles: effective
-					.roles
-					.iter()
-					.map(|held| HeldSummary {
-						role_id: held.role_id,
-						role_name: held.role_name.clone(),
-						how: held.how.clone(),
-					})
-					.collect(),
-				holding_ends_at,
-				principal,
-			});
-		}
+				.collect(),
+			holding_ends_at,
+			principal,
+		});
 	}
 	Ok(Json(rows))
 }
