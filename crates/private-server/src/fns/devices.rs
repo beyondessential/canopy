@@ -9,6 +9,7 @@ use commons_servers::audit::Audit;
 use commons_servers::device_auth::keygen;
 use commons_servers::tailnet_directory::DirectoryEntry;
 use commons_types::Uuid;
+use database::access::credentials::{Credential, CredentialKind};
 use database::access::principals::PrincipalKind;
 use database::applications::Application;
 use database::audit::{Action, Record, RecordKind};
@@ -226,15 +227,15 @@ pub fn routes() -> OpenApiRouter<AppState> {
 		.routes(routes!(read_only, silent, needs(Principals: Read): connection_history))
 		.routes(routes!(read_only, silent, needs(Principals: Read): connection_count))
 		.routes(routes!(read_only, silent, needs(Principals: Read): list_trusted))
-		.routes(routes!(danger(invalidates), silent, needs(Principals: Write): disable_all_keys))
+		.routes(routes!(danger(invalidates), audit(CredentialRevoked), needs(Principals: Write): disable_all_keys))
 		.routes(routes!(danger(issues), audit(DeviceCredentialProvisioned), needs(Principals: Write): provision_credential))
-		.routes(routes!(danger(issues), audit(DeviceKeyAdded), needs(Principals: Write): add_key))
-		.routes(routes!(danger(invalidates), silent, needs(Principals: Write): deactivate_key))
-		.routes(routes!(danger(issues), silent, needs(Principals: Write): reactivate_key))
+		.routes(routes!(danger(issues), audit(CredentialAdded), needs(Principals: Write): add_key))
+		.routes(routes!(danger(invalidates), audit(CredentialRevoked), needs(Principals: Write): deactivate_key))
+		.routes(routes!(danger(issues), audit(CredentialEdited), needs(Principals: Write): reactivate_key))
 		.routes(routes!(read_only, silent, needs(Principals: Read): search))
-		.routes(routes!(write, silent, needs(Principals: Write): update_key_name))
-		.routes(routes!(danger(issues), silent, needs(Principals: Write): attach_tailscale))
-		.routes(routes!(danger(invalidates), silent, needs(Principals: Write): detach_tailscale))
+		.routes(routes!(write, audit(CredentialEdited), needs(Principals: Write): update_key_name))
+		.routes(routes!(danger(issues), audit(CredentialAdded), needs(Principals: Write): attach_tailscale))
+		.routes(routes!(danger(invalidates), audit(CredentialRevoked), needs(Principals: Write): detach_tailscale))
 		.routes(routes!(danger(irreversible), silent, needs(Principals: Write): merge_into))
 		.routes(routes!(read_only, silent, needs(Principals: Read): resolve_tailnet_identifier))
 }
@@ -449,11 +450,23 @@ pub async fn list_trusted(
 )]
 pub async fn disable_all_keys(
 	caller: Caller,
-	State(state): State<AppState>,
+	audit: Audit,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
+	let live: Vec<Uuid> = Credential::list_for(&mut conn, args.device_id)
+		.await?
+		.into_iter()
+		.filter(|credential| {
+			credential.is_live() && matches!(credential.kind, CredentialKind::EnrolledKey { .. })
+		})
+		.map(|credential| credential.id)
+		.collect();
 	Device::deactivate_keys(&mut conn, args.device_id, caller.name()).await?;
+	// One entry per key, as revoking each on its own page records.
+	for id in live {
+		record_credential(&mut conn, id, Revoked).await?;
+	}
 	Ok(Json(()))
 }
 
@@ -620,6 +633,62 @@ pub(crate) async fn mint_provisioned_credential(
 	})
 }
 
+/// Which credential action a device page's change records, so a credential
+/// reads the same in the log whichever page changed it.
+// spec: AUD#actors
+#[derive(Clone, Copy)]
+enum CredentialChange {
+	Added,
+	Edited,
+	Revoked,
+}
+use CredentialChange::{Added, Edited, Revoked};
+
+/// Record `change` against the credential, naming the principal holding it.
+async fn record_credential(
+	conn: &mut commons_servers::audit::AuditTx<'_>,
+	credential_id: Uuid,
+	change: CredentialChange,
+) -> Result<()> {
+	let credential = Credential::get(conn, credential_id).await?;
+	let principal = Record::device(credential.principal_id);
+	let record = crate::fns::principals::credential_record(&credential);
+	let kind = credential.kind.name().to_owned();
+	let action = match change {
+		Added => Action::CredentialAdded {
+			principal,
+			credential: record,
+			kind,
+		},
+		Edited => Action::CredentialEdited {
+			principal,
+			credential: record,
+			kind,
+		},
+		Revoked => Action::CredentialRevoked {
+			principal,
+			credential: record,
+			kind,
+		},
+	};
+	conn.record(action).await?;
+	Ok(())
+}
+
+/// The live tailnet node credential of a device, if it holds one.
+async fn live_tailnet_node(
+	conn: &mut commons_servers::audit::AuditTx<'_>,
+	device_id: Uuid,
+) -> Result<Option<Uuid>> {
+	Ok(Credential::list_for(conn, device_id)
+		.await?
+		.into_iter()
+		.find(|credential| {
+			credential.is_live() && matches!(credential.kind, CredentialKind::TailnetNode { .. })
+		})
+		.map(|credential| credential.id))
+}
+
 /// Request to register an existing public key on a device.
 #[derive(Deserialize, ToSchema)]
 pub struct AddKeyArgs {
@@ -679,7 +748,7 @@ pub async fn add_key(
 	let mut conn = audit.begin().await?;
 	// 404s if the device doesn't exist.
 	Device::get_with_info(&mut conn, args.device_id).await?;
-	DeviceKey::create(
+	let key = DeviceKey::create(
 		&mut conn,
 		args.device_id,
 		der,
@@ -687,11 +756,7 @@ pub async fn add_key(
 		caller.name(),
 	)
 	.await?;
-	conn.record(Action::DeviceKeyAdded {
-		device: Record::device(args.device_id),
-		key_name: Some(name),
-	})
-	.await?;
+	record_credential(&mut conn, key.id, Added).await?;
 
 	let info = Device::get_with_info(&mut conn, args.device_id).await?;
 	Ok(Json(DeviceInfo::from_db(info, &state).await))
@@ -719,11 +784,12 @@ pub struct KeyIdArgs {
 )]
 pub async fn deactivate_key(
 	caller: Caller,
-	State(state): State<AppState>,
+	audit: Audit,
 	Json(args): Json<KeyIdArgs>,
 ) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
 	DeviceKey::deactivate(&mut conn, args.key_id, caller.name()).await?;
+	record_credential(&mut conn, args.key_id, Revoked).await?;
 	Ok(Json(()))
 }
 
@@ -738,12 +804,10 @@ pub async fn deactivate_key(
 	request_body = KeyIdArgs,
 	responses((status = 200)),
 )]
-pub async fn reactivate_key(
-	State(state): State<AppState>,
-	Json(args): Json<KeyIdArgs>,
-) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
+pub async fn reactivate_key(audit: Audit, Json(args): Json<KeyIdArgs>) -> Result<Json<()>> {
+	let mut conn = audit.begin().await?;
 	DeviceKey::reactivate(&mut conn, args.key_id).await?;
+	record_credential(&mut conn, args.key_id, Edited).await?;
 	Ok(Json(()))
 }
 
@@ -847,11 +911,12 @@ pub struct UpdateKeyNameArgs {
 	),
 )]
 pub async fn update_key_name(
-	State(state): State<AppState>,
+	audit: Audit,
 	Json(args): Json<UpdateKeyNameArgs>,
 ) -> Result<Json<()>> {
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
 	DeviceKey::update_name(&mut conn, args.key_id, args.name).await?;
+	record_credential(&mut conn, args.key_id, Edited).await?;
 	Ok(Json(()))
 }
 
@@ -888,6 +953,7 @@ pub struct AttachTailscaleArgs {
 )]
 pub async fn attach_tailscale(
 	caller: Caller,
+	audit: Audit,
 	State(state): State<AppState>,
 	Json(args): Json<AttachTailscaleArgs>,
 ) -> Result<Json<DeviceInfo>> {
@@ -901,7 +967,7 @@ pub async fn attach_tailscale(
 		.map_err(|_| AppError::AuthTailnetDirectoryUnavailable)?
 		.ok_or_else(|| AppError::NotFound("no tailnet device matches that identifier".into()))?;
 
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
 	Device::attach_tailscale(
 		&mut conn,
 		args.device_id,
@@ -913,6 +979,9 @@ pub async fn attach_tailscale(
 		caller.name(),
 	)
 	.await?;
+	if let Some(id) = live_tailnet_node(&mut conn, args.device_id).await? {
+		record_credential(&mut conn, id, Added).await?;
+	}
 
 	let device_with_info = Device::get_with_info(&mut conn, args.device_id).await?;
 	let info = DeviceInfo::from_db(device_with_info, &state).await;
@@ -936,11 +1005,16 @@ pub async fn attach_tailscale(
 )]
 pub async fn detach_tailscale(
 	caller: Caller,
+	audit: Audit,
 	State(state): State<AppState>,
 	Json(args): Json<DeviceIdArgs>,
 ) -> Result<Json<DeviceInfo>> {
-	let mut conn = state.db.get().await?;
+	let mut conn = audit.begin().await?;
+	let node = live_tailnet_node(&mut conn, args.device_id).await?;
 	Device::detach_tailscale(&mut conn, args.device_id, caller.name()).await?;
+	if let Some(id) = node {
+		record_credential(&mut conn, id, Revoked).await?;
+	}
 	let device_with_info = Device::get_with_info(&mut conn, args.device_id).await?;
 	let info = DeviceInfo::from_db(device_with_info, &state).await;
 	Ok(Json(info))

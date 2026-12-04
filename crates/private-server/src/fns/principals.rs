@@ -51,7 +51,7 @@ pub(crate) fn principal_record(principal: &Principal) -> Record {
 	Record::new(RecordKind::Principal, principal.id, &principal.name)
 }
 
-fn credential_record(credential: &Credential) -> Record {
+pub(crate) fn credential_record(credential: &Credential) -> Record {
 	Record::new(
 		RecordKind::Credential,
 		credential.id,

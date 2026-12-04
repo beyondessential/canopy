@@ -24058,7 +24058,7 @@
           "devices"
         ],
         "x-canopy-audit": [
-          "device_key_added"
+          "credential_added"
         ],
         "x-canopy-danger-reasons": [
           "issues"
@@ -24131,7 +24131,9 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_added"
+        ],
         "x-canopy-danger-reasons": [
           "issues"
         ],
@@ -24248,7 +24250,9 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_revoked"
+        ],
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
@@ -24299,7 +24303,9 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_revoked"
+        ],
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
@@ -24333,7 +24339,9 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_revoked"
+        ],
         "x-canopy-danger-reasons": [
           "invalidates"
         ],
@@ -24610,7 +24618,9 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_edited"
+        ],
         "x-canopy-danger-reasons": [
           "issues"
         ],
@@ -24735,7 +24745,9 @@
         "tags": [
           "devices"
         ],
-        "x-canopy-audit": [],
+        "x-canopy-audit": [
+          "credential_edited"
+        ],
         "x-canopy-permission": "principals:write",
         "x-canopy-safety-mode": "write"
       }
