@@ -186,6 +186,7 @@ nouns! {
 	RelyingParties = "relying_parties", "Relying parties", Access, Both;
 	IdentityTokens = "identity_tokens", "Identity tokens", Access, WriteOnly;
 	AuditLog = "audit_log", "Audit log", Access, ReadOnly;
+	SqlPlayground = "sql_playground", "SQL playground", Access, ReadOnly;
 	CanopySettings = "canopy_settings", "Canopy settings", Access, Both;
 }
 
