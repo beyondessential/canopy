@@ -29,9 +29,9 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 
 ## Query section shell
 
-- [ ] `private-web/src/components/AppSidebar.tsx`: replace the `SQL` section with a `Query` section after Settings, holding Overview, SQL (needs SQL playground: Read and `is_sql_available`), MCP, and two external links: API (`/api/docs`) and Public API (`{public_url}/api/docs`, only where `commons/public_url` is set), both opening in a new tab with the open-in-new icon the sidebar already uses
-- [ ] Give `NavPage` an optional `href` for an external page, rendered with the open-in-new icon and skipped by `firstPage`, so the section lands on its overview
-- [ ] `private-web/src/App.tsx`: routes `/query` (overview), `/query/sql` (the existing `Sql` route), `/query/mcp`; `/sql` redirects to `/query/sql`
+- [x] `private-web/src/components/AppSidebar.tsx`: replace the `SQL` section with a `Query` section after Settings, holding Overview, SQL (needs SQL playground: Read and `is_sql_available`), MCP, and two external links: API (`/api/docs`) and Public API (`{public_url}/api/docs`, only where `commons/public_url` is set), both opening in a new tab with the open-in-new icon the sidebar already uses
+- [x] Give `NavPage` an optional `href` for an external page, rendered with the open-in-new icon and skipped by `firstPage`, so the section lands on its overview
+- [x] `private-web/src/App.tsx`: routes `/query` (overview), `/query/sql` (the existing `Sql` route), `/query/mcp`; `/sql` redirects to `/query/sql`
 - [ ] `private-web/src/routes/QueryOverview.tsx`: the table of interfaces as the mockup shows: operator API, SQL playground (only where the section holds it), fleet query interface, device API; each with purpose, addresses, credential kinds named as ACC names them, and its page or docs link; internet-facing addresses and the Public API docs link only where `public_url` is set; "In this interface" and "On the tailnet" in place of addresses
 
 ## MCP page
