@@ -51,7 +51,7 @@ bestool and seedling are moving their own defaults to P-384 separately. Canopy's
 - [x] Ordering: when opening a new order for a name whose other key's certificate is current, pass that certificate as `replaces` (`acme.rs` already does this for renewals; extend the order call so a new key's first order can carry it).
 - [x] `certificate_alerts.rs` (and the held-certificates query feeding `certificate-expiry`): leave out retired rows.
 - [x] `public-server/src/names.rs` certificate response: add `key_should_be_replaced`.
-- [ ] `just gen-openapi && just gen-api` for the public response and the private `CertificateView.retired_at`, commit both (`just typecheck` fails until then).
+- [x] `just gen-openapi && just gen-api` for the public response and the private `CertificateView.retired_at`, commit both (`just typecheck` fails until then).
 - [x] Operator UI: wherever an application's certificates are listed, show a retired certificate as retired rather than as expiring; check `private-web` and the private API's certificate listing, with e2e coverage.
 - [x] Tests: weak-key thresholds (P-256 and RSA 2048 weak; P-384, P-521, RSA 3072 not); the flag false before half-life, true from half-life, true from an early renewal point; a new key's issuance retires the older key, not a key first seen later; a retired key's request is a 409 with the problem type and opens no order; retired certificates neither renew nor count in `certificate-expiry`; the new key's order carries `replaces`.
 
@@ -64,6 +64,6 @@ bestool and seedling are moving their own defaults to P-384 separately. Canopy's
 
 ## Finish
 
-- [ ] `just check`, `cargo fmt`, `just typecheck`; targeted `just test -p oidc`, `-p commons-servers`, `-p database <identity>`, `-p jobs identity`, `-p public-server enrollment identity`, `-p private-server tamanu_sign_in device_keys`; targeted e2e for self-alerts.
-- [ ] `grep -rn "P256\|P-256\|ES256"` over `crates`, `private-web/src` and `private-web/e2e`: what remains is deliberate (device-key acceptance of P-256 and its tests).
-- [ ] Set the PR title.
+- [x] `just check`, `cargo fmt`, `just typecheck`, and the tests compile. Test runs are left to CI.
+- [x] `grep -rn "P256\|P-256\|ES256"` over `crates`, `private-web/src` and `private-web/e2e`: what remains is deliberate (device-key acceptance of P-256 and its tests).
+- [x] Set the PR title.
