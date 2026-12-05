@@ -5,9 +5,11 @@ import {
 	FormControlLabel,
 	FormHelperText,
 	IconButton,
+	InputAdornment,
 	MenuItem,
 	Stack,
 	TextField,
+	Tooltip,
 	Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
@@ -25,8 +27,8 @@ import type { JsonSchema } from "../lib/mcp";
 /**
  * A form built from a JSON Schema object, producing the object it describes:
  * a fleet query tool's arguments from its input schema. An optional input left
- * empty is left out of the object. Lists and objects of further inputs are
- * nested forms.
+ * empty is left out of the object, except an optional string marked to be sent
+ * empty. Lists and objects of further inputs are nested forms.
  * spec: MCP#calling-a-tool
  */
 export default function SchemaForm({
@@ -187,7 +189,30 @@ function emptied(props: InputProps, empty: unknown): unknown {
 	return props.omittable || props.required ? undefined : empty;
 }
 
+/**
+ * A text input. One the object may leave out can, while empty, be marked to be
+ * sent as an empty string rather than left out, since a tool may read the two
+ * differently (a blank link that clears it, an absent one that keeps it).
+ */
 function StringInput(props: InputProps & { helper?: ReactNode }) {
+	const text = typeof props.value === "string" ? props.value : "";
+	const sentEmpty = props.value === "";
+	const toggle = props.omittable && text === "" && (
+		<InputAdornment position="end">
+			<Tooltip title={sentEmpty ? "Leave out" : "Send empty"}>
+				<IconButton
+					size="small"
+					aria-label={`Send ${props.label} empty`}
+					aria-pressed={sentEmpty}
+					color={sentEmpty ? "primary" : "default"}
+					onClick={() => props.onChange(sentEmpty ? undefined : "")}
+					sx={{ fontFamily: "monospace", fontSize: "0.8125rem" }}
+				>
+					""
+				</IconButton>
+			</Tooltip>
+		</InputAdornment>
+	);
 	return (
 		<TextField
 			size="small"
@@ -196,13 +221,14 @@ function StringInput(props: InputProps & { helper?: ReactNode }) {
 			maxRows={10}
 			label={props.label}
 			required={props.required}
-			value={typeof props.value === "string" ? props.value : ""}
+			value={text}
 			onChange={(event) =>
 				props.onChange(
 					event.target.value === "" ? emptied(props, "") : event.target.value,
 				)
 			}
 			helperText={props.helper}
+			slotProps={toggle ? { input: { endAdornment: toggle } } : undefined}
 		/>
 	);
 }

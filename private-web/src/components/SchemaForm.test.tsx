@@ -132,6 +132,18 @@ describe("SchemaForm", () => {
 		expect(args()).toEqual({ limit: 20 });
 	});
 
+	it("sends an optional string empty once marked, and leaves it out again", () => {
+		render(<Harness schema={FIND_SERVERS} />);
+		const toggle = screen.getByRole("button", { name: "Send query empty" });
+		fireEvent.click(toggle);
+		expect(args()).toEqual({ query: "" });
+		expect(toggle.getAttribute("aria-pressed")).toBe("true");
+		fireEvent.click(toggle);
+		expect(args()).toEqual({});
+		type(/^query/, "central");
+		expect(screen.queryByRole("button", { name: "Send query empty" })).toBeNull();
+	});
+
 	it("shows a field's description as its helper text, unwrapped", () => {
 		render(<Harness schema={FIND_SERVERS} />);
 		expect(
