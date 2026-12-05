@@ -260,4 +260,19 @@ test.describe("MCP page's Connect tab", () => {
 		await expect(page.getByRole("textbox", { name: "With a token" })).toHaveCount(0);
 		await expect(page.getByText("Authorization")).toHaveCount(0);
 	});
+
+	test("names Principals without linking it for a caller who cannot read principals", async ({
+		page,
+	}) => {
+		let answered = false;
+		await asLevel(page, "all", () => {
+			answered = true;
+		});
+		await page.goto("/query/mcp");
+		await page.getByRole("tab", { name: "Connect" }).click();
+
+		await expect.poll(() => answered).toBe(true);
+		await expect(page.getByText(/Tokens are minted for fleet query agents, in Principals/)).toBeVisible();
+		await expect(page.getByRole("link", { name: "Principals" })).toHaveCount(0);
+	});
 });
