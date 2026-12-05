@@ -38,7 +38,6 @@ interface NavPage {
 interface ExternalPage {
 	label: string;
 	href: string;
-	needs?: [Noun, Verb];
 }
 
 interface NavGroup {
@@ -219,12 +218,13 @@ export function navSections({
 }
 
 /** The first of a section's pages the caller is shown, which is where the
- * section itself lands. */
+ * section itself lands, found among the sections the sidebar offers. */
 export function firstPage(
+	sections: NavSection[],
 	sectionTo: string,
 	can: (noun: Noun, verb: Verb) => boolean,
 ): string {
-	const section = SECTIONS.find((s) => s.to === sectionTo);
+	const section = sections.find((s) => s.to === sectionTo);
 	const visible = section?.groups
 		?.flatMap((group) => group.pages)
 		.find(
@@ -310,7 +310,9 @@ function SectionPages({
 			sx={{ pl: 1.5, mt: 0.25, mb: 1 }}
 		>
 			{section.groups?.map((group, index) => {
-				const pages = group.pages.filter((p) => !p.needs || can(...p.needs));
+				const pages = group.pages.filter(
+					(p) => p.href !== undefined || !p.needs || can(...p.needs),
+				);
 				return (
 					<Box key={group.heading ?? index}>
 						{group.heading && (

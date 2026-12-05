@@ -19,6 +19,7 @@ import {
 	IncidentCount,
 	firstPage,
 	navSections,
+	type NavSection,
 } from "./components/AppSidebar";
 import { PermissionsProvider, usePermissionsStatus } from "./hooks/usePermissions";
 import { SafetyModeProvider } from "./hooks/useSafetyMode";
@@ -96,10 +97,10 @@ import VulnerabilitySources from "./routes/VulnerabilitySources";
 /// from instead of bouncing off the redirect.
 /** Settings lands on the first of its pages the caller is shown, once what
  * level is known. */
-function SettingsIndex() {
+function SettingsIndex({ sections }: { sections: NavSection[] }) {
 	const { resolved, can } = usePermissionsStatus();
 	if (!resolved) return null;
-	return <Navigate to={firstPage("/settings", can)} replace />;
+	return <Navigate to={firstPage(sections, "/settings", can)} replace />;
 }
 
 function Moved({ to }: { to: (id: string) => string }) {
@@ -389,7 +390,7 @@ export default function App() {
 						}
 					/>
 					<Route path="/settings">
-						<Route index element={<SettingsIndex />} />
+						<Route index element={<SettingsIndex sections={sections} />} />
 						<Route path="access">
 							<Route path="principals" element={<Principals />} />
 							<Route path="principals/:id" element={<PrincipalDetail />} />
