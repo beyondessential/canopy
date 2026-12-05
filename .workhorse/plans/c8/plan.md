@@ -37,13 +37,13 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 ## MCP page
 
 - [x] `private-web/src/lib/mcp.ts`: a small client for `/api/mcp` (POST with `Accept: application/json, text/event-stream`), with `initialize`, `listTools`, `callTool`, `listPrompts`, `getPrompt`, and the JSON-RPC error and `isError` result both surfaced as a refusal
-- [ ] `private-web/src/routes/Mcp.tsx`: the Tools and Connect tabs; the tool and prompt list with write chips; the selected tool's description and instructions as the mockup shows
+- [x] `private-web/src/routes/Mcp.tsx`: the Tools and Connect tabs; the tool and prompt list with write chips; the selected tool's description and instructions as the mockup shows
 - [x] `private-web/src/components/SchemaForm.tsx`: a form generated from a JSON Schema object: strings, numbers, booleans, enums as selects, optional fields, and lists and objects of further inputs as nested sub-forms; field descriptions as helper text; produces the arguments object
-- [ ] The arguments as the tool receives them, read-only, with a copy button
-- [ ] Call control: left out where `useCan` does not meet the tool's `_meta` needs; graded write where `readOnlyHint` is false
+- [x] The arguments as the tool receives them, read-only, with a copy button
+- [x] Call control: left out where `useCan` does not meet the tool's `_meta` needs; graded write where `readOnlyHint` is false
 - [x] `private-web/src/components/GradedAction.tsx`: accept a grade directly beside `calls`/`opens`, sharing `useModeGrade`, for a control whose grade does not come from a private API endpoint
-- [ ] Result view: foldable JSON, the copy button and the call's duration; a refusal shows its reason and whatever it returned (a stale-revision refusal's current notes)
-- [ ] Id links in results: a field `<kind>_id`, or a field `id` inside an object or list named for a kind, links to that kind's page where one exists (application/server, machine, group, incident, Kubernetes cluster); every other id stays plain text
+- [x] Result view: foldable JSON, the copy button and the call's duration; a refusal shows its reason and whatever it returned (a stale-revision refusal's current notes)
+- [x] Id links in results: a field `<kind>_id`, or a field `id` inside an object or list named for a kind, links to that kind's page where one exists (application/server, machine, group, incident, Kubernetes cluster); every other id stays plain text
 - [ ] Address: `?tool=<name>&args=<json>` or `?prompt=<name>&args=<json>`, written as the form changes; opening it selects and fills without calling; an unknown tool or prompt says so; arguments the form cannot hold are named and left out
 - [ ] Prompt view: a form from the prompt's arguments and a Render control (read-only, ungraded) showing the returned messages
 - [ ] Connect tab: the operator path's address and, where `public_url` is set, `{public_url}/mcp`, each with a client configuration to copy; the internet-facing one carries the `Authorization: Bearer` header with a placeholder; a line linking to Principals for where tokens are minted, left as text where the operator cannot read principals

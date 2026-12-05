@@ -1,13 +1,482 @@
-import { Typography } from "@mui/material";
+import {
+	Alert,
+	Box,
+	Button,
+	Chip,
+	LinearProgress,
+	List,
+	ListItemButton,
+	ListSubheader,
+	Paper,
+	Stack,
+	Tab,
+	Tabs,
+	TextField,
+	Typography,
+} from "@mui/material";
+import { useEffect, useMemo, useRef, useState } from "react";
+import CopyButton from "../components/CopyButton";
+import { GradedAction, modePalette } from "../components/GradedAction";
+import JsonView, { type LinkOf } from "../components/JsonView";
+import Markdown from "../components/Markdown";
+import SchemaForm, { HelperText } from "../components/SchemaForm";
 import { usePageTitle } from "../hooks/usePageTitle";
+import { usePermissionsStatus } from "../hooks/usePermissions";
+import { missingRequired } from "../lib/jsonSchema";
+import {
+	type McpPrompt,
+	McpRefusal,
+	type McpServerInfo,
+	type McpTool,
+	callTool,
+	initialize,
+	listPrompts,
+	listTools,
+	needsOf,
+	resultData,
+	writes,
+} from "../lib/mcp";
+import { type RecordKind, recordLink } from "../lib/resultLinks";
 
 /** The fleet query interface, browsed and called from the operator interface.
  * spec: MCP#in-the-operator-interface */
 export default function Mcp() {
 	usePageTitle("MCP");
+	const [tab, setTab] = useState<"tools" | "connect">("tools");
 	return (
-		<Typography variant="h4" component="h1">
-			MCP
-		</Typography>
+		<Box>
+			<Tabs
+				value={tab}
+				onChange={(_, next) => setTab(next)}
+				sx={{ borderBottom: 1, borderColor: "divider", mb: 3 }}
+			>
+				<Tab label="Tools" value="tools" id="mcp-tab-tools" aria-controls="mcp-tools" />
+				<Tab
+					label="Connect"
+					value="connect"
+					id="mcp-tab-connect"
+					aria-controls="mcp-connect"
+				/>
+			</Tabs>
+			{tab === "tools" ? (
+				<Box role="tabpanel" id="mcp-tools" aria-labelledby="mcp-tab-tools">
+					<ToolsTab />
+				</Box>
+			) : (
+				<Box role="tabpanel" id="mcp-connect" aria-labelledby="mcp-tab-connect" />
+			)}
+		</Box>
+	);
+}
+
+interface Listing {
+	info: McpServerInfo;
+	tools: McpTool[];
+	prompts: McpPrompt[];
+}
+
+type ListingState =
+	| { status: "loading" }
+	| { status: "ok"; listing: Listing }
+	| { status: "error"; error: Error };
+
+/** What the operator path offers: its instructions, tools and prompts. */
+function useListing(): ListingState {
+	const [state, setState] = useState<ListingState>({ status: "loading" });
+	useEffect(() => {
+		const controller = new AbortController();
+		Promise.all([
+			initialize(controller.signal),
+			listTools(controller.signal),
+			listPrompts(controller.signal),
+		])
+			.then(([info, tools, prompts]) =>
+				setState({
+					status: "ok",
+					listing: {
+						info,
+						tools: [...tools].sort((a, b) => a.name.localeCompare(b.name)),
+						prompts: [...prompts].sort((a, b) => a.name.localeCompare(b.name)),
+					},
+				}),
+			)
+			.catch((error: unknown) => {
+				if (controller.signal.aborted) return;
+				setState({
+					status: "error",
+					error: error instanceof Error ? error : new Error(String(error)),
+				});
+			});
+		return () => controller.abort();
+	}, []);
+	return state;
+}
+
+type Selected =
+	| { kind: "instructions" }
+	| { kind: "tool"; name: string }
+	| { kind: "prompt"; name: string };
+
+function ToolsTab() {
+	const state = useListing();
+	if (state.status === "loading") return <LinearProgress />;
+	if (state.status === "error") return <Alert severity="error">{state.error.message}</Alert>;
+	return <Browser listing={state.listing} />;
+}
+
+function WriteChip() {
+	return <Chip size="small" variant="outlined" color={modePalette("write")} label="write" />;
+}
+
+function Browser({ listing }: { listing: Listing }) {
+	const instructions = listing.info.instructions?.trim() || null;
+	const [selected, setSelected] = useState<Selected | null>(() =>
+		instructions
+			? { kind: "instructions" }
+			: listing.tools[0]
+				? { kind: "tool", name: listing.tools[0].name }
+				: null,
+	);
+	const [filter, setFilter] = useState("");
+	const term = filter.trim().toLowerCase();
+	const tools = listing.tools.filter((tool) => tool.name.toLowerCase().includes(term));
+	const prompts = listing.prompts.filter((prompt) =>
+		prompt.name.toLowerCase().includes(term),
+	);
+
+	const isSelected = (kind: Selected["kind"], name?: string) =>
+		selected?.kind === kind && (name === undefined || ("name" in selected && selected.name === name));
+
+	const tool =
+		selected?.kind === "tool"
+			? listing.tools.find((candidate) => candidate.name === selected.name)
+			: undefined;
+	const prompt =
+		selected?.kind === "prompt"
+			? listing.prompts.find((candidate) => candidate.name === selected.name)
+			: undefined;
+
+	const item = { py: 0.5, minHeight: 30, gap: 1 } as const;
+	const mono = { fontFamily: "monospace", fontSize: "0.8125rem", flex: 1 } as const;
+	const heading = { lineHeight: 1, pt: 1.5, pb: 0.5, fontSize: "0.75rem" } as const;
+
+	return (
+		<Box
+			sx={{
+				display: "grid",
+				gridTemplateColumns: { xs: "1fr", md: "280px 1fr" },
+				gap: 2,
+				alignItems: "start",
+			}}
+		>
+			<Paper
+				variant="outlined"
+				sx={{
+					py: 1,
+					position: { md: "sticky" },
+					top: { md: 24 },
+					maxHeight: { md: "calc(100vh - 48px)" },
+					overflowY: "auto",
+				}}
+			>
+				<Box sx={{ px: 1.5, pb: 1 }}>
+					<TextField
+						size="small"
+						fullWidth
+						placeholder="Filter"
+						value={filter}
+						onChange={(event) => setFilter(event.target.value)}
+						slotProps={{ htmlInput: { "aria-label": "Filter" } }}
+					/>
+				</Box>
+				<List dense disablePadding>
+					{instructions && (
+						<ListItemButton
+							sx={item}
+							selected={isSelected("instructions")}
+							onClick={() => setSelected({ kind: "instructions" })}
+						>
+							Instructions
+						</ListItemButton>
+					)}
+					{tools.length > 0 && (
+						<ListSubheader disableSticky sx={heading}>
+							Tools
+						</ListSubheader>
+					)}
+					{tools.map((candidate) => (
+						<ListItemButton
+							key={candidate.name}
+							sx={item}
+							selected={isSelected("tool", candidate.name)}
+							onClick={() => setSelected({ kind: "tool", name: candidate.name })}
+						>
+							<Box component="span" sx={mono}>
+								{candidate.name}
+							</Box>
+							{writes(candidate) && <WriteChip />}
+						</ListItemButton>
+					))}
+					{prompts.length > 0 && (
+						<ListSubheader disableSticky sx={heading}>
+							Prompts
+						</ListSubheader>
+					)}
+					{prompts.map((candidate) => (
+						<ListItemButton
+							key={candidate.name}
+							sx={item}
+							selected={isSelected("prompt", candidate.name)}
+							onClick={() => setSelected({ kind: "prompt", name: candidate.name })}
+						>
+							<Box component="span" sx={mono}>
+								{candidate.name}
+							</Box>
+						</ListItemButton>
+					))}
+				</List>
+			</Paper>
+
+			<Box sx={{ minWidth: 0 }}>
+				{selected?.kind === "instructions" && instructions && (
+					<Paper variant="outlined" sx={{ p: 2 }}>
+						<Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+							Instructions
+						</Typography>
+						<Markdown sx={{ typography: "body2" }}>{instructions}</Markdown>
+					</Paper>
+				)}
+				{tool && <ToolView key={tool.name} tool={tool} />}
+				{prompt && <PromptView prompt={prompt} />}
+			</Box>
+		</Box>
+	);
+}
+
+/** A tool or prompt's name, with whether it writes, and its description. */
+function Heading({
+	name,
+	description,
+	write,
+}: {
+	name: string;
+	description?: string;
+	write?: boolean;
+}) {
+	return (
+		<Box>
+			<Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+				<Typography variant="h6" component="h2" sx={{ fontFamily: "monospace" }}>
+					{name}
+				</Typography>
+				{write && <WriteChip />}
+			</Stack>
+			{description && (
+				<Markdown sx={{ typography: "body2", color: "text.secondary", "& p": { my: 0.5 } }}>
+					{description}
+				</Markdown>
+			)}
+		</Box>
+	);
+}
+
+type Outcome =
+	| { refused: false; data: unknown; ms: number }
+	| { refused: true; reason: string; returned: unknown; ms: number };
+
+const KIND_LABELS: Record<RecordKind, string> = {
+	application: "application",
+	machine: "machine",
+	group: "group",
+	incident: "incident",
+	cluster: "Kubernetes cluster",
+};
+
+const linkOf: LinkOf = (path, value) => {
+	const link = recordLink(path, value);
+	return link ? { to: link.to, title: `Open ${KIND_LABELS[link.kind]}` } : null;
+};
+
+function duration(ms: number): string {
+	return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+function asJson(value: unknown): string {
+	return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+
+/** A tool: its form, the arguments it makes, the call, and what came back.
+ * spec: MCP#calling-a-tool */
+function ToolView({ tool }: { tool: McpTool }) {
+	const { can } = usePermissionsStatus();
+	const [args, setArgs] = useState<Record<string, unknown>>({});
+	const [pending, setPending] = useState(false);
+	const [outcome, setOutcome] = useState<Outcome | null>(null);
+	const inFlight = useRef<AbortController | null>(null);
+	useEffect(() => () => inFlight.current?.abort(), []);
+
+	// A tool that lists no needs is refused whoever calls it, so it is offered
+	// to nobody.
+	const needs = needsOf(tool);
+	const permitted = needs !== null && needs.every((need) => can(need.noun, need.verb));
+	const missing = useMemo(() => missingRequired(tool.inputSchema, args), [tool, args]);
+	const argsText = JSON.stringify(args, null, 2);
+
+	const call = async () => {
+		inFlight.current?.abort();
+		const controller = new AbortController();
+		inFlight.current = controller;
+		setPending(true);
+		const started = performance.now();
+		try {
+			const result = await callTool(tool.name, args, controller.signal);
+			setOutcome({ refused: false, data: resultData(result), ms: performance.now() - started });
+		} catch (error) {
+			if (controller.signal.aborted) return;
+			setOutcome({
+				refused: true,
+				reason: error instanceof Error ? error.message : String(error),
+				returned: error instanceof McpRefusal ? error.returned : undefined,
+				ms: performance.now() - started,
+			});
+		} finally {
+			if (inFlight.current === controller) setPending(false);
+		}
+	};
+
+	return (
+		<Stack spacing={2}>
+			<Paper variant="outlined" sx={{ p: 2 }}>
+				<Stack spacing={2}>
+					<Heading name={tool.name} description={tool.description} write={writes(tool)} />
+					<SchemaForm schema={tool.inputSchema} value={args} onChange={setArgs} />
+					<Box component="details">
+						<Typography
+							component="summary"
+							variant="body2"
+							color="text.secondary"
+							sx={{ cursor: "pointer" }}
+						>
+							Arguments
+						</Typography>
+						<Box sx={{ position: "relative", mt: 1 }}>
+							<Box
+								component="pre"
+								sx={{
+									m: 0,
+									p: 1.5,
+									pr: 5,
+									bgcolor: "action.hover",
+									borderRadius: 1,
+									fontFamily: "monospace",
+									fontSize: "0.8125rem",
+									lineHeight: 1.5,
+									overflowX: "auto",
+								}}
+							>
+								{argsText}
+							</Box>
+							<Box sx={{ position: "absolute", top: 4, right: 4 }}>
+								<CopyButton text={argsText} label="Copy arguments" />
+							</Box>
+						</Box>
+					</Box>
+					{permitted && (
+						<Box>
+							<GradedAction
+								grade={writes(tool) ? "write" : "read-only"}
+								action={`Call ${tool.name}`}
+							>
+								<Button
+									variant="contained"
+									onClick={call}
+									disabled={pending || missing.length > 0}
+								>
+									{pending ? "Calling…" : "Call"}
+								</Button>
+							</GradedAction>
+						</Box>
+					)}
+				</Stack>
+			</Paper>
+			{outcome && <OutcomeView outcome={outcome} />}
+		</Stack>
+	);
+}
+
+/** What a call returned, or why it was refused and what came with that. */
+function OutcomeView({ outcome }: { outcome: Outcome }) {
+	const shown = outcome.refused ? outcome.returned : outcome.data;
+	return (
+		<Paper variant="outlined" sx={{ p: 2 }}>
+			<Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
+				<Typography variant="subtitle2">{outcome.refused ? "Refused" : "Result"}</Typography>
+				<Box sx={{ flex: 1 }} />
+				<Typography variant="caption" color="text.secondary">
+					{duration(outcome.ms)}
+				</Typography>
+				{shown !== undefined && (
+					<CopyButton
+						text={asJson(shown)}
+						label={outcome.refused ? "Copy what it returned" : "Copy result"}
+					/>
+				)}
+			</Stack>
+			<Stack spacing={1.5}>
+				{outcome.refused && (
+					<Alert severity="error" sx={{ whiteSpace: "pre-wrap" }}>
+						{outcome.reason}
+					</Alert>
+				)}
+				{typeof shown === "string" ? (
+					<Box
+						component="pre"
+						sx={{
+							m: 0,
+							p: 1.5,
+							bgcolor: "action.hover",
+							borderRadius: 1,
+							fontFamily: "monospace",
+							fontSize: "0.8125rem",
+							whiteSpace: "pre-wrap",
+						}}
+					>
+						{shown}
+					</Box>
+				) : (
+					shown !== undefined && <JsonView value={shown} linkOf={linkOf} />
+				)}
+			</Stack>
+		</Paper>
+	);
+}
+
+/** A prompt: its description and the arguments it takes. */
+function PromptView({ prompt }: { prompt: McpPrompt }) {
+	const args = prompt.arguments ?? [];
+	return (
+		<Paper variant="outlined" sx={{ p: 2 }}>
+			<Stack spacing={2}>
+				<Heading name={prompt.name} description={prompt.description} />
+				{args.length > 0 && (
+					<Stack spacing={1}>
+						<Typography variant="subtitle2">Arguments</Typography>
+						{args.map((argument) => (
+							<Box key={argument.name}>
+								<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+									{argument.name}
+									{argument.required && " *"}
+								</Typography>
+								{argument.description && (
+									<Typography variant="caption" color="text.secondary" component="div">
+										<HelperText text={argument.description} />
+									</Typography>
+								)}
+							</Box>
+						))}
+					</Stack>
+				)}
+			</Stack>
+		</Paper>
 	);
 }
