@@ -23,6 +23,25 @@ export default function JsonView({ value, linkOf }: { value: unknown; linkOf?: L
 				overflowX: "auto",
 				whiteSpace: "pre-wrap",
 				wordBreak: "break-word",
+				// Styled here once rather than per value, as a result can hold
+				// thousands of them.
+				"& .json-in": { pl: "2ch" },
+				"& .json-key": { color: "text.primary" },
+				"& .json-count, & .json-null": { color: "text.secondary" },
+				"& .json-bool": { color: "info.main" },
+				"& .json-num": { color: "primary.main" },
+				"& .json-str": { color: "success.main" },
+				"& .json-fold": {
+					p: 0,
+					mr: 0.5,
+					border: 0,
+					background: "none",
+					font: "inherit",
+					cursor: "pointer",
+					color: "text.disabled",
+					userSelect: "none",
+					"&:hover": { color: "text.primary" },
+				},
 			}}
 		>
 			<Node value={value} path={[]} last linkOf={linkOf} />
@@ -47,9 +66,7 @@ function Node({
 	const key =
 		name === undefined ? null : (
 			<>
-				<Box component="span" sx={{ color: "text.primary" }}>
-					{JSON.stringify(name)}
-				</Box>
+				<span className="json-key">{JSON.stringify(name)}</span>
 				{": "}
 			</>
 		);
@@ -72,26 +89,15 @@ function Node({
 			);
 		}
 		const toggle = (
-			<Box
-				component="button"
+			<button
 				type="button"
+				className="json-fold"
 				aria-expanded={!folded}
 				aria-label={`${folded ? "Unfold" : "Fold"}${name === undefined ? "" : ` ${name}`}`}
 				onClick={() => setFolded(!folded)}
-				sx={{
-					p: 0,
-					mr: 0.5,
-					border: 0,
-					background: "none",
-					font: "inherit",
-					cursor: "pointer",
-					color: "text.disabled",
-					userSelect: "none",
-					"&:hover": { color: "text.primary" },
-				}}
 			>
 				{folded ? "▸" : "▾"}
-			</Box>
+			</button>
 		);
 		if (folded) {
 			const count = entries.length;
@@ -100,9 +106,9 @@ function Node({
 					{key}
 					{toggle}
 					{open}{" "}
-					<Box component="span" sx={{ color: "text.secondary" }}>
+					<span className="json-count">
 						… {count} {list ? (count === 1 ? "item" : "items") : count === 1 ? "key" : "keys"}
-					</Box>{" "}
+					</span>{" "}
 					{close}
 					{comma}
 				</div>
@@ -115,7 +121,7 @@ function Node({
 					{toggle}
 					{open}
 				</div>
-				<Box sx={{ pl: "2ch" }}>
+				<div className="json-in">
 					{entries.map(([step, item], index) => (
 						<Node
 							key={step}
@@ -126,7 +132,7 @@ function Node({
 							linkOf={linkOf}
 						/>
 					))}
-				</Box>
+				</div>
 				<div>
 					{close}
 					{comma}
@@ -165,17 +171,13 @@ function Scalar({
 			</Link>
 		);
 	}
-	const color =
+	const kind =
 		value === null || value === undefined
-			? "text.secondary"
+			? "json-null"
 			: typeof value === "boolean"
-				? "info.main"
+				? "json-bool"
 				: typeof value === "number"
-					? "primary.main"
-					: "success.main";
-	return (
-		<Box component="span" sx={{ color }}>
-			{text}
-		</Box>
-	);
+					? "json-num"
+					: "json-str";
+	return <span className={kind}>{text}</span>;
 }

@@ -15,7 +15,7 @@ import {
 	TextField,
 	Typography,
 } from "@mui/material";
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { CopyButton } from "../components/CopyButton";
 import { GradedAction, modePalette } from "../components/GradedAction";
@@ -493,8 +493,10 @@ function ToolView({
 	);
 }
 
-/** What a call returned, or why it was refused and what came with that. */
-function OutcomeView({ outcome }: { outcome: Outcome }) {
+/** What a call returned, or why it was refused and what came with that.
+ * Memoised, so typing in the form above does not render a large result
+ * again. */
+const OutcomeView = memo(function OutcomeView({ outcome }: { outcome: Outcome }) {
 	const shown = outcome.refused ? outcome.returned : outcome.data;
 	return (
 		<Paper variant="outlined" sx={{ p: 2 }}>
@@ -538,7 +540,7 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
 			</Stack>
 		</Paper>
 	);
-}
+});
 
 /** A prompt: its description, a form from its arguments, and the messages it
  * renders to.
