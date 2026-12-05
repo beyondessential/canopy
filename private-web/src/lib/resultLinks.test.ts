@@ -42,7 +42,9 @@ describe("recordLink", () => {
 		expect(recordLink(["applications", 0, "id"], ID)).toEqual({
 			kind: "application",
 			to: `/fleet/applications/${ID}`,
+			title: "Open application",
 		});
+		expect(recordLink(["cluster_id"], ID)?.title).toBe("Open Kubernetes cluster");
 		expect(recordLink(["group_id"], ID)?.to).toBe(`/fleet/groups/${ID}`);
 		expect(recordLink(["machine_id"], ID)?.to).toBe(`/fleet/machines/${ID}`);
 		expect(recordLink(["incident_id"], ID)?.to).toBe(`/incidents/${ID}`);

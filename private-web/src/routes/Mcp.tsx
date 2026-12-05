@@ -19,7 +19,7 @@ import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { CopyButton } from "../components/CopyButton";
 import { GradedAction, modePalette } from "../components/GradedAction";
-import JsonView, { type LinkOf } from "../components/JsonView";
+import JsonView from "../components/JsonView";
 import Markdown from "../components/Markdown";
 import SchemaForm from "../components/SchemaForm";
 import { usePageTitle } from "../hooks/usePageTitle";
@@ -48,7 +48,7 @@ import {
 	writeAddress,
 } from "../lib/mcpAddress";
 import { OPERATOR_MCP_PATH, publicMcp } from "../lib/queryAddresses";
-import { type RecordKind, recordLink } from "../lib/resultLinks";
+import { recordLink } from "../lib/resultLinks";
 
 /** The fleet query interface, browsed and called from the operator interface.
  * spec: MCP#in-the-operator-interface */
@@ -413,19 +413,6 @@ function useRequest<T>() {
 	return { pending, outcome, run };
 }
 
-const KIND_LABELS: Record<RecordKind, string> = {
-	application: "application",
-	machine: "machine",
-	group: "group",
-	incident: "incident",
-	cluster: "Kubernetes cluster",
-};
-
-const linkOf: LinkOf = (path, value) => {
-	const link = recordLink(path, value);
-	return link ? { to: link.to, title: `Open ${KIND_LABELS[link.kind]}` } : null;
-};
-
 function duration(ms: number): string {
 	return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
@@ -539,7 +526,7 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
 						{shown}
 					</Box>
 				) : (
-					shown !== undefined && <JsonView value={shown} linkOf={linkOf} />
+					shown !== undefined && <JsonView value={shown} linkOf={recordLink} />
 				)}
 			</Stack>
 		</Paper>
@@ -636,7 +623,7 @@ function MessagesView({ result, ms }: { result: McpPromptResult; ms: number }) {
 								{message.content.text ?? ""}
 							</Box>
 						) : (
-							<JsonView value={message.content} linkOf={linkOf} />
+							<JsonView value={message.content} linkOf={recordLink} />
 						)}
 					</Box>
 				))}

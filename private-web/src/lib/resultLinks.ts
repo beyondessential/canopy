@@ -19,12 +19,13 @@ const KINDS: Record<string, RecordKind> = {
 	cluster: "cluster",
 };
 
-const PAGES: Record<RecordKind, string> = {
-	application: "/fleet/applications",
-	machine: "/fleet/machines",
-	group: "/fleet/groups",
-	incident: "/incidents",
-	cluster: "/fleet/clusters",
+/** Each kind's pages, and what a link to one says it opens. */
+const PAGES: Record<RecordKind, { path: string; label: string }> = {
+	application: { path: "/fleet/applications", label: "application" },
+	machine: { path: "/fleet/machines", label: "machine" },
+	group: { path: "/fleet/groups", label: "group" },
+	incident: { path: "/incidents", label: "incident" },
+	cluster: { path: "/fleet/clusters", label: "Kubernetes cluster" },
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,8 +72,10 @@ export function kindAt(path: JsonPath): RecordKind | null {
 export function recordLink(
 	path: JsonPath,
 	value: unknown,
-): { kind: RecordKind; to: string } | null {
+): { kind: RecordKind; to: string; title: string } | null {
 	if (typeof value !== "string" || !UUID.test(value)) return null;
 	const kind = kindAt(path);
-	return kind ? { kind, to: `${PAGES[kind]}/${value}` } : null;
+	if (!kind) return null;
+	const { path: page, label } = PAGES[kind];
+	return { kind, to: `${page}/${value}`, title: `Open ${label}` };
 }
