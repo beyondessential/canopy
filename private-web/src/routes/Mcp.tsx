@@ -4,6 +4,7 @@ import {
 	Button,
 	Chip,
 	LinearProgress,
+	Link,
 	List,
 	ListItemButton,
 	ListSubheader,
@@ -14,15 +15,15 @@ import {
 	TextField,
 	Typography,
 } from "@mui/material";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import CopyButton from "../components/CopyButton";
 import { GradedAction, modePalette } from "../components/GradedAction";
 import JsonView, { type LinkOf } from "../components/JsonView";
 import Markdown from "../components/Markdown";
 import SchemaForm from "../components/SchemaForm";
 import { usePageTitle } from "../hooks/usePageTitle";
-import { usePermissionsStatus } from "../hooks/usePermissions";
+import { useCan, usePermissionsStatus } from "../hooks/usePermissions";
 import { missingRequired } from "../lib/jsonSchema";
 import {
 	type McpPrompt,
@@ -46,11 +47,12 @@ import {
 	readAddress,
 	writeAddress,
 } from "../lib/mcpAddress";
+import { OPERATOR_MCP_PATH, publicMcp } from "../lib/queryAddresses";
 import { type RecordKind, recordLink } from "../lib/resultLinks";
 
 /** The fleet query interface, browsed and called from the operator interface.
  * spec: MCP#in-the-operator-interface */
-export default function Mcp() {
+export default function Mcp({ publicUrl }: { publicUrl: string | null }) {
 	usePageTitle("MCP");
 	const [tab, setTab] = useState<"tools" | "connect">("tools");
 	return (
@@ -73,7 +75,9 @@ export default function Mcp() {
 					<ToolsTab />
 				</Box>
 			) : (
-				<Box role="tabpanel" id="mcp-connect" aria-labelledby="mcp-tab-connect" />
+				<Box role="tabpanel" id="mcp-connect" aria-labelledby="mcp-tab-connect">
+					<ConnectTab publicUrl={publicUrl} />
+				</Box>
 			)}
 		</Box>
 	);
@@ -194,7 +198,8 @@ function Browser({ listing }: { listing: Listing }) {
 	);
 
 	const isSelected = (kind: Selected["kind"], name?: string) =>
-		selected?.kind === kind && (name === undefined || ("name" in selected && selected.name === name));
+		selected?.kind === kind &&
+		(name === undefined || ("name" in selected && selected.name === name));
 
 	const tool =
 		selected?.kind === "tool"
@@ -467,26 +472,8 @@ function ToolView({
 						>
 							Arguments
 						</Typography>
-						<Box sx={{ position: "relative", mt: 1 }}>
-							<Box
-								component="pre"
-								sx={{
-									m: 0,
-									p: 1.5,
-									pr: 5,
-									bgcolor: "action.hover",
-									borderRadius: 1,
-									fontFamily: "monospace",
-									fontSize: "0.8125rem",
-									lineHeight: 1.5,
-									overflowX: "auto",
-								}}
-							>
-								{argsText}
-							</Box>
-							<Box sx={{ position: "absolute", top: 4, right: 4 }}>
-								<CopyButton text={argsText} label="Copy arguments" />
-							</Box>
+						<Box sx={{ mt: 1 }}>
+							<Copyable text={argsText} label="Copy arguments" />
 						</Box>
 					</Box>
 					{permitted && (
@@ -655,5 +642,162 @@ function MessagesView({ result, ms }: { result: McpPromptResult; ms: number }) {
 				))}
 			</Stack>
 		</Paper>
+	);
+}
+
+/** Text set as code, with a button copying it. */
+function Copyable({ text, label }: { text: string; label: string }) {
+	return (
+		<Box sx={{ position: "relative" }}>
+			<Box
+				component="pre"
+				sx={{
+					m: 0,
+					p: 1.5,
+					pr: 5,
+					bgcolor: "action.hover",
+					borderRadius: 1,
+					fontFamily: "monospace",
+					fontSize: "0.8125rem",
+					lineHeight: 1.5,
+					overflowX: "auto",
+				}}
+			>
+				{text}
+			</Box>
+			<Box sx={{ position: "absolute", top: 4, right: 4 }}>
+				<CopyButton text={text} label={label} />
+			</Box>
+		</Box>
+	);
+}
+
+/** Where a fleet query client is pointed, and whether it presents a token. */
+interface Endpoint {
+	label: string;
+	url: string;
+	token: boolean;
+}
+
+const TOKEN_PLACEHOLDER = "<token>";
+
+function claudeCommand({ url, token }: Endpoint): string {
+	const header = token ? ` --header "Authorization: Bearer ${TOKEN_PLACEHOLDER}"` : "";
+	return `claude mcp add --transport http${header} canopy ${url}`;
+}
+
+function clientConfig({ url, token }: Endpoint): string {
+	return JSON.stringify(
+		{
+			mcpServers: {
+				canopy: {
+					type: "http",
+					url,
+					...(token ? { headers: { Authorization: `Bearer ${TOKEN_PLACEHOLDER}` } } : {}),
+				},
+			},
+		},
+		null,
+		2,
+	);
+}
+
+function EndpointLabel({ endpoint }: { endpoint: Endpoint }) {
+	return (
+		<Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+			{endpoint.label}
+		</Typography>
+	);
+}
+
+/** The interface's addresses, each with a client configuration to copy, and
+ * where a token for the internet-facing one is minted.
+ * spec: MCP#connecting-a-client */
+function ConnectTab({ publicUrl }: { publicUrl: string | null }) {
+	const canPrincipals = useCan("principals", "read");
+	const endpoints: Endpoint[] = [
+		{
+			label: "On the tailnet",
+			url: `${window.location.origin}${OPERATOR_MCP_PATH}`,
+			token: false,
+		},
+		...(publicUrl ? [{ label: "With a token", url: publicMcp(publicUrl), token: true }] : []),
+	];
+	const labelled = endpoints.length > 1;
+	const principals = canPrincipals ? (
+		<Link component={RouterLink} to="/settings/access/principals">
+			Principals
+		</Link>
+	) : (
+		"Principals"
+	);
+
+	return (
+		<Stack spacing={3}>
+			<Paper variant="outlined" sx={{ p: 2 }}>
+				<Box
+					sx={{
+						display: "grid",
+						gridTemplateColumns: { xs: "1fr", sm: "160px 1fr" },
+						columnGap: 2,
+						rowGap: 1.5,
+						alignItems: "center",
+					}}
+				>
+					{endpoints.map((endpoint) => (
+						<Fragment key={endpoint.label}>
+							<Typography variant="subtitle2">{endpoint.label}</Typography>
+							<Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+								<TextField
+									size="small"
+									fullWidth
+									value={endpoint.url}
+									slotProps={{
+										htmlInput: {
+											readOnly: true,
+											"aria-label": endpoint.label,
+											sx: { fontFamily: "monospace" },
+										},
+									}}
+								/>
+								<CopyButton
+									text={endpoint.url}
+									label={`Copy ${endpoint.label.toLowerCase()} address`}
+								/>
+							</Stack>
+						</Fragment>
+					))}
+				</Box>
+				<Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+					Tokens are minted for fleet query agents, in {principals}.
+				</Typography>
+			</Paper>
+
+			<Paper variant="outlined" sx={{ p: 2 }}>
+				<Stack spacing={2}>
+					<Typography variant="h6" component="h2">
+						Claude Code
+					</Typography>
+					{endpoints.map((endpoint) => (
+						<Box key={endpoint.label}>
+							{labelled && <EndpointLabel endpoint={endpoint} />}
+							<Copyable text={claudeCommand(endpoint)} label="Copy command" />
+						</Box>
+					))}
+					<Typography variant="h6" component="h2">
+						Other clients
+					</Typography>
+					{endpoints.map((endpoint) => (
+						<Box key={endpoint.label}>
+							{labelled && <EndpointLabel endpoint={endpoint} />}
+							<Copyable text={clientConfig(endpoint)} label="Copy configuration" />
+						</Box>
+					))}
+					<Typography variant="body2" color="text.secondary">
+						For protocol-level debugging, point MCP Inspector at the tailnet address.
+					</Typography>
+				</Stack>
+			</Paper>
+		</Stack>
 	);
 }

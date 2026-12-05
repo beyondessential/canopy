@@ -466,7 +466,7 @@ export default function App() {
 							}
 						/>
 						<Route path="sql" element={<Sql />} />
-						<Route path="mcp" element={<Mcp />} />
+						<Route path="mcp" element={<Mcp publicUrl={publicBase} />} />
 					</Route>
 					<Route path="/sql" element={<Navigate to="/query/sql" replace />} />
 					<Route path="*" element={<NotFound />} />
