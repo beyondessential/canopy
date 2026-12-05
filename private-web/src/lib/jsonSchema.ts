@@ -294,16 +294,20 @@ export function missingRequired(
 			return missing;
 		}
 		case "array":
+			// An item added and not yet filled in is missing, as nothing leaves
+			// a list item out.
 			return Array.isArray(value)
-				? value.flatMap((item, index) =>
-						missingRequired(input.items, item, root, `${path}[${index}]`),
-					)
+				? value.flatMap((item, index) => {
+						const at = `${path}[${index}]`;
+						return item === undefined || item === null || item === ""
+							? [at]
+							: missingRequired(input.items, item, root, at);
+					})
 				: [];
 		case "union": {
 			const index = variantOf(value, input.variants, root);
-			return index >= 0
-				? missingRequired(input.variants[index].schema, value, root, path)
-				: [];
+			if (index >= 0) return missingRequired(input.variants[index].schema, value, root, path);
+			return value === undefined ? [] : [path];
 		}
 		default:
 			return [];

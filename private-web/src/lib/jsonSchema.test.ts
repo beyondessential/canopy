@@ -174,6 +174,27 @@ group("missingRequired", () => {
 			missingRequired(RECORD_MEMORY_ENTRY, { title: "t", body: "b", link: { kind: "check" } }),
 		).toEqual(["link.name", "link.source"]);
 		expect(missingRequired(RECORD_MEMORY_ENTRY, { title: "t", body: "b" })).toEqual([]);
+		expect(
+			missingRequired(RECORD_MEMORY_ENTRY, {
+				title: "t",
+				body: "b",
+				link: { kind: "none of them" },
+			}),
+		).toEqual(["link"]);
+	});
+
+	it("names a list item added and not filled in", () => {
+		expect(
+			missingRequired(RECORD_DECISIONS, {
+				decisions: [
+					{
+						id: "GHSA-1",
+						source: "tamanu",
+						entries: [{ outcome: "will_fix", workspace_packages: [""] }],
+					},
+				],
+			}),
+		).toEqual(["decisions[0].entries[0].workspace_packages[0]"]);
 	});
 });
 
