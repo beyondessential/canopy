@@ -36,7 +36,7 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 
 ## MCP page
 
-- [ ] `private-web/src/lib/mcp.ts`: a small client for `/api/mcp` (POST with `Accept: application/json, text/event-stream`), with `initialize`, `listTools`, `callTool`, `listPrompts`, `getPrompt`, and the JSON-RPC error and `isError` result both surfaced as a refusal
+- [x] `private-web/src/lib/mcp.ts`: a small client for `/api/mcp` (POST with `Accept: application/json, text/event-stream`), with `initialize`, `listTools`, `callTool`, `listPrompts`, `getPrompt`, and the JSON-RPC error and `isError` result both surfaced as a refusal
 - [ ] `private-web/src/routes/Mcp.tsx`: the Tools and Connect tabs; the tool and prompt list with write chips; the selected tool's description and instructions as the mockup shows
 - [ ] `private-web/src/components/SchemaForm.tsx`: a form generated from a JSON Schema object: strings, numbers, booleans, enums as selects, optional fields, and lists and objects of further inputs as nested sub-forms; field descriptions as helper text; produces the arguments object
 - [ ] The arguments as the tool receives them, read-only, with a copy button
