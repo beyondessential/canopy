@@ -8,8 +8,8 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test-fixtures";
 import { asLevel } from "./access";
-import { resetSeededTables, seedMachine } from "./seed";
-import { modeControl } from "./safety";
+import { resetSeededTables, seedMachine, seedServerGroup } from "./seed";
+import { modeControl, raiseTo } from "./safety";
 
 // A tool's grade is on its control, so these start where an operator does.
 test.use({ safetyMode: "read-only" });
@@ -88,6 +88,9 @@ test.describe("MCP page", () => {
 
 		const link = page.getByRole("link", { name: `"${machine.id}"` });
 		await expect(link).toHaveAttribute("title", "Open machine");
+		await page.getByRole("button", { name: "Fold machines" }).click();
+		await expect(link).toHaveCount(0);
+		await page.getByRole("button", { name: "Unfold machines" }).click();
 		await link.click();
 		await expect(page).toHaveURL(new RegExp(`/fleet/machines/${machine.id}$`));
 		await expect(page.getByRole("heading", { level: 1, name: new RegExp(machine.name) })).toBeVisible();
@@ -111,6 +114,23 @@ test.describe("MCP page", () => {
 			[title],
 		);
 		expect(rows).toHaveLength(1);
+	});
+
+	test("shows why a call was refused, with what the refusal returned", async ({
+		page,
+		sql,
+	}) => {
+		const group = await seedServerGroup(sql, { name: `mcp-stale-${randomUUID().slice(0, 8)}` });
+		await page.goto(
+			addressOf("replace_notes", { id: group.id, kind: "group", notes: "New notes", revision: 99 }),
+		);
+		await raiseTo(page, "write");
+		await callButton(page).click();
+
+		await expect(page.getByText("Refused", { exact: true })).toBeVisible();
+		await expect(page.getByRole("alert")).toContainText(/revision/i);
+		await expect(page.getByText(/"current"/)).toBeVisible();
+		await expect(page.getByRole("button", { name: "Copy what it returned" })).toBeVisible();
 	});
 
 	test("leaves out the call for a tool the caller may not call", async ({ page }) => {
@@ -166,6 +186,7 @@ test.describe("MCP page", () => {
 		const made = page.getByText(/"query": "tonga"/);
 		await expect(made).toBeVisible();
 		await expect(made).not.toContainText("colour");
+		await expect(page.getByRole("button", { name: "Copy arguments" })).toBeVisible();
 	});
 
 	test("renders a prompt from its arguments", async ({ page }) => {
