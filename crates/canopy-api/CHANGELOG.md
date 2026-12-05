@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.3](https://github.com/beyondessential/canopy/compare/bes-canopy-api-v3.1.2...bes-canopy-api-v3.1.3) - 2026-12-05
+
+### Other
+
+- update generated.rs, openapi.json, api-types.ts
+
 ## [3.1.2](https://github.com/beyondessential/canopy/compare/bes-canopy-api-v3.1.1...bes-canopy-api-v3.1.2) - 2026-12-04
 
 ### Other
