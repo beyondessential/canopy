@@ -20,20 +20,23 @@ import CopyButton from "../components/CopyButton";
 import { GradedAction, modePalette } from "../components/GradedAction";
 import JsonView, { type LinkOf } from "../components/JsonView";
 import Markdown from "../components/Markdown";
-import SchemaForm, { HelperText } from "../components/SchemaForm";
+import SchemaForm from "../components/SchemaForm";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { usePermissionsStatus } from "../hooks/usePermissions";
 import { missingRequired } from "../lib/jsonSchema";
 import {
 	type McpPrompt,
+	type McpPromptResult,
 	McpRefusal,
 	type McpServerInfo,
 	type McpTool,
 	callTool,
+	getPrompt,
 	initialize,
 	listPrompts,
 	listTools,
 	needsOf,
+	promptSchema,
 	resultData,
 	writes,
 } from "../lib/mcp";
@@ -294,7 +297,14 @@ function Browser({ listing }: { listing: Listing }) {
 				)}
 				{view.notice && <AddressNotice notice={view.notice} />}
 				{tool && <ToolView key={tool.name} tool={tool} args={args} onArgsChange={setArgs} />}
-				{prompt && <PromptView prompt={prompt} />}
+				{prompt && (
+					<PromptView
+						key={prompt.name}
+						prompt={prompt}
+						args={args}
+						onArgsChange={setArgs}
+					/>
+				)}
 			</Box>
 		</Box>
 	);
@@ -362,9 +372,41 @@ function Heading({
 	);
 }
 
-type Outcome =
-	| { refused: false; data: unknown; ms: number }
+type Outcome<T = unknown> =
+	| { refused: false; data: T; ms: number }
 	| { refused: true; reason: string; returned: unknown; ms: number };
+
+/** A request to the interface made from the page: whether one is in flight,
+ * and what the last one came to. A request replaces any still in flight. */
+function useRequest<T>() {
+	const [pending, setPending] = useState(false);
+	const [outcome, setOutcome] = useState<Outcome<T> | null>(null);
+	const inFlight = useRef<AbortController | null>(null);
+	useEffect(() => () => inFlight.current?.abort(), []);
+
+	const run = async (send: (signal: AbortSignal) => Promise<T>) => {
+		inFlight.current?.abort();
+		const controller = new AbortController();
+		inFlight.current = controller;
+		setPending(true);
+		const started = performance.now();
+		try {
+			const data = await send(controller.signal);
+			setOutcome({ refused: false, data, ms: performance.now() - started });
+		} catch (error) {
+			if (controller.signal.aborted) return;
+			setOutcome({
+				refused: true,
+				reason: error instanceof Error ? error.message : String(error),
+				returned: error instanceof McpRefusal ? error.returned : undefined,
+				ms: performance.now() - started,
+			});
+		} finally {
+			if (inFlight.current === controller) setPending(false);
+		}
+	};
+	return { pending, outcome, run };
+}
 
 const KIND_LABELS: Record<RecordKind, string> = {
 	application: "application",
@@ -399,10 +441,7 @@ function ToolView({
 	onArgsChange: (args: Record<string, unknown>) => void;
 }) {
 	const { can } = usePermissionsStatus();
-	const [pending, setPending] = useState(false);
-	const [outcome, setOutcome] = useState<Outcome | null>(null);
-	const inFlight = useRef<AbortController | null>(null);
-	useEffect(() => () => inFlight.current?.abort(), []);
+	const { pending, outcome, run } = useRequest<unknown>();
 
 	// A tool that lists no needs is refused whoever calls it, so it is offered
 	// to nobody.
@@ -410,28 +449,8 @@ function ToolView({
 	const permitted = needs !== null && needs.every((need) => can(need.noun, need.verb));
 	const missing = useMemo(() => missingRequired(tool.inputSchema, args), [tool, args]);
 	const argsText = JSON.stringify(args, null, 2);
-
-	const call = async () => {
-		inFlight.current?.abort();
-		const controller = new AbortController();
-		inFlight.current = controller;
-		setPending(true);
-		const started = performance.now();
-		try {
-			const result = await callTool(tool.name, args, controller.signal);
-			setOutcome({ refused: false, data: resultData(result), ms: performance.now() - started });
-		} catch (error) {
-			if (controller.signal.aborted) return;
-			setOutcome({
-				refused: true,
-				reason: error instanceof Error ? error.message : String(error),
-				returned: error instanceof McpRefusal ? error.returned : undefined,
-				ms: performance.now() - started,
-			});
-		} finally {
-			if (inFlight.current === controller) setPending(false);
-		}
-	};
+	const call = () =>
+		run(async (signal) => resultData(await callTool(tool.name, args, signal)));
 
 	return (
 		<Stack spacing={2}>
@@ -540,31 +559,100 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
 	);
 }
 
-/** A prompt: its description and the arguments it takes. */
-function PromptView({ prompt }: { prompt: McpPrompt }) {
-	const args = prompt.arguments ?? [];
+/** A prompt: its description, a form from its arguments, and the messages it
+ * renders to.
+ * spec: MCP#rendering-a-prompt */
+function PromptView({
+	prompt,
+	args,
+	onArgsChange,
+}: {
+	prompt: McpPrompt;
+	args: Record<string, unknown>;
+	onArgsChange: (args: Record<string, unknown>) => void;
+}) {
+	const { pending, outcome, run } = useRequest<McpPromptResult>();
+	const schema = useMemo(() => promptSchema(prompt), [prompt]);
+	const missing = useMemo(() => missingRequired(schema, args), [schema, args]);
+	const render = () =>
+		run((signal) =>
+			getPrompt(
+				prompt.name,
+				Object.fromEntries(
+					Object.entries(args).filter(
+						(entry): entry is [string, string] => typeof entry[1] === "string",
+					),
+				),
+				signal,
+			),
+		);
+
+	return (
+		<Stack spacing={2}>
+			<Paper variant="outlined" sx={{ p: 2 }}>
+				<Stack spacing={2}>
+					<Heading name={prompt.name} description={prompt.description} />
+					<SchemaForm schema={schema} value={args} onChange={onArgsChange} />
+					<Box>
+						<GradedAction grade="read-only" action={`Render ${prompt.name}`}>
+							<Button
+								variant="contained"
+								onClick={render}
+								disabled={pending || missing.length > 0}
+							>
+								{pending ? "Rendering…" : "Render"}
+							</Button>
+						</GradedAction>
+					</Box>
+				</Stack>
+			</Paper>
+			{outcome &&
+				(outcome.refused ? (
+					<OutcomeView outcome={outcome} />
+				) : (
+					<MessagesView result={outcome.data} ms={outcome.ms} />
+				))}
+		</Stack>
+	);
+}
+
+/** The messages a prompt rendered to, each with its role. */
+function MessagesView({ result, ms }: { result: McpPromptResult; ms: number }) {
 	return (
 		<Paper variant="outlined" sx={{ p: 2 }}>
-			<Stack spacing={2}>
-				<Heading name={prompt.name} description={prompt.description} />
-				{args.length > 0 && (
-					<Stack spacing={1}>
-						<Typography variant="subtitle2">Arguments</Typography>
-						{args.map((argument) => (
-							<Box key={argument.name}>
-								<Typography variant="body2" sx={{ fontFamily: "monospace" }}>
-									{argument.name}
-									{argument.required && " *"}
-								</Typography>
-								{argument.description && (
-									<Typography variant="caption" color="text.secondary" component="div">
-										<HelperText text={argument.description} />
-									</Typography>
-								)}
+			<Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1 }}>
+				<Typography variant="subtitle2">Messages</Typography>
+				<Box sx={{ flex: 1 }} />
+				<Typography variant="caption" color="text.secondary">
+					{duration(ms)}
+				</Typography>
+			</Stack>
+			<Stack spacing={1.5}>
+				{result.messages.map((message, index) => (
+					<Box key={index}>
+						<Typography variant="caption" color="text.secondary" component="div">
+							{message.role}
+						</Typography>
+						{message.content.type === "text" ? (
+							<Box
+								component="pre"
+								sx={{
+									m: 0,
+									p: 1.5,
+									bgcolor: "action.hover",
+									borderRadius: 1,
+									fontFamily: "monospace",
+									fontSize: "0.8125rem",
+									whiteSpace: "pre-wrap",
+								}}
+							>
+								{message.content.text ?? ""}
 							</Box>
-						))}
-					</Stack>
-				)}
+						) : (
+							<JsonView value={message.content} linkOf={linkOf} />
+						)}
+					</Box>
+				))}
 			</Stack>
 		</Paper>
 	);

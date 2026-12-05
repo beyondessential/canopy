@@ -109,7 +109,7 @@ function ObjectFields({
 }
 
 /** A description as helper text: its paragraphs, with `code` set as code. */
-export function HelperText({ text }: { text: string }) {
+function HelperText({ text }: { text: string }) {
 	return (
 		<>
 			{unwrap(text).map((paragraph, index) => (
