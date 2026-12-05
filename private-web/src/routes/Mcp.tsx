@@ -70,11 +70,12 @@ export default function Mcp({ publicUrl }: { publicUrl: string | null }) {
 					aria-controls="mcp-connect"
 				/>
 			</Tabs>
-			{tab === "tools" ? (
-				<Box role="tabpanel" id="mcp-tools" aria-labelledby="mcp-tab-tools">
-					<ToolsTab />
-				</Box>
-			) : (
+			{/* The Tools tab stays mounted while hidden, so coming back to it keeps
+			    the listing, the filter and what was chosen. */}
+			<Box role="tabpanel" id="mcp-tools" aria-labelledby="mcp-tab-tools" hidden={tab !== "tools"}>
+				<ToolsTab />
+			</Box>
+			{tab === "connect" && (
 				<Box role="tabpanel" id="mcp-connect" aria-labelledby="mcp-tab-connect">
 					<ConnectTab publicUrl={publicUrl} />
 				</Box>

@@ -66,6 +66,13 @@ test.describe("MCP page", () => {
 		await writer.click();
 		await expect(heading(page, "record_memory_entry")).toBeVisible();
 		await expect(field(page, "title")).toBeVisible();
+
+		// Coming back from the Connect tab keeps what was chosen and typed.
+		await field(page, "title").fill("Kept across tabs");
+		await page.getByRole("tab", { name: "Connect" }).click();
+		await expect(heading(page, "record_memory_entry")).toBeHidden();
+		await page.getByRole("tab", { name: "Tools" }).click();
+		await expect(field(page, "title")).toHaveValue("Kept across tabs");
 		await expect(field(page, "body")).toBeVisible();
 	});
 
