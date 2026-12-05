@@ -83,8 +83,26 @@ function variantLabel(schema: JsonSchema, root: JsonSchema, index: number): stri
 	return `Option ${index + 1}`;
 }
 
-/** What kind of input `schema` takes, and its description. */
+const described = new WeakMap<JsonSchema, WeakMap<JsonSchema, Described>>();
+
+/** What kind of input `schema` takes, and its description. A schema is read
+ * once for each root it is read under: a form describes its fields on every
+ * render, and schemas are never changed once listed. */
 export function describe(schema: JsonSchema, root: JsonSchema): Described {
+	let byRoot = described.get(root);
+	if (!byRoot) {
+		byRoot = new WeakMap();
+		described.set(root, byRoot);
+	}
+	let found = byRoot.get(schema);
+	if (!found) {
+		found = describeAfresh(schema, root);
+		byRoot.set(schema, found);
+	}
+	return found;
+}
+
+function describeAfresh(schema: JsonSchema, root: JsonSchema): Described {
 	const resolved = resolve(schema, root);
 	const description =
 		typeof resolved.description === "string" ? resolved.description : undefined;
