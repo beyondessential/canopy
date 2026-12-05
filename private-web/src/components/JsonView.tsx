@@ -1,5 +1,5 @@
 import { Box, Link } from "@mui/material";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import type { JsonPath } from "../lib/resultLinks";
 
@@ -8,7 +8,9 @@ export type LinkOf = (path: JsonPath, value: unknown) => { to: string; title: st
 
 /**
  * JSON as data, each object and list foldable, and values coloured as SQL
- * results are. A value `linkOf` gives a destination for is a link to it.
+ * results are. A value `linkOf` gives a destination for is a link to it. In a
+ * list of records, every record after the first starts folded to a line
+ * previewing its first fields, which also keeps a long list cheap to show.
  */
 export default function JsonView({ value, linkOf }: { value: unknown; linkOf?: LinkOf }) {
 	return (
@@ -49,20 +51,29 @@ export default function JsonView({ value, linkOf }: { value: unknown; linkOf?: L
 	);
 }
 
+/** How many of a folded record's leading fields its line previews. */
+const PREVIEWED = 2;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function Node({
 	name,
 	value,
 	path,
 	last,
 	linkOf,
+	startFolded = false,
 }: {
 	name?: string;
 	value: unknown;
 	path: JsonPath;
 	last: boolean;
 	linkOf?: LinkOf;
+	startFolded?: boolean;
 }) {
-	const [folded, setFolded] = useState(false);
+	const [folded, setFolded] = useState(startFolded);
 	const key =
 		name === undefined ? null : (
 			<>
@@ -101,14 +112,40 @@ function Node({
 		);
 		if (folded) {
 			const count = entries.length;
+			const previewed: [string | number, unknown][] = [];
+			if (!list) {
+				for (const entry of entries) {
+					if (previewed.length === PREVIEWED) break;
+					if (typeof entry[1] === "object" && entry[1] !== null) break;
+					previewed.push(entry);
+				}
+			}
+			const rest = count - previewed.length;
 			return (
 				<div>
 					{key}
 					{toggle}
 					{open}{" "}
-					<span className="json-count">
-						… {count} {list ? (count === 1 ? "item" : "items") : count === 1 ? "key" : "keys"}
-					</span>{" "}
+					{previewed.map(([step, item], index) => (
+						<Fragment key={step}>
+							{index > 0 && ", "}
+							<span className="json-key">{JSON.stringify(step)}</span>
+							{": "}
+							<Scalar value={item} link={linkOf?.([...path, step], item) ?? null} />
+						</Fragment>
+					))}
+					{previewed.length === 0 ? (
+						<span className="json-count">
+							… {count} {list ? (count === 1 ? "item" : "items") : count === 1 ? "key" : "keys"}
+						</span>
+					) : (
+						rest > 0 && (
+							<>
+								{", "}
+								<span className="json-count">… {rest} more</span>
+							</>
+						)
+					)}{" "}
 					{close}
 					{comma}
 				</div>
@@ -130,6 +167,7 @@ function Node({
 							path={[...path, step]}
 							last={index === entries.length - 1}
 							linkOf={linkOf}
+							startFolded={list && index > 0 && isRecord(item)}
 						/>
 					))}
 				</div>
