@@ -50,6 +50,6 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 
 ## Browser tests
 
-- [ ] `private-web/e2e/query.spec.ts`: the sidebar holds the Query section after Settings; the overview lists the interfaces, with and without a public URL; `/sql` redirects
+- [x] `private-web/e2e/query.spec.ts`: the sidebar holds the Query section after Settings; the overview lists the interfaces, with and without a public URL; `/sql` redirects
 - [ ] `private-web/e2e/mcp-page.spec.ts`: browse a tool, call a read tool and see the result with an id link that opens the record; call a write tool after raising to write; the call control is absent for a caller without the tool's permission (`trust_headers` pattern via `e2e/access.ts`); opening an address fills the form without calling; an unknown tool in the address is reported; a prompt renders
 - [ ] SQL playground e2e: a caller without Read on SQL playground sees no SQL entry and is refused at `/query/sql`
