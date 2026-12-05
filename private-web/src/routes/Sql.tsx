@@ -20,7 +20,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { useState } from "react";
 import { useApi, useApiAction } from "../api";
 import SqlEditor from "../components/SqlEditor";
-import { useCan } from "../hooks/usePermissions";
+import { usePermissionsStatus } from "../hooks/usePermissions";
 import { usePageTitle } from "../hooks/usePageTitle";
 import type { SqlResult } from "../types";
 import NotFound from "./NotFound";
@@ -29,8 +29,9 @@ const HISTORY_PAGE_SIZE = 10;
 
 /** The SQL playground, for a caller holding Read on it. spec: QRY#sql-playground */
 export default function Sql() {
-	const canRead = useCan("sql_playground", "read");
-	if (!canRead) return <NotFound />;
+	const { resolved, can } = usePermissionsStatus();
+	if (!resolved) return null;
+	if (!can("sql_playground", "read")) return <NotFound />;
 	return <Playground />;
 }
 
