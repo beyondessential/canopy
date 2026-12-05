@@ -69,6 +69,20 @@ test.describe("query section", () => {
 		]);
 	});
 
+	test("leaves SQL out where Canopy has no read-only database connection", async ({
+		page,
+	}) => {
+		await page.route("**/api/sql/is_sql_available", (route) =>
+			route.fulfill({ json: false }),
+		);
+		await page.goto("/query");
+
+		await expect(queryPages(page).getByRole("link", { name: "MCP" })).toBeVisible();
+		await expect(queryPages(page).getByRole("link", { name: "SQL" })).toHaveCount(0);
+		await expect(rowOf(page, "MCP")).toBeVisible();
+		await expect(rowOf(page, "SQL")).toHaveCount(0);
+	});
+
 	test("the old SQL address opens the playground in its new place", async ({
 		page,
 	}) => {
