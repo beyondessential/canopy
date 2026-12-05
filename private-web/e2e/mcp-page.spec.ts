@@ -28,18 +28,19 @@ const field = (page: Page, name: string) =>
 const callButton = (page: Page) => page.getByRole("button", { name: "Call", exact: true });
 
 /** The page's address for a tool and the arguments its form holds. */
-function addressOf(tool: string, args?: unknown): string {
-	const params = new URLSearchParams({ tool });
+function addressOf(tool: string, args?: unknown, kind: "tool" | "prompt" = "tool"): string {
+	const params = new URLSearchParams({ [kind]: tool });
 	if (args !== undefined) params.set("args", JSON.stringify(args));
 	return `/query/mcp?${params}`;
 }
 
-/** Count the tool calls the page makes from here on. */
+/** Count the tool calls and prompt renders the page makes from here on. */
 function countCalls(page: Page): () => number {
 	let calls = 0;
 	page.on("request", (request) => {
 		if (!request.url().endsWith("/api/mcp")) return;
-		if (request.postDataJSON()?.method === "tools/call") calls += 1;
+		const method = request.postDataJSON()?.method;
+		if (method === "tools/call" || method === "prompts/get") calls += 1;
 	});
 	return () => calls;
 }
@@ -161,6 +162,19 @@ test.describe("MCP page", () => {
 		await expect(page.getByRole("spinbutton", { name: "limit" })).toHaveValue("5");
 		await expect(callButton(page)).toBeEnabled();
 		await expect(page.getByText("Result", { exact: true })).toHaveCount(0);
+		expect(calls()).toBe(0);
+	});
+
+	test("opening an address chooses the prompt and fills its form without rendering it", async ({
+		page,
+	}) => {
+		const calls = countCalls(page);
+		await page.goto(addressOf("triage_vulnerabilities", { repository: "canopy" }, "prompt"));
+
+		await expect(heading(page, "triage_vulnerabilities")).toBeVisible();
+		await expect(field(page, "repository")).toHaveValue("canopy");
+		await expect(page.getByRole("button", { name: "Render", exact: true })).toBeEnabled();
+		await expect(page.getByText("Messages", { exact: true })).toHaveCount(0);
 		expect(calls()).toBe(0);
 	});
 
