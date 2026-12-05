@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use commons_servers::artifact_store::ArtifactStore;
 use commons_servers::device_auth::mtls::ClientCertHeader;
+use commons_servers::recovery_vault::Recipients;
 use commons_servers::router;
 use diesel::{QueryableByName, sql_query, sql_types};
 use diesel_async::AsyncPgConnection;
@@ -182,6 +183,33 @@ where
 	F: FnOnce(AsyncPgConnection, TestServer, TestServer) -> Fut,
 	Fut: Future<Output = T>,
 {
+	run_configured(cert_header, (None, None), test).await
+}
+
+/// [`run`], with the private server configured as a `CANOPY_RECOVERY_VAULT_KEYS`
+/// of `setting` configures it, including a setting that cannot be read.
+pub async fn run_with_recovery_keys<F, T, Fut>(setting: &str, test: F) -> T
+where
+	F: FnOnce(AsyncPgConnection, TestServer, TestServer) -> Fut,
+	Fut: Future<Output = T>,
+{
+	run_configured(
+		DEFAULT_CERT_HEADER,
+		private_server::state::recovery_recipients(Some(setting)),
+		test,
+	)
+	.await
+}
+
+async fn run_configured<F, T, Fut>(
+	cert_header: ClientCertHeader,
+	(recovery_recipients, recovery_recipients_problem): (Option<Recipients>, Option<String>),
+	test: F,
+) -> T
+where
+	F: FnOnce(AsyncPgConnection, TestServer, TestServer) -> Fut,
+	Fut: Future<Output = T>,
+{
 	TestDb::run(async |conn, url| {
 		// One pool per state, shared between the RW and RO handles — a second
 		// pool would double connections against the throwaway test cluster,
@@ -223,6 +251,8 @@ where
 				// The issuer the public server signs as, so the settings read
 				// what the tokens a test is issued were signed with.
 				identity: oidc::IdentityProvider::from_issuer(identity_issuer()),
+				recovery_recipients,
+				recovery_recipients_problem,
 				..private_server::state::AppState::from_db_url(&url)
 					.await
 					.unwrap()
@@ -428,6 +458,7 @@ where
 				prober: private_server::backup_probe::BucketProber::Fake(None),
 				artifacts: Some(store_for(database_name(&url))),
 				recovery_recipients: None,
+				recovery_recipients_problem: None,
 				recovery_challenge: std::sync::Arc::new(std::sync::Mutex::new(None)),
 				// This harness is for the tailnet-auth paths; no test on it
 				// touches group domains or certificates.

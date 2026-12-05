@@ -174,6 +174,10 @@ pub struct MachineDetailData {
 	// spec: FIG#sourcing
 	#[schema(value_type = Object)]
 	pub figures: serde_json::Value,
+	/// Every field the box's check sources report, each from the source that
+	/// most recently reported it, ordered by source and field.
+	// spec: FIG#every-reported-field
+	pub facts: Vec<database::statuses::ReportedFact>,
 	/// When the box last reported anything, across every source.
 	pub last_reported_at: Option<jiff::Timestamp>,
 	/// Whether the box is known to run Munin, from the most recent source to
@@ -269,6 +273,12 @@ pub async fn get_detail(
 	// spec: SVC#munin-link
 	let munin = merged.munin().unwrap_or(false);
 	let figures = merged.into_json();
+	// spec: FIG#every-reported-field
+	let facts = database::statuses::ReportedFact::resolve(
+		reports
+			.iter()
+			.map(|r| (r.reported_at, r.source.as_str(), &r.extra)),
+	);
 
 	// One consolidated read drives both the headline health and the checks
 	// table, so they cannot disagree.
@@ -334,6 +344,7 @@ pub async fn get_detail(
 		group,
 		device_info,
 		figures,
+		facts,
 		last_reported_at,
 		munin,
 		up,

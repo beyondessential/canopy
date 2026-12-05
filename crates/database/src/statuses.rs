@@ -925,6 +925,73 @@ impl Status {
 	}
 }
 
+/// Fold each source's report, tagged with whatever the caller wants carried
+/// beside each field, into one value per field: newest report wins per key, a
+/// key absent from the newest falls through to the newest report that has it,
+/// and a reported `null` is no report.
+// spec: FIG#sourcing
+fn resolve<'a, T: Clone>(
+	reports: impl IntoIterator<Item = (Timestamp, T, &'a serde_json::Value)>,
+) -> std::collections::BTreeMap<String, (T, serde_json::Value)> {
+	// Callers' orderings vary and none of them are chronological —
+	// latest_per_source_at orders by source name, the table read by
+	// whatever the scan yields. "Newest wins" silently reading as "last
+	// row wins" would be wrong in a way nothing would surface.
+	let mut ordered: Vec<(Timestamp, T, &serde_json::Value)> = reports.into_iter().collect();
+	ordered.sort_by_key(|(at, _, _)| *at);
+
+	let mut resolved = std::collections::BTreeMap::new();
+	for (_, tag, extra) in ordered {
+		let Some(obj) = extra.as_object() else {
+			continue;
+		};
+		for (key, value) in obj {
+			if value.is_null() {
+				continue;
+			}
+			resolved.insert(key.clone(), (tag.clone(), value.clone()));
+		}
+	}
+	resolved
+}
+
+/// One field a target's check sources report, as resolved across them, with
+/// the source its value came from.
+// spec: FIG#every-reported-field
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ReportedFact {
+	/// The check source whose report the value was taken from.
+	pub source: String,
+	/// The field's name as the check source reports it.
+	pub field: String,
+	/// The value as reported.
+	pub value: serde_json::Value,
+}
+
+impl ReportedFact {
+	/// Every field across a target's reports, each from the check source that
+	/// most recently reported it, ordered by source and then by field.
+	///
+	/// Takes `(when it was reported, its source, what it carried)`, in any
+	/// order, and resolves them as [`MergedDetail::from_reports`] does, so a
+	/// fact never disagrees with the figure derived from it.
+	// spec: FIG#every-reported-field
+	pub fn resolve<'a>(
+		reports: impl IntoIterator<Item = (Timestamp, &'a str, &'a serde_json::Value)>,
+	) -> Vec<Self> {
+		let mut facts: Vec<Self> = resolve(reports)
+			.into_iter()
+			.map(|(field, (source, value))| Self {
+				source: source.to_owned(),
+				field,
+				value,
+			})
+			.collect();
+		facts.sort_by(|a, b| (&a.source, &a.field).cmp(&(&b.source, &b.field)));
+		facts
+	}
+}
+
 /// A server's server-wide detail resolved across all the sources reporting on
 /// it: for each key, the value from the most recent source that carries it.
 ///
@@ -950,26 +1017,12 @@ impl MergedDetail {
 	pub fn from_reports<'a>(
 		reports: impl IntoIterator<Item = (Timestamp, &'a serde_json::Value)>,
 	) -> Self {
-		// Callers' orderings vary and none of them are chronological —
-		// latest_per_source_at orders by source name, the table read by
-		// whatever the scan yields. "Newest wins" silently reading as "last
-		// row wins" would be wrong in a way nothing would surface.
-		let mut ordered: Vec<(Timestamp, &serde_json::Value)> = reports.into_iter().collect();
-		ordered.sort_by_key(|(at, _)| *at);
-
-		let mut merged = serde_json::Map::new();
-		for (_, extra) in ordered {
-			let Some(obj) = extra.as_object() else {
-				continue;
-			};
-			for (key, value) in obj {
-				if value.is_null() {
-					continue;
-				}
-				merged.insert(key.clone(), value.clone());
-			}
-		}
-		Self(merged)
+		Self(
+			resolve(reports.into_iter().map(|(at, extra)| (at, (), extra)))
+				.into_iter()
+				.map(|(field, ((), value))| (field, value))
+				.collect(),
+		)
 	}
 
 	/// [`Self::from_reports`] over one server's statuses.
@@ -1086,4 +1139,44 @@ pub fn version_distance(current: &Version, latest: &Version) -> u64 {
 	let minor_distance = latest.minor.saturating_sub(current.minor);
 	let major_distance = latest.major.saturating_sub(current.major);
 	major_distance * 1000 + minor_distance
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use serde_json::json;
+
+	/// Each field comes from the source that reported it most recently,
+	/// whatever order the reports arrive in; a `null` is no report; and the
+	/// list is ordered by source, then field.
+	// spec: FIG#every-reported-field
+	#[test]
+	fn facts_resolve_per_field_to_their_newest_source() {
+		let older: Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
+		let newer: Timestamp = "2026-01-02T00:00:00Z".parse().unwrap();
+		let agent = json!({"kernel": "6.8.0", "hostname": "box", "uptimeSecs": 10});
+		let other = json!({"kernel": "6.9.1", "hostname": null, "services": {"caddy": "active"}});
+
+		let facts = ReportedFact::resolve([(newer, "zeta", &other), (older, "alpha", &agent)]);
+
+		let fact = |source: &str, field: &str, value| ReportedFact {
+			source: source.into(),
+			field: field.into(),
+			value,
+		};
+		assert_eq!(
+			facts,
+			vec![
+				fact("alpha", "hostname", json!("box")),
+				fact("alpha", "uptimeSecs", json!(10)),
+				fact("zeta", "kernel", json!("6.9.1")),
+				fact("zeta", "services", json!({"caddy": "active"})),
+			],
+		);
+
+		let merged = MergedDetail::from_reports([(newer, &other), (older, &agent)]);
+		for fact in &facts {
+			assert_eq!(merged.get(&fact.field), Some(&fact.value), "{}", fact.field);
+		}
+	}
 }

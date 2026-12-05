@@ -17,7 +17,7 @@ import {
 } from "@mui/material";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
-import CopyButton from "../components/CopyButton";
+import { CopyButton } from "../components/CopyButton";
 import { GradedAction, modePalette } from "../components/GradedAction";
 import JsonView, { type LinkOf } from "../components/JsonView";
 import Markdown from "../components/Markdown";
@@ -512,7 +512,7 @@ function OutcomeView({ outcome }: { outcome: Outcome }) {
 				</Typography>
 				{shown !== undefined && (
 					<CopyButton
-						text={asJson(shown)}
+						value={asJson(shown)}
 						label={outcome.refused ? "Copy what it returned" : "Copy result"}
 					/>
 				)}
@@ -666,7 +666,7 @@ function Copyable({ text, label }: { text: string; label: string }) {
 				{text}
 			</Box>
 			<Box sx={{ position: "absolute", top: 4, right: 4 }}>
-				<CopyButton text={text} label={label} />
+				<CopyButton value={text} label={label} />
 			</Box>
 		</Box>
 	);
@@ -761,7 +761,7 @@ function ConnectTab({ publicUrl }: { publicUrl: string | null }) {
 									}}
 								/>
 								<CopyButton
-									text={endpoint.url}
+									value={endpoint.url}
 									label={`Copy ${endpoint.label.toLowerCase()} address`}
 								/>
 							</Stack>

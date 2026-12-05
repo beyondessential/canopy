@@ -1,17 +1,20 @@
 import CheckIcon from "@mui/icons-material/Check";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { IconButton, Tooltip } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-/** A button copying `text` to the clipboard, saying so for a moment once it
- * has. `label` names what it copies, such as "Copy result". */
-export default function CopyButton({ text, label }: { text: string; label: string }) {
+/// A small icon button copying `value` to the clipboard, showing a tick for a
+/// moment once copied. `label` names what is copied ("Copy snapshot ID").
+export function CopyButton({ value, label }: { value: string; label: string }) {
 	const [copied, setCopied] = useState(false);
+	const timer = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(timer.current), []);
 	const onCopy = async () => {
 		try {
-			await navigator.clipboard.writeText(text);
+			await navigator.clipboard.writeText(value);
 			setCopied(true);
-			window.setTimeout(() => setCopied(false), 2000);
+			window.clearTimeout(timer.current);
+			timer.current = window.setTimeout(() => setCopied(false), 2000);
 		} catch {
 			/* clipboard may be unavailable; ignore */
 		}
@@ -19,7 +22,11 @@ export default function CopyButton({ text, label }: { text: string; label: strin
 	return (
 		<Tooltip title={copied ? "Copied" : label}>
 			<IconButton size="small" aria-label={label} onClick={onCopy}>
-				{copied ? <CheckIcon fontSize="inherit" /> : <ContentCopyIcon fontSize="inherit" />}
+				{copied ? (
+					<CheckIcon fontSize="inherit" />
+				) : (
+					<ContentCopyIcon fontSize="inherit" />
+				)}
 			</IconButton>
 		</Tooltip>
 	);

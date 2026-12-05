@@ -1,7 +1,7 @@
 import { Stack, Typography } from "@mui/material";
 
 import { formatBytes } from "../lib/formatBytes";
-import CopyButton from "./CopyButton";
+import { CopyButton } from "./CopyButton";
 import TimeAgo from "./TimeAgo";
 
 /// A kopia snapshot id shown truncated (they're long and opaque), with a button
@@ -24,7 +24,7 @@ export function SnapshotId({ id }: { id: string | null | undefined }) {
 			>
 				{short}
 			</Typography>
-			<CopyButton text={id} label="Copy snapshot ID" />
+			<CopyButton value={id} label="Copy snapshot ID" />
 		</Stack>
 	);
 }

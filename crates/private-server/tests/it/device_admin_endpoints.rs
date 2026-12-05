@@ -46,6 +46,7 @@ async fn private_with_directory(url: &str, directory: TailnetDirectory) -> TestS
 			),
 			artifacts: Some(commons_servers::artifact_store::ArtifactStore::memory()),
 			recovery_recipients: None,
+			recovery_recipients_problem: None,
 			recovery_challenge: std::sync::Arc::new(std::sync::Mutex::new(None)),
 			dns_zones: Vec::new(),
 			dns_zones_problem: None,

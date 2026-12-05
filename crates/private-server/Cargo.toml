@@ -45,12 +45,12 @@ canopy-utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid = { version = "1.23.1", features = ["serde", "v4"] }
 chbs = "0.1.1"
-algae-cli = "1.1.0"
+algae-cli = "1.2.0"
 yaml-rust2 = "0.13.0"
 regex = "1.13.1"
 
 [dev-dependencies]
-age = { version = "0.12.1", default-features = false }
+age = { version = "0.13.0", default-features = false, features = ["legacy"] }
 commons-tests = { path = "../commons-tests" }
 hex = "0.4.3"
 oidc = { path = "../oidc", features = ["decrypt"] }

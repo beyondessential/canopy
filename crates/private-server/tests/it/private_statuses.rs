@@ -72,7 +72,6 @@ struct ServerLastStatusData {
 	#[serde(default)]
 	bestool: Option<String>,
 	timezone: Option<String>,
-	extra: serde_json::Value,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
