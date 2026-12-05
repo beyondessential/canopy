@@ -377,9 +377,14 @@ function Heading({
 	);
 }
 
-type Outcome<T = unknown> =
-	| { refused: false; data: T; ms: number }
-	| { refused: true; reason: string; returned: unknown; ms: number };
+/** What a request came to. `seq` counts the page's requests, so each
+ * outcome is shown afresh rather than in the state the last one was left in. */
+type Outcome<T = unknown> = { seq: number; ms: number } & (
+	| { refused: false; data: T }
+	| { refused: true; reason: string; returned: unknown }
+);
+
+let requests = 0;
 
 /** A request to the interface made from the page: whether one is in flight,
  * and what the last one came to. A request replaces any still in flight. */
@@ -394,13 +399,15 @@ function useRequest<T>() {
 		const controller = new AbortController();
 		inFlight.current = controller;
 		setPending(true);
+		const seq = ++requests;
 		const started = performance.now();
 		try {
 			const data = await send(controller.signal);
-			setOutcome({ refused: false, data, ms: performance.now() - started });
+			setOutcome({ seq, refused: false, data, ms: performance.now() - started });
 		} catch (error) {
 			if (controller.signal.aborted) return;
 			setOutcome({
+				seq,
 				refused: true,
 				reason: error instanceof Error ? error.message : String(error),
 				returned: error instanceof McpRefusal ? error.returned : undefined,
@@ -481,7 +488,7 @@ function ToolView({
 					)}
 				</Stack>
 			</Paper>
-			{outcome && <OutcomeView outcome={outcome} />}
+			{outcome && <OutcomeView key={outcome.seq} outcome={outcome} />}
 		</Stack>
 	);
 }
@@ -582,7 +589,7 @@ function PromptView({
 			</Paper>
 			{outcome &&
 				(outcome.refused ? (
-					<OutcomeView outcome={outcome} />
+					<OutcomeView key={outcome.seq} outcome={outcome} />
 				) : (
 					<MessagesView result={outcome.data} ms={outcome.ms} />
 				))}

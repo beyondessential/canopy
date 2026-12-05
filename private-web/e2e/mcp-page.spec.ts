@@ -91,7 +91,9 @@ test.describe("MCP page", () => {
 		await expect(link).toHaveAttribute("title", "Open machine");
 		await page.getByRole("button", { name: "Fold machines" }).click();
 		await expect(link).toHaveCount(0);
-		await page.getByRole("button", { name: "Unfold machines" }).click();
+		// The next call's result is shown unfolded, whatever the last was left as.
+		await callButton(page).click();
+		await expect(link).toBeVisible();
 		await link.click();
 		await expect(page).toHaveURL(new RegExp(`/fleet/machines/${machine.id}$`));
 		await expect(page.getByRole("heading", { level: 1, name: new RegExp(machine.name) })).toBeVisible();
