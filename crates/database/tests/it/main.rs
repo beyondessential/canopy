@@ -88,6 +88,7 @@ mod shared_rank_migration;
 mod silenced_health_checks;
 mod slack_outbox_enqueue;
 mod snippet_name_constraint;
+mod sql_playground_permission_migration;
 mod status_figures;
 mod statuses_device_fk;
 mod tag_reserved_prefix;

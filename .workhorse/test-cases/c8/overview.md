@@ -24,7 +24,7 @@ A ticked case names the automated test that covers it: Rust tests by function na
 
 - [x] A caller holding only `everyone` is refused running a query and reading the history with a 403 naming SQL playground; once given Read on SQL playground, the same calls succeed. Covered by `the_playground_admits_only_a_caller_holding_read_on_it` in `crates/private-server/tests/it/sql.rs` (verifies spec: QRY#sql-playground, ACCROL#the-catalogue, ACCROL#seeded-roles)
 - [x] As an operator without Read on SQL playground, opening `/query/sql` shows the page-not-found notice with no editor, and the page asks the server for no query, last query or history. Covered by `e2e/sql.spec.ts › is kept from a caller without Read on the SQL playground` (verifies spec: QRY#sql-playground)
-- [ ] After migrating an instance where a custom role holds Write on Canopy settings, a person holding that role can still open and run the SQL playground, and a person holding only `everyone` cannot (verifies spec: ACCROL#the-catalogue)
+- [x] After migrating an instance where a custom role holds Write on Canopy settings, that role holds Read on SQL playground, and a role holding only Read on Canopy settings, and `everyone`, do not. Covered by `gives_the_playground_to_roles_that_write_canopy_settings` in `crates/database/tests/it/sql_playground_permission_migration.rs` (verifies spec: QRY#sql-playground, ACCROL#the-catalogue)
 
 ## Fleet query interface listing
 
