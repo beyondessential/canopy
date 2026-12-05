@@ -114,15 +114,18 @@ export function useGrade(calls: Calls) {
 }
 
 /**
- * The endpoints a control calls, or those the form it opens can call.
+ * The endpoints a control calls, or those the form it opens can call, or the
+ * grade itself for a control whose grade does not come from a private API
+ * endpoint (a fleet query tool, graded by whether it writes).
  *
  * A control that makes the calls itself needs the highest of their grades. One
  * that opens a form, dialog, or popover for making them needs the lowest, so it
  * is blocked exactly when nothing inside could be submitted either.
  */
 export type Grading = (
-	| { calls: Calls; opens?: never }
-	| { opens: Calls; calls?: never }
+	| { calls: Calls; opens?: never; grade?: never }
+	| { opens: Calls; calls?: never; grade?: never }
+	| { grade: SafetyMode; calls?: never; opens?: never }
 ) & {
 	/**
 	 * What the control does and to what, such as "Revoke certificate for
@@ -134,13 +137,16 @@ export type Grading = (
 
 /** The mode a control graded by {@link Grading} needs. */
 function gradingMode(grading: Grading): SafetyMode {
+	if (grading.grade !== undefined) return grading.grade;
 	return grading.opens !== undefined
 		? lowestMode(grading.opens)
 		: requiredMode(grading.calls);
 }
 
-/** The endpoints a grading names, whichever way it names them. */
+/** The endpoints a grading names, whichever way it names them: none for one
+ * that states its grade. */
 function endpointsOf(grading: Grading): readonly GradedEndpoint[] {
+	if (grading.grade !== undefined) return [];
 	const calls = grading.opens !== undefined ? grading.opens : grading.calls;
 	return typeof calls === "string" ? [calls] : calls;
 }
@@ -383,7 +389,8 @@ type GradedActionProps = Grading & {
 
 /**
  * Wraps a control in the safety mode its endpoints require: `calls` for a
- * control that makes the change, `opens` for one that opens the form for it.
+ * control that makes the change, `opens` for one that opens the form for it,
+ * or `grade` for one whose grade does not come from a private API endpoint.
  *
  * A control the operator could use in a higher mode stays where it is and is
  * blocked, so the surface has the same shape whatever mode they are in. Blocked

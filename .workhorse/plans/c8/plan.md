@@ -41,7 +41,7 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 - [ ] `private-web/src/components/SchemaForm.tsx`: a form generated from a JSON Schema object: strings, numbers, booleans, enums as selects, optional fields, and lists and objects of further inputs as nested sub-forms; field descriptions as helper text; produces the arguments object
 - [ ] The arguments as the tool receives them, read-only, with a copy button
 - [ ] Call control: left out where `useCan` does not meet the tool's `_meta` needs; graded write where `readOnlyHint` is false
-- [ ] `private-web/src/components/GradedAction.tsx`: accept a grade directly beside `calls`/`opens`, sharing `useModeGrade`, for a control whose grade does not come from a private API endpoint
+- [x] `private-web/src/components/GradedAction.tsx`: accept a grade directly beside `calls`/`opens`, sharing `useModeGrade`, for a control whose grade does not come from a private API endpoint
 - [ ] Result view: foldable JSON, the copy button and the call's duration; a refusal shows its reason and whatever it returned (a stale-revision refusal's current notes)
 - [ ] Id links in results: a field `<kind>_id`, or a field `id` inside an object or list named for a kind, links to that kind's page where one exists (application/server, machine, group, incident, Kubernetes cluster); every other id stays plain text
 - [ ] Address: `?tool=<name>&args=<json>` or `?prompt=<name>&args=<json>`, written as the form changes; opening it selects and fills without calling; an unknown tool or prompt says so; arguments the form cannot hold are named and left out
