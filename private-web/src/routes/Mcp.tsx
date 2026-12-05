@@ -154,6 +154,9 @@ function fromAddress(params: URLSearchParams, listing: Listing, instructions: bo
 	};
 }
 
+/** How long typing in a form pauses before the address is written. */
+const ADDRESS_PAUSE_MS = 300;
+
 function ToolsTab() {
 	const state = useListing();
 	if (state.status === "loading") return <LinearProgress />;
@@ -175,22 +178,32 @@ function Browser({ listing }: { listing: Listing }) {
 	// The address follows the view, and the view follows an address it did not
 	// write, such as one opened from a link while the page is open.
 	const written = useRef(search);
+	// Typing writes the address once it pauses, as each write renders the whole
+	// router again.
+	const pendingWrite = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(pendingWrite.current), []);
 	useEffect(() => {
 		if (search === written.current) return;
+		window.clearTimeout(pendingWrite.current);
 		written.current = search;
 		setView(fromAddress(new URLSearchParams(search), listing, instructions !== null));
 	}, [search, listing, instructions]);
-	const show = (next: View) => {
+	const show = (next: View, typing = false) => {
 		setView(next);
-		const address = writeAddress(
-			next.selected && next.selected.kind !== "instructions" ? next.selected : null,
-			next.args,
-		);
-		written.current = address.toString();
-		setParams(address, { replace: true });
+		const write = () => {
+			const address = writeAddress(
+				next.selected && next.selected.kind !== "instructions" ? next.selected : null,
+				next.args,
+			);
+			written.current = address.toString();
+			setParams(address, { replace: true });
+		};
+		window.clearTimeout(pendingWrite.current);
+		if (typing) pendingWrite.current = window.setTimeout(write, ADDRESS_PAUSE_MS);
+		else write();
 	};
 	const setSelected = (next: Selected) => show({ selected: next, args: {}, notice: null });
-	const setArgs = (next: Record<string, unknown>) => show({ ...view, args: next });
+	const setArgs = (next: Record<string, unknown>) => show({ ...view, args: next }, true);
 	const [filter, setFilter] = useState("");
 	const term = filter.trim().toLowerCase();
 	const tools = listing.tools.filter((tool) => tool.name.toLowerCase().includes(term));
