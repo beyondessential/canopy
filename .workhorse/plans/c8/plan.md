@@ -44,7 +44,7 @@ Specs: Query section (QRY), the fleet query interface's "In the operator interfa
 - [x] `private-web/src/components/GradedAction.tsx`: accept a grade directly beside `calls`/`opens`, sharing `useModeGrade`, for a control whose grade does not come from a private API endpoint
 - [x] Result view: foldable JSON, the copy button and the call's duration; a refusal shows its reason and whatever it returned (a stale-revision refusal's current notes)
 - [x] Id links in results: a field `<kind>_id`, or a field `id` inside an object or list named for a kind, links to that kind's page where one exists (application/server, machine, group, incident, Kubernetes cluster); every other id stays plain text
-- [ ] Address: `?tool=<name>&args=<json>` or `?prompt=<name>&args=<json>`, written as the form changes; opening it selects and fills without calling; an unknown tool or prompt says so; arguments the form cannot hold are named and left out
+- [x] Address: `?tool=<name>&args=<json>` or `?prompt=<name>&args=<json>`, written as the form changes; opening it selects and fills without calling; an unknown tool or prompt says so; arguments the form cannot hold are named and left out
 - [ ] Prompt view: a form from the prompt's arguments and a Render control (read-only, ungraded) showing the returned messages
 - [ ] Connect tab: the operator path's address and, where `public_url` is set, `{public_url}/mcp`, each with a client configuration to copy; the internet-facing one carries the `Authorization: Bearer` header with a placeholder; a line linking to Principals for where tokens are minted, left as text where the operator cannot read principals
 

@@ -227,3 +227,21 @@ export function resultData(result: McpCallResult): unknown {
 	}
 	return blocks;
 }
+
+/** A prompt's arguments as the schema of an object of strings, so a form can
+ * be built from them as from a tool's inputs. */
+export function promptSchema(prompt: McpPrompt): JsonSchema {
+	const args = prompt.arguments ?? [];
+	return {
+		type: "object",
+		properties: Object.fromEntries(
+			args.map((argument) => [
+				argument.name,
+				argument.description
+					? { type: "string", description: argument.description }
+					: { type: "string" },
+			]),
+		),
+		required: args.filter((argument) => argument.required).map((argument) => argument.name),
+	};
+}

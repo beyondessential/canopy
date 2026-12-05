@@ -14,7 +14,8 @@ import {
 	TextField,
 	Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import CopyButton from "../components/CopyButton";
 import { GradedAction, modePalette } from "../components/GradedAction";
 import JsonView, { type LinkOf } from "../components/JsonView";
@@ -36,6 +37,12 @@ import {
 	resultData,
 	writes,
 } from "../lib/mcp";
+import {
+	type AddressRead,
+	type Choice,
+	readAddress,
+	writeAddress,
+} from "../lib/mcpAddress";
 import { type RecordKind, recordLink } from "../lib/resultLinks";
 
 /** The fleet query interface, browsed and called from the operator interface.
@@ -112,10 +119,32 @@ function useListing(): ListingState {
 	return state;
 }
 
-type Selected =
-	| { kind: "instructions" }
-	| { kind: "tool"; name: string }
-	| { kind: "prompt"; name: string };
+type Selected = { kind: "instructions" } | Choice;
+
+/** What the page shows: the choice, its form's arguments, and what opening
+ * the address could not show. */
+interface View {
+	selected: Selected | null;
+	args: Record<string, unknown>;
+	notice: AddressRead | null;
+}
+
+/** The view an address opens: its tool or prompt with its arguments, or, where
+ * it names none, the instructions or else the first tool. Nothing is called.
+ * spec: MCP#calling-a-tool */
+function fromAddress(params: URLSearchParams, listing: Listing, instructions: boolean): View {
+	const read = readAddress(params, listing.tools, listing.prompts);
+	const fallback: Selected | null = instructions
+		? { kind: "instructions" }
+		: listing.tools[0]
+			? { kind: "tool", name: listing.tools[0].name }
+			: null;
+	return {
+		selected: read.chosen ?? (read.unknown ? null : fallback),
+		args: read.args,
+		notice: read.unknown || read.dropped.length > 0 || read.unreadable ? read : null,
+	};
+}
 
 function ToolsTab() {
 	const state = useListing();
@@ -130,13 +159,30 @@ function WriteChip() {
 
 function Browser({ listing }: { listing: Listing }) {
 	const instructions = listing.info.instructions?.trim() || null;
-	const [selected, setSelected] = useState<Selected | null>(() =>
-		instructions
-			? { kind: "instructions" }
-			: listing.tools[0]
-				? { kind: "tool", name: listing.tools[0].name }
-				: null,
-	);
+	const [params, setParams] = useSearchParams();
+	const search = params.toString();
+	const [view, setView] = useState(() => fromAddress(params, listing, instructions !== null));
+	const { selected, args } = view;
+
+	// The address follows the view, and the view follows an address it did not
+	// write, such as one opened from a link while the page is open.
+	const written = useRef(search);
+	useEffect(() => {
+		if (search === written.current) return;
+		written.current = search;
+		setView(fromAddress(new URLSearchParams(search), listing, instructions !== null));
+	}, [search, listing, instructions]);
+	const show = (next: View) => {
+		setView(next);
+		const address = writeAddress(
+			next.selected && next.selected.kind !== "instructions" ? next.selected : null,
+			next.args,
+		);
+		written.current = address.toString();
+		setParams(address, { replace: true });
+	};
+	const setSelected = (next: Selected) => show({ selected: next, args: {}, notice: null });
+	const setArgs = (next: Record<string, unknown>) => show({ ...view, args: next });
 	const [filter, setFilter] = useState("");
 	const term = filter.trim().toLowerCase();
 	const tools = listing.tools.filter((tool) => tool.name.toLowerCase().includes(term));
@@ -246,10 +292,46 @@ function Browser({ listing }: { listing: Listing }) {
 						<Markdown sx={{ typography: "body2" }}>{instructions}</Markdown>
 					</Paper>
 				)}
-				{tool && <ToolView key={tool.name} tool={tool} />}
+				{view.notice && <AddressNotice notice={view.notice} />}
+				{tool && <ToolView key={tool.name} tool={tool} args={args} onArgsChange={setArgs} />}
 				{prompt && <PromptView prompt={prompt} />}
 			</Box>
 		</Box>
+	);
+}
+
+/** What opening the address could not show: a tool or prompt the interface
+ * does not offer, or arguments the form cannot hold.
+ * spec: MCP#calling-a-tool */
+function AddressNotice({ notice }: { notice: AddressRead }) {
+	const lines: ReactNode[] = [];
+	if (notice.unknown) {
+		lines.push(
+			<>
+				No {notice.unknown.kind} named <code>{notice.unknown.name}</code> is offered.
+			</>,
+		);
+	}
+	if (notice.unreadable) lines.push("Left out the arguments, which are not a JSON object.");
+	if (notice.dropped.length > 0) {
+		lines.push(
+			<>
+				Left out arguments the form cannot hold:{" "}
+				{notice.dropped.map((path, index) => (
+					<span key={path}>
+						{index > 0 && ", "}
+						<code>{path}</code>
+					</span>
+				))}
+			</>,
+		);
+	}
+	return (
+		<Alert severity="warning" sx={{ mb: 2 }}>
+			{lines.map((line, index) => (
+				<Box key={index}>{line}</Box>
+			))}
+		</Alert>
 	);
 }
 
@@ -307,9 +389,16 @@ function asJson(value: unknown): string {
 
 /** A tool: its form, the arguments it makes, the call, and what came back.
  * spec: MCP#calling-a-tool */
-function ToolView({ tool }: { tool: McpTool }) {
+function ToolView({
+	tool,
+	args,
+	onArgsChange,
+}: {
+	tool: McpTool;
+	args: Record<string, unknown>;
+	onArgsChange: (args: Record<string, unknown>) => void;
+}) {
 	const { can } = usePermissionsStatus();
-	const [args, setArgs] = useState<Record<string, unknown>>({});
 	const [pending, setPending] = useState(false);
 	const [outcome, setOutcome] = useState<Outcome | null>(null);
 	const inFlight = useRef<AbortController | null>(null);
@@ -349,7 +438,7 @@ function ToolView({ tool }: { tool: McpTool }) {
 			<Paper variant="outlined" sx={{ p: 2 }}>
 				<Stack spacing={2}>
 					<Heading name={tool.name} description={tool.description} write={writes(tool)} />
-					<SchemaForm schema={tool.inputSchema} value={args} onChange={setArgs} />
+					<SchemaForm schema={tool.inputSchema} value={args} onChange={onArgsChange} />
 					<Box component="details">
 						<Typography
 							component="summary"
