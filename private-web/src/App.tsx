@@ -19,6 +19,7 @@ import {
 	IncidentCount,
 	firstPage,
 	navSections,
+	type NavSection,
 } from "./components/AppSidebar";
 import { PermissionsProvider, usePermissionsStatus } from "./hooks/usePermissions";
 import { SafetyModeProvider } from "./hooks/useSafetyMode";
@@ -32,6 +33,7 @@ import QueryPermissions from "./routes/access/QueryPermissions";
 import { RoleDetail, RolesList } from "./routes/access/Roles";
 import NotFound from "./routes/NotFound";
 import Projects from "./routes/Projects";
+import QueryOverview from "./routes/QueryOverview";
 import { HomepageProvider } from "./hooks/useHomepage";
 import { HomeFollowUp, HomeRedirect } from "./routes/Home";
 import BackupConfig from "./routes/BackupConfig";
@@ -64,6 +66,7 @@ import IncidentDetail from "./routes/IncidentDetail";
 import Incidents from "./routes/Incidents";
 import Memory from "./routes/Memory";
 import Maintenance from "./routes/Maintenance";
+import Mcp from "./routes/Mcp";
 import Status from "./routes/Status";
 import MachineCreate from "./routes/MachineCreate";
 import ClusterDetail from "./routes/ClusterDetail";
@@ -94,10 +97,10 @@ import VulnerabilitySources from "./routes/VulnerabilitySources";
 /// from instead of bouncing off the redirect.
 /** Settings lands on the first of its pages the caller is shown, once what
  * level is known. */
-function SettingsIndex() {
+function SettingsIndex({ sections }: { sections: NavSection[] }) {
 	const { resolved, can } = usePermissionsStatus();
 	if (!resolved) return null;
-	return <Navigate to={firstPage("/settings", can)} replace />;
+	return <Navigate to={firstPage(sections, "/settings", can)} replace />;
 }
 
 function Moved({ to }: { to: (id: string) => string }) {
@@ -126,9 +129,12 @@ export default function App() {
 	const needsTriage = useApi("vulnerabilities", "count", {}, [reloadTick]);
 	const needsTriageCount =
 		needsTriage.status === "ok" ? needsTriage.data.needs_triage : 0;
-	const sections = navSections(
-		sqlAvailable.status === "ok" && !!sqlAvailable.data,
-	);
+	// A caller without Read on the SQL playground is refused the question, so
+	// anything but a yes leaves the playground out.
+	const sqlOn = sqlAvailable.status === "ok" && sqlAvailable.data === true;
+	const publicBase =
+		publicUrl.status === "ok" && publicUrl.data ? publicUrl.data : null;
+	const sections = navSections({ sqlAvailable: sqlOn, publicUrl: publicBase });
 	const theme = useTheme();
 	const wide = useMediaQuery(theme.breakpoints.up("md"), { noSsr: true });
 	const [drawerOpen, setDrawerOpen] = useState(false);
@@ -139,9 +145,7 @@ export default function App() {
 			: theme.palette.grey[900];
 
 	const externalLinks: Array<{ label: string; href: string }> = [
-		...(publicUrl.status === "ok" && publicUrl.data
-			? [{ label: "Public", href: publicUrl.data }]
-			: []),
+		...(publicBase ? [{ label: "Public", href: publicBase }] : []),
 		...(serverVersionsUrl.status === "ok" && serverVersionsUrl.data
 			? [{ label: "Server versions", href: serverVersionsUrl.data }]
 			: []),
@@ -386,7 +390,7 @@ export default function App() {
 						}
 					/>
 					<Route path="/settings">
-						<Route index element={<SettingsIndex />} />
+						<Route index element={<SettingsIndex sections={sections} />} />
 						<Route path="access">
 							<Route path="principals" element={<Principals />} />
 							<Route path="principals/:id" element={<PrincipalDetail />} />
@@ -455,7 +459,17 @@ export default function App() {
 							element={<BestoolSnippetDetail />}
 						/>
 					</Route>
-					<Route path="/sql" element={<Sql />} />
+					<Route path="/query">
+						<Route
+							index
+							element={
+								<QueryOverview sqlAvailable={sqlOn} publicUrl={publicBase} />
+							}
+						/>
+						<Route path="sql" element={<Sql />} />
+						<Route path="mcp" element={<Mcp publicUrl={publicBase} />} />
+					</Route>
+					<Route path="/sql" element={<Navigate to="/query/sql" replace />} />
 					<Route path="*" element={<NotFound />} />
 				</Routes>
 			</Container>

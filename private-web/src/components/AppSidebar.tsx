@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import type { Noun, Verb } from "../types";
 import { usePermissionsStatus } from "../hooks/usePermissions";
+import { PRIVATE_API_DOCS, publicApiDocs } from "../lib/queryAddresses";
 import { HomeToggle } from "./HomeToggle";
 import { SafetyModeBand } from "./SafetyModeControl";
 
@@ -30,19 +31,24 @@ interface NavPage {
 	current: (pathname: string) => boolean;
 	/** The permission a caller must hold to be shown the page. */
 	needs?: [Noun, Verb];
+	href?: undefined;
+}
+
+/** A page outside this interface, opened in a new tab. */
+interface ExternalPage {
+	label: string;
+	href: string;
 }
 
 interface NavGroup {
 	heading?: string;
-	pages: NavPage[];
+	pages: (NavPage | ExternalPage)[];
 }
 
 export interface NavSection {
 	label: string;
 	to: string;
 	groups?: NavGroup[];
-	/** Listed only where the SQL console is available. */
-	needsSql?: boolean;
 }
 
 function page(label: string, to: string, needs?: [Noun, Verb]): NavPage {
@@ -170,24 +176,61 @@ const SECTIONS: NavSection[] = [
 			},
 		],
 	},
-	{ label: "SQL", to: "/sql", needsSql: true },
 ];
 
-/** The sections offered, given whether the SQL console is available. */
-export function navSections(sqlAvailable: boolean): NavSection[] {
-	return SECTIONS.filter((section) => sqlAvailable || !section.needsSql);
+/** The Query section, given whether Canopy has a read-only database connection
+ * for the SQL playground and where its internet-facing address is, if
+ * anywhere. spec: QRY#placement */
+function querySection(
+	sqlAvailable: boolean,
+	publicUrl: string | null,
+): NavSection {
+	return {
+		label: "Query",
+		to: "/query",
+		groups: [
+			{
+				// The heading lands on the overview, so it has no entry of its own.
+				pages: [
+					...(sqlAvailable
+						? [page("SQL", "/query/sql", ["sql_playground", "read"])]
+						: []),
+					page("MCP", "/query/mcp"),
+					{ label: "API", href: PRIVATE_API_DOCS },
+					...(publicUrl
+						? [{ label: "Public API", href: publicApiDocs(publicUrl) }]
+						: []),
+				],
+			},
+		],
+	};
+}
+
+/** The sections offered, given what the Query section can reach. */
+export function navSections({
+	sqlAvailable,
+	publicUrl,
+}: {
+	sqlAvailable: boolean;
+	publicUrl: string | null;
+}): NavSection[] {
+	return [...SECTIONS, querySection(sqlAvailable, publicUrl)];
 }
 
 /** The first of a section's pages the caller is shown, which is where the
- * section itself lands. */
+ * section itself lands, found among the sections the sidebar offers. */
 export function firstPage(
+	sections: NavSection[],
 	sectionTo: string,
 	can: (noun: Noun, verb: Verb) => boolean,
 ): string {
-	const section = SECTIONS.find((s) => s.to === sectionTo);
+	const section = sections.find((s) => s.to === sectionTo);
 	const visible = section?.groups
 		?.flatMap((group) => group.pages)
-		.find((p) => !p.needs || can(...p.needs));
+		.find(
+			(p): p is NavPage =>
+				p.href === undefined && (!p.needs || can(...p.needs)),
+		);
 	return visible?.to ?? sectionTo;
 }
 
@@ -248,6 +291,8 @@ export function IncidentCount({
 	);
 }
 
+const pageSx = { borderRadius: 1, py: 0.5, px: 2, mt: "2px" } as const;
+
 function SectionPages({
 	section,
 	onNavigate,
@@ -265,7 +310,9 @@ function SectionPages({
 			sx={{ pl: 1.5, mt: 0.25, mb: 1 }}
 		>
 			{section.groups?.map((group, index) => {
-				const pages = group.pages.filter((p) => !p.needs || can(...p.needs));
+				const pages = group.pages.filter(
+					(p) => p.href !== undefined || !p.needs || can(...p.needs),
+				);
 				return (
 					<Box key={group.heading ?? index}>
 						{group.heading && (
@@ -288,6 +335,30 @@ function SectionPages({
 						)}
 						<List dense disablePadding>
 							{pages.map((p) => {
+								if (p.href !== undefined) {
+									return (
+										<ListItemButton
+											key={p.href}
+											component="a"
+											href={p.href}
+											target="_blank"
+											rel="noopener"
+											sx={pageSx}
+										>
+											<ListItemText
+												primary={
+													<>
+														{p.label}{" "}
+														<OpenInNewIcon
+															sx={{ fontSize: "1em", verticalAlign: "-0.125em" }}
+														/>
+													</>
+												}
+												sx={{ my: 0 }}
+											/>
+										</ListItemButton>
+									);
+								}
 								const current = p.current(pathname);
 								return (
 									<ListItemButton
@@ -298,10 +369,7 @@ function SectionPages({
 										selected={current}
 										aria-current={current ? "page" : undefined}
 										sx={{
-											borderRadius: 1,
-											py: 0.5,
-											px: 2,
-											mt: "2px",
+											...pageSx,
 											"&.Mui-selected": { color: "primary.main" },
 										}}
 									>
@@ -392,6 +460,15 @@ export function AppSidebar({
 					{sections.map((section) => {
 						const current = section.to === currentSection;
 						const expanded = toggled[section.to] ?? current;
+						// A heading is the current page where it lands on a page
+						// none of its entries stand for, such as the Query overview.
+						const headingCurrent =
+							pathname === section.to &&
+							!section.groups?.some((group) =>
+								group.pages.some(
+									(p) => p.href === undefined && p.current(pathname),
+								),
+							);
 						return (
 							<Box component="li" key={section.to} sx={{ listStyle: "none" }}>
 								<ListItem
@@ -424,6 +501,7 @@ export function AppSidebar({
 										component={Link}
 										to={section.to}
 										onClick={onNavigate}
+										aria-current={headingCurrent ? "page" : undefined}
 										sx={{
 											...sectionSx,
 											...(current && { color: "secondary.main" }),

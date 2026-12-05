@@ -6,6 +6,9 @@ use axum_client_ip::ClientIpSource;
 use commons_servers::router;
 use commons_tests::axum_test::TestServer;
 use commons_tests::db::TestDb;
+use serde_json::json;
+
+use crate::access_support::{give_permission, post, problem, trust_headers};
 
 async fn private_with_ro_pool(url: &str) -> TestServer {
 	let db = database::init_to(url);
@@ -120,6 +123,55 @@ async fn a_query_is_recorded_whether_it_works_or_fails() {
 			.unwrap();
 		assert_eq!(failed.status, database::audit::Status::Failed);
 		assert_eq!(worked.status, database::audit::Status::Done);
+	})
+	.await
+}
+
+// spec: QRY#sql-playground
+#[tokio::test(flavor = "multi_thread")]
+async fn the_playground_admits_only_a_caller_holding_read_on_it() {
+	trust_headers();
+
+	TestDb::run(async |mut conn, url| {
+		let private = private_with_ro_pool(&url).await;
+		let query = json!({ "query": { "query": "SELECT 1 AS n" } });
+		let history = json!({ "offset": 0 });
+
+		for (path, body) in [
+			("/api/sql/execute_query", &query),
+			("/api/sql/get_query_history", &history),
+		] {
+			let refused = post(&private, path, Some("pat@example.com"), body.clone()).await;
+			assert_eq!(refused["status"], 403, "everyone alone, {path}: {refused}");
+			assert!(problem(&refused).ends_with("auth-insufficient-permissions"));
+			assert!(
+				refused["body"]["title"]
+					.as_str()
+					.unwrap()
+					.contains("SQL playground"),
+				"{refused}"
+			);
+		}
+
+		give_permission(&mut conn, "lee@example.com", "sql_playground", "read").await;
+		let ran = post(
+			&private,
+			"/api/sql/execute_query",
+			Some("lee@example.com"),
+			query,
+		)
+		.await;
+		assert_eq!(ran["status"], 200, "{ran}");
+		assert_eq!(ran["body"]["rows"], json!([[1]]));
+		let read = post(
+			&private,
+			"/api/sql/get_query_history",
+			Some("lee@example.com"),
+			history,
+		)
+		.await;
+		assert_eq!(read["status"], 200, "{read}");
+		assert_eq!(read["body"]["items"][0]["query"], "SELECT 1 AS n");
 	})
 	.await
 }

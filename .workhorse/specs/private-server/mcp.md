@@ -4,7 +4,7 @@ id: MCP
 
 # Fleet query interface
 
-These requirements apply to the fleet query interface, through which a fleet query client reads Canopy's records of the fleet and writes triage decisions, notes and incident memory, and to the access tokens that admit a fleet query client from outside the tailnet.
+These requirements apply to the fleet query interface, through which a fleet query client reads Canopy's records of the fleet and writes triage decisions, notes and incident memory, to the access tokens that admit a fleet query client from outside the tailnet, and to the interface's page in the operator interface.
 
 ## Terminology
 
@@ -54,6 +54,7 @@ Canopy MUST raise a [self-alert](self-alerts.md#conditions), check `mcp-token-ex
 ## Reads and writes
 
 Every tool MUST only read, except the tools this spec names as writes.
+Canopy MUST mark each tool, in the tools it lists, as only reading or not.
 Canopy MUST refuse a tool, without effect, to a caller whose effective permissions do not hold Read on each noun it reads and, for a write, the permission this spec names for it (see [ACCROL](access/roles.md#the-catalogue)).
 Canopy MUST audit each write as the action it takes, as when the action is taken in the operator interface (see [AUD](../platform/audit-log.md)), with the caller as its actor.
 
@@ -256,3 +257,40 @@ The health and reachability states and the backup classifications (overdue, neve
 An application's health MUST be its own checks', and a machine's its own checks'.
 
 Version adoption counts and the version distribution MUST count live applications by the version each currently reports.
+
+## In the operator interface
+
+Canopy MUST offer every operator a page of the operator interface for the fleet query interface, in the [Query section](query.md).
+The page MUST present the interface's instructions, each tool with its description, its inputs and whether it writes, and each prompt with its arguments, as the operator path gives them.
+
+### Calling a tool
+
+The page MUST offer to call any tool through the operator path, as the operator, with a form built from the tool's inputs, including inputs that are lists or objects of further inputs.
+The page MUST leave out the control that calls a tool the operator is not permitted to call, as [ACC](access/overview.md#reporting-permissions-to-a-caller) requires.
+The page MUST present the arguments the form makes, as the tool receives them, for copying into a fleet query client.
+The page MUST present a call's result, or the reason the call was refused with whatever the refusal returns.
+The page SHOULD present a result as data whose nested parts can be folded away.
+The page MUST present an identifier in a result as a link to its record's page, where the name of the field holding it says which kind of record it names and the operator interface has a page for that kind.
+For a field named `id`, the name of the object or list holding it MUST be taken as the field's name.
+The control that calls a tool MUST carry the tool's [grade](safety-modes.md#handler-grades), presented as [SAFE](safety-modes.md#presenting-graded-controls) defines.
+
+> [!NOTE]
+> The fleet query interface holds no sessions, so a tool's grade governs the page's control and not the call it makes.
+
+The page MUST hold the chosen tool or prompt and the form's arguments in its address.
+Opening the address MUST choose that tool or prompt and fill its form with those arguments, and MUST NOT call the tool or render the prompt.
+Where the address names a tool or prompt the operator path does not offer, the page MUST say so.
+Where the address holds arguments the form cannot hold, the page MUST say which, and MUST leave them out of the form.
+
+> [!NOTE]
+> A shared address that called the tool on opening would let a link make a write as whoever opens it.
+
+### Rendering a prompt
+
+The page MUST offer to render any prompt through the operator path, with a form built from the prompt's arguments, and MUST present the messages it returns.
+
+### Connecting a client
+
+The page MUST present the address of the operator path, and of the internet-facing path when the [internet-facing address](../overview.md#internet-facing-address) is configured, each with a client configuration for copying.
+The configuration for the internet-facing path MUST carry the `Authorization` header, with a placeholder where the token goes.
+The page MUST say where a [fleet query access token](#fleet-query-access-token) is minted.

@@ -27,6 +27,7 @@ test.describe("sidebar navigation", () => {
 			"Devices",
 			"Bestool",
 			"Settings",
+			"Query",
 		]) {
 			await expect(sidebarLink(page, name)).toBeVisible();
 		}

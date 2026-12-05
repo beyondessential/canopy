@@ -71,17 +71,16 @@ pub struct SqlHistoryEntry {
 
 pub fn routes() -> OpenApiRouter<AppState> {
 	OpenApiRouter::new()
-		.routes(routes!(read_only, silent, needs(CanopySettings: Write): is_sql_available))
-		.routes(routes!(read_only, audit(SqlQueryRun), needs(CanopySettings: Write): execute_query))
-		.routes(routes!(read_only, silent, needs(CanopySettings: Write): get_last_user_query))
-		.routes(routes!(read_only, silent, needs(CanopySettings: Write): get_query_history))
+		.routes(routes!(read_only, silent, needs(SqlPlayground: Read): is_sql_available))
+		.routes(routes!(read_only, audit(SqlQueryRun), needs(SqlPlayground: Read): execute_query))
+		.routes(routes!(read_only, silent, needs(SqlPlayground: Read): get_last_user_query))
+		.routes(routes!(read_only, silent, needs(SqlPlayground: Read): get_query_history))
 }
 
 /// Check whether the read-only SQL playground is enabled.
 ///
 /// Returns `true` if this server is configured with a read-only database
-/// connection to run playground queries against, `false` otherwise. Does
-/// not require authentication.
+/// connection to run playground queries against, `false` otherwise.
 #[utoipa::path(
 	post,
 	path = "/is_sql_available",

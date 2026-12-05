@@ -148,7 +148,7 @@ Canopy MUST grade signing in to Tamanu read-only (see [TSI](tamanu-sign-in.md)).
 
 Canopy MUST grade recording, withdrawing and editing a vulnerability triage decision write (see [VTR](../security/vulnerability-triage.md)).
 
-Canopy MUST grade every tool of the [fleet query interface](mcp.md) read-only, other than recording, withdrawing and editing triage decisions, which Canopy MUST grade write.
+Canopy MUST grade write every tool the [fleet query interface](mcp.md#reads-and-writes) names as a write, and MUST grade every other tool read-only.
 The fleet query interface has no sessions, and Canopy MUST admit its writes by the caller's permissions alone, on either path.
 
 Canopy MUST grade read-only the handlers by which an operator reads and changes their own safety mode or [homepage](homepage.md).

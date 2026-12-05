@@ -5825,8 +5825,7 @@ export interface paths {
         /**
          * Check whether the read-only SQL playground is enabled.
          * @description Returns `true` if this server is configured with a read-only database
-         *     connection to run playground queries against, `false` otherwise. Does
-         *     not require authentication.
+         *     connection to run playground queries against, `false` otherwise.
          */
         post: operations["is_sql_available"];
         delete?: never;
@@ -12797,7 +12796,7 @@ export interface components {
          * @description A thing a permission applies to.
          * @enum {string}
          */
-        Noun: "groups" | "projects" | "machines" | "applications" | "status" | "status_reports" | "checks" | "maintenance_windows" | "upgrade_plans" | "ansible_variables" | "secret_ansible_values" | "ansible_runs" | "tamanu_sign_in_tokens" | "kubernetes_clusters" | "cluster_relay_connection" | "domains" | "dns_names" | "tls_certificates" | "backups" | "backup_runs" | "restore_replicas" | "restore_replica_work" | "restore_health_reports" | "reporting_schemas" | "escrow" | "versions" | "artifacts" | "incidents" | "notes" | "incident_memory" | "vulnerabilities" | "vulnerability_reports" | "vulnerability_triage_decisions" | "principals" | "roles" | "grants" | "relying_parties" | "identity_tokens" | "audit_log" | "canopy_settings";
+        Noun: "groups" | "projects" | "machines" | "applications" | "status" | "status_reports" | "checks" | "maintenance_windows" | "upgrade_plans" | "ansible_variables" | "secret_ansible_values" | "ansible_runs" | "tamanu_sign_in_tokens" | "kubernetes_clusters" | "cluster_relay_connection" | "domains" | "dns_names" | "tls_certificates" | "backups" | "backup_runs" | "restore_replicas" | "restore_replica_work" | "restore_health_reports" | "reporting_schemas" | "escrow" | "versions" | "artifacts" | "incidents" | "notes" | "incident_memory" | "vulnerabilities" | "vulnerability_reports" | "vulnerability_triage_decisions" | "principals" | "roles" | "grants" | "relying_parties" | "identity_tokens" | "audit_log" | "sql_playground" | "canopy_settings";
         /** @description A noun of the catalogue, as the role matrix presents it. */
         NounInfo: {
             /** @description What the noun is called. */

@@ -7,17 +7,33 @@
 //! a tool cannot serve a caller that holds nothing for it by forgetting to ask.
 //! A tool the table does not name is refused, and a test holds the table to the
 //! router, so a tool added without an entry fails the build's tests rather than
-//! opening.
+//! opening. The same table is put in each tool's listed `_meta`, so a client
+//! deciding which tools to offer reads what the interface will hold it to.
 //!
 //! Spec: `.workhorse/specs/private-server/mcp.md` (id `MCP`), "Reads and writes".
 
 use database::access::catalogue::{Noun, Verb};
+use rmcp::{handler::server::router::tool::ToolRouter, model::MetaObject};
+use serde_json::{Value, json};
+
+/// The key a tool's listed `_meta` names what it needs under.
+pub(crate) const NEEDS_META: &str = "canopy/needs";
 
 /// What one tool needs: each noun it reads, and the noun it writes where it
 /// writes one.
 pub(crate) struct Needs {
 	pub reads: &'static [Noun],
 	pub writes: Option<Noun>,
+}
+
+impl Needs {
+	/// Each permission the tool needs, its reads first.
+	pub(crate) fn permissions(&self) -> impl Iterator<Item = (Noun, Verb)> + '_ {
+		self.reads
+			.iter()
+			.map(|noun| (*noun, Verb::Read))
+			.chain(self.writes.map(|noun| (noun, Verb::Write)))
+	}
 }
 
 const fn reads(reads: &'static [Noun]) -> Needs {
@@ -84,15 +100,29 @@ pub(crate) fn unmet(
 	holds: impl Fn(Noun, Verb) -> bool,
 ) -> Result<Option<(Noun, Verb)>, ()> {
 	let needs = needs(tool).ok_or(())?;
-	for noun in needs.reads {
-		if !holds(*noun, Verb::Read) {
-			return Ok(Some((*noun, Verb::Read)));
-		}
+	Ok(needs
+		.permissions()
+		.find(|(noun, verb)| !holds(*noun, *verb)))
+}
+
+/// Put what each tool needs in its listed `_meta`, as
+/// `{"canopy/needs": [{"noun": …, "verb": …}, …]}`. A tool the table does not
+/// name is left without it, as it is refused whoever calls it.
+// spec: MCP#reads-and-writes
+pub(crate) fn list_needs<S>(router: &mut ToolRouter<S>) {
+	for route in router.map.values_mut() {
+		let Some(needs) = needs(route.attr.name.as_ref()) else {
+			continue;
+		};
+		let listed = needs
+			.permissions()
+			.map(|(noun, verb)| json!({ "noun": noun.as_str(), "verb": verb.as_str() }))
+			.collect();
+		route
+			.attr
+			.meta
+			.get_or_insert_with(MetaObject::new)
+			.0
+			.insert(NEEDS_META.into(), Value::Array(listed));
 	}
-	if let Some(noun) = needs.writes
-		&& !holds(noun, Verb::Write)
-	{
-		return Ok(Some((noun, Verb::Write)));
-	}
-	Ok(None)
 }

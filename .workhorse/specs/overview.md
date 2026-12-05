@@ -83,6 +83,10 @@ An installation of Canopy.
 
 The web interface through which an operator reads and changes Canopy's records.
 
+### Internet-facing address
+
+The address at which a Canopy instance is reached from outside the tailnet, where the instance is configured with one.
+
 ### Fleet
 
 The machines, Kubernetes clusters and applications a Canopy instance holds records of.

@@ -4,7 +4,8 @@ import type { Page } from "@playwright/test";
 export const PROBE = "**/api/commons/current_principal";
 
 /** The nouns an `everyone` caller does not read: what is kept to people who
- * manage access, secrets and the audit log. spec: ACCROL#seeded-roles */
+ * manage access, secrets, the audit log and the SQL playground.
+ * spec: ACCROL#seeded-roles */
 const KEPT_BACK = new Set([
 	"secret_ansible_values",
 	"reporting_schemas",
@@ -13,6 +14,7 @@ const KEPT_BACK = new Set([
 	"grants",
 	"relying_parties",
 	"audit_log",
+	"sql_playground",
 ]);
 
 type Level = "admin" | "pm" | "all";
